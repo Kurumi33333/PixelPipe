@@ -14,10 +14,10 @@ from pathlib import Path
 
 from PIL import Image
 
-from . import generation
+from . import fakegen, generation
 from .config import REPO_ROOT, Project, load_project
 from .imaging.convert import convert_sheet, preview_gif, sheet_image
-from .imaging.gates import run_all
+from .imaging.gates import gate_profile, run_all
 from . import agent
 from .prompts import compile_prompt, rework_hints
 from .store import Store, now
@@ -276,7 +276,12 @@ class Workbench:
         run_dir = self.p.runs_dir / f"gen_{gen_id:05d}"
         self.db.update("generations", gen_id, status="running", run_dir=str(run_dir))
         try:
-            meta = generation.generate(spec["prompt"], [], run_dir, self.p.gen["timeout_s"], REPO_ROOT)
+            if fakegen.enabled():  # offline loop: no Codex, no quota (fakegen.py)
+                band = self.p.cls(self.character(spec["character_id"])["asset_class"]).get("native_height_px")
+                meta = fakegen.generate(spec["prompt"], [], run_dir, self.p.gen["timeout_s"], REPO_ROOT,
+                                        native_height=sum(band) // 2 if band else 66)
+            else:
+                meta = generation.generate(spec["prompt"], [], run_dir, self.p.gen["timeout_s"], REPO_ROOT)
         except Exception as e:
             self.db.update("generations", gen_id, status="failed", error=str(e))
             return
@@ -315,7 +320,8 @@ class Workbench:
         sheet = Image.open(cand["raw_path"])
         conv = convert_sheet(sheet, self.p.chroma_rgb(), cdef["frames"], self.p.art["palette_colors"],
                              tuple(cls["cell"]) if cls.get("cell") else None)
-        report = run_all(sheet, conv, self.p, cls, layout, cdef["frames"], front_view=spec["direction"] in ("s", "n"))
+        report = run_all(sheet, conv, self.p, cls, layout, cdef["frames"], front_view=spec["direction"] in ("s", "n"),
+                         profile=gate_profile(cdef))
         report["conversion"] = {"cell": conv.cell, "block_px": conv.block_px, "native_sizes": conv.native_sizes, "notes": conv.notes}
 
         out = Path(cand["raw_path"]).parent / f"cand_{cid:05d}"
