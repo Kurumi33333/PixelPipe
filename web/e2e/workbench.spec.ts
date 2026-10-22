@@ -190,25 +190,30 @@ test('closed loop with simulated generation: fill → queue → review inbox →
   await page.getByRole('button', { name: /填满 2 格（8 张）/ }).click()
   await expect(page.locator('[data-testid=matrix-cell][data-status=review]')).toHaveCount(2, { timeout: 180_000 })
 
-  // ④ review inbox: per cell, A approves the best (first) card and every spare one is rejected (R)
+  // ④ review inbox: Shift+A approves the best card of a cell and drops that cell's spares in one go
   await page.getByRole('link', { name: '审核收件箱' }).click()
   const rc = page.getByTestId('review-card')
   await expect(rc).toBeVisible()
-  const approved = new Set<string>()
-  for (let guard = 0; guard < 12 && !(await page.getByText('收件箱是空的').isVisible()); guard++) {
-    const cellLabel = (await rc.innerText()).match(/芽芽\s*·\s*(\S+\s*·\s*\S+)/)![1]
-    if (!approved.has(cellLabel)) {
-      await expect(rc.getByText('通过', { exact: true }).first()).toBeVisible()
-      await page.keyboard.press('a')
-      approved.add(cellLabel)
-    } else {
-      await page.keyboard.press('r')
-      await rc.getByRole('button', { name: '其他' }).click()
-      await rc.getByRole('button', { name: '确认淘汰' }).click()
-    }
-    await page.waitForTimeout(500)
+  await expect(page.getByText('8 张待审')).toBeVisible()
+  // the card / queue split is a draggable separator whose position is remembered
+  const handle = page.locator('[data-slot=resizable-handle]')
+  await expect(handle).toBeVisible()
+  const before = await handle.getAttribute('aria-valuenow')
+  const hb = (await handle.boundingBox())!
+  await page.mouse.move(hb.x + hb.width / 2, hb.y + hb.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(hb.x - 150, hb.y + hb.height / 2, { steps: 8 })
+  await page.mouse.up()
+  await expect(handle).not.toHaveAttribute('aria-valuenow', before!)
+  const dragged = await handle.getAttribute('aria-valuenow')
+  await page.reload()
+  await expect(page.locator('[data-slot=resizable-handle]')).toHaveAttribute('aria-valuenow', dragged!) // remembered
+  for (let i = 0; i < 2; i++) {
+    await expect(rc.getByText('通过', { exact: true }).first()).toBeVisible()
+    await expect(rc.getByRole('button', { name: /采用并淘汰同格其余 3 张/ })).toBeVisible()
+    await page.keyboard.press('Shift+A')
+    await page.waitForTimeout(800)
   }
-  expect(approved.size).toBe(2)
   await expect(page.getByText('收件箱是空的')).toBeVisible()
   await page.getByRole('link', { name: '芽芽' }).first().click()
   await expect(page.getByText('已采用 2 / 2')).toBeVisible()

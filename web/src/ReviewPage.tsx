@@ -4,11 +4,14 @@ import { Link, useNavigate } from '@tanstack/react-router'
 import { AnchorIcon, CheckIcon, ChevronLeftIcon, ChevronRightIcon, InboxIcon, ListOrderedIcon, XIcon } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useState } from 'react'
+import { useDefaultLayout } from 'react-resizable-panels'
+import { useIsMobile } from '@/hooks/use-mobile'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Kbd } from '@/components/ui/kbd'
+import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { cn } from '@/lib/utils'
@@ -20,6 +23,9 @@ import { useCharacter, useCharacterMutations, useReview, useSpecMutations, useSt
 export function ReviewPage({ pid }: { pid: string }) {
   const { data: items } = useReview(pid)
   const [currentId, setCurrentId] = useState<number | null>(null)
+  const isMobile = useIsMobile()
+  // Card / queue split is draggable and remembered between visits.
+  const layout = useDefaultLayout({ id: 'pixelpipe.review', storage: localStorage })
   if (!items) return <Skeleton className="h-96 w-full max-w-5xl" />
   if (!items.length) {
     return (
@@ -36,7 +42,13 @@ export function ReviewPage({ pid }: { pid: string }) {
   const idx = Math.max(0, items.findIndex(i => i.id === currentId))
   const item = items[idx]
   const go = (d: number) => setCurrentId(items[(idx + d + items.length) % items.length].id)
-  const next = () => setCurrentId(items[idx + 1]?.id ?? items[idx - 1]?.id ?? null)
+  // Same cell = same spec: once one is approved the others are spares.
+  const siblings = items.filter(i => i.spec_id === item.spec_id && i.id !== item.id)
+  // Move on to the next item after this one, skipping ids that are about to disappear.
+  const next = (skip: number[] = []) => {
+    const rest = items.filter(i => i.id !== item.id && !skip.includes(i.id))
+    setCurrentId((rest.find(i => items.indexOf(i) > idx) ?? rest[0])?.id ?? null)
+  }
 
   return (
     <div className="flex max-w-6xl flex-col gap-4">
@@ -46,17 +58,27 @@ export function ReviewPage({ pid }: { pid: string }) {
           <p className="text-sm text-muted-foreground">{items.length} 张待审 · 按 Gate 结果排序，最好的在前</p>
         </div>
         <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <Kbd>A</Kbd>采用 <Kbd>R</Kbd>淘汰 <Kbd>E</Kbd>帧序 <Kbd>J</Kbd><Kbd>K</Kbd>切换
+          <Kbd>A</Kbd>采用 <Kbd>R</Kbd>淘汰 <Kbd>E</Kbd>帧序 <Kbd>J</Kbd><Kbd>K</Kbd>切换 <Kbd>⇧A</Kbd>采用并淘汰同格其余
         </p>
       </div>
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_260px]">
-        <AnimatePresence mode="wait" initial={false}>
-          <motion.div key={item.id} initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -12 }} transition={{ duration: 0.15 }}>
-            <ReviewCard pid={pid} item={item} pos={idx + 1} total={items.length} onPrev={() => go(-1)} onNext={() => go(1)} onDone={next} />
-          </motion.div>
-        </AnimatePresence>
-        <QueueList items={items} current={item.id} onPick={setCurrentId} />
-      </div>
+      {(() => {
+        const card = (
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div key={item.id} initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -12 }} transition={{ duration: 0.15 }}>
+              <ReviewCard pid={pid} item={item} siblings={siblings} pos={idx + 1} total={items.length} onPrev={() => go(-1)} onNext={() => go(1)} onDone={next} />
+            </motion.div>
+          </AnimatePresence>
+        )
+        const queue = <QueueList items={items} current={item.id} onPick={setCurrentId} />
+        if (isMobile) return <div className="flex flex-col gap-4">{card}{queue}</div>
+        return (
+          <ResizablePanelGroup orientation="horizontal" defaultLayout={layout.defaultLayout} onLayoutChanged={layout.onLayoutChanged} className="gap-0">
+            <ResizablePanel id="card" minSize="40%" className="pr-4">{card}</ResizablePanel>
+            <ResizableHandle withHandle />
+            <ResizablePanel id="queue" defaultSize="26%" minSize={200} maxSize="45%" className="pl-4">{queue}</ResizablePanel>
+          </ResizablePanelGroup>
+        )
+      })()}
     </div>
   )
 }
@@ -78,8 +100,9 @@ function QueueList({ items, current, onPick }: { items: ReviewItem[]; current: n
   )
 }
 
-function ReviewCard({ pid, item, pos, total, onPrev, onNext, onDone }: {
-  pid: string; item: ReviewItem; pos: number; total: number; onPrev: () => void; onNext: () => void; onDone: () => void
+function ReviewCard({ pid, item, siblings, pos, total, onPrev, onNext, onDone }: {
+  pid: string; item: ReviewItem; siblings: ReviewItem[]; pos: number; total: number; onPrev: () => void; onNext: () => void
+  onDone: (skip?: number[]) => void
 }) {
   const navigate = useNavigate()
   const m = useSpecMutations(pid, item.spec_id)
@@ -94,8 +117,15 @@ function ReviewCard({ pid, item, pos, total, onPrev, onNext, onDone }: {
   const isAnchorCell = ch?.anchor_slot?.clip === item.clip && ch.anchor_slot.direction === item.direction
   const busy = m.approve.isPending || m.reject.isPending || cm.setAnchor.isPending
 
-  const approve = () => m.approve.mutate(item.id, { onSuccess: onDone })
-  const anchor = () => cm.setAnchor.mutate(item.id, { onSuccess: onDone })
+  const approve = () => m.approve.mutate(item.id, { onSuccess: () => onDone() })
+  // Approve and drop the cell's other pending candidates in one go (no rework hints: nothing was wrong with them).
+  const approveClear = () => m.approve.mutate(item.id, {
+    onSuccess: async () => {
+      await Promise.all(siblings.map(s => m.reject.mutateAsync({ cid: s.id, reasons: [] })))
+      onDone(siblings.map(s => s.id))
+    },
+  })
+  const anchor = () => cm.setAnchor.mutate(item.id, { onSuccess: () => onDone() })
   const reject = () => m.reject.mutate({ cid: item.id, reasons }, { onSuccess: () => { setRejecting(false); setReasons([]); onDone() } })
   const editOrder = () => navigate({ to: '/p/$pid/spec/$sid', params: { pid, sid: String(item.spec_id) }, search: { edit: item.id } })
 
@@ -106,7 +136,7 @@ function ReviewCard({ pid, item, pos, total, onPrev, onNext, onDone }: {
       const k = e.key.toLowerCase()
       if (rejecting) { if (k === 'escape') setRejecting(false); return }
       if (busy) return
-      if (k === 'a') approve()
+      if (k === 'a') (e.shiftKey && siblings.length ? approveClear : approve)()
       else if (k === 'r') setRejecting(true)
       else if (k === 'e') editOrder()
       else if (k === 'j' || k === 'arrowright') onNext()
@@ -170,6 +200,11 @@ function ReviewCard({ pid, item, pos, total, onPrev, onNext, onDone }: {
       {!rejecting && (
         <CardFooter className="flex flex-wrap gap-2">
           <Button onClick={approve} disabled={busy}><CheckIcon data-icon="inline-start" />采用 <Kbd>A</Kbd></Button>
+          {siblings.length > 0 && (
+            <Button variant="secondary" onClick={approveClear} disabled={busy}>
+              <CheckIcon data-icon="inline-start" />采用并淘汰同格其余 {siblings.length} 张 <Kbd>⇧A</Kbd>
+            </Button>
+          )}
           {isAnchorCell && !ch?.anchor_candidate_id && (
             <Button variant="secondary" onClick={anchor} disabled={busy}><AnchorIcon data-icon="inline-start" />采用并设为身份锚</Button>
           )}
