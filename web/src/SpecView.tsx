@@ -67,6 +67,9 @@ export function SpecView({ pid, sid }: { pid: string; sid: number }) {
   }
   const failing = sorted.filter(c => c.status === 'pending' && c.report?.overall === 'fail').map(c => c.id)
   const editing = cands?.find(c => c.id === edit) ?? null
+  // Candidates the animation editor can step through, in wall order.
+  const editable = sorted.filter(c => c.report && c.status !== 'error')
+  const editIdx = editable.findIndex(c => c.id === editing?.id)
   const setEdit = (cid?: number) => navigate({ to: '/p/$pid/spec/$sid', params: { pid, sid: String(sid) }, search: { edit: cid } })
 
   return (
@@ -178,8 +181,11 @@ export function SpecView({ pid, sid }: { pid: string; sid: number }) {
       )}
 
       {editing && (
-        <OrderEditor pid={pid} cand={editing} ms={ms} open onOpenChange={o => !o && setEdit(undefined)}
-          onSave={order => m.setOrder.mutate({ cid: editing.id, order }, { onSuccess: () => setEdit(undefined) })}
+        <OrderEditor key={editing.id} pid={pid} cand={editing} ms={ms} open onOpenChange={o => !o && setEdit(undefined)}
+          nav={{ label: `${editIdx + 1} / ${editable.length}`, onPrev: editIdx > 0 ? () => setEdit(editable[editIdx - 1].id) : undefined, onNext: editIdx < editable.length - 1 ? () => setEdit(editable[editIdx + 1].id) : undefined }}
+          onSave={(p, then) => m.setOrder.mutate({ cid: editing.id, ...p }, {
+            onSuccess: () => setEdit(then === 'next' && editIdx < editable.length - 1 ? editable[editIdx + 1].id : undefined),
+          })}
           saving={m.setOrder.isPending} />
       )}
     </div>

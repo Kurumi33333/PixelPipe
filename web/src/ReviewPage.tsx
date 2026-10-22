@@ -18,7 +18,7 @@ import { cn } from '@/lib/utils'
 import { DIR_SHORT, GATE_LABEL, type ReviewItem, type Verdict } from './api'
 import { Choice, GateIssues, VERDICT_TEXT, VerdictBadge } from './common'
 import { runUndo } from './undo'
-import { PixelPlayer, useFramesById } from './pixel'
+import { PixelPlayer, frameBust, useFramesById } from './pixel'
 import { useCharacter, useCharacterMutations, useReview, useSpecMutations, useStatus } from './queries'
 
 export function ReviewPage({ pid }: { pid: string }) {
@@ -136,7 +136,7 @@ function ReviewCard({ pid, item, siblings, pos, total, onPrev, onNext, onDone }:
   const cm = useCharacterMutations(pid, item.character_id)
   const { data: status } = useStatus()
   const r = item.report
-  const frames = useFramesById(pid, item.id, r.conversion?.native_sizes.length ?? 0)
+  const frames = useFramesById(pid, item.id, r.conversion?.native_sizes.length ?? 0, frameBust(item))
   const [rejecting, setRejecting] = useState(false)
   const [reasons, setReasons] = useState<string[]>([])
   const clipLabel = ch?.clip_labels[item.clip] ?? item.clip
@@ -192,7 +192,7 @@ function ReviewCard({ pid, item, siblings, pos, total, onPrev, onNext, onDone }:
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         <div className="grid min-h-[360px] place-items-center overflow-visible rounded-lg bg-stage py-6">
-          {frames.length ? <PixelPlayer frames={frames} order={item.play_order} ms={120} zoom={4} /> : <span className="text-white/50">…</span>}
+          {frames.length ? <PixelPlayer frames={frames} order={item.play_order} ms={120} durations={item.play_ms} zoom={4} /> : <span className="text-white/50">…</span>}
         </div>
         {r.gates && (
           <div className="flex flex-wrap gap-1">

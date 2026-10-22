@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils'
 import { GATE_LABEL, type Candidate, type Verdict } from './api'
 import { Checkbox } from '@/components/ui/checkbox'
 import { GateIssues, VERDICT_TEXT, VerdictBadge } from './common'
-import { PixelPlayer, useFrames } from './pixel'
+import { PixelPlayer, frameBust, useFrames } from './pixel'
 import type { useSpecMutations } from './queries'
 
 /** One gacha candidate: looping preview, gates, approve / order / reject / reprocess. */
@@ -25,7 +25,7 @@ export function CandidateCard({ pid, cand, ms, tags, mutations: m, onEdit, selec
   onSelect?: (v: boolean) => void
 }) {
   // Bust the image cache when the candidate is re-converted (its report changes).
-  const frames = useFrames(pid, cand, String(cand.report?.order?.mean_step ?? ''))
+  const frames = useFrames(pid, cand, frameBust(cand))
   const [rejecting, setRejecting] = useState(false)
   const [reasons, setReasons] = useState<string[]>([])
   const r = cand.report
@@ -51,7 +51,7 @@ export function CandidateCard({ pid, cand, ms, tags, mutations: m, onEdit, selec
         <div className="grid min-h-[240px] place-items-center rounded-md bg-background">
           {processing && <span className="text-muted-foreground">转换中…</span>}
           {failed && <Alert variant="destructive" className="m-2"><AlertDescription>{r?.error}</AlertDescription></Alert>}
-          {!processing && !failed && cand.play_order && <PixelPlayer frames={frames} order={cand.play_order} ms={ms} zoom={3} />}
+          {!processing && !failed && cand.play_order && <PixelPlayer frames={frames} order={cand.play_order} ms={ms} durations={cand.play_ms} zoom={3} />}
         </div>
 
         {r?.gates && (

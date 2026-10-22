@@ -55,7 +55,7 @@ CREATE TABLE IF NOT EXISTS assets (
 );
 """
 
-JSON_COLS = {"bible", "meta", "report", "reject_reasons", "play_order"}
+JSON_COLS = {"bible", "meta", "report", "reject_reasons", "play_order", "play_ms", "edits"}
 
 # Columns added after the first release: (table, column, declaration). Applied on open.
 MIGRATIONS = [
@@ -63,6 +63,8 @@ MIGRATIONS = [
     ("characters", "bible_status", "TEXT NOT NULL DEFAULT 'draft'"),   # draft / confirmed
     ("characters", "anchor_candidate_id", "INTEGER"),
     ("specs", "from_template", "INTEGER NOT NULL DEFAULT 0"),
+    ("candidates", "play_ms", "TEXT"),   # JSON: per-frame ms aligned with play_order, null = clip default
+    ("candidates", "edits", "TEXT"),     # JSON: {frame: {flip, dx, dy, erase}} manual touch-ups
 ]
 
 

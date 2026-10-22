@@ -1,7 +1,7 @@
 // Server state via TanStack Query. Query keys are always scoped by project id.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from '@/components/ui/toast'
-import { api, type Candidate } from './api'
+import { api, type AnimationPayload, type Candidate } from './api'
 import { setUndo } from './undo'
 
 export const qk = {
@@ -144,9 +144,9 @@ export function useSpecMutations(pid: string, sid: number) {
   })
   const importRaw = useMutation({ mutationFn: (path: string) => api.importRaw(pid, sid, path), onSuccess: refresh, onError })
   const setOrder = useMutation({
-    mutationFn: (v: { cid: number; order: number[] }) => api.setOrder(pid, v.cid, v.order),
-    onMutate: v => patch(v.cid, c => ({ ...c, play_order: v.order })),
-    onSuccess: () => { refresh(); toast.add({ title: '帧序已保存', type: 'success' }) },
+    mutationFn: ({ cid, ...p }: { cid: number } & AnimationPayload) => api.setOrder(pid, cid, p),
+    onMutate: v => patch(v.cid, c => ({ ...c, play_order: v.order, play_ms: v.durations ?? c.play_ms })),
+    onSuccess: () => { refresh(); toast.add({ title: '动画已保存', type: 'success' }) },
     onError: e => { refresh(); onError(e) },
   })
   const unreject = useMutation({ mutationFn: (cid: number) => api.unreject(pid, cid), onSettled: refresh, onError })

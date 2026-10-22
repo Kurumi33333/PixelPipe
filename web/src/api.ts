@@ -86,6 +86,8 @@ export interface ReviewItem {
   spec_id: number
   report: Report
   play_order: number[]
+  play_ms: number[] | null
+  edits: Edits | null
   character_id: string
   character_name: string
   clip: string
@@ -121,6 +123,10 @@ export interface Report {
   conversion?: { cell: [number, number]; block_px: [number, number]; native_sizes: [number, number][]; notes: string[] }
 }
 
+export interface FrameEdit { flip: boolean; dx: number; dy: number; erase: [number, number][] }
+export type Edits = Record<string, FrameEdit>
+export interface AnimationPayload { order: number[]; durations?: number[]; edits?: Edits }
+
 export interface Candidate {
   id: number
   generation_id: number
@@ -128,6 +134,10 @@ export interface Candidate {
   status: 'pending' | 'rejected' | 'approved' | 'error'
   report: Report | null
   play_order: number[] | null
+  /** per-frame ms aligned with play_order; null = the clip default */
+  play_ms: number[] | null
+  /** manual touch-ups keyed by frame number; null = untouched */
+  edits: Edits | null
   reject_reasons: string[] | null
   created_at: string
 }
@@ -185,7 +195,7 @@ export const api = {
   importRaw: (pid: string, sid: number, path: string) => req<{ candidate: number }>('POST', `${P(pid)}/specs/${sid}/import`, { path }),
   candidates: (pid: string, sid: number) => req<Candidate[]>('GET', `${P(pid)}/specs/${sid}/candidates`),
   generations: (pid: string) => req<Generation[]>('GET', `${P(pid)}/generations`),
-  setOrder: (pid: string, cid: number, order: number[]) => req<Candidate>('PUT', `${P(pid)}/candidates/${cid}/order`, { order }),
+  setOrder: (pid: string, cid: number, p: AnimationPayload) => req<Candidate>('PUT', `${P(pid)}/candidates/${cid}/order`, p),
   reject: (pid: string, cid: number, reasons: string[]) => req<Candidate>('POST', `${P(pid)}/candidates/${cid}/reject`, { reasons }),
   reprocess: (pid: string, cid: number) => req<Candidate>('POST', `${P(pid)}/candidates/${cid}/reprocess`),
   approve: (pid: string, cid: number) => req<{ path: string; replaced: number[] }>('POST', `${P(pid)}/candidates/${cid}/approve`),

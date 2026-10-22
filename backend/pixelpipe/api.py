@@ -206,6 +206,8 @@ def generations(pid: str):
 # --- review --------------------------------------------------------------------------------
 class Order(BaseModel):
     order: list[int]
+    durations: list[int] | None = None
+    edits: dict[str, dict] | None = None
 
 
 class Reject(BaseModel):
@@ -214,7 +216,7 @@ class Reject(BaseModel):
 
 @app.put("/api/projects/{pid}/candidates/{cid}/order")
 def set_order(pid: str, cid: int, body: Order):
-    return _call(wb(pid).set_order, cid, body.order)
+    return _call(wb(pid).set_animation, cid, body.order, body.durations, body.edits)
 
 
 @app.post("/api/projects/{pid}/candidates/{cid}/reject")
