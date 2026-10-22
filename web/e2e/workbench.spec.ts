@@ -73,7 +73,7 @@ test('character flow: template → bible → matrix cell → import → order ed
   await page.getByRole('link', { name: '行走 · 正面：未开始' }).click()
   await expect(page).toHaveURL(/\/p\/e2e\/spec\/\d+$/)
   const sid = Number(page.url().split('/').pop())
-  await expect(page.getByRole('heading', { name: /walk · 南/ })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /行走 · 南/ })).toBeVisible()
 
   // import two existing sheets (no quota)
   await page.getByRole('tab', { name: '导入已有的图' }).click()

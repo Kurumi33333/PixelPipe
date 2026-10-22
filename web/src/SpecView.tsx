@@ -1,5 +1,5 @@
-import { useNavigate } from '@tanstack/react-router'
-import { DicesIcon, FileInputIcon, ImagesIcon } from 'lucide-react'
+import { Link, useNavigate } from '@tanstack/react-router'
+import { ChevronLeftIcon, DicesIcon, FileInputIcon, ImagesIcon } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useState } from 'react'
 import { Badge } from '@/components/ui/badge'
@@ -15,7 +15,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { DIR_LABEL, type Candidate } from './api'
 import { CandidateCard } from './CandidateCard'
 import { OrderEditor } from './OrderEditor'
-import { useCandidates, useCharacters, useGenerations, useSpec, useSpecMutations, useStatus } from './queries'
+import { useCandidates, useCharacter, useCharacters, useGenerations, useSpec, useSpecMutations, useStatus } from './queries'
 import { specRoute } from './router'
 
 /** One spec: gacha controls, candidate wall, order editor (deep-linkable via ?edit=). */
@@ -30,12 +30,26 @@ export function SpecView({ pid, sid }: { pid: string; sid: number }) {
   const { data: cands } = useCandidates(pid, sid, pending.length > 0)
   const m = useSpecMutations(pid, sid)
 
-  const [n, setN] = useState(4)
+  const [n, setN] = useState(() => {
+    try { return Math.max(1, Math.min(16, +(localStorage.getItem('pp.drawN') ?? 4) || 4)) } catch { return 4 }
+  })
+  const changeN = (v: number) => {
+    setN(v)
+    try { localStorage.setItem('pp.drawN', String(v)) } catch { /* private mode */ }
+  }
   const [path, setPath] = useState('')
   const [hideRejected, setHideRejected] = useState(false)
 
+  const importNow = () => {
+    const submitted = path
+    // Clear only if the user hasn't typed a new path while this import ran.
+    m.importRaw.mutate(submitted, { onSuccess: () => setPath(p => (p === submitted ? '' : p)) })
+  }
+
   const ms = spec?.clip_def?.ms ?? 120
   const ch = chars.find(c => c.id === spec?.character_id)
+  const { data: chDetail } = useCharacter(pid, spec?.character_id ?? '')
+  const clipLabel = chDetail?.clip_labels[spec?.clip ?? ''] ?? spec?.clip
   const list = (cands ?? []).filter(c => !hideRejected || c.status !== 'rejected')
   const sorted = [...list].sort((a, b) => rank(a) - rank(b) || b.id - a.id)
   const editing = cands?.find(c => c.id === edit) ?? null
@@ -45,8 +59,13 @@ export function SpecView({ pid, sid }: { pid: string; sid: number }) {
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
+          {spec && (
+            <Link to="/p/$pid/c/$cid" params={{ pid, cid: spec.character_id }} className="mb-1 flex w-fit items-center gap-0.5 text-xs text-muted-foreground hover:text-foreground">
+              <ChevronLeftIcon className="size-3.5" />返回 {ch?.name ?? spec.character_id} 的资产矩阵
+            </Link>
+          )}
           <h1 className="text-xl font-semibold">
-            {ch?.name ?? spec?.character_id} · {spec?.clip} · {DIR_LABEL[spec?.direction ?? ''] ?? spec?.direction}
+            {ch?.name ?? spec?.character_id} · {clipLabel} · {DIR_LABEL[spec?.direction ?? ''] ?? spec?.direction}
           </h1>
           <p className="flex items-center gap-2 text-xs text-muted-foreground">
             {spec?.clip_def?.frames} 帧 · 每帧 {ms}ms · {spec?.clip_def?.loop ? '循环' : '不循环'} · 候选 {cands?.length ?? 0}
@@ -66,7 +85,8 @@ export function SpecView({ pid, sid }: { pid: string; sid: number }) {
           <div className="flex items-end gap-2">
             <Field className="w-24">
               <FieldLabel htmlFor="draw-n">抽几张</FieldLabel>
-              <Input id="draw-n" type="number" min={1} max={16} value={n} onChange={e => setN(Math.max(1, Math.min(16, +e.target.value || 1)))} />
+              <Input id="draw-n" type="number" min={1} max={16} value={n} onChange={e => changeN(Math.max(1, Math.min(16, +e.target.value || 1)))}
+                onKeyDown={e => { if (e.key === 'Enter' && !m.draw.isPending) m.draw.mutate(n) }} />
             </Field>
             <Button onClick={() => m.draw.mutate(n)} disabled={m.draw.isPending}>
               {m.draw.isPending ? <Spinner data-icon="inline-start" /> : <DicesIcon data-icon="inline-start" />}抽卡（消耗额度）
@@ -78,14 +98,10 @@ export function SpecView({ pid, sid }: { pid: string; sid: number }) {
           <div className="flex items-end gap-2">
             <Field className="w-[480px]">
               <FieldLabel htmlFor="import-path">本机图片路径（不消耗额度）</FieldLabel>
-              <Input id="import-path" placeholder="D:\...\raw.png" value={path} onChange={e => setPath(e.target.value)} />
+              <Input id="import-path" placeholder="D:\...\raw.png" value={path} onChange={e => setPath(e.target.value)}
+                onKeyDown={e => { if (e.key === 'Enter' && path && !m.importRaw.isPending) importNow() }} />
             </Field>
-            <Button variant="secondary" disabled={!path || m.importRaw.isPending}
-              onClick={() => {
-                const submitted = path
-                // Clear only if the user hasn't typed a new path while this import ran.
-                m.importRaw.mutate(submitted, { onSuccess: () => setPath(p => (p === submitted ? '' : p)) })
-              }}>
+            <Button variant="secondary" disabled={!path || m.importRaw.isPending} onClick={importNow}>
               {m.importRaw.isPending && <Spinner data-icon="inline-start" />}导入
             </Button>
           </div>

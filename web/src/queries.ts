@@ -40,6 +40,7 @@ export const useCharacter = (pid: string, cid: string) =>
   useQuery({
     queryKey: ['project', pid, 'character', cid],
     queryFn: () => api.character(pid, cid),
+    enabled: !!cid,
     refetchInterval: q => (q.state.data?.cells.some(c => c.status === 'drawing') ? 2000 : false),
   })
 

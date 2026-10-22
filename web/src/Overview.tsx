@@ -13,7 +13,14 @@ const DEFAULT_UNITY = 'D:\\Code_project\\PixelPipe\\spikes\\04-unity\\UnityTest\
 export function Overview({ pid }: { pid: string }) {
   const { data: cfg } = useProject(pid)
   const { exportUnity } = useProjectMutations(pid)
-  const [dir, setDir] = useState(DEFAULT_UNITY)
+  const key = `pp.unityDir.${pid}`
+  const [dir, setDir] = useState(() => {
+    try { return localStorage.getItem(key) || DEFAULT_UNITY } catch { return DEFAULT_UNITY }
+  })
+  const doExport = () => {
+    try { localStorage.setItem(key, dir) } catch { /* private mode */ }
+    exportUnity.mutate(dir)
+  }
 
   if (!cfg) return <Skeleton className="h-64 w-full max-w-3xl" />
   const rows: [string, string][] = [
@@ -60,12 +67,12 @@ export function Overview({ pid }: { pid: string }) {
           <Field>
             <FieldLabel htmlFor="unity-dir">Unity 项目里的 Assets 目录</FieldLabel>
             <div className="flex gap-2">
-              <Input id="unity-dir" value={dir} onChange={e => setDir(e.target.value)} />
-              <Button onClick={() => exportUnity.mutate(dir)} disabled={exportUnity.isPending}>
+              <Input id="unity-dir" value={dir} onChange={e => setDir(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && dir && !exportUnity.isPending) doExport() }} />
+              <Button onClick={doExport} disabled={!dir || exportUnity.isPending}>
                 <UploadIcon data-icon="inline-start" />导出
               </Button>
             </div>
-            <FieldDescription>每个角色一个子目录，已有的同名片段会被覆盖</FieldDescription>
+            <FieldDescription>每个角色一个子目录，已有的同名片段会被覆盖。路径会记在这台浏览器里。</FieldDescription>
           </Field>
           {exportUnity.data && (
             <ul className="flex flex-col gap-1 text-xs">
