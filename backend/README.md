@@ -21,3 +21,17 @@ uv run uvicorn pixelpipe.api:app --host 127.0.0.1 --port 8000
 | `api.py` | FastAPI routes under `/api/projects/{pid}/...` |
 
 Tests run against a temporary projects directory and stub image generation (no quota used).
+
+## Running without Codex (offline loop)
+
+```bash
+PIXELPIPE_FAKE_GENERATION=synthetic uv run uvicorn pixelpipe.api:app --host 127.0.0.1 --port 8000
+```
+
+Draws produce synthetic sheets (see `pixelpipe/fakegen.py`, handbook §22): the queue, conversion,
+gates, review, approve and Unity export all run for real; only the image source is fake.
+`PIXELPIPE_FAKE_PROFILE=good,merged` picks the quality of successive draws. To get real sheets
+into offline runs, record on a machine with Codex (`PIXELPIPE_RECORD_DIR=fixtures/runs`), commit
+the folder, then replay with `PIXELPIPE_FAKE_GENERATION=replay PIXELPIPE_REPLAY_DIR=fixtures/runs`.
+
+Web e2e on a machine with its own Chromium: `PW_CHROMIUM=/path/to/chromium npm run e2e` (in `web/`).

@@ -28,6 +28,8 @@ def main() -> None:
         shutil.copy(f, root / "characters" / f.name)
     os.environ["PIXELPIPE_PROJECTS"] = str(tmp)
     os.environ["PIXELPIPE_DISABLE_GENERATION"] = "1"  # e2e never spends real quota
+    os.environ["PIXELPIPE_FAKE_GENERATION"] = "synthetic"  # ...but the draw button works (offline sheets)
+    os.environ.setdefault("PIXELPIPE_FAKE_PROFILE", "good")  # deterministic keepers
     os.environ["PIXELPIPE_FAKE_AGENT"] = "1"  # deterministic bible drafts
     print(f"e2e projects dir: {tmp}", flush=True)
 

@@ -135,6 +135,8 @@ export interface Status {
   queue: number
   quota: { five_hour_pct: number | null; weekly_pct: number | null } | null
   reject_tags: string[]
+  /** image source behind the draw button: real Codex, offline simulator, or switched off */
+  generation: 'codex' | 'fake' | 'disabled'
 }
 
 export interface Generation { id: number; spec_id: number; status: string; error: string | null; created_at: string }

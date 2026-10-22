@@ -5,6 +5,7 @@ Run: uv run uvicorn pixelpipe.api:app --host 127.0.0.1 --port 8000
 """
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
@@ -12,7 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
-from . import config, generation
+from . import config, fakegen, generation
 from .workbench import REJECT_TAGS, get_workbench, queue_size
 
 app = FastAPI(title="PixelPipe", version="0.1.0")
@@ -39,7 +40,9 @@ def _call(fn, *args):
 # --- global ---------------------------------------------------------------------------
 @app.get("/api/status")
 def status():
-    return {"queue": queue_size(), "quota": generation.quota_snapshot(), "reject_tags": REJECT_TAGS}
+    # generation: which image source the draw button uses ("codex" = real, spends quota)
+    gen = "fake" if fakegen.enabled() else "disabled" if os.environ.get("PIXELPIPE_DISABLE_GENERATION") else "codex"
+    return {"queue": queue_size(), "quota": generation.quota_snapshot(), "reject_tags": REJECT_TAGS, "generation": gen}
 
 
 class NewProject(BaseModel):
