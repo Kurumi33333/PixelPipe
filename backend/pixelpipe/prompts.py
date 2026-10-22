@@ -19,7 +19,7 @@ DEFAULT_TEMPLATE = """{header}
 Image content: a pixel-art sprite sheet for a 2D game.
 - Character: {character}. Style: {style_tags}.
 - Never add: {forbidden}.
-- Animation: {clip_prompt}, {direction}, {frames} frames.{avoid}
+- Animation: {clip_prompt}, {direction}, {frames} frames.{avoid}{view}
 - Layout: a strict grid of {cols} columns x {rows} rows, all cells the same size. Frame order left-to-right, top row first. One character per cell, centered, feet on the same baseline in every cell, same size in every cell. Clear empty gap between cells.
 - Background: solid flat {chroma_name} {chroma_hex} everywhere, no gradient, no shadows on the ground, no text, no labels, no grid lines, no borders.
 - Image aspect: landscape, roughly {aspect}.
@@ -81,6 +81,7 @@ def compile_prompt(project: Project, character: dict, clip: dict, direction: str
     return template.format(
         header=HEADER,
         character=character_text(character),
+        view=("\n- Camera: " + project.art["view"]) if project.art.get("view") else "",
         avoid=("\n- Fix from the last review: " + "; ".join(avoid) + ".") if avoid else "",
         style_tags=project.art["style_tags"],
         forbidden=", ".join(bible.get("forbidden", [])) or "extra props, extra characters",

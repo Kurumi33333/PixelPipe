@@ -30,6 +30,19 @@ def test_prompt_is_fuzzy(client):
     assert not re.findall(r"\d+\s*px", prompt.replace("1px outline", ""))
 
 
+def test_prompt_carries_project_view(client):
+    s = _spec(client)
+    assert "- Camera: three-quarter top-down" in s["prompt"] and "not isometric" in s["prompt"]
+    # a project without `art.view` gets no camera line
+    from pixelpipe.config import load_project
+    from pixelpipe.prompts import compile_prompt
+
+    p = load_project("t_echo")
+    p.art.pop("view")
+    ch = {"name": "x", "bible": {"description": "x"}}
+    assert "Camera" not in compile_prompt(p, ch, p.clip_def("humanoid_main", "walk"), "s")
+
+
 def test_layout_follows_frame_count(client):
     from pixelpipe.config import load_project
 
