@@ -238,6 +238,20 @@ def approve(pid: str, cid: int):
     return _call(wb(pid).approve, cid)
 
 
+class Unapprove(BaseModel):
+    restore: int | None = None
+
+
+@app.post("/api/projects/{pid}/candidates/{cid}/unapprove")
+def unapprove(pid: str, cid: int, body: Unapprove = Unapprove()):
+    return _call(wb(pid).unapprove, cid, body.restore)
+
+
+@app.post("/api/projects/{pid}/candidates/{cid}/unreject")
+def unreject(pid: str, cid: int):
+    return _call(wb(pid).unreject, cid)
+
+
 @app.get("/api/projects/{pid}/candidates/{cid}/file/{name:path}")
 def candidate_file(pid: str, cid: int, name: str):
     """sheet.png, preview.gif, frames/NN.png or raw.png of one candidate."""

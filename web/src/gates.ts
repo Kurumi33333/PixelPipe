@@ -1,0 +1,59 @@
+// Plain-language reading of the gate details (backend imaging/gates.py). Only the numbers the
+// gates already report are used, so these stay in step with the thresholds without duplicating them.
+import { GATE_LABEL, type GateResult, type Report, type Verdict } from './api'
+
+const num = (g: GateResult, k: string) => (typeof g[k] === 'number' ? (g[k] as number) : undefined)
+
+function explain(key: string, g: GateResult): string {
+  switch (key) {
+    case 'G1_background': {
+      const border = num(g, 'border_key') ?? 1, std = num(g, 'bg_std') ?? 0, residue = num(g, 'residue') ?? 0
+      if (residue >= 0.002) return `格子之外有杂点（残留 ${(residue * 100).toFixed(2)}%），背景没抠干净`
+      if (std >= 12) return '背景色不均匀，渐变或有阴影，抠图不可靠'
+      if (border <= 0.99) return `画面边缘只有 ${(border * 100).toFixed(1)}% 是纯背景色，边缘有杂色`
+      return '背景需要看一眼'
+    }
+    case 'G2_layout': {
+      const sprites = num(g, 'sprites'), cells = num(g, 'cells'), touching = num(g, 'touching_edge') ?? 0
+      if (touching > 0) return `${touching} 个角色贴到了格子边缘，可能被截断`
+      if (sprites !== cells) return `识别到 ${sprites} 个角色，但只占了 ${cells} 个格子，有的格子里角色粘在一起或为空`
+      return `识别到 ${sprites} 个角色，数量和预期不符`
+    }
+    case 'G3_grid': {
+      const ns = num(g, 'non_square') ?? 0, spread = num(g, 'x_scale_spread') ?? 0
+      if (ns >= 0.02) return `像素块不是正方形（宽高差 ${(ns * 100).toFixed(1)}%），像素感被拉伸了`
+      return `各帧像素大小不一致（差 ${(spread * 100).toFixed(1)}%），帧之间缩放有差异`
+    }
+    case 'G4_baseline': {
+      const feet = num(g, 'feet_spread') ?? 0, head = num(g, 'head_x_spread') ?? 0
+      if (feet > 1) return `脚底高度在帧间抖动 ${feet}px，角色会上下跳`
+      return `头部左右晃动 ${head}px，角色会左右漂`
+    }
+    case 'G5_motion': {
+      const holds = (g.holds_after_position as number[] | undefined) ?? []
+      if (holds.length) return `第 ${holds.join('、')} 帧之后画面几乎没变化，像重复帧或停顿`
+      return `相邻帧变化过大（最大 ${num(g, 'max_step')}，平均 ${num(g, 'mean_step')}），动作不连贯`
+    }
+    case 'G5b_cycle':
+      return `左右脚没有形成完整一步（左右平衡 ${num(g, 'amp_balance')}），循环起来会单腿跳`
+    case 'G6_size': {
+      const h = num(g, 'native_height'), band = g.band as [number, number] | undefined
+      if (g.fits_class_cell === false) return '角色比这类资产的帧格还大，放不进去'
+      if (h != null && band) return h < band[0] ? `角色偏小（${h}px，应在 ${band[0]}–${band[1]}px）` : `角色偏大（${h}px，应在 ${band[0]}–${band[1]}px）`
+      return '身高不在范围内'
+    }
+    default:
+      return JSON.stringify(g)
+  }
+}
+
+export interface GateIssue { key: string; label: string; verdict: Verdict; text: string }
+
+/** Gates that did not pass, fail first, each with a sentence saying what is wrong. */
+export function gateIssues(r: Report | null | undefined): GateIssue[] {
+  if (!r?.gates) return []
+  return Object.entries(r.gates)
+    .filter(([, g]) => g.verdict === 'fail' || g.verdict === 'warn')
+    .map(([key, g]) => ({ key, label: GATE_LABEL[key] ?? key, verdict: g.verdict, text: explain(key, g) }))
+    .sort((a, b) => (a.verdict === b.verdict ? 0 : a.verdict === 'fail' ? -1 : 1))
+}

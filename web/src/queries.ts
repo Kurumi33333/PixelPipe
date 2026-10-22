@@ -2,6 +2,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from '@/components/ui/toast'
 import { api, type Candidate } from './api'
+import { setUndo } from './undo'
 
 export const qk = {
   status: ['status'] as const,
@@ -148,19 +149,33 @@ export function useSpecMutations(pid: string, sid: number) {
     onSuccess: () => { refresh(); toast.add({ title: '帧序已保存', type: 'success' }) },
     onError: e => { refresh(); onError(e) },
   })
+  const unreject = useMutation({ mutationFn: (cid: number) => api.unreject(pid, cid), onSettled: refresh, onError })
+  const unapprove = useMutation({
+    mutationFn: (v: { cid: number; restore?: number }) => api.unapprove(pid, v.cid, v.restore),
+    onSuccess: () => { refresh(); toast.add({ title: '已撤销采用', type: 'success' }) },
+    onError,
+  })
+  const withUndo = (title: string, undo: () => void, description?: string) => {
+    setUndo(undo)
+    toast.add({ title, description, type: 'success', actionProps: { children: '撤销 (U)', onClick: () => { setUndo(null); undo() } } })
+  }
   const reject = useMutation({
-    mutationFn: (v: { cid: number; reasons: string[] }) => api.reject(pid, v.cid, v.reasons),
+    mutationFn: (v: { cid: number; reasons: string[]; quiet?: boolean }) => api.reject(pid, v.cid, v.reasons),
     onMutate: v => patch(v.cid, c => ({ ...c, status: 'rejected', reject_reasons: v.reasons })),
+    onSuccess: (_d, v) => { if (!v.quiet) withUndo(`已淘汰 #${v.cid}`, () => unreject.mutate(v.cid)) },
     onSettled: refresh,
     onError,
   })
   const approve = useMutation({
     mutationFn: (cid: number) => api.approve(pid, cid),
-    onSuccess: r => { refresh(); toast.add({ title: '已采用并晋升', description: r.path, type: 'success' }) },
+    onSuccess: (r, cid) => {
+      refresh()
+      withUndo('已采用并晋升', () => unapprove.mutate({ cid, restore: r.replaced[0] }), r.path)
+    },
     onError,
   })
   const reprocess = useMutation({ mutationFn: (cid: number) => api.reprocess(pid, cid), onSettled: refresh, onError })
-  return { draw, importRaw, setOrder, reject, approve, reprocess }
+  return { draw, importRaw, setOrder, reject, approve, reprocess, unreject, unapprove, withUndo }
 }
 
 export function useCreateProject() {

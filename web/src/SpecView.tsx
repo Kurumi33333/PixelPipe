@@ -1,5 +1,5 @@
 import { Link, useNavigate } from '@tanstack/react-router'
-import { ChevronLeftIcon, DicesIcon, FileInputIcon, ImagesIcon } from 'lucide-react'
+import { ChevronLeftIcon, ColumnsIcon, DicesIcon, FileInputIcon, ImagesIcon, XIcon } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useState } from 'react'
 import { Badge } from '@/components/ui/badge'
@@ -14,6 +14,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { DIR_LABEL, type Candidate } from './api'
 import { CandidateCard } from './CandidateCard'
+import { CompareDialog } from './Compare'
 import { OrderEditor } from './OrderEditor'
 import { useCandidates, useCharacter, useCharacters, useGenerations, useSpec, useSpecMutations, useStatus } from './queries'
 import { specRoute } from './router'
@@ -39,6 +40,8 @@ export function SpecView({ pid, sid }: { pid: string; sid: number }) {
   }
   const [path, setPath] = useState('')
   const [hideRejected, setHideRejected] = useState(false)
+  const [sel, setSel] = useState<number[]>([])
+  const [comparing, setComparing] = useState(false)
 
   const importNow = () => {
     const submitted = path
@@ -52,6 +55,17 @@ export function SpecView({ pid, sid }: { pid: string; sid: number }) {
   const clipLabel = chDetail?.clip_labels[spec?.clip ?? ''] ?? spec?.clip
   const list = (cands ?? []).filter(c => !hideRejected || c.status !== 'rejected')
   const sorted = [...list].sort((a, b) => rank(a) - rank(b) || b.id - a.id)
+  const toggle = (id: number, on: boolean) => setSel(s => (on ? [...s, id] : s.filter(x => x !== id)))
+  const picked = sorted.filter(c => sel.includes(c.id))
+  // Batch reject: one toast, one undo for the whole group.
+  const rejectPicked = async () => {
+    const ids = picked.filter(c => c.status !== 'rejected' && c.status !== 'approved').map(c => c.id)
+    if (!ids.length) return
+    await Promise.all(ids.map(cid => m.reject.mutateAsync({ cid, reasons: [], quiet: true })))
+    setSel([])
+    m.withUndo(`已淘汰 ${ids.length} 张`, () => ids.forEach(cid => m.unreject.mutate(cid)))
+  }
+  const failing = sorted.filter(c => c.status === 'pending' && c.report?.overall === 'fail').map(c => c.id)
   const editing = cands?.find(c => c.id === edit) ?? null
   const setEdit = (cid?: number) => navigate({ to: '/p/$pid/spec/$sid', params: { pid, sid: String(sid) }, search: { edit: cid } })
 
@@ -116,6 +130,19 @@ export function SpecView({ pid, sid }: { pid: string; sid: number }) {
         <Label htmlFor="hide-rejected" className="text-xs text-muted-foreground">隐藏已淘汰</Label>
       </div>
 
+      <div className="flex flex-wrap items-center gap-2 text-sm" data-testid="batch-bar">
+        {picked.length > 0 ? (
+          <>
+            <span className="text-muted-foreground">已选 {picked.length} 张</span>
+            <Button size="sm" variant="secondary" disabled={picked.length < 2} onClick={() => setComparing(true)}><ColumnsIcon data-icon="inline-start" />并排对比</Button>
+            <Button size="sm" variant="ghost" className="text-fail" onClick={rejectPicked}><XIcon data-icon="inline-start" />批量淘汰</Button>
+            <Button size="sm" variant="ghost" onClick={() => setSel([])}>取消选择</Button>
+          </>
+        ) : failing.length > 0 ? (
+          <Button size="sm" variant="ghost" onClick={() => setSel(failing)}>选中全部「不通过」（{failing.length}）</Button>
+        ) : null}
+      </div>
+
       {!cands && <div className="flex gap-4">{[0, 1, 2].map(i => <Skeleton key={i} className="h-[420px] w-[260px]" />)}</div>}
       {cands && sorted.length === 0 && pending.length === 0 && (
         <Empty className="border">
@@ -139,11 +166,16 @@ export function SpecView({ pid, sid }: { pid: string; sid: number }) {
           {sorted.map(c => (
             <motion.div key={c.id} layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95 }}
               transition={{ type: 'spring', stiffness: 420, damping: 34 }}>
-              <CandidateCard pid={pid} cand={c} ms={ms} tags={status?.reject_tags ?? []} mutations={m} onEdit={() => setEdit(c.id)} />
+              <CandidateCard pid={pid} cand={c} ms={ms} tags={status?.reject_tags ?? []} mutations={m} onEdit={() => setEdit(c.id)} selected={sel.includes(c.id)} onSelect={on => toggle(c.id, on)} />
             </motion.div>
           ))}
         </AnimatePresence>
       </motion.div>
+
+      {comparing && (
+        <CompareDialog pid={pid} cands={picked} ms={ms} open onOpenChange={o => !o && setComparing(false)}
+          onApprove={cid => { setSel([]); m.approve.mutate(cid) }} />
+      )}
 
       {editing && (
         <OrderEditor pid={pid} cand={editing} ms={ms} open onOpenChange={o => !o && setEdit(undefined)}

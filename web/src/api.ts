@@ -188,7 +188,9 @@ export const api = {
   setOrder: (pid: string, cid: number, order: number[]) => req<Candidate>('PUT', `${P(pid)}/candidates/${cid}/order`, { order }),
   reject: (pid: string, cid: number, reasons: string[]) => req<Candidate>('POST', `${P(pid)}/candidates/${cid}/reject`, { reasons }),
   reprocess: (pid: string, cid: number) => req<Candidate>('POST', `${P(pid)}/candidates/${cid}/reprocess`),
-  approve: (pid: string, cid: number) => req<{ path: string }>('POST', `${P(pid)}/candidates/${cid}/approve`),
+  approve: (pid: string, cid: number) => req<{ path: string; replaced: number[] }>('POST', `${P(pid)}/candidates/${cid}/approve`),
+  unapprove: (pid: string, cid: number, restore?: number) => req<Candidate>('POST', `${P(pid)}/candidates/${cid}/unapprove`, { restore: restore ?? null }),
+  unreject: (pid: string, cid: number) => req<Candidate>('POST', `${P(pid)}/candidates/${cid}/unreject`),
   exportUnity: (pid: string, assets_dir: string) => req<{ written: string[]; skipped: string[] }>('POST', `${P(pid)}/export/unity`, { assets_dir }),
   file: (pid: string, cid: number, name: string, bust = '') => `${P(pid)}/candidates/${cid}/file/${name}${bust ? `?v=${bust}` : ''}`,
 }

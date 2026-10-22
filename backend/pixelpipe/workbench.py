@@ -383,8 +383,9 @@ class Workbench:
         spec = self.spec(cand["spec_id"])
         cdef = spec["clip_def"]
         # One approved asset per cell: a new pick puts the previous one back into review.
-        for prev in self.db.all("SELECT id FROM candidates WHERE spec_id = ? AND status = 'approved' AND id != ?", spec["id"], cid):
-            self.db.update("candidates", prev["id"], status="pending")
+        replaced = [prev["id"] for prev in self.db.all("SELECT id FROM candidates WHERE spec_id = ? AND status = 'approved' AND id != ?", spec["id"], cid)]
+        for prev in replaced:
+            self.db.update("candidates", prev, status="pending")
         dst = self.p.approved_dir / spec["character_id"] / f"{spec['clip']}_{spec['direction']}"
         if dst.exists():
             shutil.rmtree(dst)  # re-approval replaces the previous pick for this clip
@@ -409,7 +410,32 @@ class Workbench:
         aid = self.db.insert("assets", candidate_id=cid, spec_id=spec["id"], path=str(dst), approved_at=now())
         self.db.update("candidates", cid, status="approved")
         self.db.update("specs", spec["id"], status="approved")
-        return {"asset_id": aid, "path": str(dst), **asset}
+        return {"asset_id": aid, "path": str(dst), "replaced": replaced, **asset}
+
+    def unapprove(self, cid: int, restore: int | None = None) -> dict:
+        """Undo an approval: drop the promoted asset and put the candidate back into review.
+        `restore` re-approves the pick this one had replaced (approve() reports it as `replaced`)."""
+        cand = self.candidate(cid)
+        if cand["status"] != "approved":
+            raise ValueError("candidate is not approved")
+        spec = self.spec(cand["spec_id"])
+        dst = self.p.approved_dir / spec["character_id"] / f"{spec['clip']}_{spec['direction']}"
+        if dst.exists():
+            shutil.rmtree(dst)
+        with self.db.conn() as c:
+            c.execute("DELETE FROM assets WHERE candidate_id = ?", (cid,))
+        self.db.update("candidates", cid, status="pending")
+        self.db.update("specs", spec["id"], status="open")
+        if restore is not None:
+            self.approve(restore)
+        return self.candidate(cid)
+
+    def unreject(self, cid: int) -> dict:
+        cand = self.candidate(cid)
+        if cand["status"] != "rejected":
+            raise ValueError("candidate is not rejected")
+        self.db.update("candidates", cid, status="pending", reject_reasons=None)
+        return self.candidate(cid)
 
     # --- export --------------------------------------------------------------------------
     def export_unity(self, assets_dir: Path) -> dict:

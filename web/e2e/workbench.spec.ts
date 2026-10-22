@@ -208,6 +208,15 @@ test('closed loop with simulated generation: fill → queue → review inbox →
   const dragged = await handle.getAttribute('aria-valuenow')
   await page.reload()
   await expect(page.locator('[data-slot=resizable-handle]')).toHaveAttribute('aria-valuenow', dragged!) // remembered
+  // filters narrow the queue; U undoes the last approval and brings the card back
+  await page.getByRole('button', { name: '不通过' }).click()
+  await expect(page.getByText('没有符合筛选的候选')).toBeVisible()
+  await page.getByRole('button', { name: '清除筛选' }).click()
+  await expect(rc).toBeVisible()
+  await page.keyboard.press('a')
+  await expect(page.getByText('7 张待审')).toBeVisible()
+  await page.keyboard.press('u')
+  await expect(page.getByText('8 张待审')).toBeVisible()
   for (let i = 0; i < 2; i++) {
     await expect(rc.getByText('通过', { exact: true }).first()).toBeVisible()
     await expect(rc.getByRole('button', { name: /采用并淘汰同格其余 3 张/ })).toBeVisible()
@@ -217,6 +226,15 @@ test('closed loop with simulated generation: fill → queue → review inbox →
   await expect(page.getByText('收件箱是空的')).toBeVisible()
   await page.getByRole('link', { name: '芽芽' }).first().click()
   await expect(page.getByText('已采用 2 / 2')).toBeVisible()
+
+  // candidate wall: select two, compare side by side
+  await page.getByTestId('matrix-cell').first().click()
+  await page.getByRole('checkbox', { name: /选择 #/ }).nth(0).click()
+  await page.getByRole('checkbox', { name: /选择 #/ }).nth(1).click()
+  await page.getByRole('button', { name: '并排对比' }).click()
+  await expect(page.getByTestId('compare-cell')).toHaveCount(2)
+  await page.keyboard.press('Escape')
+  await page.goBack()
 
   // ⑤ export
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'pixelpipe-e2e-loop-'))
