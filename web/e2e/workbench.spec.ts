@@ -1,0 +1,199 @@
+import { expect, test, type Locator, type Page } from '@playwright/test'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+// Full review flow against the isolated e2e backend (no image generation, no quota).
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
+const BENCH = path.join(REPO, 'projects/echo/assets/approved/adventurer_bench/walk_s/source_raw.png')
+const FZ2 = path.join(REPO, 'projects/echo/assets/approved/adventurer_fz2/walk_s/source_raw.png')
+const HUMAN = '1,3,6,4,8,5,2,7'
+
+async function drag(page: Page, from: Locator, to: Locator) {
+  const a = (await from.boundingBox())!
+  const b = (await to.boundingBox())!
+  await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(a.x + a.width / 2 + 12, a.y + a.height / 2, { steps: 3 }) // pass the 4px activation distance
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 15 })
+  await page.mouse.up()
+  await page.waitForTimeout(350) // let the drop animation finish before the next drag
+}
+
+/** Drop a pool frame after the last slot (empty space in the order zone) = append. */
+async function dragToEnd(page: Page, from: Locator, dialog: Locator) {
+  const zone = (await dialog.getByTestId('order-zone').boundingBox())!
+  const slots = dialog.getByTestId('order-slot')
+  const n = await slots.count()
+  const last = n ? (await slots.nth(n - 1).boundingBox())! : null
+  const x = last ? Math.min(last.x + last.width + 30, zone.x + zone.width - 10) : zone.x + 40
+  const y = last ? last.y + last.height / 2 : zone.y + zone.height / 2
+  const a = (await from.boundingBox())!
+  await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(a.x + a.width / 2 + 12, a.y + a.height / 2, { steps: 3 })
+  await page.mouse.move(x, y, { steps: 15 })
+  await page.mouse.up()
+  await page.waitForTimeout(350) // let the drop animation finish before the next drag
+}
+
+const orderOf = (page: Page) =>
+  page.getByTestId('order-slot').evaluateAll(els => els.map(e => (e as HTMLElement).dataset.frame).join(','))
+
+const card = (page: Page, id: number) => page.locator('[data-slot=card]').filter({ has: page.getByText(`#${id}`, { exact: true }) })
+
+test('character flow: template → bible → matrix cell → import → order editor (dnd) → review inbox → anchor → export', async ({ page, request }) => {
+  await page.goto('/')
+  await expect(page).toHaveURL(/\/p\/e2e$/)
+  await expect(page.getByRole('heading', { name: 'E2E 测试项目' })).toBeVisible()
+
+  // new character from the "主要角色" template expands into a 16-cell matrix
+  await page.getByRole('button', { name: '新建角色' }).first().click()
+  const nc = page.getByRole('dialog')
+  await expect(nc.getByRole('radio', { name: /主要角色/ })).toHaveAttribute('aria-checked', 'true')
+  await nc.getByLabel('ID').fill('mage')
+  await nc.getByLabel('名称').fill('法师')
+  await nc.getByLabel(/一句话描述/).fill('young academy mage in a blue robe')
+  await nc.getByRole('button', { name: '创建角色' }).click()
+  await expect(page).toHaveURL(/\/p\/e2e\/c\/mage$/)
+  await expect(page.getByRole('heading', { name: /法师/ })).toBeVisible()
+  await expect(page.getByTestId('matrix-cell')).toHaveCount(16)
+  await expect(page.locator('[data-testid=matrix-cell][data-status=empty]')).toHaveCount(16)
+  await expect(page.getByText('已采用 0 / 16')).toBeVisible()
+
+  // ① bible: agent draft (fake agent in e2e), then confirm
+  await page.getByRole('button', { name: 'Agent 补全' }).click()
+  await expect(page.getByLabel('描述')).toHaveValue('法师: young academy mage in a blue robe')
+  await page.getByRole('button', { name: '确认设定' }).click()
+  await expect(page.getByText('已确认', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: /抽身份锚/ })).toBeEnabled()
+
+  // ② open the identity-anchor cell (walk · 正面) and import two existing sheets (no quota)
+  await page.getByRole('link', { name: '行走 · 正面：未开始' }).click()
+  await expect(page).toHaveURL(/\/p\/e2e\/spec\/\d+$/)
+  const sid = Number(page.url().split('/').pop())
+  await expect(page.getByRole('heading', { name: /walk · 南/ })).toBeVisible()
+
+  // import two existing sheets (no quota)
+  await page.getByRole('tab', { name: '导入已有的图' }).click()
+  for (const [i, p] of [BENCH, FZ2].entries()) {
+    await page.getByLabel('本机图片路径（不消耗额度）').fill(p)
+    await page.getByRole('button', { name: '导入', exact: true }).click()
+    await expect(card(page, i + 1)).toBeVisible()
+  }
+  await expect(card(page, 1).getByText('通过', { exact: true }).first()).toBeVisible()
+  await expect(card(page, 2).getByText('不通过', { exact: true }).first()).toBeVisible()
+  await expect(card(page, 1).getByTestId('pixel-player')).toBeVisible()
+
+  // order editor: deep link, clear, drag pool frames in, reorder, remove, save
+  await card(page, 1).getByRole('button', { name: '帧序' }).click()
+  await expect(page).toHaveURL(/edit=1/)
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('候选 #1 · 帧序')).toBeVisible()
+  await dialog.getByRole('button', { name: '清空' }).click()
+  expect(await orderOf(page)).toBe('')
+
+  const pool = (f: number) => dialog.locator(`[data-testid=pool-frame][data-frame="${f}"]`)
+  for (const f of HUMAN.split(',').map(Number)) await dragToEnd(page, pool(f), dialog)
+  expect(await orderOf(page)).toBe(HUMAN)
+
+  // reorder with the toolbar buttons (keyboard path: Tab to the button, Enter)
+  const slots = dialog.getByTestId('order-slot')
+  const btn = dialog.getByRole('button', { name: '左移第 8 位（帧 7）', exact: true })
+  await btn.focus()
+  await page.keyboard.press('Enter')
+  expect(await orderOf(page)).toBe('1,3,6,4,8,5,7,2')
+  for (let pos = 7; pos >= 2; pos--) await dialog.getByRole('button', { name: `左移第 ${pos} 位（帧 7）`, exact: true }).click({ force: true })
+  expect(await orderOf(page)).toBe('7,1,3,6,4,8,5,2')
+  for (let pos = 1; pos <= 7; pos++) await dialog.getByRole('button', { name: `右移第 ${pos} 位（帧 7）`, exact: true }).click({ force: true })
+  expect(await orderOf(page)).toBe(HUMAN)
+
+  // mouse drag within the order: first slot onto the third (sortable)
+  await drag(page, slots.nth(0), slots.nth(2))
+  expect(await orderOf(page)).toBe('3,6,1,4,8,5,2,7')
+  await drag(page, slots.nth(2), slots.nth(0))
+  expect(await orderOf(page)).toBe(HUMAN)
+
+  // click appends; dragging a slot back to the pool removes it; the x button removes too
+  await pool(5).click()
+  expect(await orderOf(page)).toBe(`${HUMAN},5`)
+  await drag(page, slots.last(), dialog.getByTestId('pool-zone'))
+  expect(await orderOf(page)).toBe(HUMAN)
+  await pool(5).click()
+  await slots.last().hover()
+  await dialog.getByRole('button', { name: '删除第 5 帧', exact: true }).last().click()
+  expect(await orderOf(page)).toBe(HUMAN)
+
+  await dialog.getByRole('button', { name: /保存帧序/ }).click()
+  await expect(dialog).toBeHidden()
+  await expect(page).not.toHaveURL(/edit=/)
+  const saved = await (await request.get(`http://127.0.0.1:8010/api/projects/e2e/specs/${sid}/candidates`)).json()
+  expect(saved.find((c: { id: number }) => c.id === 1).play_order.join(',')).toBe(HUMAN)
+
+  // ④ review inbox: best first; approve #1 as the identity anchor, reject #2 with a reason
+  await page.getByRole('link', { name: '审核收件箱' }).click()
+  await expect(page).toHaveURL(/\/p\/e2e\/review$/)
+  const rc = page.getByTestId('review-card')
+  await expect(rc.getByText('候选 #1 · 第 1 / 2 张')).toBeVisible()
+  await expect(rc.getByText('身份锚格')).toBeVisible()
+  await rc.getByRole('button', { name: '采用并设为身份锚' }).click()
+  await expect(rc.getByText('候选 #2 · 第 1 / 1 张')).toBeVisible()
+  await page.keyboard.press('r')
+  await rc.getByRole('button', { name: '比例不对' }).click()
+  await rc.getByRole('button', { name: '确认淘汰' }).click()
+  await expect(page.getByText('收件箱是空的')).toBeVisible()
+
+  // back on the character: 1/16, anchor cell approved; rejection reasons became rework hints
+  await page.getByRole('link', { name: '法师' }).first().click()
+  await expect(page).toHaveURL(/\/p\/e2e\/c\/mage$/)
+  await expect(page.getByText('已采用 1 / 16')).toBeVisible()
+  const anchorCell = page.getByRole('link', { name: '行走 · 正面：已采用' })
+  await expect(anchorCell).toHaveAttribute('data-status', 'approved')
+  await expect(anchorCell.getByTestId('pixel-player')).toBeVisible()
+  await expect(page.getByRole('button', { name: '填满 15 格（60 张）' })).toBeEnabled()
+  const spec = await (await request.get(`http://127.0.0.1:8010/api/projects/e2e/specs/${sid}`)).json()
+  expect(spec.prompt).toContain('Fix from the last review')
+
+  // export from the project overview
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'pixelpipe-e2e-unity-'))
+  await page.getByRole('link', { name: '概览' }).click()
+  await expect(page).toHaveURL(/\/p\/e2e$/)
+  await page.getByLabel('Unity 项目里的 Assets 目录').fill(out)
+  await page.getByRole('button', { name: '导出' }).click()
+  await expect(page.getByText(path.join(out, 'mage', 'walk_s.png'))).toBeVisible()
+  const manifest = JSON.parse(fs.readFileSync(path.join(out, 'mage', 'walk_s.pixelpipe.json'), 'utf-8'))
+  expect(manifest.cell).toEqual([64, 80])
+  expect(manifest.frames).toHaveLength(8)
+  fs.rmSync(out, { recursive: true, force: true })
+})
+
+test('command palette navigates and switches theme', async ({ page }) => {
+  await page.goto('/p/e2e')
+  await page.keyboard.press('Control+k')
+  const palette = page.getByRole('dialog')
+  await palette.getByPlaceholder('搜索角色、资产格、项目或操作…').fill('法师')
+  await palette.getByRole('option', { name: /^法师/ }).first().click()
+  await expect(page).toHaveURL(/\/p\/e2e\/c\/mage$/)
+
+  await page.keyboard.press('Control+k')
+  await page.getByRole('dialog').getByPlaceholder('搜索角色、资产格、项目或操作…').fill('审核')
+  await page.getByRole('option', { name: '审核收件箱' }).click()
+  await expect(page).toHaveURL(/\/p\/e2e\/review$/)
+
+  await page.keyboard.press('Control+k')
+  await page.getByRole('dialog').getByPlaceholder('搜索角色、资产格、项目或操作…').fill('暗色')
+  await page.getByRole('option', { name: '暗色' }).click()
+  await expect(page.locator('html')).toHaveClass(/dark/)
+  await page.reload()
+  await expect(page.locator('html')).toHaveClass(/dark/) // remembered
+})
+
+test('bad import path shows an error toast', async ({ page }) => {
+  await page.goto('/p/e2e/spec/1')
+  await page.getByRole('tab', { name: '导入已有的图' }).click()
+  await page.getByLabel('本机图片路径（不消耗额度）').fill('D:\\no\\such\\file.png')
+  await page.getByRole('button', { name: '导入', exact: true }).click()
+  await expect(page.getByText('操作失败')).toBeVisible()
+  await expect(page.getByText(/not a file/)).toBeVisible()
+})

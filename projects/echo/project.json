@@ -1,0 +1,70 @@
+{
+  "id": "echo",
+  "name": "异界回响 / PROJECT ECHO",
+  "schema_version": 1,
+  "description": "Pixel-art fantasy RPG: top-down exploration, side-view semi-auto tactical battles, creature collecting, life sim, Lovecraftian 'echo' anomalies.",
+  "art": {
+    "style_tags": "semi-chibi pixel art, cute, slightly big head but not super-deformed, crisp hard-edged pixels, limited palette, dark 1px outline, no anti-aliasing",
+    "tile_px": 32,
+    "ppu": 32,
+    "outline": "dark 1px",
+    "palette_colors": 32,
+    "reserved_colors": {
+      "echo": {"hint": "violet to magenta-purple with cyan-blue glow", "only_for": "echo-related assets"}
+    },
+    "concept_refs": "concept/"
+  },
+  "generation": {
+    "chroma_key": "#FF00FF",
+    "sheet_layout": [4, 2],
+    "canvas": [1536, 1024],
+    "prompt_template": "../../spikes/03-guided-gen/prompts_1e/walk_s_fuzzy.md",
+    "use_reference_image": false
+  },
+  "classes": {
+    "humanoid_adult": {"native_height_px": [60, 72], "cell": [64, 80], "pivot": "bottom_center"},
+    "humanoid_child": {"native_height_px": [44, 52], "cell": [64, 80], "pivot": "bottom_center"},
+    "humanoid_elder": {"native_height_px": [58, 68], "cell": [64, 80], "pivot": "bottom_center"},
+    "creature_small": {"native_height_px": [32, 64], "cell": [64, 64], "pivot": "bottom_center"},
+    "creature_medium": {"native_height_px": [64, 128], "cell": [128, 128], "pivot": "bottom_center"},
+    "creature_large": {"native_height_px": [128, 256], "cell": [256, 256], "pivot": "bottom_center"},
+    "flying": {"cell": [64, 64], "pivot": "center", "skip_gates": ["G4_baseline"]},
+    "echo_entity": {"pivot": "center", "skip_gates": ["G5_motion", "G5b_cycle"]},
+    "vfx": {"pivot": "center", "skip_gates": ["G4_baseline", "G5b_cycle", "G6_identity"]}
+  },
+  "animation_sets": {
+    "humanoid_main": [
+      {"clip": "idle", "label": "待机", "frames": 6, "ms": 160, "loop": true, "directions": ["s", "n", "e", "w"]},
+      {"clip": "walk", "label": "行走", "frames": 8, "ms": 120, "loop": true, "directions": ["s", "n", "e", "w"]},
+      {"clip": "run", "label": "跑步", "frames": 8, "ms": 80, "loop": true, "directions": ["s", "n", "e", "w"]},
+      {"clip": "battle_idle", "label": "战斗待机", "frames": 6, "ms": 160, "loop": true, "directions": ["e"]},
+      {"clip": "attack", "label": "普通攻击", "frames": 8, "ms": 90, "loop": false, "directions": ["e"]},
+      {"clip": "hurt", "label": "受击", "frames": 3, "ms": 100, "loop": false, "directions": ["e"]},
+      {"clip": "dash", "label": "冲刺", "frames": 4, "ms": 70, "loop": false, "directions": ["e"]}
+    ],
+    "creature_basic": [
+      {"clip": "idle", "label": "待机", "frames": 4, "ms": 180, "loop": true, "directions": ["e"], "mirror": ["w"]},
+      {"clip": "move", "label": "移动", "frames": 6, "ms": 110, "loop": true, "directions": ["e"], "mirror": ["w"]}
+    ]
+  },
+  "asset_templates": {
+    "main_character": {
+      "label": "主要角色",
+      "description": "主角和队友：探索 3 个动作 × 4 方向 + 战斗 4 个动作（静态头像以后加入）",
+      "asset_class": "humanoid_adult",
+      "animation_set": "humanoid_main",
+      "identity_anchor": {"clip": "walk", "direction": "s"},
+      "draws_per_cell": 4
+    },
+    "small_creature": {
+      "label": "小型生物",
+      "description": "可捕捉的小型生物：待机 + 移动，向右生成、向左镜像",
+      "asset_class": "creature_small",
+      "animation_set": "creature_basic",
+      "identity_anchor": {"clip": "idle", "direction": "e"},
+      "draws_per_cell": 4
+    }
+  },
+  "mirror_policy": "only when the design is left/right symmetric and a human confirms it",
+  "unity": {"version": "6000.3.26f1", "driver": "animator_controller"}
+}

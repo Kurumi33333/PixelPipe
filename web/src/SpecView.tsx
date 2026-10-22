@@ -1,0 +1,147 @@
+import { useNavigate } from '@tanstack/react-router'
+import { DicesIcon, FileInputIcon, ImagesIcon } from 'lucide-react'
+import { AnimatePresence, motion } from 'motion/react'
+import { useState } from 'react'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
+import { Field, FieldLabel } from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Spinner } from '@/components/ui/spinner'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { DIR_LABEL, type Candidate } from './api'
+import { CandidateCard } from './CandidateCard'
+import { OrderEditor } from './OrderEditor'
+import { useCandidates, useCharacters, useGenerations, useSpec, useSpecMutations, useStatus } from './queries'
+import { specRoute } from './router'
+
+/** One spec: gacha controls, candidate wall, order editor (deep-linkable via ?edit=). */
+export function SpecView({ pid, sid }: { pid: string; sid: number }) {
+  const navigate = useNavigate()
+  const { edit } = specRoute.useSearch()
+  const { data: spec } = useSpec(pid, sid)
+  const { data: chars = [] } = useCharacters(pid)
+  const { data: gens = [] } = useGenerations(pid)
+  const { data: status } = useStatus()
+  const pending = gens.filter(g => g.spec_id === sid && (g.status === 'queued' || g.status === 'running'))
+  const { data: cands } = useCandidates(pid, sid, pending.length > 0)
+  const m = useSpecMutations(pid, sid)
+
+  const [n, setN] = useState(4)
+  const [path, setPath] = useState('')
+  const [hideRejected, setHideRejected] = useState(false)
+
+  const ms = spec?.clip_def?.ms ?? 120
+  const ch = chars.find(c => c.id === spec?.character_id)
+  const list = (cands ?? []).filter(c => !hideRejected || c.status !== 'rejected')
+  const sorted = [...list].sort((a, b) => rank(a) - rank(b) || b.id - a.id)
+  const editing = cands?.find(c => c.id === edit) ?? null
+  const setEdit = (cid?: number) => navigate({ to: '/p/$pid/spec/$sid', params: { pid, sid: String(sid) }, search: { edit: cid } })
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-xl font-semibold">
+            {ch?.name ?? spec?.character_id} · {spec?.clip} · {DIR_LABEL[spec?.direction ?? ''] ?? spec?.direction}
+          </h1>
+          <p className="flex items-center gap-2 text-xs text-muted-foreground">
+            {spec?.clip_def?.frames} 帧 · 每帧 {ms}ms · {spec?.clip_def?.loop ? '循环' : '不循环'} · 候选 {cands?.length ?? 0}
+            {spec?.status === 'approved' && <Badge variant="secondary" className="bg-pass/15 text-pass">已有采用的资产</Badge>}
+            {pending.length > 0 && <span className="flex items-center gap-1 text-primary"><Spinner />生成中 {pending.length} 张（队列 {status?.queue ?? 0}）</span>}
+          </p>
+        </div>
+      </div>
+
+      <Tabs defaultValue="draw">
+        <TabsList>
+          <TabsTrigger value="draw"><DicesIcon data-icon="inline-start" />抽卡</TabsTrigger>
+          <TabsTrigger value="import"><FileInputIcon data-icon="inline-start" />导入已有的图</TabsTrigger>
+          <TabsTrigger value="prompt">Prompt</TabsTrigger>
+        </TabsList>
+        <TabsContent value="draw">
+          <div className="flex items-end gap-2">
+            <Field className="w-24">
+              <FieldLabel htmlFor="draw-n">抽几张</FieldLabel>
+              <Input id="draw-n" type="number" min={1} max={16} value={n} onChange={e => setN(Math.max(1, Math.min(16, +e.target.value || 1)))} />
+            </Field>
+            <Button onClick={() => m.draw.mutate(n)} disabled={m.draw.isPending}>
+              {m.draw.isPending ? <Spinner data-icon="inline-start" /> : <DicesIcon data-icon="inline-start" />}抽卡（消耗额度）
+            </Button>
+            <span className="pb-2 text-xs text-muted-foreground">每张约 1 分钟，所有项目共用一个队列</span>
+          </div>
+        </TabsContent>
+        <TabsContent value="import">
+          <div className="flex items-end gap-2">
+            <Field className="w-[480px]">
+              <FieldLabel htmlFor="import-path">本机图片路径（不消耗额度）</FieldLabel>
+              <Input id="import-path" placeholder="D:\...\raw.png" value={path} onChange={e => setPath(e.target.value)} />
+            </Field>
+            <Button variant="secondary" disabled={!path || m.importRaw.isPending}
+              onClick={() => {
+                const submitted = path
+                // Clear only if the user hasn't typed a new path while this import ran.
+                m.importRaw.mutate(submitted, { onSuccess: () => setPath(p => (p === submitted ? '' : p)) })
+              }}>
+              {m.importRaw.isPending && <Spinner data-icon="inline-start" />}导入
+            </Button>
+          </div>
+        </TabsContent>
+        <TabsContent value="prompt">
+          <pre className="max-h-72 overflow-auto rounded-md bg-card p-3 text-xs whitespace-pre-wrap text-muted-foreground">{spec?.prompt}</pre>
+        </TabsContent>
+      </Tabs>
+
+      <div className="flex items-center gap-2">
+        <Checkbox id="hide-rejected" checked={hideRejected} onCheckedChange={v => setHideRejected(v === true)} />
+        <Label htmlFor="hide-rejected" className="text-xs text-muted-foreground">隐藏已淘汰</Label>
+      </div>
+
+      {!cands && <div className="flex gap-4">{[0, 1, 2].map(i => <Skeleton key={i} className="h-[420px] w-[260px]" />)}</div>}
+      {cands && sorted.length === 0 && pending.length === 0 && (
+        <Empty className="border">
+          <EmptyHeader>
+            <EmptyMedia variant="icon"><ImagesIcon /></EmptyMedia>
+            <EmptyTitle>还没有候选</EmptyTitle>
+            <EmptyDescription>点"抽卡"，或者导入一张已有的图。</EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+      )}
+
+      <motion.div layout className="flex flex-wrap gap-4">
+        <AnimatePresence mode="popLayout">
+          {pending.map(g => (
+            <motion.div key={`g${g.id}`} layout initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.96 }}>
+              <Skeleton className="grid h-[420px] w-[260px] place-items-center text-xs text-muted-foreground">
+                <span className="flex items-center gap-2"><Spinner />生成 #{g.id} · {g.status === 'running' ? '进行中' : '排队中'}</span>
+              </Skeleton>
+            </motion.div>
+          ))}
+          {sorted.map(c => (
+            <motion.div key={c.id} layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95 }}
+              transition={{ type: 'spring', stiffness: 420, damping: 34 }}>
+              <CandidateCard pid={pid} cand={c} ms={ms} tags={status?.reject_tags ?? []} mutations={m} onEdit={() => setEdit(c.id)} />
+            </motion.div>
+          ))}
+        </AnimatePresence>
+      </motion.div>
+
+      {editing && (
+        <OrderEditor pid={pid} cand={editing} ms={ms} open onOpenChange={o => !o && setEdit(undefined)}
+          onSave={order => m.setOrder.mutate({ cid: editing.id, order }, { onSuccess: () => setEdit(undefined) })}
+          saving={m.setOrder.isPending} />
+      )}
+    </div>
+  )
+}
+
+/** Wall order: approved first, then pass / warn / fail pending, errors, rejected last. */
+function rank(c: Candidate) {
+  if (c.status === 'approved') return 0
+  if (c.status === 'rejected') return 9
+  if (c.status === 'error') return 8
+  return { pass: 1, warn: 2, fail: 3, skip: 4 }[c.report?.overall ?? 'skip'] ?? 5
+}

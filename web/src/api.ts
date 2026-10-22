@@ -1,0 +1,199 @@
+// Typed client for backend/pixelpipe/api.py. All project data is scoped by project id.
+
+export type Verdict = 'pass' | 'warn' | 'fail' | 'skip'
+
+export interface ProjectSummary { id: string; name: string; description: string }
+
+export interface ClipDef { clip: string; frames: number; ms: number; loop: boolean; directions: string[]; mirror?: string[] }
+
+export interface ProjectConfig {
+  id: string
+  name: string
+  art: { style_tags: string; tile_px: number; ppu: number; palette_colors: number }
+  generation: { chroma_key: string; sheet_layout: [number, number] }
+  classes: Record<string, { cell?: [number, number]; native_height_px?: [number, number]; pivot?: string }>
+  animation_sets: Record<string, ClipDef[]>
+}
+
+export interface Character {
+  id: string
+  name: string
+  asset_class: string
+  bible: { description?: string; animation_set?: string; forbidden?: string[] }
+}
+
+// --- asset templates / characters / matrix / review (§21) ---------------------------------
+export interface TemplateSlot { clip: string; label: string; direction: string }
+export interface AssetTemplate {
+  label: string
+  description: string
+  asset_class: string
+  animation_set: string
+  identity_anchor: { clip: string; direction: string }
+  draws_per_cell: number
+  slots: TemplateSlot[]
+}
+
+export interface Progress { approved: number; total: number; review: number; drawing: number }
+
+export interface CharacterSummary {
+  id: string
+  name: string
+  template: string | null
+  template_label: string | null
+  asset_class: string
+  bible_status: 'draft' | 'confirmed'
+  progress: Progress
+  anchor_candidate_id: number | null
+}
+
+export type CellStatus = 'empty' | 'drawing' | 'review' | 'rework' | 'approved'
+
+export interface Cell {
+  spec_id: number
+  clip: string
+  direction: string
+  status: CellStatus
+  pending_draws: number
+  to_review: number
+  rejected: number
+  candidates: number
+  show_candidate: { id: number; play_order: number[] | null; frames: number } | null
+  is_anchor: boolean
+}
+
+export interface CharacterBible {
+  id: string
+  name: string
+  template?: string
+  idea?: string
+  description?: string
+  key_features?: string[]
+  forbidden?: string[]
+  animation_set?: string
+}
+
+export interface CharacterDetail extends CharacterSummary {
+  bible: CharacterBible
+  cells: Cell[]
+  clip_labels: Record<string, string>
+  draws_per_cell: number
+  anchor_slot: { clip: string; direction: string } | null
+}
+
+export interface ReviewItem {
+  id: number
+  spec_id: number
+  report: Report
+  play_order: number[]
+  character_id: string
+  character_name: string
+  clip: string
+  direction: string
+}
+
+export interface Spec {
+  id: number
+  character_id: string
+  animation_set: string
+  clip: string
+  direction: string
+  status: 'open' | 'approved'
+  counts?: Record<string, number>
+  clip_def?: ClipDef
+  prompt?: string
+}
+
+export interface GateResult { verdict: Verdict; [k: string]: unknown }
+
+export interface Report {
+  overall?: Verdict
+  error?: string
+  gates?: Record<string, GateResult>
+  order?: {
+    order: number[]
+    steps: number[]
+    mean_step: number
+    max_step: number
+    cycle: { complete: boolean; amp_balance: number; dur_balance: number; sign_changes: number }
+  }
+  conversion?: { cell: [number, number]; block_px: [number, number]; native_sizes: [number, number][]; notes: string[] }
+}
+
+export interface Candidate {
+  id: number
+  generation_id: number
+  spec_id: number
+  status: 'pending' | 'rejected' | 'approved' | 'error'
+  report: Report | null
+  play_order: number[] | null
+  reject_reasons: string[] | null
+  created_at: string
+}
+
+export interface Status {
+  queue: number
+  quota: { five_hour_pct: number | null; weekly_pct: number | null } | null
+  reject_tags: string[]
+}
+
+export interface Generation { id: number; spec_id: number; status: string; error: string | null; created_at: string }
+
+async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
+  const r = await fetch(url, {
+    method,
+    headers: body ? { 'Content-Type': 'application/json' } : undefined,
+    body: body ? JSON.stringify(body) : undefined,
+  })
+  if (!r.ok) {
+    let msg = `${r.status} ${r.statusText}`
+    try { msg = (await r.json()).detail ?? msg } catch { /* keep status text */ }
+    throw new Error(msg)
+  }
+  return r.json() as Promise<T>
+}
+
+const P = (pid: string) => `/api/projects/${encodeURIComponent(pid)}`
+
+export const api = {
+  status: () => req<Status>('GET', '/api/status'),
+  projects: () => req<ProjectSummary[]>('GET', '/api/projects'),
+  createProject: (id: string, name: string, description = '') => req<{ id: string }>('POST', '/api/projects', { id, name, description }),
+  project: (pid: string) => req<ProjectConfig>('GET', P(pid)),
+  syncCharacters: (pid: string) => req<Character[]>('POST', `${P(pid)}/characters/sync`),
+  characters: (pid: string) => req<CharacterSummary[]>('GET', `${P(pid)}/characters`),
+  templates: (pid: string) => req<Record<string, AssetTemplate>>('GET', `${P(pid)}/templates`),
+  createCharacter: (pid: string, v: { id: string; name: string; template: string; idea: string }) =>
+    req<CharacterDetail>('POST', `${P(pid)}/characters`, v),
+  character: (pid: string, cid: string) => req<CharacterDetail>('GET', `${P(pid)}/characters/${cid}`),
+  updateBible: (pid: string, cid: string, fields: Partial<CharacterBible>, confirm: boolean) =>
+    req<CharacterDetail>('PUT', `${P(pid)}/characters/${cid}/bible`, { fields, confirm }),
+  draftBible: (pid: string, cid: string) => req<CharacterDetail>('POST', `${P(pid)}/characters/${cid}/bible/draft`),
+  fill: (pid: string, cid: string, v: { per_cell?: number; only_anchor?: boolean }) =>
+    req<{ cells: number; draws: number }>('POST', `${P(pid)}/characters/${cid}/fill`, v),
+  setAnchor: (pid: string, cid: string, candidate_id: number) =>
+    req<CharacterDetail>('POST', `${P(pid)}/characters/${cid}/anchor`, { candidate_id }),
+  review: (pid: string) => req<ReviewItem[]>('GET', `${P(pid)}/review`),
+  specs: (pid: string) => req<Spec[]>('GET', `${P(pid)}/specs`),
+  spec: (pid: string, sid: number) => req<Spec>('GET', `${P(pid)}/specs/${sid}`),
+  createSpec: (pid: string, character_id: string, clip: string, direction: string) =>
+    req<Spec>('POST', `${P(pid)}/specs`, { character_id, clip, direction }),
+  draw: (pid: string, sid: number, n: number) => req<{ generations: number[] }>('POST', `${P(pid)}/specs/${sid}/draw`, { n }),
+  importRaw: (pid: string, sid: number, path: string) => req<{ candidate: number }>('POST', `${P(pid)}/specs/${sid}/import`, { path }),
+  candidates: (pid: string, sid: number) => req<Candidate[]>('GET', `${P(pid)}/specs/${sid}/candidates`),
+  generations: (pid: string) => req<Generation[]>('GET', `${P(pid)}/generations`),
+  setOrder: (pid: string, cid: number, order: number[]) => req<Candidate>('PUT', `${P(pid)}/candidates/${cid}/order`, { order }),
+  reject: (pid: string, cid: number, reasons: string[]) => req<Candidate>('POST', `${P(pid)}/candidates/${cid}/reject`, { reasons }),
+  reprocess: (pid: string, cid: number) => req<Candidate>('POST', `${P(pid)}/candidates/${cid}/reprocess`),
+  approve: (pid: string, cid: number) => req<{ path: string }>('POST', `${P(pid)}/candidates/${cid}/approve`),
+  exportUnity: (pid: string, assets_dir: string) => req<{ written: string[]; skipped: string[] }>('POST', `${P(pid)}/export/unity`, { assets_dir }),
+  file: (pid: string, cid: number, name: string, bust = '') => `${P(pid)}/candidates/${cid}/file/${name}${bust ? `?v=${bust}` : ''}`,
+}
+
+export const DIR_LABEL: Record<string, string> = { s: '南（正面）', n: '北（背面）', e: '东（右）', w: '西（左）' }
+export const DIR_SHORT: Record<string, string> = { s: '正面', n: '背面', e: '右', w: '左' }
+export const CELL_LABEL: Record<CellStatus, string> = { empty: '未开始', drawing: '抽卡中', review: '待审', rework: '需返工', approved: '已采用' }
+export const GATE_LABEL: Record<string, string> = {
+  G1_background: '背景', G2_layout: '布局', G3_grid: '网格', G4_baseline: '脚底',
+  G5_motion: '流畅', G5b_cycle: '左右完整', G6_size: '身高',
+}

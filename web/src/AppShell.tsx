@@ -1,0 +1,90 @@
+// App shell: shadcn sidebar-07 (collapsible to icons) + inset page with a header
+// (sidebar trigger, breadcrumb, command palette button, theme toggle).
+import { Link, useMatchRoute, useNavigate, useParams } from '@tanstack/react-router'
+import { SearchIcon } from 'lucide-react'
+import { Fragment, useState, type ReactNode } from 'react'
+import { AppSidebar } from '@/components/app-sidebar'
+import { CommandMenu } from '@/components/command-menu'
+import { NewProjectDialog } from '@/components/new-project-dialog'
+import { NewCharacterDialog } from '@/components/new-character-dialog'
+import { ThemeToggle } from '@/components/theme-toggle'
+import {
+  Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator,
+} from '@/components/ui/breadcrumb'
+import { Button } from '@/components/ui/button'
+import { Kbd } from '@/components/ui/kbd'
+import { Separator } from '@/components/ui/separator'
+import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar'
+import { DIR_LABEL } from './api'
+import { useCharacters, useProjects, useSpecs } from './queries'
+
+export function AppShell({ pid, children }: { pid: string; children?: ReactNode }) {
+  const navigate = useNavigate()
+  const [cmdOpen, setCmdOpen] = useState(false)
+  const [newProject, setNewProject] = useState(false)
+  const [newChar, setNewChar] = useState(false)
+
+  return (
+    <SidebarProvider className="h-full">
+      <AppSidebar pid={pid} onNewProject={() => setNewProject(true)} onNewCharacter={() => setNewChar(true)} />
+      <SidebarInset className="min-w-0">
+        <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-2 border-b bg-background/80 px-4 backdrop-blur">
+          <SidebarTrigger className="-ml-1" />
+          <Separator orientation="vertical" className="mr-2 data-vertical:h-4 data-vertical:self-auto" />
+          <Crumbs pid={pid} />
+          <div className="ml-auto flex items-center gap-1">
+            <Button variant="outline" size="sm" className="w-56 justify-start text-muted-foreground" onClick={() => setCmdOpen(true)}>
+              <SearchIcon data-icon="inline-start" />搜索或执行…
+              <Kbd className="ml-auto">Ctrl K</Kbd>
+            </Button>
+            <ThemeToggle />
+          </div>
+        </header>
+        <div className="flex-1 p-6">{children}</div>
+      </SidebarInset>
+
+      <CommandMenu pid={pid} open={cmdOpen} onOpenChange={setCmdOpen}
+        onNewCharacter={() => setNewChar(true)} onNewProject={() => setNewProject(true)} />
+      {pid && <NewCharacterDialog pid={pid} open={newChar} onOpenChange={setNewChar} />}
+      <NewProjectDialog open={newProject} onOpenChange={setNewProject}
+        onCreated={id => { setNewProject(false); navigate({ to: '/p/$pid', params: { pid: id } }) }} />
+    </SidebarProvider>
+  )
+}
+
+function Crumbs({ pid }: { pid: string }) {
+  const params = useParams({ strict: false }) as { sid?: string; cid?: string }
+  const match = useMatchRoute()
+  const { data: projects = [] } = useProjects()
+  const { data: specs = [] } = useSpecs(pid)
+  const { data: chars = [] } = useCharacters(pid)
+  const project = projects.find(p => p.id === pid)
+  const spec = specs.find(s => String(s.id) === params.sid)
+  const cid = spec?.character_id ?? params.cid
+  const ch = cid ? chars.find(c => c.id === cid) : undefined
+
+  const items: { label: string; link?: 'project' | 'character' }[] = [{ label: project?.name ?? pid, link: 'project' }]
+  if (cid) items.push({ label: ch?.name ?? cid, link: 'character' })
+  if (spec) items.push({ label: `${spec.clip} · ${DIR_LABEL[spec.direction] ?? spec.direction}` })
+  if (match({ to: '/p/$pid/review', params: { pid } })) items.push({ label: '审核收件箱' })
+
+  if (!pid) return null
+  return (
+    <Breadcrumb className="min-w-0">
+      <BreadcrumbList className="flex-nowrap">
+        {items.map((it, i) => (
+          <Fragment key={i}>
+            {i > 0 && <BreadcrumbSeparator className="hidden md:block" />}
+            <BreadcrumbItem className={i < items.length - 1 ? 'hidden min-w-0 md:inline-flex [&>*]:truncate' : 'min-w-0 [&>*]:truncate'}>
+              {i === items.length - 1
+                ? <BreadcrumbPage>{it.label}</BreadcrumbPage>
+                : it.link === 'character' && cid
+                  ? <BreadcrumbLink render={<Link to="/p/$pid/c/$cid" params={{ pid, cid }} />}>{it.label}</BreadcrumbLink>
+                  : <BreadcrumbLink render={<Link to="/p/$pid" params={{ pid }} />}>{it.label}</BreadcrumbLink>}
+            </BreadcrumbItem>
+          </Fragment>
+        ))}
+      </BreadcrumbList>
+    </Breadcrumb>
+  )
+}

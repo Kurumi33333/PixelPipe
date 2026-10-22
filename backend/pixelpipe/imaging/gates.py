@@ -1,0 +1,192 @@
+"""Quality gates (handbook §14), ported from spikes/03-guided-gen/{gates,cycle_check}.py.
+
+Each gate returns (verdict, details) with verdict in pass / warn / fail. Thresholds come
+from the project's `gates` config; asset classes can skip gates (e.g. flyers skip G4).
+"""
+from __future__ import annotations
+
+import itertools
+
+import numpy as np
+from PIL import Image, ImageFilter
+
+from .convert import Conversion
+
+
+def _v(ok: bool, warn: bool = False) -> str:
+    return "pass" if ok else ("warn" if warn else "fail")
+
+
+# --- on the raw sheet -------------------------------------------------------------
+def g1_background(rgb: np.ndarray, bg: np.ndarray, boxes) -> tuple[str, dict]:
+    h, w = bg.shape
+    band = np.zeros((h, w), bool)
+    band[:12], band[-12:], band[:, :12], band[:, -12:] = True, True, True, True
+    border = float(bg[band].mean())
+    bg_std = float(rgb[bg].std(axis=0).mean()) if bg.any() else 0.0
+    outside = np.ones((h, w), bool)
+    for x0, y0, x1, y1 in boxes:
+        outside[max(y0 - 8, 0): y1 + 8, max(x0 - 8, 0): x1 + 8] = False
+    residue = float((~bg)[outside].mean())
+    ok = border > 0.99 and bg_std < 12 and residue < 0.002
+    return _v(ok, warn=border > 0.97), {"border_key": round(border, 4), "bg_std": round(bg_std, 2), "residue": round(residue, 5)}
+
+
+def g2_layout(shape, boxes, layout: tuple[int, int], expected: int) -> tuple[str, dict]:
+    h, w = shape[:2]
+    cols, rows = layout
+    cw, ch = w / cols, h / rows
+    cells, touching = set(), 0
+    for x0, y0, x1, y1 in boxes:
+        c, r = int(((x0 + x1) / 2) // cw), int(((y0 + y1) / 2) // ch)
+        cells.add((r, c))
+        if x0 < c * cw + 2 or x1 > (c + 1) * cw - 2 or y0 < r * ch + 2 or y1 > (r + 1) * ch - 2:
+            touching += 1
+    ok = len(boxes) == expected and len(cells) == expected and touching == 0
+    return _v(ok), {"sprites": len(boxes), "cells": len(cells), "touching_edge": touching}
+
+
+# --- on the conversion ---------------------------------------------------------------
+def g3_grid(conv: Conversion) -> tuple[str, dict]:
+    px, py = conv.block_px
+    non_square = abs(px - py) / px
+    sx = [(b[2] - b[0]) / n[0] for b, n in zip(conv.boxes, conv.native_sizes)]
+    spread = (max(sx) - min(sx)) / float(np.mean(sx))
+    return _v(non_square < 0.02 and spread < 0.05, warn=non_square < 0.05), {
+        "block_px": [round(px, 3), round(py, 3)], "non_square": round(non_square, 4), "x_scale_spread": round(spread, 4)}
+
+
+def g4_baseline(frames) -> tuple[str, dict]:
+    feet, heads = [], []
+    for f in frames:
+        a = f[..., 3] > 0
+        ys, xs = np.nonzero(a)
+        feet.append(int(ys.max()))
+        top = a[: ys.min() + max(1, int((ys.max() - ys.min()) * 0.3))]
+        heads.append(float(np.nonzero(top)[1].mean()))
+    fs, hs = max(feet) - min(feet), max(heads) - min(heads)
+    return _v(fs <= 1 and hs <= 2, warn=fs <= 2), {"feet_spread": fs, "head_x_spread": round(hs, 2)}
+
+
+def leg_signal(f: np.ndarray) -> np.ndarray:
+    img = Image.fromarray(f, "RGBA")
+    c = Image.new("RGBA", img.size, (0, 0, 0, 255))
+    c.alpha_composite(img)
+    return np.asarray(c.convert("L").crop((0, int(img.height * 0.62), img.width, img.height))
+                      .filter(ImageFilter.GaussianBlur(1.2))).astype(float)
+
+
+def step_matrix(frames) -> np.ndarray:
+    L = [leg_signal(f) for f in frames]
+    return np.array([[np.abs(a - b).mean() for b in L] for a in L])
+
+
+def _steps(D, order):
+    n = len(order)
+    return [float(D[order[i], order[(i + 1) % n]]) for i in range(n)]
+
+
+def side_signal(f: np.ndarray, y0f: float = 0.72, y1f: float = 1.0) -> float:
+    """Signed left/right lower-body asymmetry: which foot is forward (front views)."""
+    a = f[..., 3] > 0
+    ys, xs = np.nonzero(a)
+    top, bot = ys.min(), ys.max()
+    h = bot - top + 1
+    cx = np.median(xs[ys < top + h * 0.3])
+    band = a[int(top + h * y0f): int(top + h * y1f) + 1]
+    by, bx = np.nonzero(band)
+    left, right = by[bx < cx], by[bx >= cx]
+    return float(left.mean() - right.mean()) if len(left) and len(right) else 0.0
+
+
+def _sign_changes(v, eps):
+    s = [np.sign(x) for x in v if abs(x) > eps]
+    return sum(1 for i in range(len(s)) if s[i] != s[(i + 1) % len(s)]) if len(s) >= 2 else 0
+
+
+def cycle_complete(v, amp_min: float, dur_min: float) -> dict:
+    pos, neg = max(v), -min(v)
+    peak = max(pos, neg)
+    if peak <= 0:
+        return {"complete": False, "amp_balance": 0.0, "dur_balance": 0.0, "sign_changes": 0}
+    eps = 0.3 * peak
+    n_pos, n_neg = sum(x > eps for x in v), sum(x < -eps for x in v)
+    amp = min(pos, neg) / peak
+    dur = min(n_pos, n_neg) / max(n_pos, n_neg) if max(n_pos, n_neg) else 0.0
+    sc = _sign_changes(v, eps)
+    return {"complete": sc == 2 and amp >= amp_min and dur >= dur_min,
+            "amp_balance": round(amp, 3), "dur_balance": round(dur, 3), "sign_changes": sc}
+
+
+def suggest_order(frames, cfg: dict, use_cycle: bool = True, top_k: int = 200) -> dict:
+    """Smoothest cyclic order (frame 1 fixed); among the top_k smoothest, prefer one that
+    is a complete left/right cycle (handbook §14.3, G5b). Orders are 1-based."""
+    n = len(frames)
+    D = step_matrix(frames)
+    ranked = sorted(((0,) + p for p in itertools.permutations(range(1, n))),
+                    key=lambda o: (max(_steps(D, o)), sum(_steps(D, o))))
+    v = [side_signal(f) for f in frames]
+    chosen, cyc = ranked[0], None
+    if use_cycle:
+        for o in ranked[:top_k]:
+            c = cycle_complete([v[i] for i in o], cfg["cycle_amp_balance"], cfg["cycle_dur_balance"])
+            if c["complete"]:
+                chosen, cyc = o, c
+                break
+    if cyc is None:
+        cyc = cycle_complete([v[i] for i in chosen], cfg["cycle_amp_balance"], cfg["cycle_dur_balance"])
+    s = _steps(D, chosen)
+    return {"order": [i + 1 for i in chosen], "steps": [round(x, 1) for x in s],
+            "mean_step": round(float(np.mean(s)), 2), "max_step": round(max(s), 2), "cycle": cyc,
+            "original_steps": [round(x, 1) for x in _steps(D, list(range(n)))]}
+
+
+def g5_motion(order_info: dict, cfg: dict) -> tuple[str, dict]:
+    s = order_info["steps"]
+    smooth = np.mean(s) <= cfg["smooth_mean"] and max(s) <= cfg["smooth_max"] and min(s) >= cfg["hold_step"]
+    holds = [i + 1 for i, x in enumerate(s) if x < cfg["hold_step"]]
+    return _v(smooth, warn=not holds), {"mean_step": order_info["mean_step"], "max_step": order_info["max_step"], "holds_after_position": holds}
+
+
+def g5b_cycle(order_info: dict) -> tuple[str, dict]:
+    c = order_info["cycle"]
+    return _v(c["complete"], warn=c["amp_balance"] >= 0.6), c
+
+
+def g6_size(conv: Conversion, cls: dict) -> tuple[str, dict]:
+    """Native height inside the class band (pixel art is never rescaled)."""
+    heights = [h for _, h in conv.native_sizes]
+    med = int(np.median(heights))
+    band = cls.get("native_height_px")
+    if not band:
+        return "pass", {"native_height": med}
+    lo, hi = band
+    ok = lo <= med <= hi and conv.fits_class_cell
+    return _v(ok), {"native_height": med, "band": band, "fits_class_cell": conv.fits_class_cell}
+
+
+def run_all(sheet: Image.Image, conv: Conversion, project, cls: dict, layout, expected: int,
+            front_view: bool = True) -> dict:
+    """All gates for one candidate. Returns {'gates': {...}, 'order': {...}}."""
+    from .convert import chroma_mask
+
+    rgb = np.asarray(sheet.convert("RGB")).astype(int)
+    bg = chroma_mask(rgb, project.chroma_rgb())
+    cfg = project.gates
+    skip = set(cls.get("skip_gates", []))
+    order = suggest_order(conv.frames, cfg, use_cycle=front_view and "G5b_cycle" not in skip)
+    gates = {
+        "G1_background": g1_background(rgb, bg, conv.boxes),
+        "G2_layout": g2_layout(rgb.shape, conv.boxes, layout, expected),
+        "G3_grid": g3_grid(conv),
+        "G4_baseline": g4_baseline(conv.frames),
+        "G5_motion": g5_motion(order, cfg),
+        "G5b_cycle": g5b_cycle(order),
+        "G6_size": g6_size(conv, cls),
+    }
+    for k in list(gates):
+        if k in skip or (k == "G5b_cycle" and not front_view):
+            gates[k] = ("skip", {})
+    verdicts = [v for v, _ in gates.values()]
+    overall = "fail" if "fail" in verdicts else ("warn" if "warn" in verdicts else "pass")
+    return {"overall": overall, "gates": {k: {"verdict": v, **d} for k, (v, d) in gates.items()}, "order": order}
