@@ -131,3 +131,26 @@ def test_draw_uses_queue(client, monkeypatch):
         time.sleep(0.5)
     cands = client.get(f"/api/projects/t_echo/specs/{s['id']}/candidates").json()
     assert len(cands) == 2 and all(c["report"]["overall"] == "pass" for c in cands)
+
+
+def test_undo_approve_and_reject(client, tmp_projects):
+    s = _spec(client)
+    base = f"/api/projects/t_echo/candidates"
+    c1 = client.post(f"/api/projects/t_echo/specs/{s['id']}/import", json={"path": str(BENCH_RAW)}).json()["candidate"]
+    c2 = client.post(f"/api/projects/t_echo/specs/{s['id']}/import", json={"path": str(BENCH_RAW)}).json()["candidate"]
+    dst = tmp_projects / "t_echo" / "assets" / "approved" / "adventurer" / "walk_s"
+
+    assert client.post(f"{base}/{c1}/approve").json()["replaced"] == []
+    assert client.post(f"{base}/{c2}/approve").json()["replaced"] == [c1]
+    # undoing the second pick puts the first one back
+    assert client.post(f"{base}/{c2}/unapprove", json={"restore": c1}).json()["status"] == "pending"
+    status = {c["id"]: c["status"] for c in client.get(f"/api/projects/t_echo/specs/{s['id']}/candidates").json()}
+    assert status == {c1: "approved", c2: "pending"} and dst.exists()
+    # undoing the only pick removes the asset from disk
+    client.post(f"{base}/{c1}/unapprove")
+    assert not dst.exists()
+    assert client.post(f"{base}/{c1}/unapprove").status_code == 400
+
+    client.post(f"{base}/{c2}/reject", json={"reasons": ["手脚错位"]})
+    r = client.post(f"{base}/{c2}/unreject").json()
+    assert r["status"] == "pending" and not r["reject_reasons"]

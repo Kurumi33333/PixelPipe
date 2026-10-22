@@ -4,7 +4,8 @@ import { Badge } from '@/components/ui/badge'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
-import type { Verdict } from './api'
+import type { Report, Verdict } from './api'
+import { gateIssues } from './gates'
 
 const VERDICT_CLS: Record<Verdict, string> = {
   pass: 'bg-pass/15 text-pass',
@@ -44,5 +45,20 @@ export function Choice<T extends string>({ value, onChange, items, className, ar
         </SelectGroup>
       </SelectContent>
     </Select>
+  )
+}
+
+/** What is wrong with a candidate, one line per gate that did not pass. */
+export function GateIssues({ report, className }: { report: Report | null | undefined; className?: string }) {
+  const issues = gateIssues(report)
+  if (!issues.length) return null
+  return (
+    <ul className={cn('flex flex-col gap-0.5 text-[11px]', className)} data-testid="gate-issues">
+      {issues.map(i => (
+        <li key={i.key} className={i.verdict === 'fail' ? 'text-fail' : 'text-warn'}>
+          <span className="font-medium">{i.label}</span>：{i.text}
+        </li>
+      ))}
+    </ul>
   )
 }

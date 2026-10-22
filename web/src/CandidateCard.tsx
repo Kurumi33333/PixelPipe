@@ -8,18 +8,21 @@ import { Card, CardContent, CardFooter, CardHeader, CardTitle, CardAction } from
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { cn } from '@/lib/utils'
 import { GATE_LABEL, type Candidate, type Verdict } from './api'
-import { VERDICT_TEXT, VerdictBadge } from './common'
+import { Checkbox } from '@/components/ui/checkbox'
+import { GateIssues, VERDICT_TEXT, VerdictBadge } from './common'
 import { PixelPlayer, useFrames } from './pixel'
 import type { useSpecMutations } from './queries'
 
 /** One gacha candidate: looping preview, gates, approve / order / reject / reprocess. */
-export function CandidateCard({ pid, cand, ms, tags, mutations: m, onEdit }: {
+export function CandidateCard({ pid, cand, ms, tags, mutations: m, onEdit, selected, onSelect }: {
   pid: string
   cand: Candidate
   ms: number
   tags: string[]
   mutations: ReturnType<typeof useSpecMutations>
   onEdit: () => void
+  selected?: boolean
+  onSelect?: (v: boolean) => void
 }) {
   // Bust the image cache when the candidate is re-converted (its report changes).
   const frames = useFrames(pid, cand, String(cand.report?.order?.mean_step ?? ''))
@@ -31,9 +34,12 @@ export function CandidateCard({ pid, cand, ms, tags, mutations: m, onEdit }: {
   const height = r?.conversion ? median(r.conversion.native_sizes.map(s => s[1])) : null
 
   return (
-    <Card size="sm" className={cn('w-[260px] transition-opacity', cand.status === 'approved' && 'ring-2 ring-pass', cand.status === 'rejected' && 'opacity-50')}>
+    <Card size="sm" className={cn('w-[260px] transition-opacity', cand.status === 'approved' && 'ring-2 ring-pass', cand.status === 'rejected' && 'opacity-50', selected && 'ring-2 ring-primary')}>
       <CardHeader>
-        <CardTitle>#{cand.id}</CardTitle>
+        <CardTitle className="flex items-center gap-2">
+          {onSelect && <Checkbox checked={selected} onCheckedChange={v => onSelect(v === true)} aria-label={`选择 #${cand.id}`} />}
+          #{cand.id}
+        </CardTitle>
         <CardAction className="flex gap-1">
           {r?.overall && <VerdictBadge v={r.overall}>{VERDICT_TEXT[r.overall]}</VerdictBadge>}
           {cand.status === 'approved' && <Badge variant="secondary" className="bg-pass/20 text-pass">已采用</Badge>}
@@ -55,6 +61,7 @@ export function CandidateCard({ pid, cand, ms, tags, mutations: m, onEdit }: {
             ))}
           </div>
         )}
+        <GateIssues report={r} />
         {r?.order && (
           <p className="text-[11px] text-muted-foreground">
             步长 均 {r.order.mean_step} / 最大 {r.order.max_step} · 左右平衡 {r.order.cycle.amp_balance}
