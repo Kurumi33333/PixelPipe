@@ -1,0 +1,21 @@
+{
+  "asset_id": "adventurer_bench/walk_s",
+  "status": "approved",
+  "approved_by": "user",
+  "approved_at": "2026-10-22",
+  "note": "Benchmark walk cycle: the human-approved reference for smoothness, loop and proportions (handbook §14.3).",
+  "files": {
+    "sheet": "walk_s_sheet.png (8x1, playback order)",
+    "frames": "frames/walk_s_01..08.png (generation order, before reordering)",
+    "preview": "walk_s_preview.gif",
+    "source_raw": "source_raw.png (codex imagegen output, 1536x1024)"
+  },
+  "playback": {"order": [1, 3, 6, 4, 8, 5, 2, 7], "order_by": "human", "duration_ms": 120, "loop": true},
+  "cell": [44, 70],
+  "provenance": {
+    "spike": "Spike 1 sheet 2 + Spike 2 v3",
+    "prompt": "spikes/01-codex-imagegen/prompt.md",
+    "converter": "spikes/02-slice-pixelize/process_v2.py --grid uniform --colors 32",
+    "block_px": [5.42, 5.425]
+  }
+}

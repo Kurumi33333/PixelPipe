@@ -1,0 +1,11 @@
+{
+  "name": "PixelPipe.Importer.Editor",
+  "rootNamespace": "PixelPipe.Editor",
+  "references": [
+    "Unity.2D.Sprite.Editor"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "autoReferenced": true
+}

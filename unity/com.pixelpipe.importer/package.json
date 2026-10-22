@@ -1,0 +1,10 @@
+{
+  "name": "com.pixelpipe.importer",
+  "version": "0.1.0",
+  "displayName": "PixelPipe Importer",
+  "description": "Imports PixelPipe sprite sheets (<clip>.png + <clip>.pixelpipe.json): slices sprites, applies pixel-art import settings and builds AnimationClips.",
+  "unity": "6000.0",
+  "dependencies": {
+    "com.unity.2d.sprite": "1.0.0"
+  }
+}

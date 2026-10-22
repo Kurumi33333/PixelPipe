@@ -1,0 +1,25 @@
+{
+  "id": "adventurer_01",
+  "source": "proportions measured from the human-approved benchmark (spikes/02-slice-pixelize/out_v3, frame 1)",
+  "body": {
+    "build": "slim-average young teen; not chubby, not muscular, not lanky",
+    "height_native_px": 68,
+    "heads_tall": 2.6,
+    "head": {"height_px": 26, "width_px": 30, "note": "big chibi head, slightly wider than the shoulders"},
+    "shoulders_with_arms_px": 36,
+    "legs_together_px": 17,
+    "with_cape_px": 41
+  },
+  "look": {
+    "hair": "messy spiky brown hair, a few strands sticking up on top, bangs over the forehead",
+    "face": "large dark eyes, small simple mouth, calm expression",
+    "cape": "short red cape over both shoulders, hanging to about knee height, red scarf-like collar",
+    "torso": "brown leather tunic armor with one diagonal shoulder strap and a belt with a small square buckle",
+    "brooch": "small round gold brooch where the cape meets the strap",
+    "arms": "brown leather gloves, light tan sleeves",
+    "legs": "light tan trousers, brown leather boots",
+    "weapon": "short sword, grey blade, gold hilt, worn on the character's LEFT hip (viewer's right), always the same side"
+  },
+  "palette": "warm browns, tan, red cape, small gold accents, grey blade; ~16 colors; dark brown/black 1px outline",
+  "forbidden": ["hammer or mace", "shield", "hat or helmet", "extra weapons", "backpack"]
+}
