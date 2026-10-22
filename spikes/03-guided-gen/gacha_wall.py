@@ -18,7 +18,7 @@ from gates import leg_signal
 
 HERE = Path(__file__).parent
 PROCESS = HERE.parent / "02-slice-pixelize" / "process_v2.py"
-BENCH = HERE.parents[1] / "assets" / "approved" / "adventurer_bench" / "walk_s" / "walk_s_sheet.png"
+BENCH = HERE.parents[1] / "projects" / "echo" / "assets" / "approved" / "adventurer_bench" / "walk_s" / "walk_s_sheet.png"
 BG = (58, 64, 72, 255)
 
 

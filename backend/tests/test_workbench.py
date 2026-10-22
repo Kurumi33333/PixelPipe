@@ -1,0 +1,120 @@
+"""End-to-end: spec -> candidates (imported / stubbed draw) -> gates -> review -> promote -> export."""
+import json
+import shutil
+import time
+from pathlib import Path
+
+from conftest import BENCH_RAW, FZ2_RAW
+
+
+def _spec(client, pid="t_echo"):
+    client.post(f"/api/projects/{pid}/characters/sync")
+    r = client.post(f"/api/projects/{pid}/specs", json={"character_id": "adventurer", "clip": "walk", "direction": "s"})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_projects_listed(client):
+    ids = {p["id"] for p in client.get("/api/projects").json()}
+    assert {"t_echo", "t_other"} <= ids
+
+
+def test_prompt_is_fuzzy(client):
+    s = _spec(client)
+    prompt = s["prompt"]
+    assert "semi-chibi" in prompt and "walk cycle" in prompt and "facing the viewer" in prompt
+    assert "#FF00FF" in prompt and "Do NOT run any shell commands" in prompt
+    # No pixel sizes in the prompt (principle 8); "1px outline" is a style term, not a size.
+    import re
+
+    assert not re.findall(r"\d+\s*px", prompt.replace("1px outline", ""))
+
+
+def test_layout_follows_frame_count(client):
+    from pixelpipe.config import load_project
+
+    p = load_project("t_echo")
+    assert p.sheet_layout(8) == (4, 2) and p.sheet_layout(6) == (3, 2) and p.sheet_layout(3) == (3, 1)
+    client.post("/api/projects/t_echo/characters/sync")
+    idle = client.post("/api/projects/t_echo/specs", json={"character_id": "adventurer", "clip": "idle", "direction": "s"}).json()
+    assert "3 columns x 2 rows" in idle["prompt"] and "6 frames" in idle["prompt"]
+
+
+def test_bad_direction_rejected(client):
+    client.post("/api/projects/t_echo/characters/sync")
+    r = client.post("/api/projects/t_echo/specs", json={"character_id": "adventurer", "clip": "attack", "direction": "s"})
+    assert r.status_code == 400
+
+
+def test_benchmark_import_review_promote_export(client, tmp_projects):
+    s = _spec(client)
+    cid = client.post(f"/api/projects/t_echo/specs/{s['id']}/import", json={"path": str(BENCH_RAW)}).json()["candidate"]
+    cands = client.get(f"/api/projects/t_echo/specs/{s['id']}/candidates").json()
+    c = next(x for x in cands if x["id"] == cid)
+    gates = c["report"]["gates"]
+    assert c["report"]["overall"] == "pass", gates
+    assert c["report"]["conversion"]["cell"] == [64, 80]
+    assert len(c["play_order"]) == 8
+
+    for name in ("sheet.png", "preview.gif", "frames/01.png", "raw.png"):
+        assert client.get(f"/api/projects/t_echo/candidates/{cid}/file/{name}").status_code == 200
+    assert client.get(f"/api/projects/t_echo/candidates/{cid}/file/../../project.json").status_code == 404
+
+    human = [1, 3, 6, 4, 8, 5, 2, 7]
+    assert client.put(f"/api/projects/t_echo/candidates/{cid}/order", json={"order": human}).json()["play_order"] == human
+
+    a = client.post(f"/api/projects/t_echo/candidates/{cid}/approve").json()
+    dst = Path(a["path"])
+    assert dst == tmp_projects / "t_echo" / "assets" / "approved" / "adventurer" / "walk_s"
+    meta = json.loads((dst / "asset.json").read_text(encoding="utf-8"))
+    assert meta["playback"]["order"] == human and meta["cell"] == [64, 80]
+    assert (dst / "sheet.png").exists() and (dst / "source_raw.png").exists()
+
+    # A hand-curated asset in another format must be skipped, not crash the export.
+    legacy = tmp_projects / "t_echo" / "assets" / "approved" / "legacy" / "walk_s"
+    legacy.mkdir(parents=True)
+    (legacy / "asset.json").write_text('{"asset_id": "legacy/walk_s"}', encoding="utf-8")
+
+    unity = tmp_projects / "unity_assets"
+    res = client.post("/api/projects/t_echo/export/unity", json={"assets_dir": str(unity)}).json()
+    assert str(unity / "adventurer" / "walk_s.png") in res["written"]
+    assert str(Path("legacy") / "walk_s") in res["skipped"]
+    man = json.loads((unity / "adventurer" / "walk_s.pixelpipe.json").read_text())
+    assert man["cell"] == [64, 80] and man["ppu"] == 32 and man["pivot"] == [0.5, 0.0]
+    assert [f["rect"] for f in man["frames"]][1] == [64, 0, 64, 80]
+
+
+def test_oversized_candidate_fails_size_gate(client):
+    s = _spec(client)
+    cid = client.post(f"/api/projects/t_echo/specs/{s['id']}/import", json={"path": str(FZ2_RAW)}).json()["candidate"]
+    c = next(x for x in client.get(f"/api/projects/t_echo/specs/{s['id']}/candidates").json() if x["id"] == cid)
+    assert c["report"]["gates"]["G6_size"]["verdict"] == "fail"
+    assert client.post(f"/api/projects/t_echo/candidates/{cid}/reject", json={"reasons": ["比例不对"]}).json()["status"] == "rejected"
+
+
+def test_projects_are_isolated(client):
+    _spec(client, "t_echo")
+    assert client.get("/api/projects/t_other/specs").json() == []
+
+
+def test_draw_uses_queue(client, monkeypatch):
+    """Generation is stubbed (no Codex call, no quota)."""
+    from pixelpipe import generation
+
+    def fake_generate(prompt, images, run_dir, timeout, workdir):
+        run_dir.mkdir(parents=True, exist_ok=True)
+        shutil.copy(BENCH_RAW, run_dir / "raw_1.png")
+        return {"status": "done", "images": [str(run_dir / "raw_1.png")], "elapsed_s": 0.0}
+
+    monkeypatch.setattr(generation, "generate", fake_generate)
+    s = _spec(client)
+    gens = client.post(f"/api/projects/t_echo/specs/{s['id']}/draw", json={"n": 2}).json()["generations"]
+    assert len(gens) == 2
+    deadline = time.time() + 120
+    while time.time() < deadline:  # rows appear before conversion finishes; wait for reports
+        cs = client.get(f"/api/projects/t_echo/specs/{s['id']}/candidates").json()
+        if len(cs) == 2 and all(c["report"] for c in cs):
+            break
+        time.sleep(0.5)
+    cands = client.get(f"/api/projects/t_echo/specs/{s['id']}/candidates").json()
+    assert len(cands) == 2 and all(c["report"]["overall"] == "pass" for c in cands)

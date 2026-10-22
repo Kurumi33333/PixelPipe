@@ -1,0 +1,172 @@
+// Server state via TanStack Query. Query keys are always scoped by project id.
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { toast } from '@/components/ui/toast'
+import { api, type Candidate } from './api'
+
+export const qk = {
+  status: ['status'] as const,
+  projects: ['projects'] as const,
+  project: (pid: string) => ['project', pid] as const,
+  characters: (pid: string) => ['project', pid, 'characters'] as const,
+  specs: (pid: string) => ['project', pid, 'specs'] as const,
+  spec: (pid: string, sid: number) => ['project', pid, 'spec', sid] as const,
+  candidates: (pid: string, sid: number) => ['project', pid, 'spec', sid, 'candidates'] as const,
+  generations: (pid: string) => ['project', pid, 'generations'] as const,
+}
+
+export function errorText(e: unknown) {
+  return e instanceof Error ? e.message : String(e)
+}
+
+function onError(e: unknown) {
+  toast.add({ title: '操作失败', description: errorText(e), type: 'error' })
+}
+
+// --- queries ------------------------------------------------------------------------
+export const useStatus = () => useQuery({ queryKey: qk.status, queryFn: api.status, refetchInterval: 5000 })
+export const useProjects = () => useQuery({ queryKey: qk.projects, queryFn: api.projects })
+export const useProject = (pid: string) => useQuery({ queryKey: qk.project(pid), queryFn: () => api.project(pid) })
+/** Characters with matrix progress; polled while any of them has draws in flight. */
+export const useCharacters = (pid: string) =>
+  useQuery({
+    queryKey: qk.characters(pid),
+    queryFn: () => api.characters(pid),
+    refetchInterval: q => (q.state.data?.some(c => c.progress.drawing > 0) ? 3000 : false),
+  })
+export const useTemplates = (pid: string) => useQuery({ queryKey: ['project', pid, 'templates'], queryFn: () => api.templates(pid) })
+
+/** One character's asset matrix; polled while draws or conversions are running. */
+export const useCharacter = (pid: string, cid: string) =>
+  useQuery({
+    queryKey: ['project', pid, 'character', cid],
+    queryFn: () => api.character(pid, cid),
+    refetchInterval: q => (q.state.data?.cells.some(c => c.status === 'drawing') ? 2000 : false),
+  })
+
+/** Review inbox across characters. */
+export const useReview = (pid: string) =>
+  useQuery({ queryKey: ['project', pid, 'review'], queryFn: () => api.review(pid), refetchInterval: 5000 })
+
+export function useCharacterMutations(pid: string, cid: string) {
+  const qc = useQueryClient()
+  const refresh = () => qc.invalidateQueries({ queryKey: ['project', pid] })
+  const updateBible = useMutation({
+    mutationFn: (v: { fields: Parameters<typeof api.updateBible>[2]; confirm: boolean }) => api.updateBible(pid, cid, v.fields, v.confirm),
+    onSuccess: (_d, v) => { refresh(); toast.add({ title: v.confirm ? '设定已确认' : '设定已保存', type: 'success' }) },
+    onError,
+  })
+  const draftBible = useMutation({
+    mutationFn: () => api.draftBible(pid, cid),
+    onSuccess: () => { refresh(); toast.add({ title: 'Agent 已补全设定', description: '检查一下，没问题就点"确认设定"', type: 'success' }) },
+    onError,
+  })
+  const fill = useMutation({
+    mutationFn: (v: { per_cell?: number; only_anchor?: boolean }) => api.fill(pid, cid, v),
+    onSuccess: r => {
+      refresh()
+      toast.add({ title: r.draws ? `已加入队列：${r.cells} 格 × 抽卡 = ${r.draws} 张` : '没有需要抽卡的格子', description: r.draws ? '每张约 1 分钟，生成完会进入审核收件箱' : undefined, type: 'success' })
+    },
+    onError,
+  })
+  const setAnchor = useMutation({
+    mutationFn: (candidateId: number) => api.setAnchor(pid, cid, candidateId),
+    onSuccess: () => { refresh(); toast.add({ title: '已设为身份锚', type: 'success' }) },
+    onError,
+  })
+  return { updateBible, draftBible, fill, setAnchor }
+}
+
+export function useCreateCharacter(pid: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (v: { id: string; name: string; template: string; idea: string }) => api.createCharacter(pid, v),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['project', pid] }),
+    onError,
+  })
+}
+export const useSpecs = (pid: string) => useQuery({ queryKey: qk.specs(pid), queryFn: () => api.specs(pid) })
+export const useSpec = (pid: string, sid: number) => useQuery({ queryKey: qk.spec(pid, sid), queryFn: () => api.spec(pid, sid) })
+
+/** Generations, polled only while some are still queued or running. */
+export const useGenerations = (pid: string) =>
+  useQuery({
+    queryKey: qk.generations(pid),
+    queryFn: () => api.generations(pid),
+    refetchInterval: q => (q.state.data?.some(g => g.status === 'queued' || g.status === 'running') ? 2000 : false),
+  })
+
+/** Candidates of a spec; poll while conversions are in flight or draws are pending. */
+export function useCandidates(pid: string, sid: number, drawing: boolean) {
+  return useQuery({
+    queryKey: qk.candidates(pid, sid),
+    queryFn: () => api.candidates(pid, sid),
+    refetchInterval: q => (drawing || q.state.data?.some(c => c.report == null) ? 2000 : false),
+  })
+}
+
+// --- mutations ----------------------------------------------------------------------
+export function useProjectMutations(pid: string) {
+  const qc = useQueryClient()
+  const invalidateProject = () => qc.invalidateQueries({ queryKey: ['project', pid] })
+
+  const syncCharacters = useMutation({
+    mutationFn: () => api.syncCharacters(pid),
+    onSuccess: chars => { invalidateProject(); toast.add({ title: `已同步 ${chars.length} 个角色`, type: 'success' }) },
+    onError,
+  })
+  const createSpec = useMutation({
+    mutationFn: (v: { character_id: string; clip: string; direction: string }) => api.createSpec(pid, v.character_id, v.clip, v.direction),
+    onSuccess: invalidateProject,
+    onError,
+  })
+  const exportUnity = useMutation({
+    mutationFn: (dir: string) => api.exportUnity(pid, dir),
+    onSuccess: r => toast.add({ title: `已导出 ${r.written.length} 个片段`, description: r.skipped.length ? `跳过 ${r.skipped.length} 个非工作台格式的资产` : undefined, type: 'success' }),
+    onError,
+  })
+  return { syncCharacters, createSpec, exportUnity }
+}
+
+export function useSpecMutations(pid: string, sid: number) {
+  const qc = useQueryClient()
+  // Candidates, specs, matrices, progress and the review inbox all live under ['project', pid].
+  const refresh = () => qc.invalidateQueries({ queryKey: ['project', pid] })
+  // Optimistically patch one candidate in the wall, then refetch.
+  const patch = (cid: number, fn: (c: Candidate) => Candidate) =>
+    qc.setQueryData<Candidate[]>(qk.candidates(pid, sid), old => old?.map(c => (c.id === cid ? fn(c) : c)))
+
+  const draw = useMutation({
+    mutationFn: (n: number) => api.draw(pid, sid, n),
+    onSuccess: r => { refresh(); toast.add({ title: `已加入队列：${r.generations.length} 张`, description: '每张约 1 分钟，完成后会出现在候选墙上', type: 'success' }) },
+    onError,
+  })
+  const importRaw = useMutation({ mutationFn: (path: string) => api.importRaw(pid, sid, path), onSuccess: refresh, onError })
+  const setOrder = useMutation({
+    mutationFn: (v: { cid: number; order: number[] }) => api.setOrder(pid, v.cid, v.order),
+    onMutate: v => patch(v.cid, c => ({ ...c, play_order: v.order })),
+    onSuccess: () => { refresh(); toast.add({ title: '帧序已保存', type: 'success' }) },
+    onError: e => { refresh(); onError(e) },
+  })
+  const reject = useMutation({
+    mutationFn: (v: { cid: number; reasons: string[] }) => api.reject(pid, v.cid, v.reasons),
+    onMutate: v => patch(v.cid, c => ({ ...c, status: 'rejected', reject_reasons: v.reasons })),
+    onSettled: refresh,
+    onError,
+  })
+  const approve = useMutation({
+    mutationFn: (cid: number) => api.approve(pid, cid),
+    onSuccess: r => { refresh(); toast.add({ title: '已采用并晋升', description: r.path, type: 'success' }) },
+    onError,
+  })
+  const reprocess = useMutation({ mutationFn: (cid: number) => api.reprocess(pid, cid), onSettled: refresh, onError })
+  return { draw, importRaw, setOrder, reject, approve, reprocess }
+}
+
+export function useCreateProject() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (v: { id: string; name: string }) => api.createProject(v.id, v.name),
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk.projects }),
+    onError,
+  })
+}

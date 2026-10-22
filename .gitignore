@@ -1,6 +1,11 @@
 # Python
 __pycache__/
 *.pyc
+backend/.venv/
+backend/.pytest_cache/
+
+# Per-project local data (database, gacha runs, candidates): never versioned
+projects/*/local/
 
 # Only approved assets (assets/approved/) are versioned. Generation runs, gacha
 # candidates and conversion/preview outputs stay local: they are regenerable or

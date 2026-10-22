@@ -1,0 +1,430 @@
+"""Workbench service: specs -> gacha draws -> candidates -> approve/reject -> promote -> export.
+
+One Workbench per project (isolated store and folders). Image generation goes through
+one global serial queue because all projects share one Codex account and quota.
+"""
+from __future__ import annotations
+
+import json
+import queue
+import shutil
+import threading
+import traceback
+from pathlib import Path
+
+from PIL import Image
+
+from . import generation
+from .config import REPO_ROOT, Project, load_project
+from .imaging.convert import convert_sheet, preview_gif, sheet_image
+from .imaging.gates import run_all
+from . import agent
+from .prompts import compile_prompt, rework_hints
+from .store import Store, now
+
+REJECT_TAGS = ["不顺", "像踏步", "半步/单侧", "换人了", "比例不对", "道具错", "有残留", "其他"]
+
+
+# --- global generation queue ----------------------------------------------------------
+_jobs: "queue.Queue[tuple[str, int]]" = queue.Queue()
+_worker: threading.Thread | None = None
+_benches: dict[str, "Workbench"] = {}
+_lock = threading.Lock()
+
+
+def get_workbench(project_id: str) -> "Workbench":
+    with _lock:
+        if project_id not in _benches:
+            _benches[project_id] = Workbench(load_project(project_id))
+        return _benches[project_id]
+
+
+def _worker_loop() -> None:
+    while True:
+        project_id, gen_id = _jobs.get()
+        try:
+            get_workbench(project_id).run_generation(gen_id)
+        except Exception:  # keep the worker alive; the error is stored on the generation
+            traceback.print_exc()
+        finally:
+            _jobs.task_done()
+
+
+def _ensure_worker() -> None:
+    global _worker
+    if _worker is None or not _worker.is_alive():
+        _worker = threading.Thread(target=_worker_loop, name="pixelpipe-gen", daemon=True)
+        _worker.start()
+
+
+def queue_size() -> int:
+    return _jobs.qsize()
+
+
+class Workbench:
+    def __init__(self, project: Project):
+        self.p = project
+        self.db = Store(project)
+
+    # --- characters ------------------------------------------------------------------
+    def sync_characters(self) -> list[dict]:
+        """Load characters/<id>.json files of the project into the store."""
+        for f in sorted(self.p.characters_dir.glob("*.json")):
+            c = json.loads(f.read_text(encoding="utf-8"))
+            self.upsert_character(c)
+        return self.db.all("SELECT * FROM characters ORDER BY id")
+
+    def upsert_character(self, c: dict) -> None:
+        self.p.cls(c["asset_class"])  # validate
+        if self.db.one("SELECT id FROM characters WHERE id = ?", c["id"]):
+            self.db.update("characters", c["id"], name=c["name"], asset_class=c["asset_class"], bible=c, template=c.get("template"))
+        else:
+            self.db.insert("characters", id=c["id"], name=c["name"], asset_class=c["asset_class"], bible=c, template=c.get("template"))
+        if c.get("template"):
+            self._instantiate(c["id"])
+
+    # --- asset templates & matrix (§21) ---------------------------------------------------
+    def templates(self) -> dict:
+        out = {}
+        for tid, t in self.p.cfg.get("asset_templates", {}).items():
+            out[tid] = {**t, "slots": self._slots(t["animation_set"])}
+        return out
+
+    def _slots(self, animation_set: str) -> list[dict]:
+        return [{"clip": c["clip"], "label": c.get("label", c["clip"]), "direction": d}
+                for c in self.p.cfg["animation_sets"].get(animation_set, []) for d in c["directions"]]
+
+    def _instantiate(self, cid: str) -> None:
+        """Expand the character's template into one spec per (clip, direction) cell."""
+        ch = self.character(cid)
+        aset = ch["bible"].get("animation_set")
+        have = {(s["clip"], s["direction"]) for s in self.db.all("SELECT clip, direction FROM specs WHERE character_id = ?", cid)}
+        for slot in self._slots(aset):
+            if (slot["clip"], slot["direction"]) not in have:
+                self.db.insert("specs", character_id=cid, animation_set=aset, clip=slot["clip"], direction=slot["direction"], from_template=1)
+
+    def _write_character_file(self, cid: str) -> None:
+        ch = self.character(cid)
+        self.p.characters_dir.mkdir(parents=True, exist_ok=True)
+        (self.p.characters_dir / f"{cid}.json").write_text(json.dumps(ch["bible"], indent=2, ensure_ascii=False), encoding="utf-8")
+
+    def create_character(self, cid: str, name: str, template: str, idea: str = "") -> dict:
+        import re
+
+        if not re.fullmatch(r"[a-z0-9_]+", cid):
+            raise ValueError("character id must be lowercase letters, digits or underscores")
+        if self.db.one("SELECT id FROM characters WHERE id = ?", cid):
+            raise ValueError(f"character {cid!r} already exists")
+        t = self.p.cfg.get("asset_templates", {}).get(template)
+        if not t:
+            raise ValueError(f"unknown asset template {template!r}")
+        bible = {"id": cid, "name": name, "template": template, "asset_class": t["asset_class"],
+                 "animation_set": t["animation_set"], "idea": idea, "description": "", "key_features": [], "forbidden": []}
+        self.upsert_character(bible)
+        self._write_character_file(cid)
+        return self.character_detail(cid)
+
+    def update_bible(self, cid: str, fields: dict, confirm: bool = False) -> dict:
+        ch = self.character(cid)
+        bible = {**ch["bible"], **{k: v for k, v in fields.items() if k in ("name", "description", "key_features", "forbidden", "idea")}}
+        self.db.update("characters", cid, bible=bible, name=bible["name"],
+                       bible_status="confirmed" if confirm else ch["bible_status"])
+        self._write_character_file(cid)
+        return self.character_detail(cid)
+
+    def draft_bible(self, cid: str) -> dict:
+        """Agent fills description / key features / forbidden from the idea (status: draft)."""
+        ch = self.character(cid)
+        t = self.p.cfg.get("asset_templates", {}).get(ch["template"] or "", {})
+        draft = agent.draft_bible(self.p, ch, t, ch["bible"].get("idea", ""))
+        self.db.update("characters", cid, bible={**ch["bible"], **draft}, bible_status="draft")
+        self._write_character_file(cid)
+        return self.character_detail(cid)
+
+    def _cell(self, spec: dict, anchor_id: int | None) -> dict:
+        sid = spec["id"]
+        cands = self.db.all("SELECT id, status, report, play_order FROM candidates WHERE spec_id = ? ORDER BY id", sid)
+        gens = self.db.one("SELECT COUNT(*) n FROM generations WHERE spec_id = ? AND status IN ('queued','running')", sid)["n"]
+        approved = next((c for c in cands if c["status"] == "approved"), None)
+        reviewable = [c for c in cands if c["status"] == "pending" and c["report"] and "overall" in c["report"]]
+        rank = {"pass": 0, "warn": 1, "fail": 2}
+        reviewable.sort(key=lambda c: (rank.get(c["report"]["overall"], 3), c["report"]["order"]["mean_step"]))
+        if approved:
+            status = "approved"
+        elif gens or any(c["report"] is None for c in cands):
+            status = "drawing"
+        elif reviewable:
+            status = "review"
+        elif any(c["status"] in ("rejected", "error") for c in cands):
+            status = "rework"
+        else:
+            status = "empty"
+        show = approved or (reviewable[0] if reviewable else None)
+        return {
+            "spec_id": sid, "clip": spec["clip"], "direction": spec["direction"], "status": status,
+            "pending_draws": gens, "to_review": len(reviewable),
+            "rejected": sum(c["status"] == "rejected" for c in cands), "candidates": len(cands),
+            "show_candidate": show and {"id": show["id"], "play_order": show["play_order"],
+                                        "frames": len((show["report"] or {}).get("conversion", {}).get("native_sizes", []))},
+            "is_anchor": bool(approved and anchor_id and approved["id"] == anchor_id),
+        }
+
+    def character_detail(self, cid: str) -> dict:
+        ch = self.character(cid)
+        specs = self.db.all("SELECT * FROM specs WHERE character_id = ? ORDER BY id", cid)
+        cells = [self._cell(s, ch["anchor_candidate_id"]) for s in specs]
+        aset = ch["bible"].get("animation_set")
+        labels = {c["clip"]: c.get("label", c["clip"]) for c in self.p.cfg["animation_sets"].get(aset, [])}
+        t = self.p.cfg.get("asset_templates", {}).get(ch["template"] or "", {})
+        anchor = t.get("identity_anchor")
+        return {
+            **ch, "cells": cells, "clip_labels": labels, "template_label": t.get("label"),
+            "draws_per_cell": t.get("draws_per_cell", 4), "anchor_slot": anchor,
+            "progress": {"approved": sum(c["status"] == "approved" for c in cells), "total": len(cells),
+                         "review": sum(c["to_review"] for c in cells), "drawing": sum(c["pending_draws"] for c in cells)},
+        }
+
+    def list_characters(self) -> list[dict]:
+        out = []
+        for ch in self.db.all("SELECT id FROM characters ORDER BY created_at, id"):
+            d = self.character_detail(ch["id"])
+            out.append({k: d[k] for k in ("id", "name", "template", "template_label", "asset_class", "bible_status", "progress", "anchor_candidate_id")})
+        return out
+
+    def fill(self, cid: str, per_cell: int | None = None, only_anchor: bool = False) -> dict:
+        """Queue draws for every cell that has no approved asset, nothing in flight and
+        nothing waiting for review (§21.2 ④). `only_anchor` draws just the identity cell."""
+        d = self.character_detail(cid)
+        n = per_cell or d["draws_per_cell"]
+        cells = [c for c in d["cells"] if c["status"] in ("empty", "rework")]
+        if only_anchor and d["anchor_slot"]:
+            a = d["anchor_slot"]
+            cells = [c for c in d["cells"] if c["clip"] == a["clip"] and c["direction"] == a["direction"] and c["status"] in ("empty", "rework")]
+        gens = []
+        for c in cells:
+            gens += self.draw(c["spec_id"], n)
+        return {"cells": len(cells), "draws": len(gens), "generations": gens}
+
+    def set_anchor(self, cid: str, candidate_id: int) -> dict:
+        """The approved identity-anchor pick of this character (§21.2 ③)."""
+        cand = self.candidate(candidate_id)
+        spec = self.spec(cand["spec_id"])
+        if spec["character_id"] != cid:
+            raise ValueError("candidate belongs to another character")
+        if cand["status"] != "approved":
+            self.approve(candidate_id)
+        self.db.update("characters", cid, anchor_candidate_id=candidate_id)
+        return self.character_detail(cid)
+
+    def review_queue(self) -> list[dict]:
+        """Every converted, pending candidate across characters, best first per cell."""
+        rows = self.db.all(
+            "SELECT c.id, c.spec_id, c.report, c.play_order, c.created_at, s.character_id, s.clip, s.direction, ch.name AS character_name "
+            "FROM candidates c JOIN specs s ON s.id = c.spec_id JOIN characters ch ON ch.id = s.character_id "
+            "WHERE c.status = 'pending' AND c.report IS NOT NULL ORDER BY s.character_id, s.id, c.id")
+        rows = [r for r in rows if "overall" in (r["report"] or {})]
+        rank = {"pass": 0, "warn": 1, "fail": 2}
+        rows.sort(key=lambda r: (r["character_id"], r["spec_id"], rank.get(r["report"]["overall"], 3), (r["report"].get("order") or {}).get("mean_step", 99)))
+        return rows
+
+    def character(self, cid: str) -> dict:
+        c = self.db.one("SELECT * FROM characters WHERE id = ?", cid)
+        if not c:
+            raise KeyError(f"unknown character {cid!r}")
+        return c
+
+    # --- specs -------------------------------------------------------------------------
+    def create_spec(self, character_id: str, clip: str, direction: str) -> dict:
+        ch = self.character(character_id)
+        aset = ch["bible"].get("animation_set")
+        cdef = self.p.clip_def(aset, clip)
+        if direction not in cdef["directions"]:
+            raise ValueError(f"{clip!r} is not generated for direction {direction!r} ({cdef['directions']})")
+        sid = self.db.insert("specs", character_id=character_id, animation_set=aset, clip=clip, direction=direction)
+        return self.spec(sid)
+
+    def spec(self, sid: int) -> dict:
+        s = self.db.one("SELECT * FROM specs WHERE id = ?", sid)
+        if not s:
+            raise KeyError(f"unknown spec {sid}")
+        s["clip_def"] = self.p.clip_def(s["animation_set"], s["clip"])
+        reasons = [r for row in self.db.all("SELECT reject_reasons FROM candidates WHERE spec_id = ? AND status = 'rejected'", sid)
+                   for r in (row["reject_reasons"] or [])]
+        s["rework_hints"] = rework_hints(reasons)
+        s["prompt"] = compile_prompt(self.p, self.character(s["character_id"]), s["clip_def"], s["direction"], s["rework_hints"])
+        return s
+
+    def list_specs(self) -> list[dict]:
+        rows = self.db.all("SELECT * FROM specs ORDER BY id")
+        for r in rows:
+            r["counts"] = {x["status"]: x["n"] for x in self.db.all(
+                "SELECT status, COUNT(*) n FROM candidates WHERE spec_id = ? GROUP BY status", r["id"])}
+        return rows
+
+    # --- gacha -------------------------------------------------------------------------
+    def draw(self, spec_id: int, n: int) -> list[int]:
+        self.spec(spec_id)
+        ids = [self.db.insert("generations", spec_id=spec_id, status="queued") for _ in range(n)]
+        for gid in ids:
+            _jobs.put((self.p.id, gid))
+        _ensure_worker()
+        return ids
+
+    def run_generation(self, gen_id: int) -> None:
+        g = self.db.one("SELECT * FROM generations WHERE id = ?", gen_id)
+        spec = self.spec(g["spec_id"])
+        run_dir = self.p.runs_dir / f"gen_{gen_id:05d}"
+        self.db.update("generations", gen_id, status="running", run_dir=str(run_dir))
+        try:
+            meta = generation.generate(spec["prompt"], [], run_dir, self.p.gen["timeout_s"], REPO_ROOT)
+        except Exception as e:
+            self.db.update("generations", gen_id, status="failed", error=str(e))
+            return
+        self.db.update("generations", gen_id, status=meta["status"], meta=meta)
+        for raw in meta["images"]:
+            self._add_candidate(gen_id, spec["id"], Path(raw))
+
+    def import_raw(self, spec_id: int, raw: Path) -> int:
+        """Register an existing sheet as a candidate (no generation cost). For tests and
+        for sheets made outside the tool."""
+        self.spec(spec_id)
+        gid = self.db.insert("generations", spec_id=spec_id, status="imported")
+        run_dir = self.p.runs_dir / f"gen_{gid:05d}"
+        run_dir.mkdir(parents=True, exist_ok=True)
+        dst = run_dir / "raw_1.png"
+        shutil.copy(raw, dst)
+        self.db.update("generations", gid, run_dir=str(run_dir), meta={"source": str(raw), "images": [str(dst)]})
+        return self._add_candidate(gid, spec_id, dst)
+
+    def _add_candidate(self, gen_id: int, spec_id: int, raw: Path) -> int:
+        cid = self.db.insert("candidates", generation_id=gen_id, spec_id=spec_id, raw_path=str(raw))
+        try:
+            self.process_candidate(cid)
+        except Exception as e:
+            self.db.update("candidates", cid, status="error", report={"error": str(e)})
+        return cid
+
+    # --- conversion + gates ----------------------------------------------------------------
+    def process_candidate(self, cid: int) -> dict:
+        cand = self.candidate(cid)
+        spec = self.spec(cand["spec_id"])
+        ch = self.character(spec["character_id"])
+        cls = self.p.cls(ch["asset_class"])
+        cdef = spec["clip_def"]
+        layout = self.p.sheet_layout(cdef["frames"])
+        sheet = Image.open(cand["raw_path"])
+        conv = convert_sheet(sheet, self.p.chroma_rgb(), cdef["frames"], self.p.art["palette_colors"],
+                             tuple(cls["cell"]) if cls.get("cell") else None)
+        report = run_all(sheet, conv, self.p, cls, layout, cdef["frames"], front_view=spec["direction"] in ("s", "n"))
+        report["conversion"] = {"cell": conv.cell, "block_px": conv.block_px, "native_sizes": conv.native_sizes, "notes": conv.notes}
+
+        out = Path(cand["raw_path"]).parent / f"cand_{cid:05d}"
+        (out / "frames").mkdir(parents=True, exist_ok=True)
+        for i, f in enumerate(conv.frames, 1):
+            Image.fromarray(f, "RGBA").save(out / "frames" / f"{i:02d}.png")
+        order = report["order"]["order"]
+        self._render(out, conv.frames, order, cdef["ms"])
+        status = "pending" if cand["status"] == "error" else cand["status"]
+        self.db.update("candidates", cid, conv_dir=str(out), report=report, play_order=order, status=status)
+        return self.candidate(cid)
+
+    def _render(self, out: Path, frames, order, ms) -> None:
+        sheet_image(frames, order).save(out / "sheet.png")
+        preview_gif(frames, order, ms, out / "preview.gif")
+
+    def _frames(self, cand: dict):
+        import numpy as np
+
+        return [np.asarray(Image.open(p).convert("RGBA")) for p in sorted(Path(cand["conv_dir"], "frames").glob("*.png"))]
+
+    # --- review ------------------------------------------------------------------------
+    def candidate(self, cid: int) -> dict:
+        c = self.db.one("SELECT * FROM candidates WHERE id = ?", cid)
+        if not c:
+            raise KeyError(f"unknown candidate {cid}")
+        return c
+
+    def list_candidates(self, spec_id: int) -> list[dict]:
+        return self.db.all("SELECT * FROM candidates WHERE spec_id = ? ORDER BY id", spec_id)
+
+    def set_order(self, cid: int, order: list[int]) -> dict:
+        cand = self.candidate(cid)
+        frames = self._frames(cand)
+        # Any non-empty sequence of valid frame numbers: reorder, drop or repeat frames.
+        if not order or not set(order) <= set(range(1, len(frames) + 1)):
+            raise ValueError(f"order must use frame numbers 1..{len(frames)}")
+        spec = self.spec(cand["spec_id"])
+        self._render(Path(cand["conv_dir"]), frames, order, spec["clip_def"]["ms"])
+        self.db.update("candidates", cid, play_order=order)
+        return self.candidate(cid)
+
+    def reject(self, cid: int, reasons: list[str]) -> dict:
+        self.db.update("candidates", cid, status="rejected", reject_reasons=reasons)
+        return self.candidate(cid)
+
+    def approve(self, cid: int, approved_by: str = "user") -> dict:
+        """Promote a candidate into projects/<id>/assets/approved/<character>/<clip>_<dir>/ (§8.3)."""
+        cand = self.candidate(cid)
+        if cand["status"] == "error":
+            raise ValueError("cannot approve a candidate that failed conversion")
+        spec = self.spec(cand["spec_id"])
+        cdef = spec["clip_def"]
+        # One approved asset per cell: a new pick puts the previous one back into review.
+        for prev in self.db.all("SELECT id FROM candidates WHERE spec_id = ? AND status = 'approved' AND id != ?", spec["id"], cid):
+            self.db.update("candidates", prev["id"], status="pending")
+        dst = self.p.approved_dir / spec["character_id"] / f"{spec['clip']}_{spec['direction']}"
+        if dst.exists():
+            shutil.rmtree(dst)  # re-approval replaces the previous pick for this clip
+        (dst / "frames").mkdir(parents=True)
+        src = Path(cand["conv_dir"])
+        for f in (src / "frames").glob("*.png"):
+            shutil.copy(f, dst / "frames" / f.name)
+        shutil.copy(src / "sheet.png", dst / "sheet.png")
+        shutil.copy(src / "preview.gif", dst / "preview.gif")
+        shutil.copy(cand["raw_path"], dst / "source_raw.png")
+        rep = cand["report"]
+        asset = {
+            "asset_id": f"{spec['character_id']}/{spec['clip']}_{spec['direction']}",
+            "project": self.p.id, "status": "approved", "approved_by": approved_by, "approved_at": now(),
+            "character": spec["character_id"], "clip": spec["clip"], "direction": spec["direction"],
+            "playback": {"order": cand["play_order"], "duration_ms": cdef["ms"], "loop": cdef["loop"]},
+            "cell": rep["conversion"]["cell"],
+            "provenance": {"candidate_id": cid, "generation_id": cand["generation_id"], "prompt": spec["prompt"],
+                           "gates": {k: v["verdict"] for k, v in rep["gates"].items()}},
+        }
+        (dst / "asset.json").write_text(json.dumps(asset, indent=2, ensure_ascii=False), encoding="utf-8")
+        aid = self.db.insert("assets", candidate_id=cid, spec_id=spec["id"], path=str(dst), approved_at=now())
+        self.db.update("candidates", cid, status="approved")
+        self.db.update("specs", spec["id"], status="approved")
+        return {"asset_id": aid, "path": str(dst), **asset}
+
+    # --- export --------------------------------------------------------------------------
+    def export_unity(self, assets_dir: Path) -> dict:
+        """Write every approved clip as <clip>.png + <clip>.pixelpipe.json for the Unity
+        importer (unity/com.pixelpipe.importer). One folder per character. Assets not in
+        the workbench format (e.g. hand-curated spike assets) are skipped and reported."""
+        written, skipped = [], []
+        for a in sorted(self.p.approved_dir.glob("*/*/asset.json")):
+            meta = json.loads(a.read_text(encoding="utf-8"))
+            if not {"character", "clip", "direction"} <= meta.keys() or not (a.parent / "sheet.png").exists():
+                skipped.append(str(a.parent.relative_to(self.p.approved_dir)))
+                continue
+            sheet = Image.open(a.parent / "sheet.png")
+            n = len(meta["playback"]["order"])
+            cw, ch = sheet.width // n, sheet.height
+            clip = f"{meta['clip']}_{meta['direction']}"
+            cls = self.p.cls(self.character(meta["character"])["asset_class"])
+            pivot = [0.5, 0.5] if cls.get("pivot") == "center" else [(cw // 2) / cw, 0.0]
+            out = Path(assets_dir) / meta["character"]
+            out.mkdir(parents=True, exist_ok=True)
+            sheet.save(out / f"{clip}.png")
+            manifest = {
+                "pixelpipe_version": 1, "character": meta["character"], "clip": clip, "texture": f"{clip}.png",
+                "cell": [cw, ch], "ppu": self.p.art["ppu"], "pivot": pivot, "loop": meta["playback"]["loop"],
+                "source": meta["asset_id"],
+                "frames": [{"name": f"{clip}_{i:02d}", "rect": [i * cw, 0, cw, ch], "duration_ms": meta["playback"]["duration_ms"]}
+                           for i in range(n)],
+            }
+            (out / f"{clip}.pixelpipe.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+            written.append(str(out / f"{clip}.png"))
+        return {"written": written, "skipped": skipped}
