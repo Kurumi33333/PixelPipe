@@ -57,7 +57,7 @@ export function ReviewPage({ pid }: { pid: string }) {
           <h1 className="text-xl font-semibold">审核收件箱</h1>
           <p className="text-sm text-muted-foreground">{items.length} 张待审 · 按 Gate 结果排序，最好的在前</p>
         </div>
-        <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+        <p className="flex max-w-full flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">
           <Kbd>A</Kbd>采用 <Kbd>R</Kbd>淘汰 <Kbd>E</Kbd>帧序 <Kbd>J</Kbd><Kbd>K</Kbd>切换 <Kbd>⇧A</Kbd>采用并淘汰同格其余
         </p>
       </div>
@@ -91,7 +91,7 @@ function QueueList({ items, current, onPick }: { items: ReviewItem[]; current: n
         {items.map(i => (
           <button key={i.id} type="button" onClick={() => onPick(i.id)}
             className={cn('flex items-center justify-between rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent', i.id === current && 'bg-accent')}>
-            <span className="truncate">{i.character_name} · {i.clip} · {DIR_SHORT[i.direction] ?? i.direction}</span>
+            <span className="truncate">{i.character_name} · {i.clip_label} · {DIR_SHORT[i.direction] ?? i.direction}</span>
             {i.report.overall && <VerdictBadge v={i.report.overall}>{VERDICT_TEXT[i.report.overall]}</VerdictBadge>}
           </button>
         ))}
@@ -164,7 +164,7 @@ function ReviewCard({ pid, item, siblings, pos, total, onPrev, onNext, onDone }:
         </CardAction>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
-        <div className="grid min-h-[300px] place-items-center rounded-lg bg-stage">
+        <div className="grid min-h-[360px] place-items-center overflow-visible rounded-lg bg-stage py-6">
           {frames.length ? <PixelPlayer frames={frames} order={item.play_order} ms={120} zoom={4} /> : <span className="text-white/50">…</span>}
         </div>
         {r.gates && (

@@ -223,6 +223,13 @@ class Workbench:
             "FROM candidates c JOIN specs s ON s.id = c.spec_id JOIN characters ch ON ch.id = s.character_id "
             "WHERE c.status = 'pending' AND c.report IS NOT NULL ORDER BY s.character_id, s.id, c.id")
         rows = [r for r in rows if "overall" in (r["report"] or {})]
+        labels: dict[str, dict] = {}
+        for r in rows:
+            ch = labels.get(r["character_id"])
+            if ch is None:
+                aset = (self.character(r["character_id"])["bible"] or {}).get("animation_set")
+                ch = labels[r["character_id"]] = {c["clip"]: c.get("label", c["clip"]) for c in self.p.cfg["animation_sets"].get(aset, [])}
+            r["clip_label"] = ch.get(r["clip"], r["clip"])
         rank = {"pass": 0, "warn": 1, "fail": 2}
         rows.sort(key=lambda r: (r["character_id"], r["spec_id"], rank.get(r["report"]["overall"], 3), (r["report"].get("order") or {}).get("mean_step", 99)))
         return rows

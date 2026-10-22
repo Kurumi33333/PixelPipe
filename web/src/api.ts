@@ -89,6 +89,7 @@ export interface ReviewItem {
   character_id: string
   character_name: string
   clip: string
+  clip_label: string
   direction: string
 }
 
