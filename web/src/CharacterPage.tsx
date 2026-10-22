@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
+import { Kbd } from '@/components/ui/kbd'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Spinner } from '@/components/ui/spinner'
 import { Textarea } from '@/components/ui/textarea'
@@ -99,17 +100,31 @@ function BibleCard({ pid, ch, active }: { pid: string; ch: CharacterDetail; acti
     forbidden: forb.split(/[,，\n]/).map(s => s.trim()).filter(Boolean),
   })
   const confirmed = ch.bible_status === 'confirmed'
+  const dirty = desc.trim() !== (b.description ?? '').trim()
+    || feats !== (b.key_features ?? []).join('\n')
+    || forb !== (b.forbidden ?? []).join(', ')
+  const confirmNow = () => { if (desc.trim() && !m.updateBible.isPending) m.updateBible.mutate({ fields: fields(), confirm: true }) }
+  // Agent 补全 replaces the saved draft: don't throw away unsaved typing without asking.
+  const draft = () => {
+    if (dirty && !window.confirm('有未保存的修改，Agent 补全会覆盖它们。继续吗？')) return
+    m.draftBible.mutate()
+  }
+  // Ctrl/⌘+Enter confirms from inside any of the fields.
+  const onFieldKey = (e: React.KeyboardEvent) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); confirmNow() } }
 
   return (
     <Card className={cn(active && 'ring-2 ring-primary')}>
       <CardHeader>
         <CardTitle>① 角色设定</CardTitle>
         <CardDescription>每次生图都会带上这段设定。只写风格和关键特征，不写像素尺寸。</CardDescription>
-        <CardAction>{confirmed ? <Badge variant="secondary" className="bg-pass/15 text-pass">已确认</Badge> : <Badge variant="outline">草稿</Badge>}</CardAction>
+        <CardAction className="flex items-center gap-1">
+          {dirty && <Badge variant="outline" className="text-warn">未保存</Badge>}
+          {confirmed ? <Badge variant="secondary" className="bg-pass/15 text-pass">已确认</Badge> : <Badge variant="outline">草稿</Badge>}
+        </CardAction>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         {b.idea && <p className="rounded-md bg-muted px-2 py-1.5 text-xs text-muted-foreground">想法：{b.idea}</p>}
-        <FieldGroup className="gap-3">
+        <FieldGroup className="gap-3" onKeyDown={onFieldKey}>
           <Field>
             <FieldLabel htmlFor="bible-desc">描述</FieldLabel>
             <Textarea id="bible-desc" rows={2} value={desc} onChange={e => setDesc(e.target.value)} placeholder="a young academy mage in a blue hooded robe" />
@@ -125,12 +140,12 @@ function BibleCard({ pid, ch, active }: { pid: string; ch: CharacterDetail; acti
           </Field>
         </FieldGroup>
         <div className="flex flex-wrap gap-2">
-          <Button variant="secondary" onClick={() => m.draftBible.mutate()} disabled={m.draftBible.isPending}>
+          <Button variant="secondary" onClick={draft} disabled={m.draftBible.isPending}>
             {m.draftBible.isPending ? <Spinner data-icon="inline-start" /> : <WandSparklesIcon data-icon="inline-start" />}Agent 补全
           </Button>
-          <Button variant="ghost" onClick={() => m.updateBible.mutate({ fields: fields(), confirm: false })}>保存</Button>
-          <Button onClick={() => m.updateBible.mutate({ fields: fields(), confirm: true })} disabled={!desc.trim()}>
-            <CheckIcon data-icon="inline-start" />确认设定
+          <Button variant="ghost" onClick={() => m.updateBible.mutate({ fields: fields(), confirm: false })} disabled={!dirty}>保存</Button>
+          <Button onClick={confirmNow} disabled={!desc.trim() || (confirmed && !dirty)}>
+            <CheckIcon data-icon="inline-start" />确认设定 <Kbd>Ctrl</Kbd><Kbd>↵</Kbd>
           </Button>
         </div>
       </CardContent>
