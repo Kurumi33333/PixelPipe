@@ -9,7 +9,15 @@ export default defineConfig({
   workers: 1,
   reporter: [['list']],
   use: { baseURL: 'http://127.0.0.1:5174', viewport: { width: 1440, height: 960 }, trace: 'retain-on-failure' },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 960 } } }],
+  projects: [{
+    name: 'chromium',
+    use: {
+      ...devices['Desktop Chrome'],
+      viewport: { width: 1440, height: 960 },
+      // sandboxed/CI machines with a preinstalled Chromium: PW_CHROMIUM=/path/to/chromium
+      ...(process.env.PW_CHROMIUM ? { launchOptions: { executablePath: process.env.PW_CHROMIUM } } : {}),
+    },
+  }],
   webServer: [
     {
       command: 'uv run --directory ../backend python scripts/e2e_server.py --port 8010',

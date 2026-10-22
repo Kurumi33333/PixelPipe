@@ -168,6 +168,63 @@ test('character flow: template → bible → matrix cell → import → order ed
   fs.rmSync(out, { recursive: true, force: true })
 })
 
+test('closed loop with simulated generation: fill → queue → review inbox → approve all → export', async ({ page }) => {
+  await page.goto('/p/e2e')
+  await expect(page.getByTestId('generation-mode')).toContainText('模拟生图')
+
+  await page.getByRole('button', { name: '新建角色' }).first().click()
+  const nc = page.getByRole('dialog')
+  await nc.getByRole('radio', { name: /小型生物/ }).click()
+  await nc.getByLabel('ID').fill('sprout')
+  await nc.getByLabel('名称').fill('芽芽')
+  await nc.getByLabel(/一句话描述/).fill('a tiny sprout creature with two leaves')
+  await nc.getByRole('button', { name: '创建角色' }).click()
+  await expect(page).toHaveURL(/\/p\/e2e\/c\/sprout$/)
+  await expect(page.getByTestId('matrix-cell')).toHaveCount(2)
+
+  await page.getByRole('button', { name: 'Agent 补全' }).click()
+  await page.getByRole('button', { name: '确认设定' }).click()
+  await expect(page.getByText('已确认', { exact: true })).toBeVisible()
+
+  // ③ fill both open cells (2 draws each): queue runs offline, cells move to 待审
+  await page.getByRole('button', { name: /填满 2 格（8 张）/ }).click()
+  await expect(page.locator('[data-testid=matrix-cell][data-status=review]')).toHaveCount(2, { timeout: 180_000 })
+
+  // ④ review inbox: per cell, A approves the best (first) card and every spare one is rejected (R)
+  await page.getByRole('link', { name: '审核收件箱' }).click()
+  const rc = page.getByTestId('review-card')
+  await expect(rc).toBeVisible()
+  const approved = new Set<string>()
+  for (let guard = 0; guard < 12 && !(await page.getByText('收件箱是空的').isVisible()); guard++) {
+    const cellLabel = (await rc.innerText()).match(/芽芽\s*·\s*(\S+\s*·\s*\S+)/)![1]
+    if (!approved.has(cellLabel)) {
+      await expect(rc.getByText('通过', { exact: true }).first()).toBeVisible()
+      await page.keyboard.press('a')
+      approved.add(cellLabel)
+    } else {
+      await page.keyboard.press('r')
+      await rc.getByRole('button', { name: '其他' }).click()
+      await rc.getByRole('button', { name: '确认淘汰' }).click()
+    }
+    await page.waitForTimeout(500)
+  }
+  expect(approved.size).toBe(2)
+  await expect(page.getByText('收件箱是空的')).toBeVisible()
+  await page.getByRole('link', { name: '芽芽' }).first().click()
+  await expect(page.getByText('已采用 2 / 2')).toBeVisible()
+
+  // ⑤ export
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'pixelpipe-e2e-loop-'))
+  await page.getByRole('link', { name: '概览' }).click()
+  await page.getByLabel('Unity 项目里的 Assets 目录').fill(out)
+  await page.getByRole('button', { name: '导出' }).click()
+  await expect(page.getByText(path.join(out, 'sprout', 'move_e.png'))).toBeVisible()
+  const manifest = JSON.parse(fs.readFileSync(path.join(out, 'sprout', 'move_e.pixelpipe.json'), 'utf-8'))
+  expect(manifest.cell).toEqual([64, 64])
+  expect(manifest.frames).toHaveLength(6)
+  fs.rmSync(out, { recursive: true, force: true })
+})
+
 test('command palette navigates and switches theme', async ({ page }) => {
   await page.goto('/p/e2e')
   await page.keyboard.press('Control+k')
