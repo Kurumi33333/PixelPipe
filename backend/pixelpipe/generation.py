@@ -108,4 +108,7 @@ def generate(prompt: str, images: list[Path], run_dir: Path, timeout: int, workd
         "quota_after": quota_snapshot(session) if session else None,
     }
     (run_dir / "meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
+    from . import fakegen
+
+    fakegen.record(run_dir, meta)  # no-op unless PIXELPIPE_RECORD_DIR is set
     return meta

@@ -84,7 +84,9 @@ def fit_period(profiles: list[np.ndarray], lo=3.0, hi=12.0, step=0.01) -> float:
     best_score = score(best)
     for k in (3, 2):
         cand = best / k
-        if cand >= lo and score(cand) >= 0.9 * best_score:
+        # 0.85 (was 0.9): clean, high-contrast art scores the true period only ~0.9x of its
+        # double, so 0.9 sat right on the edge (measured on benchmark, fz2 and synthetic sheets)
+        if cand >= lo and score(cand) >= 0.85 * best_score:
             best = cand
             break
     fine = np.arange(max(lo, best - 0.1), best + 0.1, step)
@@ -139,7 +141,8 @@ def build_palette(pixels: np.ndarray, target: int, seed_colors: int = 128) -> np
     img = Image.fromarray(pixels.reshape(1, -1, 3).astype(np.uint8))
     q = img.quantize(colors=seed_colors, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
     pal = np.array(q.getpalette()[: seed_colors * 3]).reshape(-1, 3).astype(float)
-    counts = np.bincount(np.asarray(q).ravel(), minlength=seed_colors).astype(float)
+    # Pillow only returns the colours actually used (fewer than seed_colors for clean art).
+    counts = np.bincount(np.asarray(q).ravel(), minlength=len(pal))[: len(pal)].astype(float)
     keep = counts > 0
     pal, counts = pal[keep], counts[keep]
     w = np.array([2.0, 4.0, 3.0])

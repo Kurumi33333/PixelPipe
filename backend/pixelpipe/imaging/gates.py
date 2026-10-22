@@ -141,10 +141,37 @@ def suggest_order(frames, cfg: dict, use_cycle: bool = True, top_k: int = 200) -
             "original_steps": [round(x, 1) for x in _steps(D, list(range(n)))]}
 
 
-def g5_motion(order_info: dict, cfg: dict) -> tuple[str, dict]:
+# Gate profiles per clip kind. Locomotion is what the thresholds were calibrated on (§14);
+# idle loops are subtle by nature (no "holds" check, no left/right cycle); one-shot actions
+# (attack, hurt, dash) are sequences: frame order is never rearranged and only big jumps count.
+LOCOMOTION, LOOP, ONESHOT = "locomotion", "loop", "oneshot"
+PROFILE_BY_CLIP = {"walk": LOCOMOTION, "run": LOCOMOTION, "move": LOCOMOTION, "idle": LOOP, "battle_idle": LOOP}
+
+
+def gate_profile(clip_def: dict) -> str:
+    """`gate_profile` in the clip definition wins; else by clip name; else by loop flag."""
+    return clip_def.get("gate_profile") or PROFILE_BY_CLIP.get(clip_def["clip"]) or (LOOP if clip_def.get("loop") else ONESHOT)
+
+
+def sequence_order(frames) -> dict:
+    """Keep generation order; steps are measured along the sequence, not around a loop."""
+    D = step_matrix(frames)
+    n = len(frames)
+    s = [float(D[i, i + 1]) for i in range(n - 1)]
+    return {"order": list(range(1, n + 1)), "steps": [round(x, 1) for x in s],
+            "mean_step": round(float(np.mean(s)), 2) if s else 0.0, "max_step": round(max(s), 2) if s else 0.0,
+            "cycle": {"complete": None, "amp_balance": 0.0, "dur_balance": 0.0, "sign_changes": 0}, "original_steps": [round(x, 1) for x in s]}
+
+
+def g5_motion(order_info: dict, cfg: dict, profile: str = LOCOMOTION) -> tuple[str, dict]:
     s = order_info["steps"]
-    smooth = np.mean(s) <= cfg["smooth_mean"] and max(s) <= cfg["smooth_max"] and min(s) >= cfg["hold_step"]
-    holds = [i + 1 for i, x in enumerate(s) if x < cfg["hold_step"]]
+    if profile == ONESHOT:
+        ok = bool(s) and max(s) <= cfg["smooth_max"]
+        return _v(ok, warn=bool(s) and max(s) <= cfg["smooth_max"] * 1.3), {
+            "mean_step": order_info["mean_step"], "max_step": order_info["max_step"], "holds_after_position": []}
+    hold = cfg["hold_step"] if profile == LOCOMOTION else 0.0
+    smooth = np.mean(s) <= cfg["smooth_mean"] and max(s) <= cfg["smooth_max"] and min(s) >= hold
+    holds = [i + 1 for i, x in enumerate(s) if x < hold]
     return _v(smooth, warn=not holds), {"mean_step": order_info["mean_step"], "max_step": order_info["max_step"], "holds_after_position": holds}
 
 
@@ -166,7 +193,7 @@ def g6_size(conv: Conversion, cls: dict) -> tuple[str, dict]:
 
 
 def run_all(sheet: Image.Image, conv: Conversion, project, cls: dict, layout, expected: int,
-            front_view: bool = True) -> dict:
+            front_view: bool = True, profile: str = LOCOMOTION) -> dict:
     """All gates for one candidate. Returns {'gates': {...}, 'order': {...}}."""
     from .convert import chroma_mask
 
@@ -174,18 +201,21 @@ def run_all(sheet: Image.Image, conv: Conversion, project, cls: dict, layout, ex
     bg = chroma_mask(rgb, project.chroma_rgb())
     cfg = project.gates
     skip = set(cls.get("skip_gates", []))
-    order = suggest_order(conv.frames, cfg, use_cycle=front_view and "G5b_cycle" not in skip)
+    if profile == ONESHOT:
+        order = sequence_order(conv.frames)
+    else:
+        order = suggest_order(conv.frames, cfg, use_cycle=profile == LOCOMOTION and front_view and "G5b_cycle" not in skip)
     gates = {
         "G1_background": g1_background(rgb, bg, conv.boxes),
         "G2_layout": g2_layout(rgb.shape, conv.boxes, layout, expected),
         "G3_grid": g3_grid(conv),
         "G4_baseline": g4_baseline(conv.frames),
-        "G5_motion": g5_motion(order, cfg),
+        "G5_motion": g5_motion(order, cfg, profile),
         "G5b_cycle": g5b_cycle(order),
         "G6_size": g6_size(conv, cls),
     }
     for k in list(gates):
-        if k in skip or (k == "G5b_cycle" and not front_view):
+        if k in skip or (k == "G5b_cycle" and (not front_view or profile != LOCOMOTION)):
             gates[k] = ("skip", {})
     verdicts = [v for v, _ in gates.values()]
     overall = "fail" if "fail" in verdicts else ("warn" if "warn" in verdicts else "pass")
