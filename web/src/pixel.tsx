@@ -3,14 +3,20 @@
 import { useEffect, useRef, useState } from 'react'
 import { cn } from '@/lib/utils'
 import { api, type Candidate } from './api'
+import { frameH, frameW, type Frame } from './frameEdit'
+
+/** Cache-buster that changes when a candidate's pixels are re-edited. */
+export const frameBust = (c: { edits?: unknown; report?: { order?: { mean_step: number } } | null }) =>
+  `${c.report?.order?.mean_step ?? ''}${c.edits ? `-${hash(JSON.stringify(c.edits))}` : ''}`
+function hash(s: string) { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36) }
 
 /** Load a candidate's frames (generation order, 1-based file names) as images. */
-export function useFrames(pid: string, cand: Candidate | null, bust: string) {
-  return useFramesById(pid, cand?.id ?? null, cand?.report?.conversion?.native_sizes.length ?? 0, bust)
+export function useFrames(pid: string, cand: Candidate | null, bust: string, dir = 'frames') {
+  return useFramesById(pid, cand?.id ?? null, cand?.report?.conversion?.native_sizes.length ?? 0, bust, dir)
 }
 
 /** Same, when only the candidate id and its frame count are known (matrix thumbnails). */
-export function useFramesById(pid: string, cid: number | null, n: number, bust = '') {
+export function useFramesById(pid: string, cid: number | null, n: number, bust = '', dir = 'frames') {
   const [frames, setFrames] = useState<HTMLImageElement[]>([])
   useEffect(() => {
     if (cid == null || !n) { setFrames([]); return }
@@ -20,37 +26,43 @@ export function useFramesById(pid: string, cid: number | null, n: number, bust =
         const im = new Image()
         im.onload = () => ok(im)
         im.onerror = bad
-        im.src = api.file(pid, cid, `frames/${String(i + 1).padStart(2, '0')}.png`, bust)
+        im.src = api.file(pid, cid, `${dir}/${String(i + 1).padStart(2, '0')}.png`, bust)
       })),
     ).then(f => alive && setFrames(f)).catch(() => alive && setFrames([]))
     return () => { alive = false }
-  }, [pid, cid, n, bust])
+  }, [pid, cid, n, bust, dir])
   return frames
 }
 
 const STAGE = '#3a4048' // keep in sync with --stage in index.css
 
-/** Looping player: draws frames[order[i]-1] every `ms` at integer zoom. */
-export function PixelPlayer({ frames, order, ms, zoom = 3, playing = true, onion = false, highlight }: {
-  frames: HTMLImageElement[]
+/** Looping player: draws frames[order[i]-1] for durations[i] (or `ms`) at integer zoom. `seek` jumps to a position
+ *  (use with playing=false to step); `guides` draws a foot line and a centre line over the sprite. */
+export function PixelPlayer({ frames, order, ms, durations, zoom = 3, playing = true, onion = false, highlight, seek, guides }: {
+  frames: Frame[]
   order: number[]
   ms: number
+  durations?: number[] | null
   zoom?: number
   playing?: boolean
   onion?: boolean
   highlight?: (pos: number) => void
+  seek?: number
+  guides?: { baseline?: number; centerX?: number } | null
 }) {
   const ref = useRef<HTMLCanvasElement>(null)
   const [pos, setPos] = useState(0)
-  const w = frames[0]?.naturalWidth ?? 0
-  const h = frames[0]?.naturalHeight ?? 0
+  const w = frameW(frames[0])
+  const h = frameH(frames[0])
+  const delay = durations?.[pos % Math.max(order.length, 1)] ?? ms
 
   useEffect(() => {
     if (!playing || order.length < 2) return
-    const t = setInterval(() => setPos(p => (p + 1) % order.length), ms)
-    return () => clearInterval(t)
-  }, [playing, ms, order.length])
+    const t = setTimeout(() => setPos(p => (p + 1) % order.length), delay)
+    return () => clearTimeout(t)
+  }, [playing, pos, delay, order.length])
 
+  useEffect(() => { if (seek != null) setPos(seek) }, [seek])
   useEffect(() => { highlight?.(pos % Math.max(order.length, 1)) }, [pos, order.length, highlight])
 
   useEffect(() => {
@@ -69,7 +81,13 @@ export function PixelPlayer({ frames, order, ms, zoom = 3, playing = true, onion
     }
     const f = frames[order[p] - 1]
     if (f) ctx.drawImage(f, 0, 0, w * zoom, h * zoom)
-  }, [pos, frames, order, zoom, w, h, onion])
+    if (guides) {
+      ctx.fillStyle = 'rgba(255, 90, 90, 0.75)'
+      if (guides.baseline != null && guides.baseline >= 0) ctx.fillRect(0, (guides.baseline + 1) * zoom - 1, w * zoom, 1)
+      ctx.fillStyle = 'rgba(90, 200, 255, 0.55)'
+      if (guides.centerX != null) ctx.fillRect(Math.round(guides.centerX * zoom) - 1, 0, 1, h * zoom)
+    }
+  }, [pos, frames, order, zoom, w, h, onion, guides])
 
   if (!w) return <div className="grid place-items-center text-muted-foreground" style={{ width: 64 * zoom, height: 80 * zoom }}>…</div>
   return <canvas ref={ref} className="pixel rounded-md" width={w * zoom} height={h * zoom} data-testid="pixel-player" />
@@ -77,7 +95,7 @@ export function PixelPlayer({ frames, order, ms, zoom = 3, playing = true, onion
 
 /** Static frame thumbnail (also used as drag handle / overlay). */
 export function FrameThumb({ img, zoom = 1, label, active, onClick }: {
-  img?: HTMLImageElement; zoom?: number; label?: string; active?: boolean; onClick?: () => void
+  img?: Frame; zoom?: number; label?: string; active?: boolean; onClick?: () => void
 }) {
   const ref = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
@@ -87,10 +105,10 @@ export function FrameThumb({ img, zoom = 1, label, active, onClick }: {
     ctx.imageSmoothingEnabled = false
     ctx.fillStyle = STAGE
     ctx.fillRect(0, 0, c.width, c.height)
-    ctx.drawImage(img, 0, 0, img.naturalWidth * zoom, img.naturalHeight * zoom)
+    ctx.drawImage(img, 0, 0, frameW(img) * zoom, frameH(img) * zoom)
   }, [img, zoom])
-  const w = (img?.naturalWidth ?? 64) * zoom
-  const h = (img?.naturalHeight ?? 80) * zoom
+  const w = (frameW(img) || 64) * zoom
+  const h = (frameH(img) || 80) * zoom
   const body = (
     <>
       <canvas ref={ref} className="pixel block rounded-sm" width={w} height={h} />

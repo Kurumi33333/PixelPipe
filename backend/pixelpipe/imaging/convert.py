@@ -268,7 +268,7 @@ def sheet_image(frames: list[np.ndarray], order: list[int]) -> Image.Image:
     return out
 
 
-def preview_gif(frames: list[np.ndarray], order: list[int], ms: int, path, zoom: int = 4) -> None:
+def preview_gif(frames: list[np.ndarray], order: list[int], ms: int | list[int], path, zoom: int = 4) -> None:
     seq = []
     for k in order:
         f = Image.fromarray(frames[k - 1], "RGBA")

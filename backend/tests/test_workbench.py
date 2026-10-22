@@ -154,3 +154,41 @@ def test_undo_approve_and_reject(client, tmp_projects):
     client.post(f"{base}/{c2}/reject", json={"reasons": ["手脚错位"]})
     r = client.post(f"{base}/{c2}/unreject").json()
     assert r["status"] == "pending" and not r["reject_reasons"]
+
+
+def test_animation_edits_durations_and_export(client, tmp_projects):
+    import numpy as np
+    from PIL import Image
+
+    s = _spec(client)
+    cid = client.post(f"/api/projects/t_echo/specs/{s['id']}/import", json={"path": str(BENCH_RAW)}).json()["candidate"]
+    url = f"/api/projects/t_echo/candidates/{cid}"
+    conv = next((tmp_projects / "t_echo").rglob(f"cand_{cid:05d}"))
+    before = np.asarray(Image.open(conv / "frames" / "01.png").convert("RGBA"))
+
+    order = [1, 2, 3, 4, 5, 6, 7, 8]
+    durs = [120, 120, 120, 120, 120, 120, 120, 240]
+    edits = {"1": {"flip": True, "dx": 1, "dy": 0, "erase": [[10, 10]]}}
+    r = client.put(f"{url}/order", json={"order": order, "durations": durs, "edits": edits})
+    assert r.status_code == 200, r.text
+    assert r.json()["play_ms"] == durs and list(r.json()["edits"]) == ["1"]
+    after = np.asarray(Image.open(conv / "frames" / "01.png").convert("RGBA"))
+    expect = np.zeros_like(before)
+    expect[:, 1:] = before[:, ::-1][:, :-1]  # flip, then shift right by one pixel
+    expect[10, 10] = 0
+    assert (after == expect).all()
+    assert after[10, 10, 3] == 0 and (conv / "frames_orig" / "01.png").exists()
+
+    # editing again starts from the originals; an empty edit set restores them exactly
+    assert client.put(f"{url}/order", json={"order": order, "edits": {}}).json()["edits"] is None
+    assert (np.asarray(Image.open(conv / "frames" / "01.png").convert("RGBA")) == before).all()
+    # bad durations are refused; defaults collapse to null
+    assert client.put(f"{url}/order", json={"order": order, "durations": [120]}).status_code == 400
+    assert client.put(f"{url}/order", json={"order": order, "durations": [120] * 8}).json()["play_ms"] is None
+
+    client.put(f"{url}/order", json={"order": order, "durations": durs})
+    client.post(f"{url}/approve")
+    unity = tmp_projects / "unity_assets"
+    client.post("/api/projects/t_echo/export/unity", json={"assets_dir": str(unity)})
+    man = json.loads((unity / "adventurer" / "walk_s.pixelpipe.json").read_text())
+    assert [f["duration_ms"] for f in man["frames"]] == durs

@@ -12,11 +12,13 @@ import threading
 import traceback
 from pathlib import Path
 
+import numpy as np
 from PIL import Image
 
 from . import fakegen, generation
 from .config import REPO_ROOT, Project, load_project
 from .imaging.convert import convert_sheet, preview_gif, sheet_image
+from .imaging.edit import apply_edit, clean_edits
 from .imaging.gates import gate_profile, run_all
 from . import agent
 from .prompts import compile_prompt, rework_hints
@@ -219,7 +221,7 @@ class Workbench:
     def review_queue(self) -> list[dict]:
         """Every converted, pending candidate across characters, best first per cell."""
         rows = self.db.all(
-            "SELECT c.id, c.spec_id, c.report, c.play_order, c.created_at, s.character_id, s.clip, s.direction, ch.name AS character_name "
+            "SELECT c.id, c.spec_id, c.report, c.play_order, c.play_ms, c.edits, c.created_at, s.character_id, s.clip, s.direction, ch.name AS character_name "
             "FROM candidates c JOIN specs s ON s.id = c.spec_id JOIN characters ch ON ch.id = s.character_id "
             "WHERE c.status = 'pending' AND c.report IS NOT NULL ORDER BY s.character_id, s.id, c.id")
         rows = [r for r in rows if "overall" in (r["report"] or {})]
@@ -338,7 +340,8 @@ class Workbench:
         order = report["order"]["order"]
         self._render(out, conv.frames, order, cdef["ms"])
         status = "pending" if cand["status"] == "error" else cand["status"]
-        self.db.update("candidates", cid, conv_dir=str(out), report=report, play_order=order, status=status)
+        shutil.rmtree(out / "frames_orig", ignore_errors=True)  # a fresh conversion drops manual touch-ups
+        self.db.update("candidates", cid, conv_dir=str(out), report=report, play_order=order, play_ms=None, edits=None, status=status)
         return self.candidate(cid)
 
     def _render(self, out: Path, frames, order, ms) -> None:
@@ -361,14 +364,36 @@ class Workbench:
         return self.db.all("SELECT * FROM candidates WHERE spec_id = ? ORDER BY id", spec_id)
 
     def set_order(self, cid: int, order: list[int]) -> dict:
+        return self.set_animation(cid, order)
+
+    def set_animation(self, cid: int, order: list[int], durations: list[int] | None = None, edits: dict | None = None) -> dict:
+        """Save the playback order, optional per-frame durations (ms, aligned with `order`) and
+        manual frame edits (None keeps the current ones, {} clears them). Originals stay in
+        frames_orig/, so edits can always be redone from the converted frames."""
         cand = self.candidate(cid)
+        conv = Path(cand["conv_dir"])
+        if edits is not None:
+            orig = conv / "frames_orig"
+            if not orig.exists():
+                shutil.copytree(conv / "frames", orig)
+            originals = {int(p.stem): np.asarray(Image.open(p).convert("RGBA")) for p in sorted(orig.glob("*.png"))}
+            h, w = next(iter(originals.values())).shape[:2]
+            edits = clean_edits(edits, len(originals), (h, w))
+            for k, arr in originals.items():
+                Image.fromarray(apply_edit(arr, edits[str(k)]) if str(k) in edits else arr, "RGBA").save(conv / "frames" / f"{k:02d}.png")
+            self.db.update("candidates", cid, edits=edits or None)
         frames = self._frames(cand)
         # Any non-empty sequence of valid frame numbers: reorder, drop or repeat frames.
         if not order or not set(order) <= set(range(1, len(frames) + 1)):
             raise ValueError(f"order must use frame numbers 1..{len(frames)}")
+        if durations is not None and (len(durations) != len(order) or not all(20 <= d <= 5000 for d in durations)):
+            raise ValueError("durations must be one value of 20-5000 ms per frame in the order")
         spec = self.spec(cand["spec_id"])
-        self._render(Path(cand["conv_dir"]), frames, order, spec["clip_def"]["ms"])
-        self.db.update("candidates", cid, play_order=order)
+        default = spec["clip_def"]["ms"]
+        if durations is not None and all(d == default for d in durations):
+            durations = None
+        self._render(conv, frames, order, durations or default)
+        self.db.update("candidates", cid, play_order=order, play_ms=durations)
         return self.candidate(cid)
 
     def reject(self, cid: int, reasons: list[str]) -> dict:
@@ -401,9 +426,10 @@ class Workbench:
             "asset_id": f"{spec['character_id']}/{spec['clip']}_{spec['direction']}",
             "project": self.p.id, "status": "approved", "approved_by": approved_by, "approved_at": now(),
             "character": spec["character_id"], "clip": spec["clip"], "direction": spec["direction"],
-            "playback": {"order": cand["play_order"], "duration_ms": cdef["ms"], "loop": cdef["loop"]},
+            "playback": {"order": cand["play_order"], "duration_ms": cdef["ms"], "loop": cdef["loop"],
+                         **({"durations_ms": cand["play_ms"]} if cand.get("play_ms") else {})},
             "cell": rep["conversion"]["cell"],
-            "provenance": {"candidate_id": cid, "generation_id": cand["generation_id"], "prompt": spec["prompt"],
+            "provenance": {"candidate_id": cid, "edited": bool(cand.get("edits")), "generation_id": cand["generation_id"], "prompt": spec["prompt"],
                            "gates": {k: v["verdict"] for k, v in rep["gates"].items()}},
         }
         (dst / "asset.json").write_text(json.dumps(asset, indent=2, ensure_ascii=False), encoding="utf-8")
@@ -461,7 +487,8 @@ class Workbench:
                 "pixelpipe_version": 1, "character": meta["character"], "clip": clip, "texture": f"{clip}.png",
                 "cell": [cw, ch], "ppu": self.p.art["ppu"], "pivot": pivot, "loop": meta["playback"]["loop"],
                 "source": meta["asset_id"],
-                "frames": [{"name": f"{clip}_{i:02d}", "rect": [i * cw, 0, cw, ch], "duration_ms": meta["playback"]["duration_ms"]}
+                "frames": [{"name": f"{clip}_{i:02d}", "rect": [i * cw, 0, cw, ch],
+                            "duration_ms": (meta["playback"].get("durations_ms") or [meta["playback"]["duration_ms"]] * n)[i]}
                            for i in range(n)],
             }
             (out / f"{clip}.pixelpipe.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
