@@ -1,0 +1,45 @@
+"""Backend for Playwright e2e tests: a throw-away projects dir with one project ("e2e")
+cloned from projects/echo (config + characters only), served on 127.0.0.1:8010.
+
+Usage: uv run python scripts/e2e_server.py [--port 8010]
+"""
+import argparse
+import json
+import os
+import shutil
+import tempfile
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[2]
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--port", type=int, default=8010)
+    args = ap.parse_args()
+
+    tmp = Path(tempfile.mkdtemp(prefix="pixelpipe-e2e-"))
+    root = tmp / "e2e"
+    (root / "characters").mkdir(parents=True)
+    cfg = json.loads((REPO / "projects" / "echo" / "project.json").read_text(encoding="utf-8"))
+    cfg.update(id="e2e", name="E2E 测试项目")
+    (root / "project.json").write_text(json.dumps(cfg, ensure_ascii=False), encoding="utf-8")
+    for f in (REPO / "projects" / "echo" / "characters").glob("*.json"):
+        shutil.copy(f, root / "characters" / f.name)
+    os.environ["PIXELPIPE_PROJECTS"] = str(tmp)
+    os.environ["PIXELPIPE_DISABLE_GENERATION"] = "1"  # e2e never spends real quota
+    os.environ["PIXELPIPE_FAKE_GENERATION"] = "synthetic"  # ...but the draw button works (offline sheets)
+    os.environ.setdefault("PIXELPIPE_FAKE_PROFILE", "good")  # deterministic keepers
+    os.environ["PIXELPIPE_FAKE_AGENT"] = "1"  # deterministic bible drafts
+    print(f"e2e projects dir: {tmp}", flush=True)
+
+    import uvicorn  # imported after the env var so pixelpipe.config picks it up
+
+    try:
+        uvicorn.run("pixelpipe.api:app", host="127.0.0.1", port=args.port, log_level="warning")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    main()

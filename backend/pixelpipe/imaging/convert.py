@@ -1,0 +1,278 @@
+"""Generated sheet -> native-resolution pixel frames.
+
+Ported from spikes/02-slice-pixelize/process_v2.py (v3, handbook §7). Steps:
+key out the chroma background, detect one sprite per cell, fit ONE shared square
+pseudo-pixel grid for all frames (period shared, phase per frame), collapse each
+block to one pixel, quantize with a shared merged palette, despeckle, then align
+on head centre + feet and pad (never scale) into the asset class cell.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+import numpy as np
+from PIL import Image
+
+
+# --- background ----------------------------------------------------------------
+def chroma_mask(rgb: np.ndarray, key: tuple[int, int, int]) -> np.ndarray:
+    """True where the pixel is background. Magenta uses the hue rule validated in
+    the spikes (robust to the model's noisy, slightly drifting magenta)."""
+    r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+    if key == (255, 0, 255):
+        return (r - g > 90) & (b - g > 90) & (np.abs(r - b) < 70)
+    return np.abs(rgb - np.array(key)).sum(axis=2) < 140
+
+
+# --- sprite detection --------------------------------------------------------------
+def _runs(mask_1d: np.ndarray, min_len: int) -> list[tuple[int, int]]:
+    spans, start = [], None
+    for i, v in enumerate(np.append(mask_1d, False)):
+        if v and start is None:
+            start = i
+        elif not v and start is not None:
+            if i - start >= min_len:
+                spans.append((start, i))
+            start = None
+    return spans
+
+
+def detect_sprites(fg: np.ndarray) -> list[tuple[int, int, int, int]]:
+    """Bounding boxes (x0, y0, x1, y1) in reading order via row/column projections."""
+    h, w = fg.shape
+    boxes = []
+    for y0, y1 in _runs(fg.sum(axis=1) > 2, min_len=h // 20):
+        band = fg[y0:y1]
+        for x0, x1 in _runs(band.sum(axis=0) > 2, min_len=w // 40):
+            ys = np.where(band[:, x0:x1].any(axis=1))[0]
+            boxes.append((x0, y0 + ys[0], x1, y0 + ys[-1] + 1))
+    return boxes
+
+
+# --- shared pseudo-pixel grid ---------------------------------------------------------
+def edge_profiles(rgb: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    ex = np.abs(np.diff(rgb, axis=1)).sum(axis=2).sum(axis=0).astype(float)
+    ey = np.abs(np.diff(rgb, axis=0)).sum(axis=2).sum(axis=1).astype(float)
+    return ex, ey
+
+
+def _cut_score(energy: np.ndarray, period: float, phase: float) -> float:
+    # Mean (not sum) energy at the cuts, so extra cuts are never free (§7.2 pitfall 2).
+    cuts = np.arange(phase, len(energy) - 1, period).astype(int)
+    return energy[cuts].mean() / energy.mean()
+
+
+def best_phase(energy: np.ndarray, period: float, step: float = 0.05) -> tuple[float, float]:
+    phases = np.arange(0, period, step)
+    scores = [_cut_score(energy, period, ph) for ph in phases]
+    k = int(np.argmax(scores))
+    return float(phases[k]), float(scores[k])
+
+
+def fit_period(profiles: list[np.ndarray], lo=3.0, hi=12.0, step=0.01) -> float:
+    """One period shared by all frames: coarse search, then refine around the best."""
+    def score(p):
+        return np.mean([best_phase(e, p, 0.1)[1] for e in profiles])
+
+    coarse = np.arange(lo, hi, min(0.05, (hi - lo) / 10))
+    best = float(coarse[int(np.argmax([score(p) for p in coarse]))])
+    if hi - lo < 1.0:  # narrow refinement window: no harmonic check needed
+        return best
+    # Multiples of the true period hit only true edges too, so they score about as well;
+    # prefer the smallest divisor that still scores close to the best (else we'd halve
+    # the resolution).
+    best_score = score(best)
+    for k in (3, 2):
+        cand = best / k
+        # 0.85 (was 0.9): clean, high-contrast art scores the true period only ~0.9x of its
+        # double, so 0.9 sat right on the edge (measured on benchmark, fz2 and synthetic sheets)
+        if cand >= lo and score(cand) >= 0.85 * best_score:
+            best = cand
+            break
+    fine = np.arange(max(lo, best - 0.1), best + 0.1, step)
+    return float(fine[int(np.argmax([score(p) for p in fine]))])
+
+
+def native_sprite(rgb: np.ndarray, fg: np.ndarray, px: float, py: float, core: float = 0.6):
+    """Collapse each block of a uniform px*py grid (phase fitted per frame) to one pixel."""
+    ex, ey = edge_profiles(rgb)
+    phx, _ = best_phase(ex, px)
+    phy, _ = best_phase(ey, py)
+    xs = np.arange(phx + 1 - px, rgb.shape[1] + px, px)
+    ys = np.arange(phy + 1 - py, rgb.shape[0] + py, py)
+    H, W = len(ys) - 1, len(xs) - 1
+    out = np.zeros((H, W, 3), dtype=np.uint8)
+    alpha = np.zeros((H, W), dtype=bool)
+    m = (1 - core) / 2
+    for j in range(H):
+        y0, y1 = ys[j], ys[j + 1]
+        Y0, Y1 = max(int(round(y0)), 0), min(int(round(y1)), rgb.shape[0])
+        if Y1 <= Y0:
+            continue
+        iy0 = max(int(round(y0 + (y1 - y0) * m)), 0)
+        iy1 = min(int(round(y1 - (y1 - y0) * m)), rgb.shape[0])
+        for i in range(W):
+            x0, x1 = xs[i], xs[i + 1]
+            X0, X1 = max(int(round(x0)), 0), min(int(round(x1)), rgb.shape[1])
+            if X1 <= X0:
+                continue
+            blk = fg[Y0:Y1, X0:X1]
+            if blk.mean() < 0.5:
+                continue
+            alpha[j, i] = True
+            ix0 = max(int(round(x0 + (x1 - x0) * m)), 0)
+            ix1 = min(int(round(x1 - (x1 - x0) * m)), rgb.shape[1])
+            sel = (slice(iy0, max(iy1, iy0 + 1)), slice(ix0, max(ix1, ix0 + 1)))
+            core_px = rgb[sel][fg[sel]]
+            if not len(core_px):
+                core_px = rgb[Y0:Y1, X0:X1][blk]
+            out[j, i] = np.median(core_px, axis=0)
+    ys_, xs_ = np.nonzero(alpha)
+    if not len(ys_):
+        return out, alpha
+    crop = (slice(ys_.min(), ys_.max() + 1), slice(xs_.min(), xs_.max() + 1))
+    return out[crop], alpha[crop]
+
+
+# --- palette -------------------------------------------------------------------------
+def build_palette(pixels: np.ndarray, target: int, seed_colors: int = 128) -> np.ndarray:
+    """Over-quantize, then merge the closest pair (population-weighted) until `target`
+    colours remain, so rare but distinct colours survive (§7.2 pitfall 3)."""
+    img = Image.fromarray(pixels.reshape(1, -1, 3).astype(np.uint8))
+    q = img.quantize(colors=seed_colors, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+    pal = np.array(q.getpalette()[: seed_colors * 3]).reshape(-1, 3).astype(float)
+    # Pillow only returns the colours actually used (fewer than seed_colors for clean art).
+    counts = np.bincount(np.asarray(q).ravel(), minlength=len(pal))[: len(pal)].astype(float)
+    keep = counts > 0
+    pal, counts = pal[keep], counts[keep]
+    w = np.array([2.0, 4.0, 3.0])
+    while len(pal) > target:
+        d = (((pal[:, None] - pal[None]) ** 2) * w).sum(-1)
+        np.fill_diagonal(d, np.inf)
+        i, j = np.unravel_index(d.argmin(), d.shape)
+        tot = counts[i] + counts[j]
+        pal[i] = (pal[i] * counts[i] + pal[j] * counts[j]) / tot
+        counts[i] = tot
+        pal, counts = np.delete(pal, j, 0), np.delete(counts, j)
+    return pal.round().astype(int)
+
+
+def despeckle(idx: np.ndarray, alpha: np.ndarray) -> np.ndarray:
+    out = idx.copy()
+    H, W = idx.shape
+    for y in range(1, H - 1):
+        for x in range(1, W - 1):
+            if not alpha[y, x]:
+                continue
+            nb = [(y - 1, x), (y + 1, x), (y, x - 1), (y, x + 1)]
+            if not all(alpha[p] for p in nb):
+                continue
+            vals = [idx[p] for p in nb]
+            if vals.count(vals[0]) == 4 and vals[0] != idx[y, x]:
+                out[y, x] = vals[0]
+    return out
+
+
+# --- result ------------------------------------------------------------------------
+@dataclass
+class Conversion:
+    frames: list[np.ndarray]             # RGBA uint8, generation order, all the same cell size
+    cell: tuple[int, int]                # (w, h)
+    block_px: tuple[float, float]
+    native_sizes: list[tuple[int, int]]  # (w, h) per frame before padding
+    palette: np.ndarray
+    boxes: list[tuple[int, int, int, int]]
+    fits_class_cell: bool = True
+    notes: list[str] = field(default_factory=list)
+
+
+def _head_cx(a: np.ndarray) -> float:
+    top = a[: max(1, int(a.shape[0] * 0.3))]
+    return float(np.nonzero(top)[1].mean())
+
+
+def convert_sheet(
+    sheet: Image.Image,
+    key: tuple[int, int, int],
+    expected_frames: int,
+    colors: int = 32,
+    class_cell: tuple[int, int] | None = None,
+) -> Conversion:
+    rgb = np.asarray(sheet.convert("RGB")).astype(int)
+    fg = ~chroma_mask(rgb, key)
+    boxes = detect_sprites(fg)
+    if len(boxes) != expected_frames:
+        raise ValueError(f"expected {expected_frames} sprites, detected {len(boxes)}")
+
+    pad = 4
+    slices = [(slice(max(y0 - pad, 0), y1 + pad), slice(max(x0 - pad, 0), x1 + pad)) for x0, y0, x1, y1 in boxes]
+    profs = [edge_profiles(rgb[s]) for s in slices]
+    # Pseudo-pixels are square: fit ONE period on both axes' profiles (robust against
+    # one axis locking onto a multiple), then refine each axis within +-3%.
+    joint = fit_period([p[0] for p in profs] + [p[1] for p in profs])
+    px = fit_period([p[0] for p in profs], lo=joint * 0.97, hi=joint * 1.03, step=0.005)
+    py = fit_period([p[1] for p in profs], lo=joint * 0.97, hi=joint * 1.03, step=0.005)
+    natives = [native_sprite(rgb[s], fg[s], px, py) for s in slices]
+
+    palette = build_palette(np.concatenate([c[a] for c, a in natives]), colors)
+    snapped = []
+    for col, a in natives:
+        d = ((col[..., None, :].astype(int) - palette[None, None]) ** 2).sum(-1)
+        snapped.append((palette[despeckle(d.argmin(-1), a)].astype(np.uint8), a))
+
+    hc = [_head_cx(a) for _, a in snapped]
+    anchor_x = int(np.ceil(max(hc))) + 1
+    offsets = [int(round(anchor_x - h)) for h in hc]
+    need_w = max(o + a.shape[1] for o, (_, a) in zip(offsets, snapped)) + 1
+    need_h = max(a.shape[0] for _, a in snapped) + 1
+
+    notes, fits = [], True
+    if class_cell:
+        cw, ch = class_cell
+        if need_w > cw or need_h > ch:
+            fits = False
+            notes.append(f"native {need_w}x{need_h} exceeds class cell {cw}x{ch}; kept own cell")
+            cw, ch = need_w, need_h
+        else:
+            # centre the head column in the class cell
+            shift = cw // 2 - anchor_x
+            offsets = [o + shift for o in offsets]
+    else:
+        cw, ch = need_w, need_h
+
+    frames = []
+    for (col, a), ox in zip(snapped, offsets):
+        rgba = np.zeros((ch, cw, 4), dtype=np.uint8)
+        oy = ch - a.shape[0]
+        rgba[oy:oy + a.shape[0], ox:ox + a.shape[1], :3][a] = col[a]
+        rgba[oy:oy + a.shape[0], ox:ox + a.shape[1], 3][a] = 255
+        frames.append(rgba)
+
+    return Conversion(
+        frames=frames, cell=(cw, ch), block_px=(px, py),
+        native_sizes=[(a.shape[1], a.shape[0]) for _, a in snapped],
+        palette=palette, boxes=boxes, fits_class_cell=fits, notes=notes,
+    )
+
+
+# --- rendering helpers -------------------------------------------------------------------
+BG = (58, 64, 72, 255)
+
+
+def sheet_image(frames: list[np.ndarray], order: list[int]) -> Image.Image:
+    """8x1 atlas in playback order (order is 1-based)."""
+    h, w = frames[0].shape[:2]
+    out = Image.new("RGBA", (w * len(order), h))
+    for i, k in enumerate(order):
+        out.paste(Image.fromarray(frames[k - 1], "RGBA"), (i * w, 0))
+    return out
+
+
+def preview_gif(frames: list[np.ndarray], order: list[int], ms: int | list[int], path, zoom: int = 4) -> None:
+    seq = []
+    for k in order:
+        f = Image.fromarray(frames[k - 1], "RGBA")
+        c = Image.new("RGBA", f.size, BG)
+        c.alpha_composite(f)
+        seq.append(c.convert("RGB").resize((f.width * zoom, f.height * zoom), Image.NEAREST))
+    seq[0].save(path, save_all=True, append_images=seq[1:], duration=ms, loop=0, disposal=2)

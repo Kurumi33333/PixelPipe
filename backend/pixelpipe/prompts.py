@@ -1,0 +1,104 @@
+"""Prompt compilation: tool template + project style + character bible + clip.
+
+Principle 8 (fuzzy guidance, precise gates): prompts carry style words and a few key
+features, never pixel numbers. Projects may override a clip's wording with a
+`prompt` field in their animation set, and may provide their own template file.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+
+from .config import Project
+
+HEADER = """Call your built-in image generation tool exactly ONCE, then reply "done" and stop.
+The generated image may not be shown back to you; that is expected. Do NOT call the tool again, do NOT retry.
+Do NOT run any shell commands, do NOT read, write, copy or move any files."""
+
+DEFAULT_TEMPLATE = """{header}
+
+Image content: a pixel-art sprite sheet for a 2D game.
+- Character: {character}. Style: {style_tags}.
+- Never add: {forbidden}.
+- Animation: {clip_prompt}, {direction}, {frames} frames.{avoid}{view}
+- Layout: a strict grid of {cols} columns x {rows} rows, all cells the same size. Frame order left-to-right, top row first. One character per cell, centered, feet on the same baseline in every cell, same size in every cell. Clear empty gap between cells.
+- Background: solid flat {chroma_name} {chroma_hex} everywhere, no gradient, no shadows on the ground, no text, no labels, no grid lines, no borders.
+- Image aspect: landscape, roughly {aspect}.
+"""
+
+# Tool-default clip wording (structure only, no numbers). Projects can override.
+CLIP_PROMPTS = {
+    "idle": "idle breathing loop: subtle breathing, a gentle sway of hair and cape, feet stay planted; the last frame flows back into the first",
+    "walk": "walk cycle: one complete, even cycle, a full step with one foot then an equally big full step with the other foot, arms swinging alternately with the steps; the last frame flows naturally back into the first so it loops seamlessly",
+    "run": "run cycle: one complete, even running cycle with both legs, arms pumping alternately, slight forward lean; loops seamlessly",
+    "battle_idle": "battle-ready stance loop: weapon ready, subtle breathing and weight shift; loops seamlessly",
+    "attack": "basic attack: wind-up, swing, follow-through and recovery, a complete readable motion",
+    "hurt": "getting hit: flinch back and recover",
+    "dash": "quick forward dash with a burst of speed",
+    "move": "movement loop for a creature: complete, even cycle that loops seamlessly",
+}
+
+DIRECTIONS = {
+    "s": "facing the viewer (front / south view)",
+    "n": "facing away from the viewer (back / north view)",
+    "e": "facing right (side view, east)",
+    "w": "facing left (side view, west)",
+}
+
+CHROMA_NAMES = {"#FF00FF": "magenta", "#00FF00": "green", "#0000FF": "blue"}
+
+# Rework (§21.2 ⑤): reviewer reject tags -> plain-language corrections for the next draw.
+REWORK_HINTS = {
+    "不顺": "the motion must flow smoothly from frame to frame with no sudden jumps",
+    "像踏步": "keep the motion small and natural, no high knee lifts, no marching",
+    "半步/单侧": "both sides must move equally: a full step with each foot and both arms swinging",
+    "换人了": "every frame must show exactly the same character design",
+    "比例不对": "keep the same body proportions as described in every frame",
+    "道具错": "only the items listed for the character, nothing else",
+    "有残留": "plain background only, no guide lines, text or leftover marks",
+}
+
+
+def rework_hints(reasons: list[str]) -> list[str]:
+    return [REWORK_HINTS[r] for r in dict.fromkeys(reasons) if r in REWORK_HINTS]
+
+
+def character_text(character: dict) -> str:
+    bible = character["bible"]
+    text = bible.get("description") or character["name"]
+    feats = bible.get("key_features") or []
+    return f"{text}; keep identical in every frame: {', '.join(feats)}" if feats else text
+
+
+def compile_prompt(project: Project, character: dict, clip: dict, direction: str, avoid: list[str] | None = None) -> str:
+    cols, rows = project.sheet_layout(clip["frames"])
+    w, h = project.gen["canvas"]
+    tpl_path = project.gen.get("prompt_template")
+    template = DEFAULT_TEMPLATE
+    if tpl_path and str(tpl_path).endswith(".tpl.md"):
+        template = (project.root / tpl_path).read_text(encoding="utf-8")
+    key = project.gen["chroma_key"].upper()
+    bible = character["bible"]
+    return template.format(
+        header=HEADER,
+        character=character_text(character),
+        view=("\n- Camera: " + project.art["view"]) if project.art.get("view") else "",
+        avoid=("\n- Fix from the last review: " + "; ".join(avoid) + ".") if avoid else "",
+        style_tags=project.art["style_tags"],
+        forbidden=", ".join(bible.get("forbidden", [])) or "extra props, extra characters",
+        clip_prompt=clip.get("prompt") or CLIP_PROMPTS.get(clip["clip"], clip["clip"]),
+        direction=DIRECTIONS[direction],
+        frames=clip["frames"],
+        cols=cols, rows=rows,
+        chroma_name=CHROMA_NAMES.get(key, "flat"), chroma_hex=key,
+        aspect=f"{w // _gcd(w, h)}:{h // _gcd(w, h)}",
+    )
+
+
+def _gcd(a: int, b: int) -> int:
+    return a if b == 0 else _gcd(b, a % b)
+
+
+def load_character_file(path: Path) -> dict:
+    import json
+
+    return json.loads(path.read_text(encoding="utf-8"))
