@@ -54,9 +54,13 @@ def main(props: str, out: str, w: int = 64, h: int = 44) -> None:
 
     def layer(name: str) -> Image.Image:                       # tile `name` over the whole map, random flips for variety
         im = Image.new("RGB", (W, H))
+        r = random.Random(sum(map(ord, name)))
         for y in range(h):
             for x in range(w):
                 t = src[name]
+                if r.random() < .5: t = t.transpose(Image.FLIP_LEFT_RIGHT)
+                if r.random() < .5: t = t.transpose(Image.FLIP_TOP_BOTTOM)
+                if r.random() < .5: t = t.transpose(Image.TRANSPOSE)
                 im.paste(t, (x * T, y * T))
         return im
 
@@ -65,6 +69,8 @@ def main(props: str, out: str, w: int = 64, h: int = 44) -> None:
     alt = np.asarray(layer("grass2"), np.float32)
     m = np.clip((lo - .45) * 4, 0, 1)[..., None]                 # lighter meadow patches in big soft blobs
     acc = base * (1 - m) + alt * m
+    soft = np.asarray(Image.fromarray(acc.astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.6)), np.float32)
+    acc = acc * 0.55 + soft * 0.45                               # calm the tile speckle so repetition reads less
     warp = noise(24, 2)
     for name, blur in (("dirt", 7), ("sand", 5), ("stone", 4), ("water", 3)):
         mask = Image.new("L", (W, H))
@@ -75,7 +81,7 @@ def main(props: str, out: str, w: int = 64, h: int = 44) -> None:
         mk = np.asarray(mask.filter(ImageFilter.GaussianBlur(blur)), np.float32) / 255
         mk = np.clip((mk - .5 + (warp - .5) * .55) * 5 + .5, 0, 1)[..., None]   # wobbly edge, then re-sharpen
         acc = acc * (1 - mk) + np.asarray(layer(name), np.float32) * mk
-    shade = 0.92 + 0.16 * noise(96, 3) + 0.05 * (noise(12, 4) - .5)
+    shade = 0.86 + 0.28 * noise(96, 3) + 0.05 * (noise(12, 4) - .5)
     acc = np.clip(acc * shade[..., None], 0, 255)
     img = Image.fromarray(acc.astype(np.uint8))
     img.save(out)
