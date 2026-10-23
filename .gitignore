@@ -44,3 +44,6 @@ game/Build/
 game/shots/
 game/*.log
 game/EchoDemo/Assets/Echo/Characters/
+game/Build3D/
+game/shots3d/
+projects/*/concept/materials/runs/
