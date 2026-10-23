@@ -177,7 +177,7 @@ test('character flow: template → bible → matrix cell → import → order ed
   const anchorCell = page.getByRole('link', { name: '行走 · 正面：已采用' })
   await expect(anchorCell).toHaveAttribute('data-status', 'approved')
   await expect(anchorCell.getByTestId('pixel-player')).toBeVisible()
-  await page.getByRole('tab', { name: /③ 填满/ }).click()
+  await page.getByRole('tab', { name: /填满/ }).click()
   await expect(page.getByRole('button', { name: '填满 15 格（60 张）' })).toBeEnabled()
   const spec = await (await request.get(`http://127.0.0.1:8010/api/projects/e2e/specs/${sid}`)).json()
   expect(spec.prompt).toContain('Fix from the last review')
@@ -220,7 +220,7 @@ test('closed loop with simulated generation: fill → queue → review inbox →
   await expect(sheets.first()).toHaveAttribute('data-pick', 'approved')
 
   // ③ the right column moves on to 填满 by itself
-  await page.getByRole('tab', { name: /③ 填满/ }).click()
+  await page.getByRole('tab', { name: /填满/ }).click()
   await expect(page.getByRole('button', { name: /填满 2 格（8 张）/ })).toBeVisible()
 
   // ③ fill both open cells (2 draws each): queue runs offline, cells move to 待审
