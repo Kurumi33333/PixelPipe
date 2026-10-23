@@ -28,9 +28,9 @@ namespace EchoDemo.Editor
             ("banner", -8, 1, 4.2), ("banner", 8, 1, 4.2), ("statue", 9.5, 6.5, 4.2), ("well", -10, 4, 2.8),
             ("crates", 10.5, -5.2, 1.7), ("cart", 13, -5.6, 2.2), ("haystack", 17, -4, 1.3), ("crates", -14, -5, 1.6),
             ("fence", -22, -5.4, 1.5), ("fence", -19.5, -5.4, 1.5), ("fence", -17, -5.4, 1.5), ("fence", 20, -5.4, 1.5), ("fence", 22.5, -5.4, 1.5),
-            ("ruin_gate", 24, -8, 5.4), ("ruin_corridor", 28, -13, 5.8), ("echo_altar", 21, -14, 5), ("ruined_tower", 30, -6, 5.8),
-            ("pillars", 26, -2, 4.2), ("crystal", 23, -11, 2.4), ("crystal", 27.5, -9, 2.8), ("brazier", 22.2, -6.2, 3), ("moss_block", 18.5, -9, 2.4),
-            ("stairs", 25, -16, 2.2),
+            ("ruin_gate", 24, -1, 5.2), ("ruin_corridor", 30, 3, 5.4), ("echo_altar", 20.5, 3, 4.6), ("ruined_tower", 32, -1, 5.6),
+            ("pillars", 19.5, -4, 3.4), ("pillars", 29, -5, 3.4), ("crystal", 23, -6.5, 2.0), ("crystal", 27, -6, 2.2), ("brazier", 21.5, -6.8, 2.6), ("moss_block", 18, -7, 2.0),
+            ("stairs", 25.5, -4, 1.8),
         };
 
         static readonly string[] TreeNames = { "tree_a", "tree_b" };
@@ -82,6 +82,9 @@ namespace EchoDemo.Editor
         {
             var rd = AssetDatabase.LoadAssetAtPath<UniversalRendererData>($"{Root}/EchoRenderer.asset");
             if (!rd) { rd = ScriptableObject.CreateInstance<UniversalRendererData>(); AssetDatabase.CreateAsset(rd, $"{Root}/EchoRenderer.asset"); }
+            { var ppd = AssetDatabase.LoadAssetAtPath<UnityEngine.Object>("Packages/com.unity.render-pipelines.universal/Runtime/Data/PostProcessData.asset");
+              var rso = new SerializedObject(rd); var pp = rso.FindProperty("postProcessData");
+              Debug.Log("[Echo] postProcessData " + (ppd ? "found" : "MISSING") + " prop " + (pp != null)); if (pp != null && ppd) { pp.objectReferenceValue = ppd; rso.ApplyModifiedProperties(); EditorUtility.SetDirty(rd); } }
             var rp = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>($"{Root}/EchoURP.asset");
             if (!rp) { rp = UniversalRenderPipelineAsset.Create(rd); AssetDatabase.CreateAsset(rp, $"{Root}/EchoURP.asset"); }
             var so = new SerializedObject(rp);
@@ -124,8 +127,8 @@ namespace EchoDemo.Editor
             // far field so the horizon is not an abrupt edge
             var far = GameObject.CreatePrimitive(PrimitiveType.Quad); far.name = "FarField";
             Object.DestroyImmediate(far.GetComponent<Collider>());
-            far.transform.rotation = Quaternion.Euler(90, 0, 0); far.transform.position = new Vector3(0, -0.02f, 60);
-            far.transform.localScale = new Vector3(400, 120, 1);
+            far.transform.rotation = Quaternion.Euler(90, 0, 0); far.transform.position = new Vector3(0, -0.02f, 0);
+            far.transform.localScale = new Vector3(700, 500, 1);
             far.GetComponent<MeshRenderer>().sharedMaterial = SaveMat(Mat("Universal Render Pipeline/Unlit", null, new Color(0.34f, 0.5f, 0.24f)), "FarField");
 
             // backdrop
@@ -139,7 +142,7 @@ namespace EchoDemo.Editor
             var spriteMat = new Material(Shader.Find("Echo/SpriteCutout"));
             AssetDatabase.CreateAsset(spriteMat, $"{Root}/SpriteMat.mat");
             var shadowSprite = MakeShadowSprite();
-            ShadowMat = new Material(Shader.Find("Sprites/Default")); AssetDatabase.CreateAsset(ShadowMat, $"{Root}/ShadowMat.mat");
+            ShadowMat = new Material(Shader.Find("Echo/Shadow")); AssetDatabase.CreateAsset(ShadowMat, $"{Root}/ShadowMat.mat");
 
             var propsRoot = new GameObject("Props").transform;
             foreach (var (n, x, z, h) in Props) AddProp(propsRoot, n, (float)x, (float)z, (float)h, spriteMat, shadowSprite);
@@ -149,24 +152,27 @@ namespace EchoDemo.Editor
             {
                 float x = (float)(rng.NextDouble() * 62 - 31), z = (float)(rng.NextDouble() * 40 - 20);
                 bool nearPlaza = Mathf.Abs(x) < 12 && z > -8 && z < 8, onRoad = z > -9 && z < -5.5f || (x > -9.5f && x < -6 && z < -2);
-                if (nearPlaza || onRoad || z < -9 || (z < 0 && Mathf.Abs(x) < 15) || (z > 7 && z < 17 && Mathf.Abs(x) < 26 && rng.NextDouble() < 0.8)) continue;
+                if ((x > 6 && x < 19 && z > -19 && z < -9) || nearPlaza || onRoad || z < -9 || (z < 0 && Mathf.Abs(x) < 15) || (z > 7 && z < 17 && Mathf.Abs(x) < 26 && rng.NextDouble() < 0.8)) continue;
                 AddProp(propsRoot, TreeNames[rng.Next(2)], x, z, 3.6f + (float)rng.NextDouble() * 1.6f, spriteMat, shadowSprite);
             }
             for (int i = 0; i < 38; i++)
             {
                 float x = (float)(rng.NextDouble() * 60 - 30), z = (float)(rng.NextDouble() * 40 - 20);
-                if (Mathf.Abs(x) < 9 && z > -4 && z < 7 || z > -9 && z < -5.5f) continue;
+                if (Mathf.Abs(x) < 9 && z > -4 && z < 7 || z > -9 && z < -5.5f || (x > 6 && x < 19 && z > -19 && z < -9)) continue;
                 AddProp(propsRoot, "scatter_" + (1 + rng.Next(3)), x, z, 1.1f + (float)rng.NextDouble() * 0.5f, spriteMat, null);
             }
 
             // characters
             var chars = new GameObject("Characters").transform;
             Transform player = null;
-            foreach (var (id, x, z, isPlayer) in new[] { ("human_adventurer", 0f, -4f, true), ("human_mage", -3f, -1f, false), ("human_knight", 3.2f, -1.5f, false), ("beastfolk_cat", -7f, -7.5f, false), ("beastfolk_fox", 7.5f, -7f, false) })
+            foreach (var (id, x, z, isPlayer) in new[] { ("human_adventurer", 0f, -4f, true), ("human_mage", -3f, -1f, false), ("human_knight", 3.2f, -1.5f, false), ("beastfolk_cat", -7f, -7.5f, false), ("beastfolk_fox", 7.5f, -7f, false), ("oni_warrior", 21.5f, -9f, false), ("oni_sorceress", 24.5f, -9.5f, false), ("demon_king", 27.5f, -8f, false) })
             {
                 var g = AddCharacter(chars, id, x, z, isPlayer, spriteMat, shadowSprite);
                 if (g && isPlayer) player = g.transform;
             }
+            // creatures wander around their spawn point (east clips, west is flipX)
+            foreach (var (id, x, z, lift) in new[] { ("tai_rong_tuan", -12f, -2f, 0f), ("ling_wei_tu", 10f, 6f, 0f), ("yan_ke_gui", 14f, -6f, 0f), ("qing_jiao_lu", -17f, 8f, 0f), ("xing_hen_hu", 18f, 9f, 0f), ("zhi_yi_e", -4f, 5f, 1.5f), ("fu_hai_ling", 6f, 3f, 1.8f), ("jing_ming_niao", -10f, 11f, 2.4f) })
+                AddCharacter(chars, id, x, z, false, spriteMat, shadowSprite, true, lift);
             AddParticles();
             new GameObject("Shots").AddComponent<EchoShots>();
             AddCamera(player);
@@ -187,7 +193,11 @@ namespace EchoDemo.Editor
             t.Apply(); File.WriteAllBytes($"{Root}/shadow.png", t.EncodeToPNG()); AssetDatabase.ImportAsset($"{Root}/shadow.png");
             var ti = (TextureImporter)AssetImporter.GetAtPath($"{Root}/shadow.png");
             ti.textureType = TextureImporterType.Sprite; ti.spritePixelsPerUnit = 64; ti.alphaIsTransparency = true; ti.SaveAndReimport();
-            return AssetDatabase.LoadAssetAtPath<Sprite>($"{Root}/shadow.png");
+            var g = new Texture2D(n, n, TextureFormat.RGBA32, false);
+            for (int y = 0; y < n; y++) for (int x = 0; x < n; x++)
+            { float d = Mathf.Sqrt(Mathf.Pow((x - n / 2f) / (n / 2f), 2) + Mathf.Pow((y - n / 2f) / (n / 2f), 2)); g.SetPixel(x, y, new Color(1, 1, 1, Mathf.Pow(Mathf.Clamp01(1 - d), 1.6f))); }
+            g.Apply(); File.WriteAllBytes($"{Root}/glow.png", g.EncodeToPNG()); AssetDatabase.ImportAsset($"{Root}/glow.png");
+            var sp = AssetDatabase.LoadAssetAtPath<Sprite>($"{Root}/shadow.png"); Debug.Log("[Echo] shadow sprite " + (sp ? sp.rect.ToString() : "NULL")); return sp;
         }
 
         static GameObject AddProp(Transform parent, string name, float x, float z, float height, Material mat, Sprite shadow)
@@ -201,43 +211,45 @@ namespace EchoDemo.Editor
             var r = g.AddComponent<SpriteRenderer>(); r.sprite = sp; r.sharedMaterial = mat;
             g.AddComponent<EchoBillboard>();
             if (name.StartsWith("tree") || name.StartsWith("scatter")) g.AddComponent<EchoSway>();
-            if (shadow) AddShadow(g.transform, sp.rect.width / sp.pixelsPerUnit * s * 0.75f, name.StartsWith("tree") ? 0.5f : 0.35f, shadow);
+            if (shadow) AddShadow(g.transform, Mathf.Min(sp.rect.width / sp.pixelsPerUnit * s * 0.6f, 3.2f), 0.4f, shadow);
             return g;
         }
 
         static void AddShadow(Transform parent, float width, float aspect, Sprite shadow, bool follow = false)
         {
             var s = new GameObject("shadow"); s.transform.SetParent(follow ? parent : parent.parent);
-            s.transform.position = parent.position + new Vector3(0.15f, 0.02f, -0.05f);
+            s.transform.position = parent.position + new Vector3(0.15f, 0.03f, -0.05f);
             s.transform.rotation = Quaternion.Euler(90, 0, 0);
             s.transform.localScale = new Vector3(width, width * aspect, 1);
             var r = s.AddComponent<SpriteRenderer>(); r.sprite = shadow; r.sortingOrder = -50; r.sharedMaterial = ShadowMat;
         }
 
-        static GameObject AddCharacter(Transform parent, string id, float x, float z, bool isPlayer, Material mat, Sprite shadow)
+        static GameObject AddCharacter(Transform parent, string id, float x, float z, bool isPlayer, Material mat, Sprite shadow, bool creature = false, float lift = 0f)
         {
             var dir = $"{Root}/Characters/{id}";
             var ctrl = AssetDatabase.LoadAssetAtPath<UnityEditor.Animations.AnimatorController>($"{dir}/{id}.controller");
             if (!ctrl) { Debug.LogWarning("no exported character " + id); return null; }
             var g = new GameObject(id); g.transform.SetParent(parent); g.transform.position = new Vector3(x, 0, z);
-            var holder = new GameObject("sprite"); holder.transform.SetParent(g.transform, false);
-            holder.transform.localScale = Vector3.one * (CharHeight / 2.4f);
+            var holder = new GameObject("sprite"); holder.transform.SetParent(g.transform, false); holder.transform.localPosition = new Vector3(0, lift, 0);
             var r = holder.AddComponent<SpriteRenderer>(); r.sharedMaterial = mat;
-            var idle = Directory.GetFiles(dir, "idle_s.png").FirstOrDefault() ?? Directory.GetFiles(dir, "walk_s.png").FirstOrDefault();
+            var idle = Directory.GetFiles(dir, creature ? "idle_e.png" : "idle_s.png").FirstOrDefault() ?? Directory.GetFiles(dir, "walk_s.png").FirstOrDefault();
             if (idle != null) r.sprite = AssetDatabase.LoadAllAssetsAtPath(idle.Replace('\\', '/')).OfType<Sprite>().OrderBy(s => s.name).First();
+            { float th = Targets.TryGetValue(id, out var t) ? t : CharHeight; float sh = r.sprite ? r.sprite.bounds.size.y : 3f;
+              holder.transform.localScale = Vector3.one * (th / Mathf.Max(0.5f, sh)); }
             holder.AddComponent<EchoBillboard>();
-            var anim = holder.AddComponent<Animator>(); anim.runtimeAnimatorController = ctrl;
-            var pl = g.AddComponent<EchoPlayer>(); pl.enabled = isPlayer;
-            AddShadow(g.transform, 1.5f, 0.45f, shadow, true);
+            var anim = holder.AddComponent<Animator>(); anim.runtimeAnimatorController = ctrl; if (creature) { var w = holder.GetComponent<Animator>(); g.AddComponent<EchoWander>(); } else if (!isPlayer) holder.AddComponent<EchoIdle>();
+            if (!creature) { var pl = g.AddComponent<EchoPlayer>(); pl.enabled = isPlayer; }
+            AddShadow(g.transform, creature ? Mathf.Max(1.0f, (Targets.TryGetValue(id, out var tt) ? tt : 1.5f) * 0.85f) : 1.5f, 0.45f, shadow, true);
             return g;
         }
         const float CharHeight = 2.5f;
+        static readonly System.Collections.Generic.Dictionary<string, float> Targets = new() { ["human_adventurer"] = 2.3f, ["human_mage"] = 2.3f, ["human_knight"] = 2.5f, ["beastfolk_cat"] = 2.1f, ["beastfolk_fox"] = 2.1f, ["oni_warrior"] = 2.7f, ["oni_sorceress"] = 2.4f, ["demon_king"] = 3.4f, ["tai_rong_tuan"] = 1.0f, ["ling_wei_tu"] = 1.1f, ["yan_ke_gui"] = 1.2f, ["qing_jiao_lu"] = 2.3f, ["xing_hen_hu"] = 1.8f, ["zhi_yi_e"] = 1.0f, ["fu_hai_ling"] = 1.0f, ["jing_ming_niao"] = 1.2f };
 
         static void AddParticles()
         {
             var g = new GameObject("Motes"); g.transform.position = new Vector3(0, 3, 0);
             var ps = g.AddComponent<ParticleSystem>();
-            var main = ps.main; main.startLifetime = 9; main.startSpeed = 0.15f; main.startSize = 0.09f; main.maxParticles = 220;
+            var main = ps.main; main.startLifetime = 9; main.startSpeed = 0.15f; main.startSize = 0.22f; main.maxParticles = 220;
             main.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 0.92f, 0.6f, 0.9f), new Color(0.7f, 0.9f, 1f, 0.9f)); main.simulationSpace = ParticleSystemSimulationSpace.World;
             var em = ps.emission; em.rateOverTime = 24;
             var sh = ps.shape; sh.shapeType = ParticleSystemShapeType.Box; sh.scale = new Vector3(50, 6, 32);
@@ -247,8 +259,8 @@ namespace EchoDemo.Editor
             var gr = new Gradient(); gr.SetKeys(new[] { new GradientColorKey(Color.white, 0), new GradientColorKey(Color.white, 1) },
                 new[] { new GradientAlphaKey(0, 0), new GradientAlphaKey(1, 0.2f), new GradientAlphaKey(1, 0.8f), new GradientAlphaKey(0, 1) });
             col.color = gr;
-            var pr = g.GetComponent<ParticleSystemRenderer>(); pr.sharedMaterial = new Material(Shader.Find("Universal Render Pipeline/Particles/Unlit"));
-            pr.sharedMaterial.SetFloat("_Surface", 1); pr.sharedMaterial.SetFloat("_Blend", 1); pr.sharedMaterial.renderQueue = 3000;
+            var pr = g.GetComponent<ParticleSystemRenderer>(); pr.sharedMaterial = new Material(Shader.Find("Echo/Mote")); pr.sharedMaterial.SetTexture("_MainTex", AssetDatabase.LoadAssetAtPath<Texture2D>($"{Root}/glow.png")); 
+            
             AssetDatabase.CreateAsset(pr.sharedMaterial, $"{Root}/MoteMat.mat");
             pr.billboard();
         }
@@ -268,6 +280,16 @@ namespace EchoDemo.Editor
             go.transform.rotation = Quaternion.Euler(Pitch, 0, 0);
             var ec = go.AddComponent<EchoCamera>(); ec.target = player; ec.offset = off;
             go.transform.position = (player ? player.position : Vector3.zero) + off;
+            // foreground framing: big tree canopies parented to the camera, thrown out of focus by the near blur
+            var fgMat = AssetDatabase.LoadAssetAtPath<Material>($"{Root}/SpriteMat.mat");
+            foreach (var (nm, px, py, sc, flip) in new[] { ("tree_a", -7.2f, -4.3f, 8.2f, false), ("tree_b", 7.5f, -4.6f, 8.8f, true) })
+            {
+                var sp = AssetDatabase.LoadAssetAtPath<Sprite>($"{Root}/Props/{nm}.png"); if (!sp) continue;
+                var f = new GameObject("fg_" + nm); f.transform.SetParent(go.transform, false);
+                f.transform.localPosition = new Vector3(px, py, 10f);
+                float k = sc / (sp.rect.height / sp.pixelsPerUnit); f.transform.localScale = new Vector3(flip ? -k : k, k, 1);
+                var fr = f.AddComponent<SpriteRenderer>(); fr.sprite = sp; fr.sharedMaterial = fgMat;
+            }
         }
 
         static void AddVolume()
@@ -275,9 +297,9 @@ namespace EchoDemo.Editor
             var go = new GameObject("PostFX"); var vol = go.AddComponent<Volume>(); vol.isGlobal = true;
             var prof = ScriptableObject.CreateInstance<VolumeProfile>(); AssetDatabase.CreateAsset(prof, $"{Root}/PostFX.asset");
             var bloom = prof.Add<Bloom>(true); bloom.threshold.Override(0.85f); bloom.intensity.Override(0.9f); bloom.scatter.Override(0.7f);
-            var vig = prof.Add<Vignette>(true); vig.intensity.Override(0.32f); vig.smoothness.Override(0.5f);
-            var dof = prof.Add<DepthOfField>(true); dof.mode.Override(DepthOfFieldMode.Gaussian);
-            dof.gaussianStart.Override(24); dof.gaussianEnd.Override(52); dof.gaussianMaxRadius.Override(3.2f); dof.highQualitySampling.Override(true);
+            var vig = prof.Add<Vignette>(true); vig.intensity.Override(0.28f); vig.smoothness.Override(0.5f);
+            var dof = prof.Add<DepthOfField>(true); dof.mode.Override(DepthOfFieldMode.Bokeh);
+            dof.focusDistance.Override(23f); dof.focalLength.Override(95f); dof.aperture.Override(3.6f); dof.bladeCount.Override(6);
             var ca = prof.Add<ColorAdjustments>(true); ca.postExposure.Override(0.25f); ca.contrast.Override(14); ca.saturation.Override(16);
             ca.colorFilter.Override(new Color(1f, 0.97f, 0.92f));
             var tm = prof.Add<Tonemapping>(true); tm.mode.Override(TonemappingMode.Neutral);

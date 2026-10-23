@@ -5,49 +5,56 @@
   "asset_class": "creature_medium",
   "animation_set": "creature_basic",
   "idea": "同时存在光与影两种形态、性格温和而神秘的鹿。",
-  "description": "A single gentle spirit expressed as paired light and shadow deer with pale-blue and violet antlers, rendered in semi-chibi pixel art with crisp edges and a dark outline.",
+  "description": "A gentle, mysterious spirit deer with a pale luminous body and a cool blue echo form, in a soft fantasy creature style.",
   "key_features": [
-    "Paired deer forms that read as one twin spirit",
-    "Light form has white fur and pale-blue glowing antlers",
-    "Shadow form has deep purple-black fur and purple antlers",
-    "Both forms share the same gentle deer silhouette"
+    "Slender pale ivory deer body with a long neck and delicate legs",
+    "Tall branching cobalt-blue antlers",
+    "Small dark eye and dark blue nose on the right-facing head",
+    "Translucent cyan-blue echo silhouette flowing behind the deer on its left",
+    "No clothing or carried objects"
   ],
   "forbidden": [
-    "No third deer form or unrelated extra characters",
-    "No clothing, jewelry, or carried props",
-    "No extra antlers, limbs, text, or symbols"
+    "Clothing, harnesses, collars, or jewelry",
+    "Separate companion animals or additional characters",
+    "Extra horns, wings, tails, or limbs",
+    "Flowers, leaves, or ornaments attached to the antlers",
+    "Text, scenery, or decorative props"
   ],
-  "proportions": "Two matching slender deer silhouettes with small heads, long legs, and branch-like antlers, balanced side by side.",
+  "proportions": "About 3 heads tall, slightly enlarged head, long graceful neck, slender body, long delicate legs, small hooves.",
   "outfit": [],
   "accessories": [],
   "palette": [
     {
-      "name": "Light Form White",
-      "hex": "#F3F1EE"
+      "name": "Pale ivory coat",
+      "hex": "#F2E7D8"
     },
     {
-      "name": "Pale Blue Antler",
-      "hex": "#9EDDF0"
+      "name": "Warm cream highlights",
+      "hex": "#FFF3D8"
     },
     {
-      "name": "Light Glow",
-      "hex": "#D8F5F2"
+      "name": "Muted lavender shadow",
+      "hex": "#C8B6D6"
     },
     {
-      "name": "Shadow Deep Purple",
-      "hex": "#33263F"
+      "name": "Deep ink outline",
+      "hex": "#252A42"
     },
     {
-      "name": "Shadow Black Violet",
-      "hex": "#211E2D"
+      "name": "Cobalt antlers",
+      "hex": "#254FAD"
     },
     {
-      "name": "Violet Antler",
-      "hex": "#9B67C8"
+      "name": "Bright echo blue",
+      "hex": "#4A9DE0"
     },
     {
-      "name": "Dark Outline",
-      "hex": "#211F30"
+      "name": "Pale cyan echo glow",
+      "hex": "#9CE8E8"
+    },
+    {
+      "name": "Dark blue nose and hooves",
+      "hex": "#34466F"
     }
   ]
 }

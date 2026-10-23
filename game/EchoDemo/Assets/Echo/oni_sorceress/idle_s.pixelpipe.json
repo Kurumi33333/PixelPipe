@@ -1,0 +1,79 @@
+{
+  "pixelpipe_version": 1,
+  "character": "oni_sorceress",
+  "clip": "idle_s",
+  "texture": "idle_s.png",
+  "cell": [
+    111,
+    111
+  ],
+  "ppu": 32,
+  "pivot": [
+    0.4954954954954955,
+    0.0
+  ],
+  "loop": true,
+  "source": "oni_sorceress/idle_s",
+  "frames": [
+    {
+      "name": "idle_s_00",
+      "rect": [
+        0,
+        0,
+        111,
+        111
+      ],
+      "duration_ms": 160
+    },
+    {
+      "name": "idle_s_01",
+      "rect": [
+        111,
+        0,
+        111,
+        111
+      ],
+      "duration_ms": 160
+    },
+    {
+      "name": "idle_s_02",
+      "rect": [
+        222,
+        0,
+        111,
+        111
+      ],
+      "duration_ms": 160
+    },
+    {
+      "name": "idle_s_03",
+      "rect": [
+        333,
+        0,
+        111,
+        111
+      ],
+      "duration_ms": 160
+    },
+    {
+      "name": "idle_s_04",
+      "rect": [
+        444,
+        0,
+        111,
+        111
+      ],
+      "duration_ms": 160
+    },
+    {
+      "name": "idle_s_05",
+      "rect": [
+        555,
+        0,
+        111,
+        111
+      ],
+      "duration_ms": 160
+    }
+  ]
+}

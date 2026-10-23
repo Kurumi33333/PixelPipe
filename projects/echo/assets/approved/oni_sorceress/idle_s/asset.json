@@ -1,0 +1,41 @@
+{
+  "asset_id": "oni_sorceress/idle_s",
+  "project": "echo",
+  "status": "approved",
+  "approved_by": "user",
+  "approved_at": "2026-10-23T11:14:43+00:00",
+  "character": "oni_sorceress",
+  "clip": "idle",
+  "direction": "s",
+  "playback": {
+    "order": [
+      1,
+      2,
+      5,
+      3,
+      6,
+      4
+    ],
+    "duration_ms": 160,
+    "loop": true
+  },
+  "cell": [
+    111,
+    111
+  ],
+  "provenance": {
+    "candidate_id": 21,
+    "edited": false,
+    "generation_id": 22,
+    "prompt": "Call your built-in image generation tool exactly ONCE, then reply \"done\" and stop.\nThe generated image may not be shown back to you; that is expected. Do NOT call the tool again, do NOT retry.\nDo NOT run any shell commands, do NOT read, write, copy or move any files.\n\nImage content: a pixel-art sprite sheet for a 2D game.\n- Character: A quietly intense young oni sorceress with an elegant, mysterious fantasy look and a softly chibi silhouette.; keep identical in every frame: Long, loose silver-white hair reaching past her waist, Two curved oxblood-red horns rising from her crown, A charcoal and midnight-navy open coat with burgundy lining and muted-gold trim, A dark staff with a purple eye-like orb in her right hand (viewer-left in front view), A separate violet orb hovering above her left palm (viewer-right in front view). Proportions: About 3.5 heads tall, with a slightly oversized head, compact torso, short readable limbs, and small hands and feet.. Outfit: Fitted high-neck sorceress bodice in woven cloth, burgundy with a warm-cream collar and muted-gold detailing (#762A42); Long open-front coat with broad flared sleeves and trailing panels, heavy charcoal-plum cloth with midnight-navy panels, burgundy lining, and muted-gold piping (#292536); Layered short skirt with a pale center panel, dark woven cloth with midnight-navy and warm-cream sections (#353149); Dark ankle boots with simple muted-gold and navy trim, matte leather (#292536); Narrow waist belt with a round centered clasp, dark leather with an antique-gold buckle (#6B452D). Accessories and props: Dark brown staff with a carved, dark-framed purple eye-like head, held in her right hand (viewer-left in front view) (#6B452D); Floating violet orb with a dark center and pale-violet wisps, above her left palm (viewer-right in front view) (#923EEB). Palette (use only these colours, plus one darker shade of each and a dark outline): Warm ivory skin #F0D2B9, Silver-white hair #E6DEE3, Oxblood red #8F293E, Charcoal plum #292536, Midnight navy #353149, Burgundy #762A42, Warm cream #E6D0B4, Muted antique gold #C49A4D, Staff brown #6B452D, Vivid violet #923EEB. Style: semi-chibi pixel art, cute, slightly big head but not super-deformed, crisp hard-edged pixels, limited palette, dark 1px outline, no anti-aliasing.\n- Never add: No other characters, pets, familiars, or duplicate copies of her, No extra weapons, spellbooks, potions, or shields, No hat, hood, crown, or added jewelry, No wings, tail, animal ears, or extra horns.\n- Animation: idle breathing loop: subtle breathing, a gentle sway of hair and cape, feet stay planted; the last frame flows back into the first, facing the viewer (front / south view), 6 frames.\n- Camera: three-quarter top-down view, like a classic 16-bit RPG: the camera is slightly above the character, so the top of the head and shoulders are visible and the character stands upright on the ground; not a side-on view, not a straight-down top view, not isometric\n- Reference: the attached image is this character's approved design sheet. Draw exactly this character (same colours, outfit, accessories, proportions); do not copy the sheet's layout.\n- Layout: a strict grid of 3 columns x 2 rows, all cells the same size. Frame order left-to-right, top row first. One character per cell, centered, feet on the same baseline in every cell, same size in every cell. Clear empty gap between cells.\n- Background: solid flat magenta #FF00FF everywhere, no gradient, no shadows on the ground, no text, no labels, no grid lines, no borders.\n- Image aspect: landscape, roughly 3:2.\n",
+    "gates": {
+      "G1_background": "pass",
+      "G2_layout": "pass",
+      "G3_grid": "warn",
+      "G4_baseline": "pass",
+      "G5_motion": "warn",
+      "G5b_cycle": "skip",
+      "G6_size": "fail"
+    }
+  }
+}

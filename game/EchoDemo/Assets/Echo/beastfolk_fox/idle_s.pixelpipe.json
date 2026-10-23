@@ -1,0 +1,79 @@
+{
+  "pixelpipe_version": 1,
+  "character": "beastfolk_fox",
+  "clip": "idle_s",
+  "texture": "idle_s.png",
+  "cell": [
+    73,
+    92
+  ],
+  "ppu": 32,
+  "pivot": [
+    0.4931506849315068,
+    0.0
+  ],
+  "loop": true,
+  "source": "beastfolk_fox/idle_s",
+  "frames": [
+    {
+      "name": "idle_s_00",
+      "rect": [
+        0,
+        0,
+        73,
+        92
+      ],
+      "duration_ms": 160
+    },
+    {
+      "name": "idle_s_01",
+      "rect": [
+        73,
+        0,
+        73,
+        92
+      ],
+      "duration_ms": 160
+    },
+    {
+      "name": "idle_s_02",
+      "rect": [
+        146,
+        0,
+        73,
+        92
+      ],
+      "duration_ms": 160
+    },
+    {
+      "name": "idle_s_03",
+      "rect": [
+        219,
+        0,
+        73,
+        92
+      ],
+      "duration_ms": 160
+    },
+    {
+      "name": "idle_s_04",
+      "rect": [
+        292,
+        0,
+        73,
+        92
+      ],
+      "duration_ms": 160
+    },
+    {
+      "name": "idle_s_05",
+      "rect": [
+        365,
+        0,
+        73,
+        92
+      ],
+      "duration_ms": 160
+    }
+  ]
+}

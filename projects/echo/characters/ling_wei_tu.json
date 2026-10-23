@@ -5,47 +5,61 @@
   "asset_class": "creature_small",
   "animation_set": "creature_basic",
   "idea": "耳朵末端和尾部带着铃铛、警觉而善奔跑的兔子。",
-  "description": "An alert, quick-footed rabbit with long pink-orange ears and bright golden bells, rendered in cute semi-chibi pixel art with crisp edges and a dark outline.",
+  "description": "A bright, watchful rabbit familiar with a soft semi-chibi silhouette and crisp, storybook-like pixel shading.",
   "key_features": [
-    "Pale blue-gray body with a white chest and belly",
-    "Long pink-orange ears",
-    "Small golden bells hanging from both ear tips",
-    "One golden bell centered at the tail tip"
+    "Warm ivory face and chest tuft over pale aqua fur, with deep teal paws",
+    "Large dark glossy eyes with turquoise glints and rosy cheeks",
+    "Long rose-lined ear drooping to the rabbit's right (viewer-left); the opposite ear curls outward to its left (viewer-right)",
+    "A round golden bell dangling on the rabbit's left side (viewer-right), beside the curled ear",
+    "Small cream tail at the rear"
   ],
   "forbidden": [
-    "No clothing, ribbons, or carried props",
-    "No extra ears, tails, or bells beyond the described three",
-    "No extra characters, text, or symbols"
+    "Clothing, collars, bows, or ribbons",
+    "Extra jewelry, bells, or held objects",
+    "Weapons, armor, or tools",
+    "Other characters, scenery, or text"
   ],
-  "proportions": "Large rounded head, compact body, long upright ears, powerful hind legs, and small forepaws.",
+  "proportions": "About two heads tall excluding the ears, with a large rounded head, compact pear-shaped torso, short limbs, and tiny paws.",
   "outfit": [],
   "accessories": [
-    "Small golden bells at both ear tips and one at the centered tail tip"
+    "One round golden bell on a thin dark cord beside the curled ear on the rabbit's left side (viewer-right)"
   ],
   "palette": [
     {
-      "name": "Blue Gray",
-      "hex": "#A9BBC7"
+      "name": "Warm ivory fur",
+      "hex": "#F5E9C9"
     },
     {
-      "name": "Cool Gray Shadow",
-      "hex": "#778E9C"
+      "name": "Pale aqua fur",
+      "hex": "#B9E5D6"
     },
     {
-      "name": "Soft White",
-      "hex": "#F1EEE4"
+      "name": "Lagoon teal",
+      "hex": "#6EB7B0"
     },
     {
-      "name": "Pink Orange",
-      "hex": "#E98E82"
+      "name": "Deep teal",
+      "hex": "#397F83"
     },
     {
-      "name": "Bell Gold",
-      "hex": "#E7B64D"
+      "name": "Rose pink",
+      "hex": "#E88A84"
     },
     {
-      "name": "Dark Outline",
-      "hex": "#302D39"
+      "name": "Dark brown outline",
+      "hex": "#513B36"
+    },
+    {
+      "name": "Turquoise eye glint",
+      "hex": "#56C8D1"
+    },
+    {
+      "name": "Bell gold",
+      "hex": "#D99A24"
+    },
+    {
+      "name": "Warm ochre",
+      "hex": "#C58A57"
     }
   ]
 }

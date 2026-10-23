@@ -1,0 +1,59 @@
+{
+  "pixelpipe_version": 1,
+  "character": "tai_rong_tuan",
+  "clip": "idle_e",
+  "texture": "idle_e.png",
+  "cell": [
+    87,
+    59
+  ],
+  "ppu": 32,
+  "pivot": [
+    0.4942528735632184,
+    0.0
+  ],
+  "loop": true,
+  "source": "tai_rong_tuan/idle_e",
+  "frames": [
+    {
+      "name": "idle_e_00",
+      "rect": [
+        0,
+        0,
+        87,
+        59
+      ],
+      "duration_ms": 180
+    },
+    {
+      "name": "idle_e_01",
+      "rect": [
+        87,
+        0,
+        87,
+        59
+      ],
+      "duration_ms": 180
+    },
+    {
+      "name": "idle_e_02",
+      "rect": [
+        174,
+        0,
+        87,
+        59
+      ],
+      "duration_ms": 180
+    },
+    {
+      "name": "idle_e_03",
+      "rect": [
+        261,
+        0,
+        87,
+        59
+      ],
+      "duration_ms": 180
+    }
+  ]
+}

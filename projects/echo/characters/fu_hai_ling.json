@@ -5,49 +5,53 @@
   "asset_class": "flying",
   "animation_set": "creature_basic",
   "idea": "内含微弱星光回响、漂浮于空中的水母状生物。",
-  "description": "A floating jellyfish-like spirit with a translucent blue-violet bell and long drifting tentacles, rendered in cute semi-chibi pixel art with crisp edges and a dark outline.",
+  "description": "A cute, ethereal floating sea spirit with a softly glowing jellyfish silhouette and playful curling tendrils.",
   "key_features": [
-    "Blue-violet translucent bell-shaped canopy",
-    "Faint star-like lights visible inside the canopy",
-    "Long, gently flowing tentacles",
-    "A calm, buoyant silhouette"
+    "Rounded cyan-blue bell edged in dark indigo",
+    "Pale aqua highlights and tiny star-like glints across the bell",
+    "Pink and lavender glow beneath the bell",
+    "Long curling tentacles in blue, violet, and pink"
   ],
   "forbidden": [
-    "No clothing or carried lantern",
-    "No extra bells, wings, or faces",
-    "No extra characters, text, or symbols"
+    "No clothing, jewelry, or carried props",
+    "No humanoid face, wings, arms, or legs",
+    "No extra creatures, scenery, labels, or palette swatches"
   ],
-  "proportions": "A broad rounded canopy above a smaller inner body, with long tentacles trailing well below it.",
+  "proportions": "A broad, rounded bell forms the main body, with a compact underside and several long, thin tentacles trailing well below it; no humanoid limbs.",
   "outfit": [],
   "accessories": [],
   "palette": [
     {
-      "name": "Canopy Blue Violet",
-      "hex": "#7777C8"
+      "name": "Deep indigo outline",
+      "hex": "#39278E"
     },
     {
-      "name": "Canopy Highlight",
-      "hex": "#A5A8E7"
+      "name": "Bright blue",
+      "hex": "#526FEA"
     },
     {
-      "name": "Canopy Shadow",
-      "hex": "#4B4F91"
+      "name": "Ocean cyan",
+      "hex": "#28BCEB"
     },
     {
-      "name": "Tentacle Lavender",
-      "hex": "#9B91D0"
+      "name": "Pale aqua",
+      "hex": "#A7F2F5"
     },
     {
-      "name": "Star Light",
-      "hex": "#F6E9B8"
+      "name": "Star white",
+      "hex": "#F1FFFF"
     },
     {
-      "name": "Cool Glow",
-      "hex": "#B8E8F0"
+      "name": "Soft pink",
+      "hex": "#EAA4E8"
     },
     {
-      "name": "Dark Outline",
-      "hex": "#302D49"
+      "name": "Lavender",
+      "hex": "#A878E8"
+    },
+    {
+      "name": "Violet blue",
+      "hex": "#6659D8"
     }
   ]
 }

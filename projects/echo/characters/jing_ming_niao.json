@@ -5,49 +5,58 @@
   "asset_class": "flying",
   "animation_set": "creature_basic",
   "idea": "体内有共鸣水晶、鸣叫时会引发微弱回响的鸟。",
-  "description": "A small bird with blue-violet crystal wings and a faintly resonant crystal within its body, rendered in cute semi-chibi pixel art with crisp edges and a dark outline.",
+  "description": "A cute, luminous semi-chibi crystal bird with a pale rounded body and broad, jewel-like blue and violet wings in crisp fantasy pixel art.",
   "key_features": [
-    "Blue-violet crystal-feather wings",
-    "A visible resonant crystal set within the chest",
-    "Small streamlined bird body",
-    "Faceted wing surfaces that catch light"
+    "Rounded warm-white and pale-lilac face and body",
+    "Large dark navy eyes and a tiny golden beak",
+    "Broad, symmetrically spread wings with layered blue, cyan, and violet crystal-like feathers",
+    "Small lavender feather tufts and a tapered purple tail"
   ],
   "forbidden": [
-    "No clothing or carried objects",
-    "No extra wings, beaks, or crystals outside the described body",
-    "No extra characters, text, or symbols"
+    "Clothing, hats, jewelry, or handheld props",
+    "Extra characters or duplicate birds",
+    "Horns, extra eyes, or human-like arms and hands",
+    "Colors or markings absent from the reference"
   ],
-  "proportions": "Compact bird body with a small rounded head, short tail, and wings broad enough to frame the body in flight.",
+  "proportions": "Compact semi-chibi body with a large head about one-third of the body's height, broad wings about twice the body width, tiny tucked feet, and a short tapered tail.",
   "outfit": [],
   "accessories": [],
   "palette": [
     {
-      "name": "Crystal Blue",
-      "hex": "#5A8CCB"
+      "name": "Warm white",
+      "hex": "#F6F1E8"
     },
     {
-      "name": "Crystal Violet",
-      "hex": "#8477C9"
+      "name": "Pale lilac",
+      "hex": "#D9D2F4"
     },
     {
-      "name": "Crystal Highlight",
-      "hex": "#B8DDF1"
+      "name": "Lavender",
+      "hex": "#A98BED"
     },
     {
-      "name": "Body Blue Gray",
-      "hex": "#8298B2"
+      "name": "Violet",
+      "hex": "#7047C8"
     },
     {
-      "name": "Resonance Light",
-      "hex": "#D4F0F0"
+      "name": "Deep indigo",
+      "hex": "#263CBE"
     },
     {
-      "name": "Beak Warm Gray",
-      "hex": "#B5A58B"
+      "name": "Bright blue",
+      "hex": "#387CF2"
     },
     {
-      "name": "Dark Outline",
-      "hex": "#29283D"
+      "name": "Crystal cyan",
+      "hex": "#4CDDF1"
+    },
+    {
+      "name": "Golden yellow",
+      "hex": "#F5C84D"
+    },
+    {
+      "name": "Dark navy outline",
+      "hex": "#11194D"
     }
   ]
 }

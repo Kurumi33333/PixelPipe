@@ -5,49 +5,64 @@
   "asset_class": "creature_medium",
   "animation_set": "creature_basic",
   "idea": "背负岩石、苔藓与小花的长寿生物，擅长防御、负重和采集。",
-  "description": "A sturdy, long-lived turtle carrying a gray rocky shell covered in moss and small flowers, rendered in cute semi-chibi pixel art with crisp edges and a dark outline.",
+  "description": "A sturdy, semi-chibi rock-shell turtle with a broad mossy boulder back, a small raised stone head, and a cute, weathered pixel-art look.",
   "key_features": [
-    "Gray head and sturdy gray limbs",
-    "Heavy back shell made of uneven gray rocks",
-    "Green moss and small flowers growing over the shell",
-    "Low, grounded stance"
+    "Broad jagged gray stone shell covered with moss and small flowers",
+    "Small angular stone head raised on the right side",
+    "Low, rounded body with short, chunky stone feet",
+    "Green moss and leaves clustered across the shell top",
+    "Tiny pink flowers nestled among the shell greenery"
   ],
   "forbidden": [
-    "No clothing, harness, or carried tools",
-    "No extra heads, shells, or limbs",
-    "No extra characters, text, or symbols"
+    "Clothing, armor, or a hat",
+    "Weapons or held tools",
+    "Saddles, harnesses, or riders",
+    "Extra characters or creatures",
+    "Added scenery or background props"
   ],
-  "proportions": "Low and broad, with a compact head, short sturdy legs, and a large domed shell that dominates the body.",
+  "proportions": "Low and broad body, a small head compared with the oversized shell, short sturdy limbs, and small simple feet.",
   "outfit": [],
   "accessories": [],
   "palette": [
     {
-      "name": "Rock Gray",
-      "hex": "#858982"
+      "name": "Charcoal outline",
+      "hex": "#302A31"
     },
     {
-      "name": "Stone Highlight",
-      "hex": "#B0B1A5"
+      "name": "Shadow slate",
+      "hex": "#514B54"
     },
     {
-      "name": "Stone Shadow",
-      "hex": "#5C625F"
+      "name": "Boulder gray",
+      "hex": "#85807A"
     },
     {
-      "name": "Moss Green",
-      "hex": "#56845B"
+      "name": "Warm stone",
+      "hex": "#B6AA97"
     },
     {
-      "name": "Flower Cream",
-      "hex": "#F0DCA9"
+      "name": "Pale stone",
+      "hex": "#D7C9AF"
     },
     {
-      "name": "Flower Orange",
-      "hex": "#D88A4C"
+      "name": "Deep moss",
+      "hex": "#385D3F"
     },
     {
-      "name": "Dark Outline",
-      "hex": "#302D39"
+      "name": "Leaf green",
+      "hex": "#6E914B"
+    },
+    {
+      "name": "Yellow-green lichen",
+      "hex": "#AFC05A"
+    },
+    {
+      "name": "Blush flower",
+      "hex": "#D47B79"
+    },
+    {
+      "name": "Flower gold",
+      "hex": "#E6C65E"
     }
   ]
 }

@@ -1,0 +1,79 @@
+{
+  "pixelpipe_version": 1,
+  "character": "human_knight",
+  "clip": "idle_s",
+  "texture": "idle_s.png",
+  "cell": [
+    71,
+    82
+  ],
+  "ppu": 32,
+  "pivot": [
+    0.49295774647887325,
+    0.0
+  ],
+  "loop": true,
+  "source": "human_knight/idle_s",
+  "frames": [
+    {
+      "name": "idle_s_00",
+      "rect": [
+        0,
+        0,
+        71,
+        82
+      ],
+      "duration_ms": 160
+    },
+    {
+      "name": "idle_s_01",
+      "rect": [
+        71,
+        0,
+        71,
+        82
+      ],
+      "duration_ms": 160
+    },
+    {
+      "name": "idle_s_02",
+      "rect": [
+        142,
+        0,
+        71,
+        82
+      ],
+      "duration_ms": 160
+    },
+    {
+      "name": "idle_s_03",
+      "rect": [
+        213,
+        0,
+        71,
+        82
+      ],
+      "duration_ms": 160
+    },
+    {
+      "name": "idle_s_04",
+      "rect": [
+        284,
+        0,
+        71,
+        82
+      ],
+      "duration_ms": 160
+    },
+    {
+      "name": "idle_s_05",
+      "rect": [
+        355,
+        0,
+        71,
+        82
+      ],
+      "duration_ms": 160
+    }
+  ]
+}

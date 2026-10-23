@@ -5,49 +5,53 @@
   "asset_class": "creature_medium",
   "animation_set": "creature_basic",
   "idea": "月夜出现、拥有发光蓝色树枝状鹿角并象征希望与指引的鹿。",
-  "description": "A gentle golden-brown deer with glowing branch-like blue antlers and white spots, rendered in cute semi-chibi pixel art with crisp edges and a dark outline.",
+  "description": "A gentle, slightly big-headed woodland deer with a warm cream-and-tawny coat and vivid blue branching antlers in a cute semi-chibi fantasy style.",
   "key_features": [
-    "Branching blue antlers with a soft glow",
-    "Golden-brown coat",
-    "White spots along the back and flanks",
-    "White chest and belly"
+    "Tall branching antlers in deep cobalt blue with bright cyan accents.",
+    "Pale cream fur with warm ochre-orange patches along the back, cheek, and legs.",
+    "Compact deer body, long slender legs, tiny dark hooves, and a narrow muzzle.",
+    "Large dark eye and small dark-brown nose; natural, unadorned anatomy."
   ],
   "forbidden": [
-    "No clothing, saddle, or carried props",
-    "No extra antlers, horns, or limbs",
-    "No extra characters, text, or symbols"
+    "No clothing, saddle, harness, jewelry, or held props.",
+    "No extra creatures or characters.",
+    "No moon, scenery, or background objects."
   ],
-  "proportions": "Slender deer body with long graceful legs, a small head, and antlers wider than the head.",
+  "proportions": "A compact quadruped with a slightly oversized head, long upright neck, slim legs, small hooves, and a narrow muzzle; the antlers rise well above the head.",
   "outfit": [],
   "accessories": [],
   "palette": [
     {
-      "name": "Golden Brown",
-      "hex": "#B77C3F"
+      "name": "Deep Brown Outline",
+      "hex": "#2C211A"
     },
     {
-      "name": "Warm Coat Highlight",
-      "hex": "#D9A75B"
+      "name": "Near-Black Eye",
+      "hex": "#17171A"
     },
     {
-      "name": "White",
-      "hex": "#F3EBDD"
+      "name": "Warm Ivory Fur",
+      "hex": "#F3D9A5"
     },
     {
-      "name": "Antler Blue",
-      "hex": "#69BCE0"
+      "name": "Pale Cream Highlight",
+      "hex": "#FFECC9"
     },
     {
-      "name": "Glow Pale Blue",
-      "hex": "#B6ECF4"
+      "name": "Golden Ochre Markings",
+      "hex": "#D88938"
     },
     {
-      "name": "Hoof Brown",
-      "hex": "#654735"
+      "name": "Russet Brown Hooves",
+      "hex": "#6B3C25"
     },
     {
-      "name": "Dark Outline",
-      "hex": "#302D39"
+      "name": "Cobalt Blue Antlers",
+      "hex": "#1763C4"
+    },
+    {
+      "name": "Bright Cyan Antler Accents",
+      "hex": "#52C9F2"
     }
   ]
 }

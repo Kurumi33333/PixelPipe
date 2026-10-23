@@ -1,0 +1,79 @@
+{
+  "pixelpipe_version": 1,
+  "character": "oni_warrior",
+  "clip": "idle_s",
+  "texture": "idle_s.png",
+  "cell": [
+    79,
+    92
+  ],
+  "ppu": 32,
+  "pivot": [
+    0.4936708860759494,
+    0.0
+  ],
+  "loop": true,
+  "source": "oni_warrior/idle_s",
+  "frames": [
+    {
+      "name": "idle_s_00",
+      "rect": [
+        0,
+        0,
+        79,
+        92
+      ],
+      "duration_ms": 160
+    },
+    {
+      "name": "idle_s_01",
+      "rect": [
+        79,
+        0,
+        79,
+        92
+      ],
+      "duration_ms": 160
+    },
+    {
+      "name": "idle_s_02",
+      "rect": [
+        158,
+        0,
+        79,
+        92
+      ],
+      "duration_ms": 160
+    },
+    {
+      "name": "idle_s_03",
+      "rect": [
+        237,
+        0,
+        79,
+        92
+      ],
+      "duration_ms": 160
+    },
+    {
+      "name": "idle_s_04",
+      "rect": [
+        316,
+        0,
+        79,
+        92
+      ],
+      "duration_ms": 160
+    },
+    {
+      "name": "idle_s_05",
+      "rect": [
+        395,
+        0,
+        79,
+        92
+      ],
+      "duration_ms": 160
+    }
+  ]
+}

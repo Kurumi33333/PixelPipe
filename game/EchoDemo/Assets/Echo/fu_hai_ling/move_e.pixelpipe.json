@@ -1,0 +1,79 @@
+{
+  "pixelpipe_version": 1,
+  "character": "fu_hai_ling",
+  "clip": "move_e",
+  "texture": "move_e.png",
+  "cell": [
+    69,
+    70
+  ],
+  "ppu": 32,
+  "pivot": [
+    0.5,
+    0.5
+  ],
+  "loop": true,
+  "source": "fu_hai_ling/move_e",
+  "frames": [
+    {
+      "name": "move_e_00",
+      "rect": [
+        0,
+        0,
+        69,
+        70
+      ],
+      "duration_ms": 110
+    },
+    {
+      "name": "move_e_01",
+      "rect": [
+        69,
+        0,
+        69,
+        70
+      ],
+      "duration_ms": 110
+    },
+    {
+      "name": "move_e_02",
+      "rect": [
+        138,
+        0,
+        69,
+        70
+      ],
+      "duration_ms": 110
+    },
+    {
+      "name": "move_e_03",
+      "rect": [
+        207,
+        0,
+        69,
+        70
+      ],
+      "duration_ms": 110
+    },
+    {
+      "name": "move_e_04",
+      "rect": [
+        276,
+        0,
+        69,
+        70
+      ],
+      "duration_ms": 110
+    },
+    {
+      "name": "move_e_05",
+      "rect": [
+        345,
+        0,
+        69,
+        70
+      ],
+      "duration_ms": 110
+    }
+  ]
+}

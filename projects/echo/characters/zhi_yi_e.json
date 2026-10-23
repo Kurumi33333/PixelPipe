@@ -5,45 +5,59 @@
   "asset_class": "flying",
   "animation_set": "creature_basic",
   "idea": "翅膀带橙色涡纹、会被灯火与回响吸引的飞蛾。",
-  "description": "A small night moth with delicate cream wings and orange swirls around a deep-blue body, rendered in cute semi-chibi pixel art with crisp edges and a dark outline.",
+  "description": "A delicate, lively paper moth with broad, softly colored wings and a crisp storybook look.",
   "key_features": [
-    "Thin, paper-like cream wings",
-    "Orange spiral markings on both wings",
-    "Deep-blue body",
-    "Compact moth silhouette with paired antennae"
+    "Two large upper wings and two smaller lower wings, all pale cream with warm peach shading",
+    "Orange spiral and curved stripe markings across both upper wings",
+    "Dark brown, hard-edged outlines around the wings and body",
+    "Compact dark navy body with a muted teal-blue head and thorax",
+    "Short dark antennae and fine, dangling legs"
   ],
   "forbidden": [
-    "No clothing or carried lantern",
-    "No extra wings or additional eyes",
-    "No extra characters, text, or symbols"
+    "Clothing, hats, jewelry, or carried props",
+    "Lanterns, flames, or glowing effects",
+    "Extra characters, wings, or limbs",
+    "New patterns or colors on the wings"
   ],
-  "proportions": "Small compact body with broad wings about twice its body width and short paired antennae.",
+  "proportions": "A rounded head slightly large for its compact, tapered body; broad wings dominate the silhouette; tiny, fine legs; no hands or feet.",
   "outfit": [],
   "accessories": [],
   "palette": [
     {
-      "name": "Cream Wing",
-      "hex": "#F2E4C5"
+      "name": "Warm ivory",
+      "hex": "#F5E4C8"
     },
     {
-      "name": "Wing Shadow",
-      "hex": "#D4C5A6"
+      "name": "Pale peach",
+      "hex": "#F2C29F"
     },
     {
-      "name": "Swirl Orange",
-      "hex": "#D9864A"
+      "name": "Soft coral",
+      "hex": "#E88B64"
     },
     {
-      "name": "Deep Blue",
-      "hex": "#2D4161"
+      "name": "Burnt orange",
+      "hex": "#C9633F"
     },
     {
-      "name": "Warm Wing Highlight",
-      "hex": "#FFF1D6"
+      "name": "Muted rose",
+      "hex": "#D99A88"
     },
     {
-      "name": "Dark Outline",
-      "hex": "#29283B"
+      "name": "Deep brown outline",
+      "hex": "#34251F"
+    },
+    {
+      "name": "Dark navy",
+      "hex": "#243541"
+    },
+    {
+      "name": "Muted teal",
+      "hex": "#4C8285"
+    },
+    {
+      "name": "Blue gray",
+      "hex": "#7EA6A4"
     }
   ]
 }

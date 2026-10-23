@@ -1,0 +1,41 @@
+{
+  "asset_id": "qing_jiao_lu/move_e",
+  "project": "echo",
+  "status": "approved",
+  "approved_by": "user",
+  "approved_at": "2026-10-23T11:24:30+00:00",
+  "character": "qing_jiao_lu",
+  "clip": "move",
+  "direction": "e",
+  "playback": {
+    "order": [
+      1,
+      2,
+      4,
+      5,
+      3,
+      6
+    ],
+    "duration_ms": 110,
+    "loop": true
+  },
+  "cell": [
+    128,
+    128
+  ],
+  "provenance": {
+    "candidate_id": 33,
+    "edited": false,
+    "generation_id": 34,
+    "prompt": "Call your built-in image generation tool exactly ONCE, then reply \"done\" and stop.\nThe generated image may not be shown back to you; that is expected. Do NOT call the tool again, do NOT retry.\nDo NOT run any shell commands, do NOT read, write, copy or move any files.\n\nImage content: a pixel-art sprite sheet for a 2D game.\n- Character: A gentle, slightly big-headed woodland deer with a warm cream-and-tawny coat and vivid blue branching antlers in a cute semi-chibi fantasy style.; keep identical in every frame: Tall branching antlers in deep cobalt blue with bright cyan accents., Pale cream fur with warm ochre-orange patches along the back, cheek, and legs., Compact deer body, long slender legs, tiny dark hooves, and a narrow muzzle., Large dark eye and small dark-brown nose; natural, unadorned anatomy.. Proportions: A compact quadruped with a slightly oversized head, long upright neck, slim legs, small hooves, and a narrow muzzle; the antlers rise well above the head.. Palette (use only these colours, plus one darker shade of each and a dark outline): Deep Brown Outline #2C211A, Near-Black Eye #17171A, Warm Ivory Fur #F3D9A5, Pale Cream Highlight #FFECC9, Golden Ochre Markings #D88938, Russet Brown Hooves #6B3C25, Cobalt Blue Antlers #1763C4, Bright Cyan Antler Accents #52C9F2. Style: semi-chibi pixel art, cute, slightly big head but not super-deformed, crisp hard-edged pixels, limited palette, dark 1px outline, no anti-aliasing.\n- Never add: No clothing, saddle, harness, jewelry, or held props., No extra creatures or characters., No moon, scenery, or background objects..\n- Animation: movement loop for a creature: complete, even cycle that loops seamlessly, facing right (side view, east), 6 frames.\n- Camera: three-quarter top-down view, like a classic 16-bit RPG: the camera is slightly above the character, so the top of the head and shoulders are visible and the character stands upright on the ground; not a side-on view, not a straight-down top view, not isometric\n- Reference: the attached image is this character's approved design sheet. Draw exactly this character (same colours, outfit, accessories, proportions); do not copy the sheet's layout.\n- Layout: a strict grid of 3 columns x 2 rows, all cells the same size. Frame order left-to-right, top row first. One character per cell, centered, feet on the same baseline in every cell, same size in every cell. Clear empty gap between cells.\n- Background: solid flat magenta #FF00FF everywhere, no gradient, no shadows on the ground, no text, no labels, no grid lines, no borders.\n- Image aspect: landscape, roughly 3:2.\n",
+    "gates": {
+      "G1_background": "pass",
+      "G2_layout": "pass",
+      "G3_grid": "pass",
+      "G4_baseline": "pass",
+      "G5_motion": "pass",
+      "G5b_cycle": "skip",
+      "G6_size": "pass"
+    }
+  }
+}

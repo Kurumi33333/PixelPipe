@@ -5,49 +5,60 @@
   "asset_class": "creature_large",
   "animation_set": "creature_basic",
   "idea": "深层回响中如花般绽放、会散播致幻孢子的异形。",
-  "description": "A towering void creature shaped like a purple and magenta bloom with a luminous eye-like center, rendered in eerie but cute semi-chibi pixel art with crisp edges and a dark outline.",
+  "description": "A whimsical yet unsettling deep-echo flower beast with a lush purple bloom, curling tendrils, and a leafy green base.",
   "key_features": [
-    "Huge layered purple and magenta flower body",
-    "One glowing eye-shaped flower center",
-    "Distinct broad petals radiating around the center",
-    "A light scatter of spores around the bloom"
+    "Large layered purple and magenta flower with a pale pink center",
+    "Dark plum hard-edged outline around petals and foliage",
+    "Compact leafy green plant body beneath the bloom",
+    "Small purple blossom on the creature's right, joined by a curling tendril",
+    "Scattered bright pink and yellow petal and leaf accents"
   ],
   "forbidden": [
-    "No humanoid body or clothing",
-    "No extra eyes or additional faces",
-    "No gore, extra characters, text, or symbols"
+    "No clothing, hats, or wearable accessories",
+    "No weapons, tools, pots, or held props",
+    "No extra characters or additional blossoms",
+    "No humanoid arms, hands, legs, or feet",
+    "No visible spore cloud, glow aura, or background scenery"
   ],
-  "proportions": "A broad flower mass several times wider than its compact base, with large petals surrounding a dominant central bloom.",
+  "proportions": "One oversized flower dominates a compact leafy body; short plantlike growths, with no humanlike limbs, hands, or feet.",
   "outfit": [],
   "accessories": [],
   "palette": [
     {
-      "name": "Deep Purple Petal",
-      "hex": "#583B83"
+      "name": "Deep plum outline",
+      "hex": "#21152F"
     },
     {
-      "name": "Violet Petal",
-      "hex": "#8652B2"
+      "name": "Dark violet",
+      "hex": "#3B1B4E"
     },
     {
-      "name": "Magenta",
-      "hex": "#D447A4"
+      "name": "Petal purple",
+      "hex": "#633075"
     },
     {
-      "name": "Petal Pink Highlight",
-      "hex": "#EF78C1"
+      "name": "Bloom magenta",
+      "hex": "#C52BA5"
     },
     {
-      "name": "Eye Glow",
-      "hex": "#F2D78E"
+      "name": "Bright petal pink",
+      "hex": "#E855C4"
     },
     {
-      "name": "Spore Lavender",
-      "hex": "#B99AD6"
+      "name": "Pale center pink",
+      "hex": "#F5A5E0"
     },
     {
-      "name": "Dark Outline",
-      "hex": "#292238"
+      "name": "Shadow green",
+      "hex": "#315D31"
+    },
+    {
+      "name": "Leaf green",
+      "hex": "#4F8B39"
+    },
+    {
+      "name": "Pollen yellow",
+      "hex": "#E7D264"
     }
   ]
 }

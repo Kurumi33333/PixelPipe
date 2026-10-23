@@ -1,0 +1,41 @@
+{
+  "asset_id": "ling_wei_tu/move_e",
+  "project": "echo",
+  "status": "approved",
+  "approved_by": "user",
+  "approved_at": "2026-10-23T11:21:08+00:00",
+  "character": "ling_wei_tu",
+  "clip": "move",
+  "direction": "e",
+  "playback": {
+    "order": [
+      1,
+      4,
+      2,
+      3,
+      5,
+      6
+    ],
+    "duration_ms": 110,
+    "loop": true
+  },
+  "cell": [
+    76,
+    49
+  ],
+  "provenance": {
+    "candidate_id": 29,
+    "edited": false,
+    "generation_id": 30,
+    "prompt": "Call your built-in image generation tool exactly ONCE, then reply \"done\" and stop.\nThe generated image may not be shown back to you; that is expected. Do NOT call the tool again, do NOT retry.\nDo NOT run any shell commands, do NOT read, write, copy or move any files.\n\nImage content: a pixel-art sprite sheet for a 2D game.\n- Character: A bright, watchful rabbit familiar with a soft semi-chibi silhouette and crisp, storybook-like pixel shading.; keep identical in every frame: Warm ivory face and chest tuft over pale aqua fur, with deep teal paws, Large dark glossy eyes with turquoise glints and rosy cheeks, Long rose-lined ear drooping to the rabbit's right (viewer-left); the opposite ear curls outward to its left (viewer-right), A round golden bell dangling on the rabbit's left side (viewer-right), beside the curled ear, Small cream tail at the rear. Proportions: About two heads tall excluding the ears, with a large rounded head, compact pear-shaped torso, short limbs, and tiny paws.. Accessories and props: One round golden bell on a thin dark cord beside the curled ear on the rabbit's left side (viewer-right). Palette (use only these colours, plus one darker shade of each and a dark outline): Warm ivory fur #F5E9C9, Pale aqua fur #B9E5D6, Lagoon teal #6EB7B0, Deep teal #397F83, Rose pink #E88A84, Dark brown outline #513B36, Turquoise eye glint #56C8D1, Bell gold #D99A24, Warm ochre #C58A57. Style: semi-chibi pixel art, cute, slightly big head but not super-deformed, crisp hard-edged pixels, limited palette, dark 1px outline, no anti-aliasing.\n- Never add: Clothing, collars, bows, or ribbons, Extra jewelry, bells, or held objects, Weapons, armor, or tools, Other characters, scenery, or text.\n- Animation: movement loop for a creature: complete, even cycle that loops seamlessly, facing right (side view, east), 6 frames.\n- Camera: three-quarter top-down view, like a classic 16-bit RPG: the camera is slightly above the character, so the top of the head and shoulders are visible and the character stands upright on the ground; not a side-on view, not a straight-down top view, not isometric\n- Reference: the attached image is this character's approved design sheet. Draw exactly this character (same colours, outfit, accessories, proportions); do not copy the sheet's layout.\n- Layout: a strict grid of 3 columns x 2 rows, all cells the same size. Frame order left-to-right, top row first. One character per cell, centered, feet on the same baseline in every cell, same size in every cell. Clear empty gap between cells.\n- Background: solid flat magenta #FF00FF everywhere, no gradient, no shadows on the ground, no text, no labels, no grid lines, no borders.\n- Image aspect: landscape, roughly 3:2.\n",
+    "gates": {
+      "G1_background": "pass",
+      "G2_layout": "pass",
+      "G3_grid": "pass",
+      "G4_baseline": "pass",
+      "G5_motion": "warn",
+      "G5b_cycle": "skip",
+      "G6_size": "fail"
+    }
+  }
+}

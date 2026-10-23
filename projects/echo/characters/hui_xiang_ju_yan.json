@@ -5,49 +5,54 @@
   "asset_class": "flying",
   "animation_set": "creature_basic",
   "idea": "漂浮于空中、眼中映照其他世界景象的巨型生物。",
-  "description": "A huge floating purple eye surrounded by dark stones, its gaze reflecting another world, rendered in eerie semi-chibi pixel art with crisp edges and a dark outline.",
+  "description": "A mysterious, eerie-cute floating anomaly with luminous violet eyes among jagged drifting stones.",
   "key_features": [
-    "One enormous glowing purple eyeball",
-    "The iris reflects a tiny, alien landscape",
-    "Dark stone fragments orbit around the eye",
-    "Floating silhouette with no visible body"
+    "One large front-facing eye with a dark vertical pupil, vivid violet-magenta iris, and pale lilac glint",
+    "A smaller matching eye sits to the right of the dominant eye",
+    "Jagged dark-plum stone fragments float in an uneven broken halo around the eyes",
+    "No visible humanoid body, hair, clothing, or limbs"
   ],
   "forbidden": [
-    "No humanoid body or clothing",
-    "No extra eyes or faces",
-    "No gore, extra characters, text, or symbols"
+    "Extra characters or separate creatures",
+    "Clothing, armor, weapons, jewelry, or held props",
+    "Wings, tentacles, legs, or a humanoid silhouette",
+    "Text, borders, or background scenery"
   ],
-  "proportions": "A single oversized spherical eye dominates the form, with several smaller stone fragments orbiting around it.",
+  "proportions": "No humanoid body: the large eye dominates, a smaller eye sits to its right, and floating stone fragments form a loose uneven silhouette; no limbs.",
   "outfit": [],
   "accessories": [],
   "palette": [
     {
-      "name": "Eye Violet",
-      "hex": "#9868D0"
+      "name": "Near-black plum",
+      "hex": "#24132F"
     },
     {
-      "name": "Eye Purple Shadow",
-      "hex": "#573B91"
+      "name": "Dark charcoal violet",
+      "hex": "#382941"
     },
     {
-      "name": "Iris Glow",
-      "hex": "#C9A4F0"
+      "name": "Muted stone purple",
+      "hex": "#594767"
     },
     {
-      "name": "Iris Highlight",
+      "name": "Dusty lavender",
+      "hex": "#907AA3"
+    },
+    {
+      "name": "Deep iris violet",
+      "hex": "#7226B8"
+    },
+    {
+      "name": "Bright magenta",
+      "hex": "#D640E8"
+    },
+    {
+      "name": "Pale pink-violet",
+      "hex": "#F18AF3"
+    },
+    {
+      "name": "Lilac eye glint",
       "hex": "#F2D9FF"
-    },
-    {
-      "name": "Orbit Stone",
-      "hex": "#49444F"
-    },
-    {
-      "name": "Stone Highlight",
-      "hex": "#77717E"
-    },
-    {
-      "name": "Dark Outline",
-      "hex": "#282334"
     }
   ]
 }

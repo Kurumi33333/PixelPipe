@@ -1,0 +1,99 @@
+{
+  "pixelpipe_version": 1,
+  "character": "human_adventurer",
+  "clip": "walk_e",
+  "texture": "walk_e.png",
+  "cell": [
+    64,
+    96
+  ],
+  "ppu": 32,
+  "pivot": [
+    0.5,
+    0.0
+  ],
+  "loop": true,
+  "source": "human_adventurer/walk_e",
+  "frames": [
+    {
+      "name": "walk_e_00",
+      "rect": [
+        0,
+        0,
+        64,
+        96
+      ],
+      "duration_ms": 120
+    },
+    {
+      "name": "walk_e_01",
+      "rect": [
+        64,
+        0,
+        64,
+        96
+      ],
+      "duration_ms": 120
+    },
+    {
+      "name": "walk_e_02",
+      "rect": [
+        128,
+        0,
+        64,
+        96
+      ],
+      "duration_ms": 120
+    },
+    {
+      "name": "walk_e_03",
+      "rect": [
+        192,
+        0,
+        64,
+        96
+      ],
+      "duration_ms": 120
+    },
+    {
+      "name": "walk_e_04",
+      "rect": [
+        256,
+        0,
+        64,
+        96
+      ],
+      "duration_ms": 120
+    },
+    {
+      "name": "walk_e_05",
+      "rect": [
+        320,
+        0,
+        64,
+        96
+      ],
+      "duration_ms": 120
+    },
+    {
+      "name": "walk_e_06",
+      "rect": [
+        384,
+        0,
+        64,
+        96
+      ],
+      "duration_ms": 120
+    },
+    {
+      "name": "walk_e_07",
+      "rect": [
+        448,
+        0,
+        64,
+        96
+      ],
+      "duration_ms": 120
+    }
+  ]
+}

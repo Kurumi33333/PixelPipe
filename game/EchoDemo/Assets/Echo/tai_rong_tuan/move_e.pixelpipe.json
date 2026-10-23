@@ -1,0 +1,79 @@
+{
+  "pixelpipe_version": 1,
+  "character": "tai_rong_tuan",
+  "clip": "move_e",
+  "texture": "move_e.png",
+  "cell": [
+    67,
+    52
+  ],
+  "ppu": 32,
+  "pivot": [
+    0.4925373134328358,
+    0.0
+  ],
+  "loop": true,
+  "source": "tai_rong_tuan/move_e",
+  "frames": [
+    {
+      "name": "move_e_00",
+      "rect": [
+        0,
+        0,
+        67,
+        52
+      ],
+      "duration_ms": 110
+    },
+    {
+      "name": "move_e_01",
+      "rect": [
+        67,
+        0,
+        67,
+        52
+      ],
+      "duration_ms": 110
+    },
+    {
+      "name": "move_e_02",
+      "rect": [
+        134,
+        0,
+        67,
+        52
+      ],
+      "duration_ms": 110
+    },
+    {
+      "name": "move_e_03",
+      "rect": [
+        201,
+        0,
+        67,
+        52
+      ],
+      "duration_ms": 110
+    },
+    {
+      "name": "move_e_04",
+      "rect": [
+        268,
+        0,
+        67,
+        52
+      ],
+      "duration_ms": 110
+    },
+    {
+      "name": "move_e_05",
+      "rect": [
+        335,
+        0,
+        67,
+        52
+      ],
+      "duration_ms": 110
+    }
+  ]
+}

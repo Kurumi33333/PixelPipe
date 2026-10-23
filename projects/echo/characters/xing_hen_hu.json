@@ -5,49 +5,52 @@
   "asset_class": "creature_medium",
   "animation_set": "creature_basic",
   "idea": "被回响星光浸染、会留下星尘轨迹的多尾狐狸。",
-  "description": "A swift many-tailed fox with white and deep-purple fur and a trail of stardust, rendered in cute semi-chibi pixel art with crisp edges and a dark outline.",
+  "description": "A gentle star-touched fox with a cream-and-lavender coat, pink facial accents, and flowing blue-violet tails in a cute, crisp-edged fantasy pixel-art style.",
   "key_features": [
-    "White and deep-purple fur markings",
-    "Several large, fluffy tails",
-    "Tails leave a trail of tiny star-like motes",
-    "Alert fox face and agile stance"
+    "Compact quadruped fox with a rounded, slightly oversized head and pointed ears",
+    "Warm ivory fur with pale lavender patches and shadows",
+    "Several fluffy blue-violet tails fanning behind it to the left when it faces right, dotted with tiny star-like flecks",
+    "Rose-pink inner ears and nose, with dark indigo eyes",
+    "Hard-edged dark indigo outline"
   ],
   "forbidden": [
-    "No clothing, jewelry, or carried props",
-    "No fewer than two or more than five tails",
-    "No extra characters, text, or symbols"
+    "Clothing, collars, or harnesses",
+    "Jewelry, charms, or handheld props",
+    "Weapons, armor, or shields",
+    "Extra creatures, heads, or limbs",
+    "Background scenery or props"
   ],
-  "proportions": "Lean fox body with a large expressive head, nimble legs, and a fan of oversized fluffy tails.",
+  "proportions": "A small quadruped with a head about one third of its body length, a compact torso, short sturdy legs, and small paws.",
   "outfit": [],
   "accessories": [],
   "palette": [
     {
-      "name": "Fur White",
-      "hex": "#F2EFF1"
+      "name": "Warm ivory fur",
+      "hex": "#F7EBDD"
     },
     {
-      "name": "Deep Purple",
-      "hex": "#49345F"
+      "name": "Pale lavender fur",
+      "hex": "#D9D0F5"
     },
     {
-      "name": "Purple Shadow",
-      "hex": "#302640"
+      "name": "Soft lilac",
+      "hex": "#B5A8EF"
     },
     {
-      "name": "Lavender",
-      "hex": "#8C78B5"
+      "name": "Periwinkle",
+      "hex": "#8178D9"
     },
     {
-      "name": "Stardust Blue",
-      "hex": "#8BC7E5"
+      "name": "Deep violet",
+      "hex": "#51439B"
     },
     {
-      "name": "Star Cream",
-      "hex": "#F5E6A8"
+      "name": "Ink indigo outline",
+      "hex": "#201D4F"
     },
     {
-      "name": "Dark Outline",
-      "hex": "#282535"
+      "name": "Rose pink accents",
+      "hex": "#E98CB8"
     }
   ]
 }

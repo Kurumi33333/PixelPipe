@@ -1,0 +1,59 @@
+{
+  "pixelpipe_version": 1,
+  "character": "jing_ming_niao",
+  "clip": "idle_e",
+  "texture": "idle_e.png",
+  "cell": [
+    191,
+    113
+  ],
+  "ppu": 32,
+  "pivot": [
+    0.5,
+    0.5
+  ],
+  "loop": true,
+  "source": "jing_ming_niao/idle_e",
+  "frames": [
+    {
+      "name": "idle_e_00",
+      "rect": [
+        0,
+        0,
+        191,
+        113
+      ],
+      "duration_ms": 180
+    },
+    {
+      "name": "idle_e_01",
+      "rect": [
+        191,
+        0,
+        191,
+        113
+      ],
+      "duration_ms": 180
+    },
+    {
+      "name": "idle_e_02",
+      "rect": [
+        382,
+        0,
+        191,
+        113
+      ],
+      "duration_ms": 180
+    },
+    {
+      "name": "idle_e_03",
+      "rect": [
+        573,
+        0,
+        191,
+        113
+      ],
+      "duration_ms": 180
+    }
+  ]
+}
