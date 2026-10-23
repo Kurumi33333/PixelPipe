@@ -78,6 +78,9 @@ export interface CharacterBible {
   palette?: { name: string; hex: string }[]
 }
 
+/** The project's world: written text plus uploaded documents (pdf / txt / md / html). */
+export interface World { text: string; docs: { name: string; size: number; chars: number }[] }
+
 /** One entry of the asset roster (handbook §25): an asset found in the setting document, not yet / already built. */
 export interface RosterEntry {
   id: string; name: string; template: string; idea: string; source: string
@@ -196,8 +199,10 @@ export const api = {
   templates: (pid: string) => req<Record<string, AssetTemplate>>('GET', `${P(pid)}/templates`),
   createCharacter: (pid: string, v: { id: string; name: string; template: string; idea: string }) =>
     req<CharacterDetail>('POST', `${P(pid)}/characters`, v),
-  world: (pid: string) => req<{ text: string }>('GET', `${P(pid)}/world`),
-  saveWorld: (pid: string, text: string) => req<{ text: string }>('PUT', `${P(pid)}/world`, { text }),
+  world: (pid: string) => req<World>('GET', `${P(pid)}/world`),
+  saveWorld: (pid: string, text: string) => req<World>('PUT', `${P(pid)}/world`, { text }),
+  addWorldDoc: (pid: string, name: string, data: string) => req<World>('POST', `${P(pid)}/world/docs`, { name, data }),
+  deleteWorldDoc: (pid: string, name: string) => req<World>('DELETE', `${P(pid)}/world/docs/${encodeURIComponent(name)}`),
   roster: (pid: string) => req<RosterEntry[]>('GET', `${P(pid)}/roster`),
   importRoster: (pid: string, text: string) => req<RosterEntry[]>('POST', `${P(pid)}/roster/import`, { text }),
   patchRoster: (pid: string, id: string, fields: Partial<Pick<RosterEntry, 'name' | 'template' | 'idea'>>) =>

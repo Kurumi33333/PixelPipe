@@ -207,3 +207,43 @@ def test_world_and_persistent_roster(client, monkeypatch):
     monkeypatch.setattr("pixelpipe.workbench._ensure_worker", lambda: None)
     assert a["id"] in client.post(f"{P}/roster/sheets", json={"n": 1}).json()["characters"]
     assert a["id"] not in client.post(f"{P}/roster/sheets", json={"n": 1}).json()["characters"]
+
+
+def _mini_pdf(text: str) -> bytes:
+    objs = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 100] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>"]
+    stream = f"BT /F1 18 Tf 10 50 Td ({text}) Tj ET"
+    objs += [f"<< /Length {len(stream)} >>\nstream\n{stream}\nendstream", "<< /Type /Font /Subtype /Font /BaseFont /Helvetica >>"]
+    out, offs = b"%PDF-1.4\n", []
+    for i, o in enumerate(objs, 1):
+        offs.append(len(out))
+        out += f"{i} 0 obj\n{o}\nendobj\n".encode()
+    x = len(out)
+    out += f"xref\n0 {len(objs) + 1}\n0000000000 65535 f \n".encode() + b"".join(f"{o:010d} 00000 n \n".encode() for o in offs)
+    return out + f"trailer\n<< /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{x}\n%%EOF".encode()
+
+
+def test_world_documents(client):
+    """pdf / txt / md / html uploads keep the original, extract text, and feed the Agent's world context."""
+    import base64
+
+    from pixelpipe.workbench import get_workbench
+
+    def up(name, raw):
+        return client.post(f"{P}/world/docs", json={"name": name, "data": base64.b64encode(raw).decode()})
+
+    assert up("lore.md", "# 回响\n冷色调".encode()).json()["docs"][0]["name"] == "lore.md"
+    assert up("page.html", "<html><head><style>x{}</style></head><body><h1>北境</h1><p>雪与铁</p><script>var a=1</script></body></html>".encode()).status_code == 200
+    assert up("old.txt", "旧文本".encode("gb18030")).status_code == 200
+    r = up("../evil/book.pdf", _mini_pdf("Hello Echo World"))
+    assert r.status_code == 200 and {d["name"] for d in r.json()["docs"]} == {"lore.md", "page.html", "old.txt", "book.pdf"}
+
+    world = get_workbench("t_echo")._world()
+    assert "冷色调" in world and "雪与铁" in world and "var a" not in world and "旧文本" in world and "Hello Echo World" in world
+    assert up("x.exe", b"MZ").status_code == 400
+    assert up("empty.txt", b"  \n").status_code == 400
+    assert up("bad.pdf", b"not a pdf").status_code == 400
+    assert client.post(f"{P}/world/docs", json={"name": "a.txt", "data": "***"}).status_code == 400
+
+    r = client.delete(f"{P}/world/docs/lore.md").json()
+    assert "lore.md" not in {d["name"] for d in r["docs"]} and "冷色调" not in get_workbench("t_echo")._world()

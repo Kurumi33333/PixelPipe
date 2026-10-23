@@ -114,6 +114,28 @@ def put_world(pid: str, body: WorldBody):
     return wb(pid).set_world(body.text)
 
 
+class WorldDoc(BaseModel):
+    name: str
+    data: str  # base64
+
+
+@app.post("/api/projects/{pid}/world/docs")
+def add_world_doc(pid: str, body: WorldDoc):
+    import base64
+    import binascii
+
+    try:
+        raw = base64.b64decode(body.data, validate=True)
+    except (binascii.Error, ValueError) as e:
+        raise HTTPException(400, "data is not valid base64") from e
+    return _call(wb(pid).world_add_doc, body.name, raw)
+
+
+@app.delete("/api/projects/{pid}/world/docs/{name}")
+def delete_world_doc(pid: str, name: str):
+    return _call(wb(pid).world_delete_doc, name)
+
+
 @app.get("/api/projects/{pid}/roster")
 def get_roster(pid: str):
     return wb(pid).roster()
