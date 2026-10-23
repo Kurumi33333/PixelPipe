@@ -57,6 +57,7 @@ Material:
     - _Wrap: 0.35
     m_Colors:
     - _HazeColor: {r: 0.74, g: 0.83, b: 0.93, a: 1}
+    - _Sky: {r: 0.62, g: 0.78, b: 0.95, a: 1}
     - _SplatRect: {r: -50, g: -32, b: 100, a: 64}
     - _Water: {r: 0.17, g: 0.33, b: 0.42, a: 1}
   m_BuildTextureStacks: []

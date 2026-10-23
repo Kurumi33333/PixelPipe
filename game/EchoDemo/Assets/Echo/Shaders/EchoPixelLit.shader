@@ -12,6 +12,8 @@ Shader "Echo/PixelLit"
         _NormalStrength ("Normal strength", Float) = 1.4
         _Spec ("Specular", Range(0,3)) = 0.6
         _Edge ("Lit-edge highlight", Range(0,3)) = 1.2
+        _ShadowFloor ("Shadow floor (foliage self-shadow)", Range(0,1)) = 0
+        _Translucency ("Back-light translucency", Range(0,1)) = 0
         _Wrap ("Light wrap", Range(0,1)) = 0.3
         _Cutoff ("Alpha cutoff", Range(0,1)) = 0.5
         [Enum(UnityEngine.Rendering.CullMode)] _Cull ("Cull", Float) = 2
@@ -28,7 +30,7 @@ Shader "Echo/PixelLit"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         TEXTURE2D(_BaseMap); TEXTURE2D(_NormalMap); TEXTURE2D(_RoughMap); SAMPLER(sampler_point_repeat);
         CBUFFER_START(UnityPerMaterial)
-            float4 _BaseMap_ST; float4 _BaseMap_TexelSize; half4 _Color; half _NormalStrength; half _Spec; half _Edge; half _Wrap; half _Cutoff; float _Cull;
+            float4 _BaseMap_ST; float4 _BaseMap_TexelSize; half4 _Color; half _NormalStrength; half _Spec; half _Edge; half _ShadowFloor; half _Translucency; half _Wrap; half _Cutoff; float _Cull;
             half4 _HazeColor; float _HazeStart; float _HazeEnd; half _HazeMax;
         CBUFFER_END
         float2 TexelUV(float2 uv, out float2 uvT, out float2 cell)
@@ -89,7 +91,9 @@ Shader "Echo/PixelLit"
                 // lit-edge highlight: texels whose relief normal turns toward the sun more than the surface does (the upper
                 // bevel of every stone, tile and plank) get a crisp bright rim, the pixel-art highlight OT2 scenery has
                 half edge = saturate((dot(n, ml.direction) - dot(n0, ml.direction)) * 4) * _Edge;
-                half3 lit = ml.color * (nl + (spec + edge) * nl) * ml.shadowAttenuation * ao.directAmbientOcclusion;
+                half sh = lerp(_ShadowFloor, 1, ml.shadowAttenuation);
+                half trans = saturate(dot(-n, ml.direction)) * _Translucency;   // leaves glow a little when lit from behind
+                half3 lit = ml.color * ((nl + (spec + edge) * nl) * sh + trans * sh) * ao.directAmbientOcclusion;
                 #ifdef _ADDITIONAL_LIGHTS
                 uint cnt = GetAdditionalLightsCount();
                 for (uint i = 0u; i < cnt; i++)

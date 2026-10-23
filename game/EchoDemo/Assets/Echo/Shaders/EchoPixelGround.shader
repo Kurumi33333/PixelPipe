@@ -14,6 +14,7 @@ Shader "Echo/PixelGround"
         _L3 ("Flagstone", 2D) = "white" {}
         _L4 ("Sand", 2D) = "white" {}
         _Water ("Water colour", Color) = (0.17, 0.33, 0.42, 1)
+        _Sky ("Sky reflection colour", Color) = (0.62, 0.78, 0.95, 1)
         _TexelsPerUnit ("Texels per unit", Float) = 48
         _Jitter ("Border jitter (units)", Float) = 0.35
         _Wrap ("Light wrap", Range(0,1)) = 0.35
@@ -44,7 +45,7 @@ Shader "Echo/PixelGround"
             TEXTURE2D(_Splat); TEXTURE2D(_L0); TEXTURE2D(_L1); TEXTURE2D(_L2); TEXTURE2D(_L3); TEXTURE2D(_L4); SAMPLER(sampler_point_repeat); SAMPLER(sampler_point_clamp);
             CBUFFER_START(UnityPerMaterial)
                 float4 _Splat_TexelSize; float4 _SplatRect; float4 _L0_TexelSize; float4 _L1_TexelSize; float4 _L2_TexelSize; float4 _L3_TexelSize; float4 _L4_TexelSize;
-                half4 _Water; float _TexelsPerUnit; float _Jitter; half _Wrap; half4 _HazeColor; float _HazeStart; float _HazeEnd; half _HazeMax;
+                half4 _Water; half4 _Sky; float _TexelsPerUnit; float _Jitter; half _Wrap; half4 _HazeColor; float _HazeStart; float _HazeEnd; half _HazeMax;
             CBUFFER_END
             struct A { float4 pos : POSITION; float3 n : NORMAL; };
             struct V { float4 pos : SV_POSITION; float3 wp : TEXCOORD0; float3 n : TEXCOORD1; };
@@ -84,7 +85,19 @@ Shader "Echo/PixelGround"
                 }
                 #endif
                 half3 rgb = alb * (SampleSH(n) * ao.indirectAmbientOcclusion + lit);
-                if (id == 5) rgb += pow(saturate(dot(reflect(-ml.direction, n), normalize(_WorldSpaceCameraPos - wpS))), 60) * ml.color * ml.shadowAttenuation * 1.5;
+                if (id == 5)
+                {
+                    // water: dark body + fresnel sky reflection, slow ripple bands and twinkling sun glints, all per texel
+                    float3 vdir = normalize(_WorldSpaceCameraPos - wpS);
+                    half fres = pow(1 - saturate(dot(vdir, n)), 3) * 0.85 + 0.12;
+                    float t = _Time.y;
+                    half band = step(0.72, frac(sin(cell.y * 0.37 + cell.x * 0.06 + t * 0.6) * 0.5 + 0.5 + Hash(floor(cell / 4)).x * 0.3));
+                    half sun = lerp(0.45, 1.0, ml.shadowAttenuation);
+                    half glint = step(0.985, frac(sin(dot(cell + floor(t * 2.5), float2(12.9898, 78.233))) * 43758.5453)) * sun;
+                    half spec = pow(saturate(dot(reflect(-ml.direction, n), vdir)), 40);
+                    rgb = _Water.rgb * (SampleSH(n) + ml.color * 0.35 * sun) + _Sky.rgb * fres * 0.55
+                        + band * _Sky.rgb * 0.12 + (glint + spec * 1.4) * ml.color * sun;
+                }
                 rgb = lerp(rgb, _HazeColor.rgb, saturate((distance(wpS, _WorldSpaceCameraPos) - _HazeStart) / (_HazeEnd - _HazeStart)) * _HazeMax);
                 return half4(rgb, 1);
             }

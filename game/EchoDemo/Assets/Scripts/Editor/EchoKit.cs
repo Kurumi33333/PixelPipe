@@ -23,7 +23,7 @@ namespace EchoDemo.Editor
             ["MI_WoodTrim"] = ("WoodTrim", Color.white, 0.7f, 2), ["MI_WoodTrim_Wear"] = ("WoodTrim", new Color(0.92f, 0.9f, 0.86f), 0.6f, 2),
             ["MI_Plaster"] = ("Plaster", Color.white, 0.4f, 2), ["MI_RockTrim"] = ("RockTrim", new Color(0.6f, 0.58f, 0.56f), 0.5f, 2),
             ["MI_Brick"] = ("Brick", Color.white, 1.0f, 2), ["MI_RedBrick"] = ("RedBrick", Color.white, 0.9f, 2),
-            ["MI_RoundTiles"] = ("RoundTiles", Color.white, 1.5f, 2), ["MI_UnevenBrick"] = ("UnevenBrick", Color.white, 1.1f, 2),
+            ["MI_RoundTiles"] = ("RoundTiles", Color.white, 1.5f, 2), ["MI_UnevenBrick"] = ("UnevenBrick", new Color(0.88f, 0.86f, 0.84f), 0.5f, 2),
             ["MI_MetalOrnaments"] = ("MetalOrnaments", Color.white, 1.2f, 0), ["MI_WindowGlass"] = (null, new Color(0.10f, 0.12f, 0.16f), 1.6f, 2),
             ["MI_Vine"] = ("Vine", new Color(0.32f, 0.5f, 0.22f), 0.2f, 0),
         };
@@ -91,7 +91,7 @@ namespace EchoDemo.Editor
             }
             else m.SetTexture("_RoughMap", Texture2D.blackTexture);
             m.SetColor("_Color", v.tint); m.SetFloat("_Spec", v.spec); m.SetFloat("_Cull", v.cull); m.SetFloat("_NormalStrength", 1.8f);
-            m.SetFloat("_Edge", v.set == "Plaster" ? 0.6f : 1.4f);
+            m.SetFloat("_Edge", v.set == "Plaster" ? 0.6f : v.set == "UnevenBrick" ? 0.8f : 1.4f);
             m.SetFloat("_Cutoff", v.set == "Vine" ? 0.5f : 0f);
             AssetDatabase.CreateAsset(m, $"{Out}/{name}.mat");
             return m;

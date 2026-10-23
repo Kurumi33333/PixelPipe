@@ -101,7 +101,7 @@ namespace EchoDemo.Editor
             if (!rp) { rp = UniversalRenderPipelineAsset.Create(rd); AssetDatabase.CreateAsset(rp, $"{Root}/EchoURP.asset"); }
             var so = new SerializedObject(rp);
             void Set(string n, int v) { var p = so.FindProperty(n); if (p != null) p.intValue = v; }
-            Set("m_MSAA", 4); Set("m_SupportsHDR", 1); Set("m_ColorGradingMode", 1);
+            Set("m_MSAA", 4); Set("m_SupportsHDR", 1); Set("m_ColorGradingMode", 1); Set("m_RequireDepthTexture", 1);   // soft atmosphere cards
             // sun shadows for the 3D scenery: far enough to cover the village from the follow camera, crisp texels
             Set("m_MainLightShadowsSupported", 1); Set("m_MainLightShadowmapResolution", 4096); Set("m_ShadowCascadeCount", 2); Set("m_SoftShadowsSupported", 1);
             { var p = so.FindProperty("m_ShadowDistance"); if (p != null) p.floatValue = Town3D ? 130f : 80f; }
@@ -228,6 +228,7 @@ namespace EchoDemo.Editor
                 EchoTown3D.Terrain(town);
                 EchoNature3D.Backdrop(town);
                 EchoNature3D.Clouds(town, spriteMat);
+                EchoNature3D.Atmosphere(town, sun.transform.forward, Pitch);
                 EchoKit.Prepare();
                 EchoTown3D.Castle(town);
                 foreach (var hs in EchoKit.Village) EchoKit.Build(town, hs);

@@ -104,6 +104,49 @@ namespace EchoDemo.Editor
             }
         }
 
+        // ---------------------------------------------------------------- atmosphere
+        static Mesh QuadMesh(Vector3 c, Vector3 right, Vector3 up, float w, float l)
+        {
+            var m = new Mesh();
+            m.SetVertices(new List<Vector3> { c - right * w / 2 - up * l / 2, c - right * w / 2 + up * l / 2, c + right * w / 2 + up * l / 2, c + right * w / 2 - up * l / 2 });
+            m.SetUVs(0, new List<Vector2> { new(0, 0), new(0, 1), new(1, 1), new(1, 0) });
+            m.SetTriangles(new[] { 0, 1, 2, 0, 2, 3 }, 0); m.RecalculateBounds();
+            AssetDatabase.CreateAsset(m, AssetDatabase.GenerateUniqueAssetPath($"{OutDir}/atmo.asset"));
+            return m;
+        }
+
+        static GameObject Card(Transform parent, string name, Mesh m, Material mat)
+        {
+            var g = new GameObject(name); g.transform.SetParent(parent, false);
+            g.AddComponent<MeshFilter>().sharedMesh = m; var r = g.AddComponent<MeshRenderer>(); r.sharedMaterial = mat;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; r.receiveShadows = false;
+            return g;
+        }
+
+        /// <summary>Sun shafts slanting toward the sun onto the plaza, streets and tree clusters, and low ground mist over the
+        /// pond, the meadow and the castle terrace (Echo/LightShaft, additive, pixel-stepped).</summary>
+        public static void Atmosphere(Transform parent, Vector3 sunForward, float camPitch)
+        {
+            var root = new GameObject("Atmosphere").transform; root.SetParent(parent, false);
+            var shaft = new Material(Shader.Find("Echo/LightShaft")) { name = "shaft" };
+            shaft.SetColor("_Color", new Color(1f, 0.82f, 0.55f)); shaft.SetFloat("_Intensity", 0.5f); shaft.SetVector("_Cells", new Vector4(16, 120, 0, 0));
+            AssetDatabase.CreateAsset(shaft, $"{OutDir}/mat_shaft.mat");
+            var mist = new Material(Shader.Find("Echo/LightShaft")) { name = "mist" };
+            mist.SetColor("_Color", new Color(0.78f, 0.84f, 0.9f)); mist.SetFloat("_Intensity", 0.16f); mist.SetFloat("_Mode", 1); mist.SetVector("_Cells", new Vector4(64, 40, 0, 0));
+            AssetDatabase.CreateAsset(mist, $"{OutDir}/mat_mist.mat");
+            var up = -sunForward.normalized;
+            var toCam = new Vector3(0, Mathf.Sin(camPitch * Mathf.Deg2Rad), -Mathf.Cos(camPitch * Mathf.Deg2Rad));
+            var n = (toCam - Vector3.Dot(toCam, up) * up).normalized; var right = Vector3.Cross(up, n).normalized;
+            var rng = new System.Random(3);
+            foreach (var (x, z) in new[] { (-6f, 2f), (4.5f, -1f), (14f, 4f), (-18f, 3f), (9f, 11f), (-5f, 12.5f), (22f, -3f), (-12f, -6f) })
+            {
+                var p = new Vector3(x, EchoDemo.EchoTerrain.Plateau(x, z), z); float L = 20f, w = 2.2f + (float)rng.NextDouble() * 2.2f;
+                Card(root, "shaft", QuadMesh(p + up * L / 2, right, up, w, L), shaft);
+            }
+            foreach (var (x, y, z, w, d) in new[] { (12f, 0.35f, -14f, 15f, 9f), (-15f, 0.4f, -12f, 20f, 10f), (0f, 3.1f, 21f, 34f, 8f), (24f, 0.4f, -4f, 14f, 8f) })
+                Card(root, "mist", QuadMesh(new Vector3(x, y, z), Vector3.right, Vector3.forward, w, d), mist);
+        }
+
         // ---------------------------------------------------------------- trees
         static Mesh trunkMesh;
 
@@ -143,8 +186,98 @@ namespace EchoDemo.Editor
 
         /// <summary>A broadleaf tree (3D trunk + leaf-clump crown) or a conifer (short trunk + stacked pine tiers). All sprites
         /// at 1:1 density; the size comes from the arrangement, not from scaling.</summary>
+        static Material leafBroad, leafBroad2, leafPine;
+
+        static Material LeafMat(string name)
+        {
+            var path = $"Assets/Echo/Leaves/{name}.png";
+            var ti = (TextureImporter)AssetImporter.GetAtPath(path); if (!ti) return null;
+            ti.textureType = TextureImporterType.Default; ti.alphaIsTransparency = true; ti.filterMode = FilterMode.Point; ti.mipmapEnabled = false;
+            ti.wrapMode = TextureWrapMode.Clamp; ti.textureCompression = TextureImporterCompression.Uncompressed; ti.npotScale = TextureImporterNPOTScale.None; ti.SaveAndReimport();
+            var m = new Material(Shader.Find("Echo/PixelLit")) { name = name };
+            m.SetTexture("_BaseMap", AssetDatabase.LoadAssetAtPath<Texture2D>(path)); m.SetFloat("_Cutoff", 0.5f); m.SetFloat("_Cull", 0);
+            m.SetFloat("_Spec", 0.15f); m.SetFloat("_Edge", 0f); m.SetFloat("_Wrap", 0.55f); m.SetTexture("_RoughMap", Texture2D.whiteTexture);
+            m.SetFloat("_ShadowFloor", 0.5f); m.SetFloat("_Translucency", 0.35f); m.SetColor("_Color", new Color(1.25f, 1.25f, 1.15f));
+            AssetDatabase.CreateAsset(m, $"{OutDir}/mat_{name}.mat");
+            return m;
+        }
+
+        /// <summary>Crown made of leaf cards: each card sits on an ellipsoid shell, faces mostly toward the camera with a random
+        /// turn, and its vertex normals point out from the crown centre, so the crown shades as one round volume (lit side,
+        /// self-shadowed underside) while every card stays crisp pixel art. Card size keeps the leaf texture at 32 texels/unit.</summary>
+        static Mesh CrownMesh(System.Random rng, Texture2D tex, Vector3 c, Vector3 radii, int cards, float camPitch, float droop)
+        {
+            var v = new List<Vector3>(); var nrm = new List<Vector3>(); var uv = new List<Vector2>(); var t = new List<int>();
+            float w = tex.width / 32f, h = tex.height / 32f;
+            var toCam = new Vector3(0, Mathf.Sin(camPitch * Mathf.Deg2Rad), -Mathf.Cos(camPitch * Mathf.Deg2Rad));
+            for (int i = 0; i < cards; i++)
+            {
+                var d = new Vector3((float)rng.NextDouble() * 2 - 1, (float)rng.NextDouble() * 2 - 1, (float)rng.NextDouble() * 2 - 1).normalized;
+                float r = 0.55f + 0.45f * (float)rng.NextDouble();
+                var p = c + Vector3.Scale(d, radii) * r;
+                var face = (toCam * 1.4f + d).normalized;
+                var right = Vector3.Cross(Vector3.up, face).normalized; if (right.sqrMagnitude < 0.1f) right = Vector3.right;
+                var up = Vector3.Cross(face, right).normalized;
+                float roll = ((float)rng.NextDouble() - 0.5f) * 0.9f;
+                var rr = right * Mathf.Cos(roll) + up * Mathf.Sin(roll); var uu = Vector3.Cross(face, rr).normalized;
+                uu = (uu - Vector3.up * droop).normalized;
+                float s = 0.8f + 0.4f * (float)rng.NextDouble();
+                int k = v.Count;
+                var corners = new[] { p - rr * w * s / 2 - uu * h * s / 2, p - rr * w * s / 2 + uu * h * s / 2, p + rr * w * s / 2 + uu * h * s / 2, p + rr * w * s / 2 - uu * h * s / 2 };
+                bool flip = rng.NextDouble() < 0.5;
+                foreach (var q in corners) { v.Add(q); nrm.Add(((q - c).normalized + Vector3.up * 0.35f).normalized); }
+                uv.AddRange(flip ? new[] { new Vector2(1, 0), new Vector2(1, 1), new Vector2(0, 1), new Vector2(0, 0) } : new[] { new Vector2(0, 0), new Vector2(0, 1), new Vector2(1, 1), new Vector2(1, 0) });
+                t.AddRange(new[] { k, k + 1, k + 2, k, k + 2, k + 3 });
+            }
+            var m = new Mesh { name = "crown" }; m.SetVertices(v); m.SetNormals(nrm); m.SetUVs(0, uv); m.SetTriangles(t, 0);
+            m.RecalculateTangents(); m.RecalculateBounds();
+            AssetDatabase.CreateAsset(m, AssetDatabase.GenerateUniqueAssetPath($"{OutDir}/crown.asset"));
+            return m;
+        }
+
+        public static float CamPitch = 32f;
+
+        static GameObject Mesh3D(Transform parent, string name, Mesh m, Material mat, Vector3 pos, Quaternion rot, Vector3 scale)
+        {
+            var g = new GameObject(name); g.transform.SetParent(parent, false); g.transform.localPosition = pos; g.transform.localRotation = rot; g.transform.localScale = scale;
+            g.AddComponent<MeshFilter>().sharedMesh = m; var r = g.AddComponent<MeshRenderer>(); r.sharedMaterial = mat; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+            return g;
+        }
+
+        /// <summary>A 3D tree: tapered trunk with a few branches and a leaf-card crown (broadleaf), or a short trunk with stacked
+        /// needle tiers (conifer). Falls back to the sprite-clump tree when the leaf textures are missing.</summary>
         public static GameObject Tree(Transform parent, float x, float z, bool conifer, System.Random rng, Material leafMat, Material bark)
         {
+            if (leafBroad == null) { leafBroad = LeafMat("leaf_broad"); leafBroad2 = LeafMat("leaf_broad2"); leafPine = LeafMat("leaf_pine"); }
+            if (leafBroad && leafPine)
+            {
+                var root3 = new GameObject(conifer ? "pine3d" : "tree3d").transform; root3.SetParent(parent, false);
+                root3.position = new Vector3(x, EchoDemo.EchoTerrain.Height(x, z), z);
+                root3.rotation = Quaternion.Euler(0, (float)rng.NextDouble() * 360, 0);
+                float sz = 0.85f + 0.35f * (float)rng.NextDouble();
+                if (conifer)
+                {
+                    Mesh3D(root3, "trunk", Trunk(), bark, Vector3.zero, Quaternion.identity, new Vector3(0.3f, 2.2f, 0.3f) * sz);
+                    var tex = (Texture2D)leafPine.GetTexture("_BaseMap");
+                    for (int i = 0; i < 5; i++)
+                    {
+                        float y = (1.4f + i * 1.25f) * sz, r = (2.3f - i * 0.42f) * sz;
+                        Mesh3D(root3, "tier", CrownMesh(rng, tex, new Vector3(0, y, 0), new Vector3(r, 0.45f, r), 9 - i, CamPitch, 0.25f), leafPine, Vector3.zero, Quaternion.identity, Vector3.one);
+                    }
+                }
+                else
+                {
+                    float th = (3.0f + (float)rng.NextDouble() * 0.8f) * sz;
+                    Mesh3D(root3, "trunk", Trunk(), bark, Vector3.zero, Quaternion.identity, new Vector3(0.42f * sz, th, 0.42f * sz));
+                    for (int b = 0; b < 3; b++)
+                        Mesh3D(root3, "branch", Trunk(), bark, new Vector3(0, th * (0.65f + 0.1f * b), 0), Quaternion.Euler(0, b * 120 + (float)rng.NextDouble() * 40, 48), new Vector3(0.16f, 1.6f * sz, 0.16f));
+                    var mat = rng.NextDouble() < 0.5 ? leafBroad : (leafBroad2 ? leafBroad2 : leafBroad);
+                    var tex = (Texture2D)mat.GetTexture("_BaseMap");
+                    Mesh3D(root3, "crown", CrownMesh(rng, tex, new Vector3(0, th + 1.5f * sz, 0), new Vector3(2.5f, 2.0f, 2.5f) * sz, 46, CamPitch, 0f), mat, Vector3.zero, Quaternion.identity, Vector3.one);
+                }
+                var col = root3.gameObject.AddComponent<CapsuleCollider>(); col.radius = 0.5f; col.height = 3f; col.center = new Vector3(0, 1.5f, 0);
+                return root3.gameObject;
+            }
             var root = new GameObject(conifer ? "pine3d" : "tree3d").transform; root.SetParent(parent, false);
             root.position = new Vector3(x, EchoDemo.EchoTerrain.Height(x, z), z);
             float j() => (float)rng.NextDouble() - 0.5f;

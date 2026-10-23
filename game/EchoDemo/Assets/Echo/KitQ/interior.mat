@@ -44,7 +44,9 @@ Material:
     - _HazeMax: 0.85
     - _HazeStart: 45
     - _NormalStrength: 1.4
+    - _ShadowFloor: 0
     - _Spec: 0
+    - _Translucency: 0
     - _Wrap: 0.3
     m_Colors:
     - _Color: {r: 0.09, g: 0.07, b: 0.07, a: 1}

@@ -51,7 +51,7 @@ namespace EchoDemo.Editor
                 ti.wrapMode = TextureWrapMode.Repeat; ti.textureCompression = TextureImporterCompression.Uncompressed; ti.npotScale = TextureImporterNPOTScale.None;
                 ti.SaveAndReimport();
             }
-            Mats.Clear(); Cache.Clear(); decorRng = new System.Random(5); ground = null;
+            Mats.Clear(); Cache.Clear(); decorRng = new System.Random(5); ground = null; stairMat = null;
             foreach (Cls k in System.Enum.GetValues(typeof(Cls))) Mats[k] = MakeMat(k);
             Interior = new Material(Shader.Find("Echo/PixelTriplanar")); Interior.SetColor("_Color", new Color32(34, 26, 30, 255));
             AssetDatabase.CreateAsset(Interior, $"{OutDir}/mat_interior.mat");
@@ -294,7 +294,12 @@ namespace EchoDemo.Editor
             var root = new GameObject("Terrain3D").transform; root.SetParent(parent, false);
             root.gameObject.AddComponent<EchoDemo.EchoTerrainActive>();
             Grass = GroundMat();
-            var stone = Mats[Cls.Stone];
+            // retaining-wall faces: the AI fieldstone redraw, world-projected (sunk kit wall modules showed their plaster
+            // band above the terrace line, so the terrace sides carry the stone themselves; the kit border caps them)
+            var stone = new Material(Shader.Find("Echo/PixelTriplanar")) { name = "retaining" };
+            stone.SetTexture("_MainTex", AssetDatabase.LoadAssetAtPath<Texture2D>($"{EchoKit.Dir}/Pixel/UnevenBrick_ai.png"));
+            stone.SetFloat("_TexelsPerUnit", 44f); stone.SetFloat("_Wrap", 0.35f); stone.SetColor("_Color", new Color(0.85f, 0.83f, 0.8f));
+            AssetDatabase.CreateAsset(stone, $"{OutDir}/mat_retaining.mat");
             Tread = new Material(Shader.Find("Echo/PixelTriplanar"));
             Tread.SetTexture("_MainTex", AssetDatabase.LoadAssetAtPath<Texture2D>($"{MatTexDir}/cobble.png")); Tread.SetFloat("_Wrap", 0.45f);
             AssetDatabase.CreateAsset(Tread, $"{OutDir}/mat_tread.mat");
@@ -309,11 +314,14 @@ namespace EchoDemo.Editor
             float C = EchoDemo.EchoTerrain.Cell, wallH = 3f * EchoKit.M;
             foreach (var st in EchoDemo.EchoTerrain.Stairs)
                 for (float x = st.x0 + C / 2; x < st.x1; x += C)
-                    EchoKit.Piece(kit, "Stairs_Exterior_Straight", new Vector3(x, st.h0, st.z0 + C / 2) / EchoKit.M, StairRot);
+                {
+                    var sg = EchoKit.Piece(kit, "Stairs_Exterior_Straight", new Vector3(x, st.h0, st.z0 + C / 2) / EchoKit.M, StairRot);
+                    // the kit's smooth slab trim reads as a blank wedge: stairs take world-projected AI flagstones instead
+                    if (sg) foreach (var r in sg.GetComponentsInChildren<MeshRenderer>()) r.sharedMaterials = r.sharedMaterials.Select(_ => StairMat()).ToArray();
+                }
             bool Stair(float x, float z) => EchoDemo.EchoTerrain.Stairs.Any(s => x > s.x0 && x < s.x1 && Mathf.Abs(z - s.z1) < 0.1f);
             void Edge(float x, float z, float h, float rot)
             {
-                EchoKit.Piece(kit, "Wall_UnevenBrick_Straight", new Vector3(x, h - wallH, z) / EchoKit.M, rot + EchoKit.WallFlip);
                 EchoKit.Piece(kit, "Prop_ExteriorBorder_Straight1", new Vector3(x, h - 0.05f, z) / EchoKit.M, rot);
             }
             for (int i = -26; i < 26; i++) { float x = (i + 0.5f) * C; if (!Stair(x, z1)) Edge(x, z1, h1, 0); }
@@ -342,7 +350,17 @@ namespace EchoDemo.Editor
             AssetDatabase.CreateAsset(ground, $"{OutDir}/mat_ground.mat");
             return ground;
         }
-        static Material ground;
+        static Material ground, stairMat;
+
+        static Material StairMat()
+        {
+            if (stairMat) return stairMat;
+            stairMat = new Material(Shader.Find("Echo/PixelTriplanar")) { name = "stairs" };
+            stairMat.SetTexture("_MainTex", AssetDatabase.LoadAssetAtPath<Texture2D>($"{MatTexDir}/ground_flagstone.png"));
+            stairMat.SetFloat("_TexelsPerUnit", 40f); stairMat.SetFloat("_Wrap", 0.4f); stairMat.SetColor("_Color", new Color(0.92f, 0.9f, 0.86f));
+            AssetDatabase.CreateAsset(stairMat, $"{OutDir}/mat_stairs.mat");
+            return stairMat;
+        }
 
         static Mesh PrismMesh(int sides, float r, float h, bool cone)
         {
