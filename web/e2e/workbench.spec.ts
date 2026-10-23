@@ -315,19 +315,34 @@ test('bad import path shows an error toast', async ({ page }) => {
   await expect(page.getByText(/not a file/)).toBeVisible()
 })
 
-test('roster import: paste a setting document → Agent splits it → create characters with full specs', async ({ page }) => {
-  await page.goto('/p/e2e')
-  await page.getByRole('button', { name: '新建角色' }).first().click()
-  const dlg = page.getByRole('dialog')
-  await dlg.getByRole('tab', { name: '导入整体设定集' }).click()
-  await dlg.getByRole('textbox', { name: '整体设定集' }).fill('# 阿澈：戴护目镜的年轻机械师\n\n小团子：一只会发光的云朵生物')
-  await dlg.getByRole('button', { name: '让 Agent 拆分' }).click()
-  const rows = dlg.getByTestId('roster-row')
-  await expect(rows).toHaveCount(2)
-  await expect(rows.first().getByLabel('名称')).toHaveValue('阿澈')
-  await rows.nth(1).getByRole('checkbox').click() // skip the second one
-  await dlg.getByRole('button', { name: '创建 1 个角色' }).click()
+test('world + roster: write the world → paste a setting document → entries persist → build one with its full spec', async ({ page }) => {
+  // ② world
+  await page.goto('/p/e2e/world')
+  await page.getByRole('textbox', { name: '世界观' }).fill('# 异界\n回响之地，色调偏冷')
+  await page.getByRole('button', { name: '保存' }).click()
+  await expect(page.getByText('未保存')).toHaveCount(0)
+
+  // ③ roster: Agent splits the document into persistent entries
+  await page.goto('/p/e2e/roster')
+  await page.getByRole('textbox', { name: '整体设定集' }).fill('# 阿澈：戴护目镜的年轻机械师\n\n小团子：一只会发光的云朵生物')
+  await page.getByRole('button', { name: '让 Agent 拆分并追加' }).click()
+  const entries = page.getByTestId('roster-entry')
+  await expect(entries).toHaveCount(2)
+  await expect(entries.first().getByLabel('名称')).toHaveValue('阿澈')
+  await entries.first().getByText('设定原文').click()
+  await expect(entries.first().getByText('戴护目镜的年轻机械师').last()).toBeVisible()
+
+  // entries survive a reload (persisted), then one is built straight into a confirmed character
+  await page.reload()
+  await expect(entries).toHaveCount(2)
+  await entries.first().getByRole('checkbox').click()
+  await page.getByRole('button', { name: '创建 1 个资产' }).click()
+  await expect(entries.first()).toHaveAttribute('data-stage', 'confirmed')
+  await expect(entries.nth(1)).toHaveAttribute('data-stage', 'new')
+
+  // ④ the entry links to its character, whose page still shows the roster source
+  await entries.first().getByRole('link', { name: '阿澈' }).click()
   await expect(page).toHaveURL(/\/p\/e2e\/c\/[a-z0-9_]+$/)
   await expect(page.getByRole('heading', { name: /阿澈/ })).toBeVisible()
-  await expect(page.getByText('已确认', { exact: true })).toBeAttached() // confirmed straight away
+  await expect(page.getByText('资产设定集原文')).toBeAttached()
 })

@@ -78,8 +78,13 @@ export interface CharacterBible {
   palette?: { name: string; hex: string }[]
 }
 
-/** One character the Agent found in a pasted setting document (editable before it is created). */
-export interface RosterProposal extends CharacterBible { id: string; name: string; template: string; idea: string }
+/** One entry of the asset roster (handbook §25): an asset found in the setting document, not yet / already built. */
+export interface RosterEntry {
+  id: string; name: string; template: string; idea: string; source: string
+  spec: Partial<CharacterBible>
+  character_id: string | null
+  stage: 'new' | 'draft' | 'confirmed' | 'designed'
+}
 
 /** One character design sheet draw (handbook §23). */
 export interface SheetRow { id: number; status: string; pick: 'pending' | 'approved' | 'rejected'; error: string | null; created_at: string }
@@ -91,6 +96,7 @@ export interface CharacterDetail extends CharacterSummary {
   clip_labels: Record<string, string>
   draws_per_cell: number
   anchor_slot: { clip: string; direction: string } | null
+  roster_source: { idea: string; source: string } | null
 }
 
 export interface ReviewItem {
@@ -190,9 +196,16 @@ export const api = {
   templates: (pid: string) => req<Record<string, AssetTemplate>>('GET', `${P(pid)}/templates`),
   createCharacter: (pid: string, v: { id: string; name: string; template: string; idea: string }) =>
     req<CharacterDetail>('POST', `${P(pid)}/characters`, v),
-  splitRoster: (pid: string, text: string) => req<RosterProposal[]>('POST', `${P(pid)}/characters/split`, { text }),
-  createCharacters: (pid: string, characters: RosterProposal[], confirm: boolean) =>
-    req<{ created: string[]; errors: { id: string; error: string }[] }>('POST', `${P(pid)}/characters/batch`, { characters, confirm }),
+  world: (pid: string) => req<{ text: string }>('GET', `${P(pid)}/world`),
+  saveWorld: (pid: string, text: string) => req<{ text: string }>('PUT', `${P(pid)}/world`, { text }),
+  roster: (pid: string) => req<RosterEntry[]>('GET', `${P(pid)}/roster`),
+  importRoster: (pid: string, text: string) => req<RosterEntry[]>('POST', `${P(pid)}/roster/import`, { text }),
+  patchRoster: (pid: string, id: string, fields: Partial<Pick<RosterEntry, 'name' | 'template' | 'idea'>>) =>
+    req<RosterEntry[]>('PATCH', `${P(pid)}/roster/${id}`, { fields }),
+  deleteRoster: (pid: string, id: string) => req<RosterEntry[]>('DELETE', `${P(pid)}/roster/${id}`),
+  buildRoster: (pid: string, ids: string[], confirm: boolean) =>
+    req<{ created: string[]; errors: { id: string; error: string }[] }>('POST', `${P(pid)}/roster/build`, { ids, confirm }),
+  rosterSheets: (pid: string, n: number) => req<{ characters: string[] }>('POST', `${P(pid)}/roster/sheets`, { n }),
   character: (pid: string, cid: string) => req<CharacterDetail>('GET', `${P(pid)}/characters/${cid}`),
   updateBible: (pid: string, cid: string, fields: Partial<CharacterBible>, confirm: boolean) =>
     req<CharacterDetail>('PUT', `${P(pid)}/characters/${cid}/bible`, { fields, confirm }),

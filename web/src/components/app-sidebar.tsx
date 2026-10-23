@@ -1,6 +1,6 @@
 // shadcn sidebar-07 shell ("collapses to icons"), wired to PixelPipe data.
 import { Link, useMatchRoute } from '@tanstack/react-router'
-import { InboxIcon, LayoutDashboardIcon, UploadIcon } from 'lucide-react'
+import { GlobeIcon, InboxIcon, LayoutDashboardIcon, ListChecksIcon, UploadIcon } from 'lucide-react'
 import type * as React from 'react'
 import { NavCharacters } from '@/components/nav-characters'
 import { NavStatus } from '@/components/nav-status'
@@ -9,7 +9,7 @@ import {
   Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuBadge,
   SidebarMenuButton, SidebarMenuItem, SidebarRail,
 } from '@/components/ui/sidebar'
-import { useReview } from '@/queries'
+import { useReview, useRoster } from '@/queries'
 
 export function AppSidebar({ pid, onNewProject, onNewCharacter, ...props }: React.ComponentProps<typeof Sidebar> & {
   pid: string
@@ -18,6 +18,8 @@ export function AppSidebar({ pid, onNewProject, onNewCharacter, ...props }: Reac
 }) {
   const match = useMatchRoute()
   const { data: review = [] } = useReview(pid)
+  const { data: roster = [] } = useRoster(pid)
+  const unbuilt = roster.filter(e => e.stage === 'new').length
   return (
     <Sidebar collapsible="icon" {...props}>
       <SidebarHeader>
@@ -33,6 +35,19 @@ export function AppSidebar({ pid, onNewProject, onNewCharacter, ...props }: Reac
                   render={<Link to="/p/$pid" params={{ pid }} />}>
                   <LayoutDashboardIcon /><span>概览</span>
                 </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton tooltip="世界观" isActive={!!match({ to: '/p/$pid/world', params: { pid } })}
+                  render={<Link to="/p/$pid/world" params={{ pid }} />}>
+                  <GlobeIcon /><span>世界观</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton tooltip={`资产设定集 ${roster.length}`} isActive={!!match({ to: '/p/$pid/roster', params: { pid } })}
+                  render={<Link to="/p/$pid/roster" params={{ pid }} />}>
+                  <ListChecksIcon /><span>资产设定集</span>
+                </SidebarMenuButton>
+                {unbuilt > 0 && <SidebarMenuBadge className="tabular-nums">{unbuilt}</SidebarMenuBadge>}
               </SidebarMenuItem>
               <SidebarMenuItem>
                 <SidebarMenuButton tooltip={`审核收件箱 ${review.length}`} isActive={!!match({ to: '/p/$pid/review', params: { pid } })}

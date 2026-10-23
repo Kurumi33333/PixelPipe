@@ -100,6 +100,68 @@ def create_character(pid: str, body: NewCharacter):
     return _call(wb(pid).create_character, body.id, body.name, body.template, body.idea)
 
 
+class WorldBody(BaseModel):
+    text: str
+
+
+@app.get("/api/projects/{pid}/world")
+def get_world(pid: str):
+    return wb(pid).get_world()
+
+
+@app.put("/api/projects/{pid}/world")
+def put_world(pid: str, body: WorldBody):
+    return wb(pid).set_world(body.text)
+
+
+@app.get("/api/projects/{pid}/roster")
+def get_roster(pid: str):
+    return wb(pid).roster()
+
+
+@app.post("/api/projects/{pid}/roster/import")
+def import_roster(pid: str, body: WorldBody):
+    """Agent splits a pasted setting document and appends the entries to the roster."""
+    try:
+        return _call(wb(pid).roster_import, body.text)
+    except RuntimeError as e:
+        raise HTTPException(502, f"agent failed: {e}") from e
+
+
+class RosterEdit(BaseModel):
+    fields: dict
+
+
+@app.patch("/api/projects/{pid}/roster/{rid}")
+def patch_roster(pid: str, rid: str, body: RosterEdit):
+    return _call(wb(pid).roster_update, rid, body.fields)
+
+
+@app.delete("/api/projects/{pid}/roster/{rid}")
+def delete_roster(pid: str, rid: str):
+    return _call(wb(pid).roster_delete, rid)
+
+
+class RosterBuild(BaseModel):
+    ids: list[str]
+    confirm: bool = False
+
+
+@app.post("/api/projects/{pid}/roster/build")
+def build_roster(pid: str, body: RosterBuild):
+    return _call(wb(pid).roster_build, body.ids, body.confirm)
+
+
+class SheetBatch(BaseModel):
+    n: int = 2
+
+
+@app.post("/api/projects/{pid}/roster/sheets")
+def roster_sheets(pid: str, body: SheetBatch):
+    """Queue design sheets for every confirmed character that has none."""
+    return {"characters": _call(wb(pid).draw_sheets_batch, body.n)}
+
+
 class Roster(BaseModel):
     text: str
 

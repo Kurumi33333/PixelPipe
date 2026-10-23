@@ -171,6 +171,12 @@ function BibleCard({ pid, ch }: { pid: string; ch: CharacterDetail }) {
       </CardHeader>
       <CardContent className="flex flex-col gap-3 min-h-0 flex-1 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {b.idea && <p className="truncate rounded-md bg-muted px-2 py-1.5 text-xs text-muted-foreground" title={b.idea}>想法：{b.idea}</p>}
+        {ch.roster_source?.source && (
+          <details className="rounded-md border px-2 py-1.5 text-xs text-muted-foreground">
+            <summary className="cursor-pointer">资产设定集原文</summary>
+            <p className="mt-1 whitespace-pre-wrap">{ch.roster_source.source}</p>
+          </details>
+        )}
         <FieldGroup className="gap-3" onKeyDown={onFieldKey}>
           <Field>
             <FieldLabel htmlFor="bible-desc">描述（风格和关键特征）</FieldLabel>

@@ -1,7 +1,7 @@
 // Server state via TanStack Query. Query keys are always scoped by project id.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from '@/components/ui/toast'
-import { api, type AnimationPayload, type Candidate, type RosterProposal } from './api'
+import { api, type AnimationPayload, type Candidate, type RosterEntry } from './api'
 import { setUndo } from './undo'
 
 export const qk = {
@@ -84,15 +84,33 @@ export function useCharacterMutations(pid: string, cid: string) {
   return { updateBible, draftBible, fill, drawSheets, approveSheet, rejectSheet }
 }
 
-export function useRosterImport(pid: string) {
+export const useWorld = (pid: string) => useQuery({ queryKey: ['project', pid, 'world'], queryFn: () => api.world(pid) })
+/** The asset roster; polled while the Agent is splitting is not needed (the import call blocks). */
+export const useRoster = (pid: string) => useQuery({ queryKey: ['project', pid, 'roster'], queryFn: () => api.roster(pid) })
+
+export function useWorldMutations(pid: string) {
   const qc = useQueryClient()
-  const split = useMutation({ mutationFn: (text: string) => api.splitRoster(pid, text), onError })
-  const create = useMutation({
-    mutationFn: (v: { characters: RosterProposal[]; confirm: boolean }) => api.createCharacters(pid, v.characters, v.confirm),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['project', pid] }),
+  return useMutation({
+    mutationFn: (text: string) => api.saveWorld(pid, text),
+    onSuccess: d => qc.setQueryData(['project', pid, 'world'], d),
     onError,
   })
-  return { split, create }
+}
+
+export function useRosterMutations(pid: string) {
+  const qc = useQueryClient()
+  const setRoster = (d: RosterEntry[]) => qc.setQueryData(['project', pid, 'roster'], d)
+  const refresh = () => {
+    qc.invalidateQueries({ queryKey: ['project', pid, 'roster'] })
+    qc.invalidateQueries({ queryKey: qk.characters(pid) })
+  }
+  return {
+    importDoc: useMutation({ mutationFn: (text: string) => api.importRoster(pid, text), onSuccess: setRoster, onError }),
+    patch: useMutation({ mutationFn: (v: { id: string; fields: Parameters<typeof api.patchRoster>[2] }) => api.patchRoster(pid, v.id, v.fields), onSuccess: setRoster, onError }),
+    remove: useMutation({ mutationFn: (id: string) => api.deleteRoster(pid, id), onSuccess: setRoster, onError }),
+    build: useMutation({ mutationFn: (v: { ids: string[]; confirm: boolean }) => api.buildRoster(pid, v.ids, v.confirm), onSuccess: refresh, onError }),
+    sheets: useMutation({ mutationFn: (n: number) => api.rosterSheets(pid, n), onSuccess: refresh, onError }),
+  }
 }
 
 export function useCreateCharacter(pid: string) {

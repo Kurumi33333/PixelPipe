@@ -38,7 +38,7 @@ Do NOT run any shell commands and do NOT read or write files. Answer only with t
 Project: {project_name}
 Project summary: {project_desc}
 Project art style: {style}
-Asset template: {template_label} ({template_desc})
+{world}Asset template: {template_label} ({template_desc})
 Character name: {name}
 Creator's idea: {idea}
 
@@ -67,7 +67,12 @@ def _fake(char: dict, idea: str) -> dict:
     }
 
 
-def draft_bible(project: Project, char: dict, template: dict, idea: str, timeout: int = 240) -> dict:
+def _world_block(world: str) -> str:
+    world = world.strip()[:6000]
+    return f"World setting (every design must fit it):\n---\n{world}\n---\n" if world else ""
+
+
+def draft_bible(project: Project, char: dict, template: dict, idea: str, timeout: int = 240, world: str = "") -> dict:
     if os.environ.get("PIXELPIPE_FAKE_AGENT"):
         return _fake(char, idea)
     codex = shutil.which("codex") or shutil.which("codex.cmd")
@@ -80,7 +85,7 @@ def draft_bible(project: Project, char: dict, template: dict, idea: str, timeout
         prompt = PROMPT.format(
             project_name=project.cfg.get("name", project.id), project_desc=project.cfg.get("description", ""),
             style=project.art["style_tags"], template_label=template.get("label", ""), template_desc=template.get("description", ""),
-            name=char["name"], idea=idea or "(none)",
+            name=char["name"], idea=idea or "(none)", world=_world_block(world),
         )
         cmd = [codex, "exec", "-C", str(REPO_ROOT), "-s", "read-only", "--skip-git-repo-check", "--ephemeral",
                "--output-schema", str(schema), "-o", str(out), "-"]
@@ -98,12 +103,13 @@ def draft_bible(project: Project, char: dict, template: dict, idea: str, timeout
 def _split_schema(templates: list[str]) -> dict:
     item = {
         "type": "object", "additionalProperties": False,
-        "required": ["id", "name", "template", "idea", *BIBLE_SCHEMA["required"]],
+        "required": ["id", "name", "template", "idea", "source", *BIBLE_SCHEMA["required"]],
         "properties": {
             "id": {"type": "string", "description": "lowercase ascii letters, digits, underscores; short, unique"},
             "name": {"type": "string", "description": "display name as written in the document"},
             "template": {"type": "string", "enum": templates, "description": "asset template that fits this character"},
             "idea": {"type": "string", "description": "one sentence: what it is, in the document's own words (any language)"},
+            "source": {"type": "string", "description": "the passage of the document about this character, copied verbatim"},
             **BIBLE_SCHEMA["properties"],
         },
     }
@@ -117,7 +123,7 @@ Do NOT run any shell commands and do NOT read or write files. Answer only with t
 Project: {project_name}
 Project summary: {project_desc}
 Project art style: {style}
-Asset templates (pick one per character):
+{world}Asset templates (pick one per character):
 {templates}
 
 Below is a setting document that describes several characters / creatures. Split it into one entry per distinct
@@ -139,11 +145,11 @@ def _fake_split(text: str, templates: list[str]) -> list[dict]:
         head, _, rest = block.partition("\n")
         name = head.lstrip("#-* ").split("：")[0].split(":")[0].strip() or "unnamed"
         idea = (head.lstrip("#-* ").partition("：")[2] or head.partition(":")[2] or rest or head).strip()
-        out.append({"id": "", "name": name, "template": templates[0], "idea": idea, **_fake({"name": name}, idea)})
+        out.append({"id": "", "name": name, "template": templates[0], "idea": idea, "source": block, **_fake({"name": name}, idea)})
     return out
 
 
-def split_roster(project: Project, text: str, templates: dict[str, dict], limit: int = 12, timeout: int = 600) -> list[dict]:
+def split_roster(project: Project, text: str, templates: dict[str, dict], limit: int = 12, timeout: int = 600, world: str = "") -> list[dict]:
     if os.environ.get("PIXELPIPE_FAKE_AGENT"):
         return _fake_split(text, list(templates))[:limit]
     codex = shutil.which("codex") or shutil.which("codex.cmd")
@@ -154,7 +160,7 @@ def split_roster(project: Project, text: str, templates: dict[str, dict], limit:
         schema.write_text(json.dumps(_split_schema(list(templates))), encoding="utf-8")
         prompt = SPLIT_PROMPT.format(
             project_name=project.cfg.get("name", project.id), project_desc=project.cfg.get("description", ""),
-            style=project.art["style_tags"], limit=limit, text=text,
+            style=project.art["style_tags"], limit=limit, text=text, world=_world_block(world),
             templates="\n".join(f"- {k}: {t.get('label', '')} ({t.get('description', '')})" for k, t in templates.items()),
         )
         cmd = [codex, "exec", "-C", str(REPO_ROOT), "-s", "read-only", "--skip-git-repo-check", "--ephemeral",
