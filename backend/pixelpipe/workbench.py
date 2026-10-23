@@ -282,7 +282,7 @@ class Workbench:
         """Agent fills description / key features / forbidden from the idea (status: draft)."""
         ch = self.character(cid)
         t = self.p.cfg.get("asset_templates", {}).get(ch["template"] or "", {})
-        draft = agent.draft_bible(self.p, ch, t, ch["bible"].get("idea", ""), world=self._world())
+        draft = agent.draft_bible(self.p, ch, t, ch["bible"].get("idea", ""), world=self._world(), image=self._sheet_ref(cid))
         self.db.update("characters", cid, bible={**ch["bible"], **draft}, bible_status="draft")
         self._write_character_file(cid)
         return self.character_detail(cid)
@@ -390,6 +390,20 @@ class Workbench:
             self.db.update("sheets", sid, status="failed", error=str(e))
             return
         self.db.update("sheets", sid, status=meta["status"], meta=meta, raw_path=(meta["images"] or [None])[0])
+
+    def import_sheet(self, cid: str, src: Path, approve: bool = True) -> dict:
+        """Use an existing picture (a concept board crop, hand-drawn art ...) as the design sheet: no quota."""
+        self.character(cid)
+        src = Path(src)
+        if not src.is_file():
+            raise ValueError(f"not a file: {src}")
+        sid = self.db.insert("sheets", character_id=cid, status="done")
+        run_dir = self.p.runs_dir / f"sheet_{sid:05d}"
+        run_dir.mkdir(parents=True, exist_ok=True)
+        dst = run_dir / "raw_1.png"
+        Image.open(src).convert("RGB").save(dst)
+        self.db.update("sheets", sid, run_dir=str(run_dir), raw_path=str(dst), meta={"status": "done", "images": [str(dst)], "imported_from": str(src)})
+        return self.approve_sheet(cid, sid) if approve else self.character_detail(cid)
 
     def sheet(self, sid: int) -> dict:
         s = self.db.one("SELECT * FROM sheets WHERE id = ?", sid)

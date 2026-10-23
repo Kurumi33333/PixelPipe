@@ -6,8 +6,8 @@ import { fileURLToPath } from 'node:url'
 
 // Full review flow against the isolated e2e backend (no image generation, no quota).
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
-const BENCH = path.join(REPO, 'projects/echo/assets/approved/adventurer_bench/walk_s/source_raw.png')
-const FZ2 = path.join(REPO, 'projects/echo/assets/approved/adventurer_fz2/walk_s/source_raw.png')
+const BENCH = path.join(REPO, 'backend/tests/fixtures/bench_walk_s_raw.png')
+const FZ2 = path.join(REPO, 'backend/tests/fixtures/fz2_walk_s_raw.png')
 const HUMAN = '1,3,6,4,8,5,2,7'
 
 async function drag(page: Page, from: Locator, to: Locator) {

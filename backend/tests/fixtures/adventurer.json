@@ -1,0 +1,9 @@
+{
+  "id": "adventurer",
+  "name": "冒险者（主角候选）",
+  "asset_class": "humanoid_adult",
+  "animation_set": "humanoid_main",
+  "description": "a young human adventurer, messy brown hair, ragged red cape over the shoulders, cream shirt with brown leather armor and crossed straps, belt with pouches, brown gloves and boots, a long sword",
+  "forbidden": ["hammer or mace", "shield", "hat or helmet", "extra weapons", "extra characters"],
+  "concept_ref": "concept/08_hero_template.webp"
+}
