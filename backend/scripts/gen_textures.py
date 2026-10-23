@@ -30,6 +30,12 @@ MATERIALS = {
     "cobble": "grey cobblestone paving of rounded stones with dark gaps and a little grass between some stones",
     "wood_light": "light honey-coloured wooden beam surface with long grain lines, a hard-edged old timber look",
     "rock": "a natural rough mountain rock face, grey-brown stone with irregular cracks, ledges and a few tufts of moss; no bricks, no masonry, no regular blocks",
+    # ground (seen from above): HD-2D field textures, organic, no visible tile grid
+    "ground_grass": "a top-down view of a lush meadow ground: dense short grass in 3-4 olive-to-fresh greens drawn as many small blade clusters pointing up, a few tiny clover leaves and two or three tiny white and yellow flowers; organic and irregular, no rows, no grid, no stones",
+    "ground_grass_dry": "a top-down view of a dry sunny meadow: short yellow-green and ochre grass blade clusters with a few bare earth specks; organic and irregular, no rows, no grid",
+    "ground_dirt": "a top-down view of a packed brown dirt path: warm brown earth with small pebbles, a few cart-wheel ruts and tiny tufts of grass at random spots; organic, no grid",
+    "ground_flagstone": "a top-down view of an old town square paving of large irregular grey-beige flagstones of different sizes and shapes, worn rounded edges, dark gaps with a little moss; organic, not a regular grid",
+    "ground_sand": "a top-down view of damp pale sand and small pebbles at a pond shore, a few tiny shells; organic, no grid",
 }
 
 PROMPT = """{header}
@@ -68,13 +74,18 @@ def main(out: str, names: list[str]) -> None:
             to_native(raw).save(out_dir / f"{raw.parent.name}.png")
         return
     out_dir.mkdir(parents=True, exist_ok=True)
-    for name in names or list(MATERIALS):
-        run = out_dir / "runs" / name
-        meta = generation.generate(PROMPT.format(header=HEADER, material=MATERIALS[name]), [], run, 300, REPO_ROOT)
-        if not meta["images"]:
-            print(name, "no image", meta["status"])
-            continue
-        to_native(Path(meta["images"][0])).save(out_dir / f"{name}.png")
+
+    def one(name: str) -> None:
+        for attempt in range(2):   # a draw sometimes returns no image: retry once
+            run = out_dir / "runs" / (name if attempt == 0 else f"{name}_r")
+            meta = generation.generate(PROMPT.format(header=HEADER, material=MATERIALS[name]), [], run, 300, REPO_ROOT)
+            if meta["images"]:
+                to_native(Path(meta["images"][0])).save(out_dir / f"{name}.png"); return
+        print(name, "no image", meta["status"], flush=True)
+
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=3) as ex:   # Codex image draws in parallel
+        list(ex.map(one, names or list(MATERIALS)))
 
 
 if __name__ == "__main__":
