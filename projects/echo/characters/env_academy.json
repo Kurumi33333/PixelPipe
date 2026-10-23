@@ -1,0 +1,18 @@
+{
+  "id": "env_academy",
+  "name": "学院",
+  "template": "env_prop",
+  "asset_class": "env_prop",
+  "animation_set": "env_static",
+  "idea": "a grand academy building",
+  "description": "a wide grand academy building with cream-white stone walls, a central arched entrance with columns, a blue slate roof with several small turrets and dormers, tall arched windows, a small blue banner on each side; elegant fantasy RPG style",
+  "key_features": [
+    "blue slate roofs",
+    "central arched entrance",
+    "turrets"
+  ],
+  "forbidden": [
+    "people",
+    "ground shadow"
+  ]
+}

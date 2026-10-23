@@ -32,7 +32,8 @@
     "flying": {"cell": [64, 64], "pivot": "center", "skip_gates": ["G4_baseline"]},
     "echo_entity": {"pivot": "center", "skip_gates": ["G5_motion", "G5b_cycle"]},
     "vfx": {"pivot": "center", "skip_gates": ["G4_baseline", "G5b_cycle", "G6_identity"]},
-    "env_prop": {"static": true, "native_height_px": [24, 140], "pivot": "bottom_center", "palette_colors": 20}
+    "env_prop": {"static": true, "native_height_px": [24, 140], "pivot": "bottom_center", "palette_colors": 20},
+    "env_prop_large": {"static": true, "block_hint_px": 3, "native_height_px": [100, 340], "pivot": "bottom_center", "palette_colors": 24}
   },
   "animation_sets": {
     "env_static": [{"clip": "still", "label": "static", "frames": 1, "ms": 1000, "loop": true, "directions": ["s"]}],

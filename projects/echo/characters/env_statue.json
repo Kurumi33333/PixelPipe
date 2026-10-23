@@ -1,0 +1,17 @@
+{
+  "id": "env_statue",
+  "name": "石像",
+  "template": "env_prop",
+  "asset_class": "env_prop",
+  "animation_set": "env_static",
+  "idea": "a stone statue on a plinth",
+  "description": "a grey-white stone statue of a robed knight holding a sword point-down, standing on a square stone plinth, weathered with a little moss; fantasy RPG style",
+  "key_features": [
+    "robed knight",
+    "square plinth"
+  ],
+  "forbidden": [
+    "people",
+    "ground shadow"
+  ]
+}

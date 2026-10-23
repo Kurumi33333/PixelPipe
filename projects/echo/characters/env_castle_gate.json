@@ -1,0 +1,17 @@
+{
+  "id": "env_castle_gate",
+  "name": "城门",
+  "template": "env_prop",
+  "asset_class": "env_prop",
+  "animation_set": "env_static",
+  "idea": "a castle gatehouse",
+  "description": "a castle gatehouse in cream-grey stone: a wide arched gate with a dark wooden portcullis door, two round flanking towers with conical blue slate roofs, a crenellated wall section between them, a blue banner above the arch; fantasy RPG style",
+  "key_features": [
+    "arched gate",
+    "two round towers with blue cones"
+  ],
+  "forbidden": [
+    "people",
+    "ground shadow"
+  ]
+}

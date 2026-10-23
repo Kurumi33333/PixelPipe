@@ -1,0 +1,16 @@
+{
+  "id": "env_pillars",
+  "name": "断柱",
+  "template": "env_prop",
+  "asset_class": "env_prop",
+  "animation_set": "env_static",
+  "idea": "broken pillars",
+  "description": "two broken ancient grey stone pillars of different heights, weathered and mossy, with a fallen capital on the ground between them",
+  "key_features": [
+    "two broken pillars"
+  ],
+  "forbidden": [
+    "people",
+    "ground shadow"
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "asset_id": "env_fountain/still_s",
+  "project": "echo",
+  "status": "approved",
+  "approved_by": "user",
+  "approved_at": "2026-10-23T15:35:52+00:00",
+  "character": "env_fountain",
+  "clip": "still",
+  "direction": "s",
+  "playback": {
+    "order": [
+      1
+    ],
+    "duration_ms": 1000,
+    "loop": true
+  },
+  "cell": [
+    110,
+    95
+  ],
+  "provenance": {
+    "candidate_id": 57,
+    "edited": false,
+    "generation_id": 60,
+    "prompt": "Call your built-in image generation tool exactly ONCE, then reply \"done\" and stop.\nThe generated image may not be shown back to you; that is expected. Do NOT call the tool again, do NOT retry.\nDo NOT run any shell commands, do NOT read, write, copy or move any files.\n\nImage content: ONE single environment prop for a 2D game, drawn as true low-resolution pixel art.\n- Object: a round grey-white stone plaza fountain: a wide low octagonal basin with clear blue water inside, a central tiered pillar with a carved top spouting a little water, four small stone posts around the rim; weathered stone in 3 grey tones with a hint of moss; keep identical in every frame: octagonal basin with blue water, tiered central pillar. Style: semi-chibi pixel art, cute, slightly big head but not super-deformed, crisp hard-edged pixels, limited palette, dark 1px outline, no anti-aliasing.\n- Never add: people, coins, ground shadow.\n- Pixel art rules: the picture must look like it was drawn on a small pixel grid and enlarged with nearest-neighbour: every pixel is a clearly visible square block of the same size (each block about 6 screen pixels), hard edges, NO anti-aliasing, NO smooth gradients, NO painterly brush texture, NO blur, NO dithering noise. Flat colour regions with one highlight tone and one shadow tone per material, a 1-block dark outline around the whole silhouette, a small limited palette (about 16 colours).\n- View: three-quarter top-down view like a classic 16-bit RPG: seen from slightly above, the front face and a little of the roof or crown visible. The object stands upright; its base is the lowest point.\n- Layout: exactly one object, centered, fully inside the image with a wide empty margin on every side, nothing else in the picture. No ground patch, no cast shadow, no grass around the base, no people.\n- Background: solid flat magenta #FF00FF everywhere, no gradient, no text, no labels, no grid lines, no borders.\n- Image aspect: landscape, roughly 3:2.\n",
+    "gates": {
+      "G1_background": "pass",
+      "G3_grid": "pass",
+      "G6_size": "pass"
+    }
+  }
+}

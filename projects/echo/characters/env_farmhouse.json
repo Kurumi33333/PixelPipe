@@ -1,0 +1,18 @@
+{
+  "id": "env_farmhouse",
+  "name": "农舍",
+  "template": "env_prop",
+  "asset_class": "env_prop",
+  "animation_set": "env_static",
+  "idea": "a farmhouse",
+  "description": "a wide low farmhouse with a mossy thatched-and-tile roof in warm brown, whitewashed walls with a wooden lean-to shed on one side, a wooden door, small windows with flower boxes; rustic fantasy RPG style",
+  "key_features": [
+    "wide low roof",
+    "wooden lean-to"
+  ],
+  "forbidden": [
+    "people",
+    "animals",
+    "ground shadow"
+  ]
+}

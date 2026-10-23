@@ -1,0 +1,17 @@
+{
+  "id": "env_castle_tower",
+  "name": "城塔",
+  "template": "env_prop",
+  "asset_class": "env_prop",
+  "animation_set": "env_static",
+  "idea": "a round castle tower",
+  "description": "a tall round castle tower in cream-grey stone with a crenellated top under a tall conical blue slate roof with a small flag, narrow arched windows, a short stone wall stub on each side; fantasy RPG style; a TALL object that fills about 90% of the image height",
+  "key_features": [
+    "round stone tower",
+    "blue conical roof"
+  ],
+  "forbidden": [
+    "people",
+    "ground shadow"
+  ]
+}

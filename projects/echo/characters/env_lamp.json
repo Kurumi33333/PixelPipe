@@ -1,0 +1,17 @@
+{
+  "id": "env_lamp",
+  "name": "路灯",
+  "template": "env_prop",
+  "asset_class": "env_prop",
+  "animation_set": "env_static",
+  "idea": "a street lamp post",
+  "description": "a tall black wrought-iron street lamp post with a glass lantern on top glowing warm yellow-white, a decorative scrolled bracket, a stone base; fantasy RPG style",
+  "key_features": [
+    "glowing lantern",
+    "iron post"
+  ],
+  "forbidden": [
+    "people",
+    "ground shadow"
+  ]
+}

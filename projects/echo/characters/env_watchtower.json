@@ -1,0 +1,17 @@
+{
+  "id": "env_watchtower",
+  "name": "瞭望塔",
+  "template": "env_prop",
+  "asset_class": "env_prop",
+  "animation_set": "env_static",
+  "idea": "a stone watchtower",
+  "description": "a square grey stone watchtower with a wooden lookout platform on top covered by a pointed dark blue slate roof, arrow-slit windows, a wooden door at the base, a small banner; fantasy RPG style",
+  "key_features": [
+    "stone body",
+    "blue pointed roof"
+  ],
+  "forbidden": [
+    "people",
+    "ground shadow"
+  ]
+}

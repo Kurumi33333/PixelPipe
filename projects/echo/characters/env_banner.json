@@ -1,0 +1,17 @@
+{
+  "id": "env_banner",
+  "name": "旗帜",
+  "template": "env_prop",
+  "asset_class": "env_prop",
+  "animation_set": "env_static",
+  "idea": "a banner on a pole",
+  "description": "a tall dark iron banner pole with a hanging royal-blue cloth banner with a small gold cross emblem and a gold fringe at the bottom, a finial on top, a small stone base",
+  "key_features": [
+    "blue banner with gold cross",
+    "iron pole"
+  ],
+  "forbidden": [
+    "people",
+    "ground shadow"
+  ]
+}

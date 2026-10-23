@@ -1,0 +1,17 @@
+{
+  "id": "env_echo_altar",
+  "name": "回响祭坛",
+  "template": "env_prop",
+  "asset_class": "env_prop",
+  "animation_set": "env_static",
+  "idea": "an echo altar",
+  "description": "an ancient stepped stone altar with a floating glowing crystal shard above it, carved rune lines glowing faintly; the echo anomaly glow uses violet to magenta-purple with cyan-blue light",
+  "key_features": [
+    "floating crystal",
+    "glowing runes"
+  ],
+  "forbidden": [
+    "people",
+    "ground shadow"
+  ]
+}

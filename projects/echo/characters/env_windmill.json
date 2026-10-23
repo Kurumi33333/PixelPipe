@@ -1,0 +1,17 @@
+{
+  "id": "env_windmill",
+  "name": "风车",
+  "template": "env_prop",
+  "asset_class": "env_prop",
+  "animation_set": "env_static",
+  "idea": "a windmill",
+  "description": "a wooden-and-stone windmill: a round cream plaster tower on a stone base with a conical brown shingle roof, four large cream cloth sails on a wooden cross frame, a small wooden door and window; fantasy RPG style",
+  "key_features": [
+    "four sails",
+    "conical roof"
+  ],
+  "forbidden": [
+    "people",
+    "ground shadow"
+  ]
+}

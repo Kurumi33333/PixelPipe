@@ -1,0 +1,18 @@
+{
+  "id": "env_house_large",
+  "name": "大屋",
+  "template": "env_prop",
+  "asset_class": "env_prop",
+  "animation_set": "env_static",
+  "idea": "a large village house",
+  "description": "a large two-storey village house with a steep orange-brown clay-tile gable roof with a dormer window, cream plaster walls with dark brown half-timber beams, a wooden front door with a small porch roof, shuttered windows, a stone chimney; fairytale fantasy RPG style",
+  "key_features": [
+    "tile roof with dormer",
+    "half-timbered walls"
+  ],
+  "forbidden": [
+    "people",
+    "smoke",
+    "ground shadow"
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "id": "env_ruin_corridor",
+  "name": "遗迹回廊",
+  "template": "env_prop",
+  "asset_class": "env_prop",
+  "animation_set": "env_static",
+  "idea": "a ruined colonnade",
+  "description": "a ruined ancient colonnade: three weathered grey stone columns of different heights carrying a broken lintel, moss on top, rubble at the base",
+  "key_features": [
+    "three broken columns",
+    "broken lintel"
+  ],
+  "forbidden": [
+    "people",
+    "ground shadow"
+  ]
+}

@@ -214,7 +214,7 @@ def convert_sheet(
     profs = [edge_profiles(rgb[s]) for s in slices]
     # Pseudo-pixels are square: fit ONE period on both axes' profiles (robust against
     # one axis locking onto a multiple), then refine each axis within +-3%.
-    joint = fit_period([p[0] for p in profs] + [p[1] for p in profs])
+    joint = fit_period([p[0] for p in profs] + [p[1] for p in profs], lo=2.0 if single else 3.0)
     px = fit_period([p[0] for p in profs], lo=joint * 0.97, hi=joint * 1.03, step=0.005)
     py = fit_period([p[1] for p in profs], lo=joint * 0.97, hi=joint * 1.03, step=0.005)
     natives = [native_sprite(rgb[s], fg[s], px, py) for s in slices]

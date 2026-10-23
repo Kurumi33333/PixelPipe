@@ -20,8 +20,8 @@ namespace EchoDemo.Editor
         // name, x, z, height in world units (width follows the aspect ratio)
         static readonly (string n, double x, double z, double h)[] Props =
         {
-            ("academy", 0, 20, 15), ("castle_tower", -17, 19, 13), ("castle_gate", 17, 19, 10),
-            ("watchtower", -26, 13, 9), ("windmill", 24, 14, 9),
+            ("academy", 0, 20, 7.5), ("castle_tower", -17, 19, 8), ("castle_gate", 17, 19, 7.5),
+            ("watchtower", -26, 13, 8), ("windmill", 24, 14, 7.5),
             ("house_large", -13, 10, 5.2), ("tavern", -4.5, 12, 5.6), ("farmhouse", 7, 11, 4.8), ("house_small", 15, 9.5, 4.2),
             ("house_small", -21, 7, 4.2), ("house_large", 29, 8, 5.2),
             ("fountain", 0, 1.5, 4), ("lamp", -5.5, -2.5, 3.6), ("lamp", 5.5, -2.5, 3.6), ("lamp", -5.5, 5.5, 3.6), ("lamp", 5.5, 5.5, 3.6),
@@ -34,6 +34,8 @@ namespace EchoDemo.Editor
         };
 
         static readonly string[] TreeNames = { "tree_a", "tree_b" };
+        // distant landmarks may be enlarged by an integer factor; every other prop is drawn 1:1 at the characters' density
+        static readonly HashSet<string> FarLandmarks = new HashSet<string> { "academy", "castle_tower", "castle_gate", "watchtower", "windmill" };
 
         [MenuItem("Echo/Build All")]
         public static void BuildAll()
@@ -246,7 +248,9 @@ namespace EchoDemo.Editor
             var g = new GameObject(name); g.transform.SetParent(parent);
             g.transform.position = new Vector3(x, 0, z);
             // pixel integrity: every art pixel becomes an integer block of a 1/32-unit grid, so props and characters share one density
-            float k = Mathf.Max(1f, Mathf.Floor(height * 32f / sp.rect.height + 0.6f));
+            // generated env_prop art is drawn at the characters' density: near/mid props stay 1:1, only far landmarks are enlarged
+            float k = FarLandmarks.Contains(name) ? Mathf.Max(1f, Mathf.Floor(height * 32f / sp.rect.height + 0.6f)) : 1f;
+            height = sp.rect.height * k / 32f;   // actual world height (lights hang off it)
             float s = k * sp.pixelsPerUnit / 32f;
             g.transform.localScale = new Vector3(s, s, 1);
             var r = g.AddComponent<SpriteRenderer>(); r.sprite = sp; r.sharedMaterial = mat;
