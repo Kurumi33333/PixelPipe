@@ -44,7 +44,7 @@ namespace EchoDemo.Editor
         static readonly HashSet<string> FarLandmarks = new HashSet<string> { "academy", "castle_tower", "castle_gate", "watchtower", "windmill" };
 
         [MenuItem("Echo/Build All 3D")]
-        public static void BuildAll3D() { Town3D = true; BuildAll(); }
+        public static void BuildAll3D() { Town3D = true; Pitch = 32f; Fov = 28f; Dist = 46f; BuildAll(); }   // OT2 framing: characters ~9% of screen height
 
         [MenuItem("Echo/Build All")]
         public static void BuildAll()
@@ -104,12 +104,37 @@ namespace EchoDemo.Editor
             Set("m_MSAA", 4); Set("m_SupportsHDR", 1); Set("m_ColorGradingMode", 1);
             // sun shadows for the 3D scenery: far enough to cover the village from the follow camera, crisp texels
             Set("m_MainLightShadowsSupported", 1); Set("m_MainLightShadowmapResolution", 4096); Set("m_ShadowCascadeCount", 2); Set("m_SoftShadowsSupported", 1);
-            { var p = so.FindProperty("m_ShadowDistance"); if (p != null) p.floatValue = 80f; }
+            { var p = so.FindProperty("m_ShadowDistance"); if (p != null) p.floatValue = Town3D ? 130f : 80f; }
+            Set("m_AdditionalLightShadowsSupported", Town3D ? 1 : 0); Set("m_AdditionalLightsShadowmapResolution", 2048);
+            if (Town3D) Set("m_ShadowCascadeCount", 3);
+            SetSsao(rd, Town3D);
             so.ApplyModifiedProperties();
             GraphicsSettings.defaultRenderPipeline = rp;
             for (var i = 0; i < QualitySettings.names.Length; i++) { QualitySettings.SetQualityLevel(i); QualitySettings.renderPipeline = rp; }
             AssetDatabase.SaveAssets();
             return rp;
+        }
+
+        /// <summary>Screen-space AO on the renderer (contact darkening in corners, under eaves, at wall feet). Active only for
+        /// the 3D variant; the custom shaders sample it through _SCREEN_SPACE_OCCLUSION.</summary>
+        static void SetSsao(UniversalRendererData rd, bool on)
+        {
+            var feat = rd.rendererFeatures.OfType<ScreenSpaceAmbientOcclusion>().FirstOrDefault();
+            if (!feat)
+            {
+                feat = ScriptableObject.CreateInstance<ScreenSpaceAmbientOcclusion>(); feat.name = "SSAO";
+                AssetDatabase.AddObjectToAsset(feat, rd);
+                AssetDatabase.TryGetGUIDAndLocalFileIdentifier(feat, out string _, out long localId);
+                var rso = new SerializedObject(rd);
+                var list = rso.FindProperty("m_RendererFeatures"); list.arraySize++; list.GetArrayElementAtIndex(list.arraySize - 1).objectReferenceValue = feat;
+                var map = rso.FindProperty("m_RendererFeatureMap"); map.arraySize++; map.GetArrayElementAtIndex(map.arraySize - 1).longValue = localId;
+                rso.ApplyModifiedProperties();
+            }
+            var fso = new SerializedObject(feat);
+            void F(string n, float v) { var p = fso.FindProperty("m_Settings." + n); if (p != null) p.floatValue = v; }
+            F("Intensity", 1.6f); F("Radius", 0.45f); F("DirectLightingStrength", 0.3f); F("Falloff", 120f);
+            fso.ApplyModifiedProperties();
+            feat.SetActive(on); EditorUtility.SetDirty(feat); EditorUtility.SetDirty(rd);
         }
 
         static Material LitGround(Texture tex)
@@ -147,7 +172,19 @@ namespace EchoDemo.Editor
             var sun = new GameObject("Sun").AddComponent<Light>(); sun.type = LightType.Directional; sun.intensity = 1.05f;
             sun.color = new Color(1f, 0.93f, 0.8f); sun.transform.rotation = Quaternion.Euler(50, -30, 0);
             // 3D scenery: sun from the front-left so fronts are lit and cast shadows fall back-right, visible from the camera
-            if (Town3D) { sun.transform.rotation = Quaternion.Euler(40, 35, 0); sun.shadows = LightShadows.Soft; sun.shadowStrength = 0.78f; sun.shadowBias = 0.05f; sun.shadowNormalBias = 0.3f; }
+            if (Town3D)
+            {
+                // OT2-style key: low warm sun, near-black shadows, cool dim ambient; a dappled canopy cookie breaks up the light
+                RenderSettings.ambientLight = new Color(0.15f, 0.17f, 0.24f);
+                sun.transform.rotation = Quaternion.Euler(30, 38, 0); sun.intensity = 1.7f; sun.color = new Color(1f, 0.8f, 0.58f);
+                sun.shadows = LightShadows.Soft; sun.shadowStrength = 0.93f; sun.shadowBias = 0.05f; sun.shadowNormalBias = 0.3f;
+                var ck = $"{Root}/cookie_dapple.png";
+                var cti = (TextureImporter)AssetImporter.GetAtPath(ck);
+                if (cti) { cti.textureType = TextureImporterType.Default; cti.wrapMode = TextureWrapMode.Repeat; cti.filterMode = FilterMode.Point; cti.mipmapEnabled = false; cti.sRGBTexture = false; cti.SaveAndReimport(); }
+                sun.cookie = AssetDatabase.LoadAssetAtPath<Texture2D>(ck);
+                var sud = sun.gameObject.GetComponent<UniversalAdditionalLightData>() ?? sun.gameObject.AddComponent<UniversalAdditionalLightData>();
+                sud.lightCookieSize = new Vector2(22f, 22f);
+            }
 
             // ground
             var gtex = AssetDatabase.LoadAssetAtPath<Texture2D>($"{Root}/ground.png");
@@ -295,9 +332,9 @@ namespace EchoDemo.Editor
             {
                 var lt = new GameObject("light").AddComponent<Light>(); lt.transform.SetParent(g.transform, false);
                 lt.transform.position = g.transform.position + new Vector3(0, height * 0.8f, -1.6f);
-                lt.type = LightType.Point; lt.range = name == "lamp" ? 9f : 4.5f; lt.intensity = name == "lamp" ? 3.6f : 1.1f;
+                lt.type = LightType.Point; lt.range = name == "lamp" ? (Town3D ? 11f : 9f) : 4.5f; lt.intensity = name == "lamp" ? (Town3D ? 6.5f : 3.6f) : (Town3D ? 2.2f : 1.1f);
                 lt.color = name == "crystal" ? new Color(0.5f, 0.85f, 1f) : name == "brazier" ? new Color(0.75f, 0.45f, 1f) : new Color(1f, 0.78f, 0.45f);
-                lt.shadows = LightShadows.None;
+                lt.shadows = Town3D && name == "lamp" ? LightShadows.Soft : LightShadows.None;
             }
             if (shadow) AddShadow(g.transform, Mathf.Min(sp.rect.width / sp.pixelsPerUnit * s * 0.6f, 3.2f), 0.4f, shadow);
             return g;
@@ -361,7 +398,7 @@ namespace EchoDemo.Editor
         static void AddCamera(Transform player)
         {
             var go = new GameObject("Main Camera") { tag = "MainCamera" };
-            var cam = go.AddComponent<Camera>(); cam.fieldOfView = Fov; cam.nearClipPlane = 0.5f; cam.farClipPlane = 400; cam.allowHDR = true; cam.allowMSAA = true;
+            var cam = go.AddComponent<Camera>(); cam.fieldOfView = Fov; cam.nearClipPlane = 0.5f; cam.farClipPlane = Town3D ? 600 : 400; cam.allowHDR = true; cam.allowMSAA = true;
             cam.clearFlags = Town3D ? CameraClearFlags.Skybox : CameraClearFlags.SolidColor; cam.backgroundColor = new Color(0.55f, 0.72f, 0.92f);
             cam.transparencySortMode = TransparencySortMode.CustomAxis; cam.transparencySortAxis = new Vector3(0, 0, 1);
             var ud = go.AddComponent<UniversalAdditionalCameraData>(); ud.renderPostProcessing = true; ud.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
@@ -372,11 +409,14 @@ namespace EchoDemo.Editor
             go.transform.position = (player ? player.position : Vector3.zero) + off;
             // foreground framing: big tree canopies parented to the camera, thrown out of focus by the near blur
             var fgMat = AssetDatabase.LoadAssetAtPath<Material>($"{Root}/SpriteMat.mat");
-            foreach (var (nm, px, py, sc, flip) in new[] { ("tree_b", -9.6f, -4.9f, 6.0f, true), ("tree_b", 9.8f, -5.0f, 6.2f, false) })
+            // 3D variant: out-of-focus foliage in the lower frame corners, like OT2's foreground framing (thrown out of focus by DoF)
+            var fg = Town3D ? new[] { ("scatter_1", -5.6f, -4.5f, 4.2f, false), ("scatter_3", 5.9f, -4.6f, 4.0f, true), ("scatter_2", -2.4f, -4.9f, 2.6f, true), ("tree_b", 7.6f, -5.6f, 7.5f, false) }
+                            : new[] { ("tree_b", -9.6f, -4.9f, 6.0f, true), ("tree_b", 9.8f, -5.0f, 6.2f, false) };
+            foreach (var (nm, px, py, sc, flip) in fg)
             {
                 var sp = AssetDatabase.LoadAssetAtPath<Sprite>($"{Root}/Props/{nm}.png"); if (!sp) continue;
                 var f = new GameObject("fg_" + nm); f.transform.SetParent(go.transform, false);
-                f.transform.localPosition = new Vector3(px, py, 10f);
+                f.transform.localPosition = new Vector3(px, py, Town3D ? 13f : 10f);
                 float k = sc / (sp.rect.height / sp.pixelsPerUnit); f.transform.localScale = new Vector3(flip ? -k : k, k, 1);
                 var fr = f.AddComponent<SpriteRenderer>(); fr.sprite = sp; fr.sharedMaterial = fgMat;
             }
@@ -386,6 +426,7 @@ namespace EchoDemo.Editor
         {
             var go = new GameObject("PostFX"); var vol = go.AddComponent<Volume>(); vol.isGlobal = true;
             var prof = ScriptableObject.CreateInstance<VolumeProfile>(); AssetDatabase.CreateAsset(prof, $"{Root}/PostFX.asset");
+            if (Town3D) { Grade3D(prof); vol.sharedProfile = prof; foreach (var c in prof.components) AssetDatabase.AddObjectToAsset(c, prof); EditorUtility.SetDirty(prof); AssetDatabase.SaveAssets(); return; }
             var bloom = prof.Add<Bloom>(true); bloom.threshold.Override(0.85f); bloom.intensity.Override(0.9f); bloom.scatter.Override(0.7f);
             var vig = prof.Add<Vignette>(true); vig.intensity.Override(0.28f); vig.smoothness.Override(0.5f);
             var dof = prof.Add<DepthOfField>(true); dof.mode.Override(DepthOfFieldMode.Bokeh);
@@ -399,6 +440,23 @@ namespace EchoDemo.Editor
             vol.sharedProfile = prof;
             foreach (var c in prof.components) AssetDatabase.AddObjectToAsset(c, prof);
             EditorUtility.SetDirty(prof); AssetDatabase.SaveAssets();
+        }
+
+        /// <summary>OT2-like grade for the 3D variant: ACES, crushed warm-amber highlights over cool shadows, strong vignette,
+        /// bloom only on bright sources, and a narrow-focus Bokeh DoF whose depth falloff on the tilted camera reads as tilt-shift.</summary>
+        static void Grade3D(VolumeProfile prof)
+        {
+            var bloom = prof.Add<Bloom>(true); bloom.threshold.Override(1.05f); bloom.intensity.Override(1.1f); bloom.scatter.Override(0.75f);
+            var vig = prof.Add<Vignette>(true); vig.intensity.Override(0.46f); vig.smoothness.Override(0.42f); vig.color.Override(new Color(0.05f, 0.03f, 0.02f));
+            var dof = prof.Add<DepthOfField>(true); dof.mode.Override(DepthOfFieldMode.Bokeh);
+            dof.focusDistance.Override(Dist); dof.focalLength.Override(300f); dof.aperture.Override(1.4f);   // ~22-26 px CoC at frame top/bottom dof.bladeCount.Override(7);
+            var tm = prof.Add<Tonemapping>(true); tm.mode.Override(TonemappingMode.ACES);
+            var ca = prof.Add<ColorAdjustments>(true); ca.postExposure.Override(0.42f); ca.contrast.Override(22); ca.saturation.Override(-24);
+            ca.colorFilter.Override(new Color(1f, 0.94f, 0.84f));
+            var wb = prof.Add<WhiteBalance>(true); wb.temperature.Override(8);
+            var st = prof.Add<SplitToning>(true); st.shadows.Override(new Color(0.36f, 0.48f, 0.6f)); st.highlights.Override(new Color(1f, 0.8f, 0.55f)); st.balance.Override(-15);
+            var sh = prof.Add<ShadowsMidtonesHighlights>(true);
+            sh.shadows.Override(new Vector4(0.85f, 0.92f, 1.08f, -0.18f)); sh.midtones.Override(new Vector4(1.02f, 0.98f, 0.94f, -0.04f)); sh.highlights.Override(new Vector4(1.08f, 1.0f, 0.88f, 0.05f));
         }
 
         public static void BuildPlayer()

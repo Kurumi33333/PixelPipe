@@ -46,6 +46,9 @@ Shader "Echo/PixelTriplanar"
             #pragma fragment frag
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile _ _ADDITIONAL_LIGHTS
+            #pragma multi_compile _ _ADDITIONAL_LIGHT_SHADOWS
+            #pragma multi_compile _ _LIGHT_COOKIES
+            #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
             #pragma multi_compile_fragment _ _SHADOWS_SOFT
             #pragma multi_compile_fog
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
@@ -66,18 +69,19 @@ Shader "Echo/PixelTriplanar"
                 half3 albedo = tex.rgb * _Color.rgb * lerp(half3(1, 1, 1), v.col.rgb, _UseVertexColor);
 
                 float4 sc = TransformWorldToShadowCoord(wpSnap + n * 0.02);
-                Light ml = GetMainLight(sc);
+                Light ml = GetMainLight(sc, wpSnap, half4(1, 1, 1, 1));   // with cookie (dappled canopy light)
+                AmbientOcclusionFactor ao = GetScreenSpaceAmbientOcclusion(GetNormalizedScreenSpaceUV(v.pos));
                 half nl = saturate((dot(n, ml.direction) + _Wrap) / (1 + _Wrap));
-                half3 lit = ml.color * nl * ml.shadowAttenuation;
+                half3 lit = ml.color * nl * ml.shadowAttenuation * ao.directAmbientOcclusion;
                 #ifdef _ADDITIONAL_LIGHTS
                 uint cnt = GetAdditionalLightsCount();
                 for (uint i = 0u; i < cnt; i++)
                 {
-                    Light l = GetAdditionalLight(i, wpSnap);
-                    lit += l.color * l.distanceAttenuation * saturate(dot(n, l.direction) * 0.6 + 0.4);
+                    Light l = GetAdditionalLight(i, wpSnap, half4(1, 1, 1, 1));
+                    lit += l.color * l.distanceAttenuation * l.shadowAttenuation * saturate(dot(n, l.direction) * 0.6 + 0.4);
                 }
                 #endif
-                half3 amb = SampleSH(n) * 0.9 + unity_AmbientSky.rgb * 0.0;
+                half3 amb = SampleSH(n) * ao.indirectAmbientOcclusion;
                 half3 rgb = albedo * (amb + lit);
                 rgb = Haze(rgb, v.wp);
                 return half4(rgb, 1);
