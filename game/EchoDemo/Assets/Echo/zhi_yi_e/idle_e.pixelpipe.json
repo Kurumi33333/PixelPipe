@@ -1,0 +1,59 @@
+{
+  "pixelpipe_version": 1,
+  "character": "zhi_yi_e",
+  "clip": "idle_e",
+  "texture": "idle_e.png",
+  "cell": [
+    96,
+    54
+  ],
+  "ppu": 32,
+  "pivot": [
+    0.5,
+    0.5
+  ],
+  "loop": true,
+  "source": "zhi_yi_e/idle_e",
+  "frames": [
+    {
+      "name": "idle_e_00",
+      "rect": [
+        0,
+        0,
+        96,
+        54
+      ],
+      "duration_ms": 180
+    },
+    {
+      "name": "idle_e_01",
+      "rect": [
+        96,
+        0,
+        96,
+        54
+      ],
+      "duration_ms": 180
+    },
+    {
+      "name": "idle_e_02",
+      "rect": [
+        192,
+        0,
+        96,
+        54
+      ],
+      "duration_ms": 180
+    },
+    {
+      "name": "idle_e_03",
+      "rect": [
+        288,
+        0,
+        96,
+        54
+      ],
+      "duration_ms": 180
+    }
+  ]
+}

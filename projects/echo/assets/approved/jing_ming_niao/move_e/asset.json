@@ -1,0 +1,41 @@
+{
+  "asset_id": "jing_ming_niao/move_e",
+  "project": "echo",
+  "status": "approved",
+  "approved_by": "user",
+  "approved_at": "2026-10-23T12:45:21+00:00",
+  "character": "jing_ming_niao",
+  "clip": "move",
+  "direction": "e",
+  "playback": {
+    "order": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "duration_ms": 110,
+    "loop": true
+  },
+  "cell": [
+    86,
+    57
+  ],
+  "provenance": {
+    "candidate_id": 43,
+    "edited": false,
+    "generation_id": 46,
+    "prompt": "Call your built-in image generation tool exactly ONCE, then reply \"done\" and stop.\nThe generated image may not be shown back to you; that is expected. Do NOT call the tool again, do NOT retry.\nDo NOT run any shell commands, do NOT read, write, copy or move any files.\n\nImage content: a pixel-art sprite sheet for a 2D game.\n- Character: A cute, luminous semi-chibi crystal bird with a pale rounded body and broad, jewel-like blue and violet wings in crisp fantasy pixel art.; keep identical in every frame: Rounded warm-white and pale-lilac face and body, Large dark navy eyes and a tiny golden beak, Broad, symmetrically spread wings with layered blue, cyan, and violet crystal-like feathers, Small lavender feather tufts and a tapered purple tail. Proportions: Compact semi-chibi body with a large head about one-third of the body's height, broad wings about twice the body width, tiny tucked feet, and a short tapered tail.. Palette (use only these colours, plus one darker shade of each and a dark outline): Warm white #F6F1E8, Pale lilac #D9D2F4, Lavender #A98BED, Violet #7047C8, Deep indigo #263CBE, Bright blue #387CF2, Crystal cyan #4CDDF1, Golden yellow #F5C84D, Dark navy outline #11194D. Style: semi-chibi pixel art, cute, slightly big head but not super-deformed, crisp hard-edged pixels, limited palette, dark 1px outline, no anti-aliasing.\n- Never add: Clothing, hats, jewelry, or handheld props, Extra characters or duplicate birds, Horns, extra eyes, or human-like arms and hands, Colors or markings absent from the reference.\n- Animation: movement loop for a creature: complete, even cycle that loops seamlessly, facing right (side view, east), 6 frames.\n- Camera: three-quarter top-down view, like a classic 16-bit RPG: the camera is slightly above the character, so the top of the head and shoulders are visible and the character stands upright on the ground; not a side-on view, not a straight-down top view, not isometric\n- Reference: the attached image is this character's approved design sheet. Draw exactly this character (same colours, outfit, accessories, proportions); do not copy the sheet's layout.\n- Layout: a strict grid of 3 columns x 2 rows, all cells the same size. Frame order left-to-right, top row first. One character per cell, centered, feet on the same baseline in every cell, same size in every cell. Clear empty gap between cells.\n- Background: solid flat magenta #FF00FF everywhere, no gradient, no shadows on the ground, no text, no labels, no grid lines, no borders.\n- Image aspect: landscape, roughly 3:2.\n",
+    "gates": {
+      "G1_background": "pass",
+      "G2_layout": "pass",
+      "G3_grid": "pass",
+      "G4_baseline": "skip",
+      "G5_motion": "warn",
+      "G5b_cycle": "skip",
+      "G6_size": "pass"
+    }
+  }
+}
