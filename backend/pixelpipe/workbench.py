@@ -128,6 +128,36 @@ class Workbench:
         self._write_character_file(cid)
         return self.character_detail(cid)
 
+    def split_roster(self, text: str) -> list[dict]:
+        """Agent splits a whole setting document into per-character proposals (nothing is created yet)."""
+        import re
+
+        if not text.strip():
+            raise ValueError("the document is empty")
+        templates = self.p.cfg.get("asset_templates", {})
+        taken = {r["id"] for r in self.db.all("SELECT id FROM characters")}
+        out = []
+        for c in agent.split_roster(self.p, text.strip(), templates):
+            base = re.sub(r"[^a-z0-9_]+", "_", (c.get("id") or "").lower()).strip("_") or f"char_{len(out) + 1}"
+            cid, n = base, 2
+            while cid in taken:
+                cid, n = f"{base}_{n}", n + 1
+            taken.add(cid)
+            out.append({**c, "id": cid, "template": c["template"] if c.get("template") in templates else next(iter(templates))})
+        return out
+
+    def create_characters(self, items: list[dict], confirm: bool = False) -> dict:
+        """Create the proposals as characters with their full design spec (draft unless `confirm`)."""
+        created, errors = [], []
+        for it in items:
+            try:
+                self.create_character(it["id"], it["name"], it["template"], it.get("idea", ""))
+                self.update_bible(it["id"], {k: v for k, v in it.items() if k in BIBLE_FIELDS and k not in ("name", "idea")}, confirm)
+                created.append(it["id"])
+            except (ValueError, KeyError) as e:
+                errors.append({"id": it.get("id"), "error": str(e)})
+        return {"created": created, "errors": errors}
+
     def update_bible(self, cid: str, fields: dict, confirm: bool = False) -> dict:
         ch = self.character(cid)
         bible = {**ch["bible"], **{k: v for k, v in fields.items() if k in BIBLE_FIELDS}}
