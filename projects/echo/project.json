@@ -23,11 +23,11 @@
     "use_reference_image": false
   },
   "classes": {
-    "humanoid_adult": {"native_height_px": [60, 72], "cell": [64, 80], "pivot": "bottom_center"},
+    "humanoid_adult": {"native_height_px": [64, 88], "cell": [64, 96], "pivot": "bottom_center"},
     "humanoid_child": {"native_height_px": [44, 52], "cell": [64, 80], "pivot": "bottom_center"},
     "humanoid_elder": {"native_height_px": [58, 68], "cell": [64, 80], "pivot": "bottom_center"},
-    "creature_small": {"native_height_px": [32, 64], "cell": [64, 64], "pivot": "bottom_center"},
-    "creature_medium": {"native_height_px": [64, 128], "cell": [128, 128], "pivot": "bottom_center"},
+    "creature_small": {"native_height_px": [28, 64], "cell": [64, 64], "pivot": "bottom_center"},
+    "creature_medium": {"native_height_px": [56, 128], "cell": [128, 128], "pivot": "bottom_center"},
     "creature_large": {"native_height_px": [128, 256], "cell": [256, 256], "pivot": "bottom_center"},
     "flying": {"cell": [64, 64], "pivot": "center", "skip_gates": ["G4_baseline"]},
     "echo_entity": {"pivot": "center", "skip_gates": ["G5_motion", "G5b_cycle"]},
@@ -61,6 +61,30 @@
       "label": "小型生物",
       "description": "可捕捉的小型生物：待机 + 移动，向右生成、向左镜像",
       "asset_class": "creature_small",
+      "animation_set": "creature_basic",
+      "identity_anchor": {"clip": "idle", "direction": "e"},
+      "draws_per_cell": 4
+    },
+    "medium_creature": {
+      "label": "中型生物",
+      "description": "中型生物：待机 + 移动，向右生成、向左镜像",
+      "asset_class": "creature_medium",
+      "animation_set": "creature_basic",
+      "identity_anchor": {"clip": "idle", "direction": "e"},
+      "draws_per_cell": 4
+    },
+    "large_creature": {
+      "label": "大型生物",
+      "description": "大型生物 / Boss：待机 + 移动，向右生成、向左镜像",
+      "asset_class": "creature_large",
+      "animation_set": "creature_basic",
+      "identity_anchor": {"clip": "idle", "direction": "e"},
+      "draws_per_cell": 4
+    },
+    "flying_creature": {
+      "label": "飞行生物",
+      "description": "飞行或飘浮的生物：待机 + 移动，向右生成、向左镜像",
+      "asset_class": "flying",
       "animation_set": "creature_basic",
       "identity_anchor": {"clip": "idle", "direction": "e"},
       "draws_per_cell": 4

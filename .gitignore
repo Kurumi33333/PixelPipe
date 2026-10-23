@@ -32,3 +32,15 @@ spikes/04-unity/UnityTest/Temp/
 spikes/04-unity/UnityTest/Logs/
 spikes/04-unity/UnityTest/UserSettings/
 spikes/04-unity/UnityTest/obj/
+
+# Playable demo project
+game/EchoDemo/Library/
+game/EchoDemo/Temp/
+game/EchoDemo/Logs/
+game/EchoDemo/UserSettings/
+game/EchoDemo/Obj/
+game/*.log
+game/Build/
+game/shots/
+game/*.log
+game/EchoDemo/Assets/Echo/Characters/

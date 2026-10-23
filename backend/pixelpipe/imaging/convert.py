@@ -244,8 +244,12 @@ def convert_sheet(
     for (col, a), ox in zip(snapped, offsets):
         rgba = np.zeros((ch, cw, 4), dtype=np.uint8)
         oy = ch - a.shape[0]
-        rgba[oy:oy + a.shape[0], ox:ox + a.shape[1], :3][a] = col[a]
-        rgba[oy:oy + a.shape[0], ox:ox + a.shape[1], 3][a] = 255
+        sx0, sx1 = max(0, -ox), min(a.shape[1], cw - ox)      # a sprite poking out of the cell is clipped, never an error
+        if sx1 <= sx0:
+            frames.append(rgba); continue
+        a2, col2 = a[:, sx0:sx1], col[:, sx0:sx1]
+        rgba[oy:oy + a.shape[0], ox + sx0:ox + sx1, :3][a2] = col2[a2]
+        rgba[oy:oy + a.shape[0], ox + sx0:ox + sx1, 3][a2] = 255
         frames.append(rgba)
 
     return Conversion(
