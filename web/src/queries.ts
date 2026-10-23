@@ -90,11 +90,12 @@ export const useRoster = (pid: string) => useQuery({ queryKey: ['project', pid, 
 
 export function useWorldMutations(pid: string) {
   const qc = useQueryClient()
-  return useMutation({
-    mutationFn: (text: string) => api.saveWorld(pid, text),
-    onSuccess: d => qc.setQueryData(['project', pid, 'world'], d),
-    onError,
-  })
+  const set = (d: unknown) => qc.setQueryData(['project', pid, 'world'], d)
+  return {
+    save: useMutation({ mutationFn: (text: string) => api.saveWorld(pid, text), onSuccess: set, onError }),
+    addDoc: useMutation({ mutationFn: (v: { name: string; data: string }) => api.addWorldDoc(pid, v.name, v.data), onSuccess: set, onError }),
+    removeDoc: useMutation({ mutationFn: (name: string) => api.deleteWorldDoc(pid, name), onSuccess: set, onError }),
+  }
 }
 
 export function useRosterMutations(pid: string) {

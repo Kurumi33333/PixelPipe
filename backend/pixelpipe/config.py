@@ -71,6 +71,11 @@ class Project:
         return self.root / "WORLD.md"
 
     @property
+    def world_dir(self) -> Path:
+        """Uploaded world documents (pdf / txt / md / html) kept as originals; extracted text in world/.text/."""
+        return self.root / "world"
+
+    @property
     def characters_dir(self) -> Path:
         return self.root / "characters"
 

@@ -131,15 +131,53 @@ class Workbench:
     # --- world (§25 ②) ---------------------------------------------------------------------------
     def get_world(self) -> dict:
         path = self.p.world_path
-        return {"text": path.read_text(encoding="utf-8") if path.exists() else "",
+        docs = []
+        for f in sorted(self.p.world_dir.glob("*")) if self.p.world_dir.exists() else []:
+            if f.is_file():
+                t = self.p.world_dir / ".text" / (f.name + ".txt")
+                docs.append({"name": f.name, "size": f.stat().st_size, "chars": len(t.read_text(encoding="utf-8")) if t.exists() else 0})
+        return {"text": path.read_text(encoding="utf-8") if path.exists() else "", "docs": docs,
                 "updated_at": path.stat().st_mtime if path.exists() else None}
+
+    @staticmethod
+    def _doc_name(name: str) -> str:
+        import re
+
+        base = re.sub(r'[\\/:*?"<>|\x00-\x1f]+', "_", name.replace("\\", "/").rsplit("/", 1)[-1]).strip(". ")
+        if not base:
+            raise ValueError("file name is empty")
+        return base
+
+    def world_add_doc(self, name: str, data: bytes) -> dict:
+        """Keep the original file and its extracted text; both feed the Agent as world context."""
+        from .doctext import extract_text
+
+        name = self._doc_name(name)
+        if len(data) > 30 * 1024 * 1024:
+            raise ValueError("file is larger than 30 MB")
+        text = extract_text(name, data)
+        (self.p.world_dir / ".text").mkdir(parents=True, exist_ok=True)
+        (self.p.world_dir / name).write_bytes(data)
+        (self.p.world_dir / ".text" / (name + ".txt")).write_text(text, encoding="utf-8")
+        return self.get_world()
+
+    def world_delete_doc(self, name: str) -> dict:
+        name = self._doc_name(name)
+        for f in (self.p.world_dir / name, self.p.world_dir / ".text" / (name + ".txt")):
+            f.unlink(missing_ok=True)
+        return self.get_world()
 
     def set_world(self, text: str) -> dict:
         self.p.world_path.write_text(text, encoding="utf-8")
         return self.get_world()
 
     def _world(self) -> str:
-        return self.get_world()["text"]
+        """Everything the Agent should know about the world: the written text plus every uploaded document."""
+        parts = [self.get_world()["text"].strip()]
+        tdir = self.p.world_dir / ".text"
+        for f in sorted(tdir.glob("*.txt")) if tdir.exists() else []:
+            parts.append(f"## {f.name[:-4]}\n{f.read_text(encoding='utf-8')}")
+        return "\n\n".join(p for p in parts if p)
 
     # --- asset roster (§25 ③) --------------------------------------------------------------------
     def _roster_view(self, r: dict) -> dict:
