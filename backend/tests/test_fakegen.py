@@ -247,3 +247,13 @@ def test_world_documents(client):
 
     r = client.delete(f"{P}/world/docs/lore.md").json()
     assert "lore.md" not in {d["name"] for d in r["docs"]} and "冷色调" not in get_workbench("t_echo")._world()
+
+
+def test_html_script_data_is_extracted():
+    """Pages that render their content with JS (const DATA = {...}) must not lose it."""
+    from pixelpipe.doctext import extract_text
+
+    page = ('<html><body><div id="app"></div><script>const NAV=[["a","b"]];const DATA={"races":[{"name":"人族","trait":"%s",'
+            '"img":"data:image/png;base64,AAAA"}],"x":1};</script></body></html>') % ("河谷农耕与旅店网络" * 40)
+    t = extract_text("w.html", page.encode())
+    assert "[DATA]" in t and "人族" in t and "河谷农耕" in t and "base64" not in t and "[NAV]" not in t

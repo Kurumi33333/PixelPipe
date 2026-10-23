@@ -68,7 +68,7 @@ def _fake(char: dict, idea: str) -> dict:
 
 
 def _world_block(world: str) -> str:
-    world = world.strip()[:12000]
+    world = world.strip()[:40000]
     return f"World setting (every design must fit it):\n---\n{world}\n---\n" if world else ""
 
 
