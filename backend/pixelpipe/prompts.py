@@ -126,7 +126,7 @@ REFERENCE_LINE = "\n- Reference: the attached image is this character's approved
 
 
 def compile_prompt(project: Project, character: dict, clip: dict, direction: str, avoid: list[str] | None = None,
-                   reference: bool = False, static: bool = False, block_px: int = 6) -> str:
+                   reference: bool = False, static: bool = False, block_px: int = 6, view: str | None = None) -> str:
     cols, rows = project.sheet_layout(clip["frames"])
     w, h = project.gen["canvas"]
     if static:  # one environment prop, no animation (asset class with "static": true)
@@ -136,7 +136,7 @@ def compile_prompt(project: Project, character: dict, clip: dict, direction: str
         return ENV_TEMPLATE.format(
             header=HEADER, character=character_text(character), style_tags=project.art["style_tags"],
             forbidden=", ".join(bible.get("forbidden", [])) or "people, animals, text",
-            view_text=project.art.get("env_view") or default_view,
+            view_text=view or project.art.get("env_view") or default_view,
             avoid=("\n- Fix from the last review: " + "; ".join(avoid) + ".") if avoid else "",
             reference=ENV_REFERENCE_LINE if reference else "",
             chroma_name=CHROMA_NAMES.get(key, "flat"), chroma_hex=key, aspect=f"{w // _gcd(w, h)}:{h // _gcd(w, h)}",
