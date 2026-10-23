@@ -1,0 +1,34 @@
+# Python
+__pycache__/
+*.pyc
+backend/.venv/
+backend/.pytest_cache/
+
+# Per-project local data (database, gacha runs, candidates): never versioned
+projects/*/local/
+
+# Only approved assets (assets/approved/) are versioned. Generation runs, gacha
+# candidates and conversion/preview outputs stay local: they are regenerable or
+# discarded, and the workbench promotes the picks into assets/approved/.
+spikes/01-codex-imagegen/out/
+spikes/01-codex-imagegen/events.jsonl
+spikes/01-codex-imagegen/stderr.txt
+spikes/01-codex-imagegen/last_message.txt
+spikes/02-slice-pixelize/out*/
+spikes/03-guided-gen/runs/
+spikes/03-guided-gen/guides/
+spikes/03-guided-gen/gates_spike1_*/
+spikes/03-guided-gen/*.gif
+spikes/03-guided-gen/*.png
+spikes/03-guided-gen/*_summary.json
+spikes/04-unity/unity_preview/
+spikes/04-unity/unity_report.txt
+spikes/04-unity/*.log
+
+# Unity test project (spike 3): keep Packages/ProjectSettings and the importer-generated
+# assets for the approved clips, drop editor state
+spikes/04-unity/UnityTest/Library/
+spikes/04-unity/UnityTest/Temp/
+spikes/04-unity/UnityTest/Logs/
+spikes/04-unity/UnityTest/UserSettings/
+spikes/04-unity/UnityTest/obj/

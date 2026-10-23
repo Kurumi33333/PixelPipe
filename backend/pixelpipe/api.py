@@ -1,0 +1,277 @@
+"""HTTP API for the workbench front-end. Local only (bind to 127.0.0.1).
+
+Every route is scoped to a project: /api/projects/{pid}/... (handbook §18).
+Run: uv run uvicorn pixelpipe.api:app --host 127.0.0.1 --port 8000
+"""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from pydantic import BaseModel
+
+from . import config, fakegen, generation
+from .workbench import REJECT_TAGS, get_workbench, queue_size
+
+app = FastAPI(title="PixelPipe", version="0.1.0")
+app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+                   allow_methods=["*"], allow_headers=["*"])
+
+
+def wb(pid: str):
+    try:
+        return get_workbench(pid)
+    except FileNotFoundError as e:
+        raise HTTPException(404, str(e)) from e
+
+
+def _call(fn, *args):
+    try:
+        return fn(*args)
+    except KeyError as e:
+        raise HTTPException(404, str(e)) from e
+    except (ValueError, OSError) as e:
+        raise HTTPException(400, str(e)) from e
+
+
+# --- global ---------------------------------------------------------------------------
+@app.get("/api/status")
+def status():
+    # generation: which image source the draw button uses ("codex" = real, spends quota)
+    gen = "fake" if fakegen.enabled() else "disabled" if os.environ.get("PIXELPIPE_DISABLE_GENERATION") else "codex"
+    return {"queue": queue_size(), "quota": generation.quota_snapshot(), "reject_tags": REJECT_TAGS, "generation": gen}
+
+
+class NewProject(BaseModel):
+    id: str
+    name: str
+    description: str = ""
+
+
+@app.get("/api/projects")
+def projects():
+    return config.list_projects()
+
+
+@app.post("/api/projects")
+def create_project(body: NewProject):
+    try:
+        p = config.create_project(body.id, body.name, body.description)
+    except FileExistsError as e:
+        raise HTTPException(409, str(e)) from e
+    return {"id": p.id}
+
+
+@app.get("/api/projects/{pid}")
+def project(pid: str):
+    return wb(pid).p.cfg
+
+
+# --- characters & specs -------------------------------------------------------------------
+@app.post("/api/projects/{pid}/characters/sync")
+def sync_characters(pid: str):
+    return _call(wb(pid).sync_characters)
+
+
+@app.get("/api/projects/{pid}/characters")
+def characters(pid: str):
+    """Characters with template, bible status and asset-matrix progress."""
+    return wb(pid).list_characters()
+
+
+# --- asset templates, characters, matrix, review (§21) ---------------------------------------
+@app.get("/api/projects/{pid}/templates")
+def templates(pid: str):
+    return wb(pid).templates()
+
+
+class NewCharacter(BaseModel):
+    id: str
+    name: str
+    template: str
+    idea: str = ""
+
+
+@app.post("/api/projects/{pid}/characters")
+def create_character(pid: str, body: NewCharacter):
+    return _call(wb(pid).create_character, body.id, body.name, body.template, body.idea)
+
+
+@app.get("/api/projects/{pid}/characters/{cid}")
+def character(pid: str, cid: str):
+    return _call(wb(pid).character_detail, cid)
+
+
+class Bible(BaseModel):
+    fields: dict = {}
+    confirm: bool = False
+
+
+@app.put("/api/projects/{pid}/characters/{cid}/bible")
+def update_bible(pid: str, cid: str, body: Bible):
+    return _call(wb(pid).update_bible, cid, body.fields, body.confirm)
+
+
+@app.post("/api/projects/{pid}/characters/{cid}/bible/draft")
+def draft_bible(pid: str, cid: str):
+    try:
+        return _call(wb(pid).draft_bible, cid)
+    except RuntimeError as e:
+        raise HTTPException(502, f"agent failed: {e}") from e
+
+
+class Fill(BaseModel):
+    per_cell: int | None = None
+    only_anchor: bool = False
+
+
+@app.post("/api/projects/{pid}/characters/{cid}/fill")
+def fill(pid: str, cid: str, body: Fill):
+    if body.per_cell is not None and not 1 <= body.per_cell <= 8:
+        raise HTTPException(400, "per_cell must be between 1 and 8")
+    return _call(wb(pid).fill, cid, body.per_cell, body.only_anchor)
+
+
+class Anchor(BaseModel):
+    candidate_id: int
+
+
+@app.post("/api/projects/{pid}/characters/{cid}/anchor")
+def set_anchor(pid: str, cid: str, body: Anchor):
+    return _call(wb(pid).set_anchor, cid, body.candidate_id)
+
+
+@app.get("/api/projects/{pid}/review")
+def review(pid: str):
+    return wb(pid).review_queue()
+
+
+class NewSpec(BaseModel):
+    character_id: str
+    clip: str
+    direction: str
+
+
+@app.get("/api/projects/{pid}/specs")
+def specs(pid: str):
+    return wb(pid).list_specs()
+
+
+@app.post("/api/projects/{pid}/specs")
+def create_spec(pid: str, body: NewSpec):
+    return _call(wb(pid).create_spec, body.character_id, body.clip, body.direction)
+
+
+@app.get("/api/projects/{pid}/specs/{sid}")
+def spec(pid: str, sid: int):
+    return _call(wb(pid).spec, sid)
+
+
+class Draw(BaseModel):
+    n: int = 4
+
+
+@app.post("/api/projects/{pid}/specs/{sid}/draw")
+def draw(pid: str, sid: int, body: Draw):
+    if not 1 <= body.n <= 16:
+        raise HTTPException(400, "n must be between 1 and 16")
+    return {"generations": _call(wb(pid).draw, sid, body.n)}
+
+
+class ImportRaw(BaseModel):
+    path: str
+
+
+@app.post("/api/projects/{pid}/specs/{sid}/import")
+def import_raw(pid: str, sid: int, body: ImportRaw):
+    p = Path(body.path)
+    if not p.is_file():
+        raise HTTPException(400, f"not a file: {p}")
+    return {"candidate": _call(wb(pid).import_raw, sid, p)}
+
+
+@app.get("/api/projects/{pid}/specs/{sid}/candidates")
+def candidates(pid: str, sid: int):
+    return wb(pid).list_candidates(sid)
+
+
+@app.get("/api/projects/{pid}/generations")
+def generations(pid: str):
+    return wb(pid).db.all("SELECT id, spec_id, status, error, created_at FROM generations ORDER BY id DESC LIMIT 100")
+
+
+# --- review --------------------------------------------------------------------------------
+class Order(BaseModel):
+    order: list[int]
+    durations: list[int] | None = None
+    edits: dict[str, dict] | None = None
+
+
+class Reject(BaseModel):
+    reasons: list[str] = []
+
+
+@app.put("/api/projects/{pid}/candidates/{cid}/order")
+def set_order(pid: str, cid: int, body: Order):
+    return _call(wb(pid).set_animation, cid, body.order, body.durations, body.edits)
+
+
+@app.post("/api/projects/{pid}/candidates/{cid}/reject")
+def reject(pid: str, cid: int, body: Reject):
+    return _call(wb(pid).reject, cid, body.reasons)
+
+
+@app.post("/api/projects/{pid}/candidates/{cid}/reprocess")
+def reprocess(pid: str, cid: int):
+    """Re-run conversion + gates from the untouched raw image (after algorithm changes)."""
+    w = wb(pid)
+    try:
+        return w.process_candidate(cid)
+    except (KeyError, ValueError) as e:
+        w.db.update("candidates", cid, status="error", report={"error": str(e)})
+        raise HTTPException(400, str(e)) from e
+
+
+@app.post("/api/projects/{pid}/candidates/{cid}/approve")
+def approve(pid: str, cid: int):
+    return _call(wb(pid).approve, cid)
+
+
+class Unapprove(BaseModel):
+    restore: int | None = None
+
+
+@app.post("/api/projects/{pid}/candidates/{cid}/unapprove")
+def unapprove(pid: str, cid: int, body: Unapprove = Unapprove()):
+    return _call(wb(pid).unapprove, cid, body.restore)
+
+
+@app.post("/api/projects/{pid}/candidates/{cid}/unreject")
+def unreject(pid: str, cid: int):
+    return _call(wb(pid).unreject, cid)
+
+
+@app.get("/api/projects/{pid}/candidates/{cid}/file/{name:path}")
+def candidate_file(pid: str, cid: int, name: str):
+    """sheet.png, preview.gif, frames/NN.png or raw.png of one candidate."""
+    cand = _call(wb(pid).candidate, cid)
+    if name == "raw.png":
+        return FileResponse(cand["raw_path"])
+    base = Path(cand["conv_dir"] or "").resolve()
+    target = (base / name).resolve()
+    if not cand["conv_dir"] or base not in target.parents or not target.is_file():
+        raise HTTPException(404, "no such file")
+    return FileResponse(target, headers={"Cache-Control": "no-store"})
+
+
+# --- export ----------------------------------------------------------------------------------
+class Export(BaseModel):
+    assets_dir: str
+
+
+@app.post("/api/projects/{pid}/export/unity")
+def export_unity(pid: str, body: Export):
+    return _call(wb(pid).export_unity, Path(body.assets_dir))

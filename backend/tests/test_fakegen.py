@@ -1,0 +1,122 @@
+"""Offline generator (fakegen) + the whole loop with it: no Codex, no quota.
+
+Synthetic sheets cover every gate branch deterministically, and drive the same
+queue -> convert -> gates -> review -> approve -> export path the real generator uses.
+"""
+import json
+import time
+
+import pytest
+from PIL import Image
+
+from pixelpipe import fakegen
+from pixelpipe.config import load_project
+from pixelpipe.imaging.convert import convert_sheet
+from pixelpipe.imaging.gates import ONESHOT, gate_profile, run_all
+from pixelpipe.prompts import compile_prompt
+
+P = "/api/projects/t_echo"
+
+
+def _report(profile: str, clip: str = "walk", direction: str = "s", seed: int = 1):
+    p = load_project("t_echo")
+    cd = p.clip_def("humanoid_main", clip)
+    ch = {"name": "x", "bible": json.loads(next(p.characters_dir.glob("adventurer.json")).read_text(encoding="utf-8"))}
+    cls = p.cls("humanoid_adult")
+    sheet = fakegen.render_sheet(compile_prompt(p, ch, cd, direction), seed, profile, 66)
+    conv = convert_sheet(sheet, p.chroma_rgb(), cd["frames"], p.art["palette_colors"], tuple(cls["cell"]))
+    rep = run_all(sheet, conv, p, cls, p.sheet_layout(cd["frames"]), cd["frames"],
+                  front_view=direction in ("s", "n"), profile=gate_profile(cd))
+    return rep, conv
+
+
+def _verdicts(rep):
+    return {k.split("_")[0]: v["verdict"] for k, v in rep["gates"].items()}
+
+
+@pytest.mark.parametrize("clip,direction", [("walk", "s"), ("walk", "n"), ("walk", "e"), ("run", "s"), ("idle", "s"),
+                                            ("attack", "e"), ("hurt", "e"), ("dash", "e")])
+def test_good_sheets_pass_every_gate(clip, direction):
+    rep, conv = _report("good", clip, direction)
+    assert rep["overall"] == "pass", _verdicts(rep)
+    assert conv.cell == (64, 80) and abs(conv.block_px[0] - 5.4) < 0.1  # shared grid recovered
+
+
+def test_each_defect_trips_its_gate():
+    assert _verdicts(_report("half_step")[0])["G5b"] == "fail"       # only one side swings
+    assert _verdicts(_report("oversize")[0])["G6"] == "fail"         # too tall, never rescaled
+    assert _verdicts(_report("merged")[0])["G2"] == "fail"           # sprite straddles a cell edge
+    assert _verdicts(_report("residue")[0])["G1"] in ("warn", "fail")  # blotchy background
+
+
+def test_shuffled_frames_are_reordered_not_failed():
+    rep, _ = _report("shuffled")
+    assert rep["overall"] == "pass" and rep["order"]["order"] != list(range(1, 9))
+
+
+def test_oneshot_clips_keep_generation_order():
+    p = load_project("t_echo")
+    assert gate_profile(p.clip_def("humanoid_main", "attack")) == ONESHOT
+    rep, _ = _report("shuffled", "attack", "e")
+    assert rep["order"]["order"] == list(range(1, 9))
+
+
+def test_profile_rotation_has_good_and_bad(monkeypatch):
+    monkeypatch.delenv("PIXELPIPE_FAKE_PROFILE", raising=False)
+    got = {fakegen._profile(i) for i in range(len(fakegen.ROTATION))}
+    assert "good" in got and len(got) >= 5
+    monkeypatch.setenv("PIXELPIPE_FAKE_PROFILE", "residue,nonsense")
+    assert fakegen._profile(0) == fakegen._profile(5) == "residue"
+
+
+def test_replay_mode_hands_out_recorded_sheets(tmp_path, monkeypatch):
+    rec = tmp_path / "rec" / "gen_00001"
+    rec.mkdir(parents=True)
+    Image.new("RGB", (64, 64), (255, 0, 255)).save(rec / "raw_1.png")
+    monkeypatch.setenv("PIXELPIPE_FAKE_GENERATION", "replay")
+    monkeypatch.setenv("PIXELPIPE_REPLAY_DIR", str(tmp_path / "rec"))
+    meta = fakegen.generate("x", [], tmp_path / "run", 1, tmp_path)
+    assert meta["status"] == "done" and meta["replay_of"].endswith("raw_1.png")
+    assert (tmp_path / "run" / "raw_1.png").exists()
+
+
+def test_record_copies_real_runs(tmp_path, monkeypatch):
+    run = tmp_path / "gen_00007"
+    run.mkdir()
+    (run / "raw_1.png").write_bytes(b"png")
+    (run / "meta.json").write_text("{}")
+    monkeypatch.setenv("PIXELPIPE_RECORD_DIR", str(tmp_path / "fixtures"))
+    fakegen.record(run, {"images": [str(run / "raw_1.png")]})
+    assert (tmp_path / "fixtures" / "gen_00007" / "raw_1.png").exists()
+
+
+def test_full_loop_without_codex(client, monkeypatch, tmp_path):
+    """Create -> fill (queue) -> convert + gates -> review -> approve every cell -> Unity export."""
+    monkeypatch.setenv("PIXELPIPE_FAKE_GENERATION", "synthetic")
+    monkeypatch.setenv("PIXELPIPE_FAKE_PROFILE", "good,merged")  # one keeper and one reject per cell
+    assert client.post(f"{P}/characters", json={"id": "sprout", "name": "芽芽", "template": "small_creature"}).status_code == 200
+    r = client.post(f"{P}/characters/sprout/fill", json={"per_cell": 2}).json()
+    assert r["cells"] == 2 and r["draws"] == 4
+
+    deadline = time.time() + 240
+    while time.time() < deadline:
+        d = client.get(f"{P}/characters/sprout").json()
+        if d["progress"]["drawing"] == 0 and all(c["status"] == "review" for c in d["cells"]):
+            break
+        time.sleep(0.5)
+    assert d["progress"]["review"] == 4 and all(c["status"] == "review" for c in d["cells"]), d["cells"]
+
+    queue = [q for q in client.get(f"{P}/review").json() if q["character_id"] == "sprout"]
+    assert {q["report"]["overall"] for q in queue} == {"pass", "fail"}
+    for cell in d["cells"]:
+        best = cell["show_candidate"]["id"]  # best-first: the passing one
+        assert next(q for q in queue if q["id"] == best)["report"]["overall"] == "pass"
+        assert client.post(f"{P}/candidates/{best}/approve").status_code == 200
+
+    d = client.get(f"{P}/characters/sprout").json()
+    assert d["progress"]["approved"] == d["progress"]["total"] == 2
+    out = client.post(f"{P}/export/unity", json={"assets_dir": str(tmp_path / "unity")}).json()
+    names = {m.rsplit("/", 1)[-1] for m in out["written"] if "/sprout/" in m}
+    assert names == {"idle_e.png", "move_e.png"}
+    manifest = json.loads((tmp_path / "unity" / "sprout" / "move_e.pixelpipe.json").read_text())
+    assert len(manifest["frames"]) == 6 and manifest["cell"] == [64, 64] and manifest["loop"] is True

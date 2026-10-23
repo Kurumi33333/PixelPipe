@@ -1,0 +1,129 @@
+"""Per-project SQLite store (one database file per project for hard isolation, §18.6)."""
+from __future__ import annotations
+
+import json
+import sqlite3
+import threading
+from datetime import datetime, timezone
+
+from .config import Project
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS characters (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    asset_class TEXT NOT NULL,
+    bible TEXT NOT NULL,            -- JSON: style + key look + forbidden
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS specs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    character_id TEXT NOT NULL REFERENCES characters(id),
+    animation_set TEXT NOT NULL,
+    clip TEXT NOT NULL,
+    direction TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'open',   -- open / approved
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS generations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    spec_id INTEGER NOT NULL REFERENCES specs(id),
+    status TEXT NOT NULL,                  -- queued / running / done / failed / timeout
+    run_dir TEXT,
+    meta TEXT,                             -- JSON from the generation adapter
+    error TEXT,
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS candidates (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    generation_id INTEGER NOT NULL REFERENCES generations(id),
+    spec_id INTEGER NOT NULL REFERENCES specs(id),
+    raw_path TEXT NOT NULL,
+    conv_dir TEXT,
+    report TEXT,                           -- JSON: gates, suggested order, cycle
+    status TEXT NOT NULL DEFAULT 'pending',-- pending / rejected / approved / error
+    reject_reasons TEXT,                   -- JSON list of tags
+    play_order TEXT,                       -- JSON list, 1-based frame numbers
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS assets (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    candidate_id INTEGER NOT NULL REFERENCES candidates(id),
+    spec_id INTEGER NOT NULL REFERENCES specs(id),
+    path TEXT NOT NULL,
+    approved_at TEXT NOT NULL
+);
+"""
+
+JSON_COLS = {"bible", "meta", "report", "reject_reasons", "play_order", "play_ms", "edits"}
+
+# Columns added after the first release: (table, column, declaration). Applied on open.
+MIGRATIONS = [
+    ("characters", "template", "TEXT"),
+    ("characters", "bible_status", "TEXT NOT NULL DEFAULT 'draft'"),   # draft / confirmed
+    ("characters", "anchor_candidate_id", "INTEGER"),
+    ("specs", "from_template", "INTEGER NOT NULL DEFAULT 0"),
+    ("candidates", "play_ms", "TEXT"),   # JSON: per-frame ms aligned with play_order, null = clip default
+    ("candidates", "edits", "TEXT"),     # JSON: {frame: {flip, dx, dy, erase}} manual touch-ups
+]
+
+
+def now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+class Store:
+    """Thin wrapper; one connection per thread (background jobs write too)."""
+
+    def __init__(self, project: Project):
+        self.project = project
+        self._local = threading.local()
+        with self.conn() as c:
+            c.executescript(SCHEMA)
+            for table, col, decl in MIGRATIONS:
+                have = {r["name"] for r in c.execute(f"PRAGMA table_info({table})")}
+                if col not in have:
+                    c.execute(f"ALTER TABLE {table} ADD COLUMN {col} {decl}")
+
+    def conn(self) -> sqlite3.Connection:
+        c = getattr(self._local, "c", None)
+        if c is None:
+            c = sqlite3.connect(self.project.db_path, timeout=30)
+            c.row_factory = sqlite3.Row
+            c.execute("PRAGMA foreign_keys = ON")
+            c.execute("PRAGMA journal_mode = WAL")
+            self._local.c = c
+        return c
+
+    # --- helpers --------------------------------------------------------------
+    @staticmethod
+    def _row(r: sqlite3.Row | None) -> dict | None:
+        if r is None:
+            return None
+        d = dict(r)
+        for k in JSON_COLS & d.keys():
+            if d[k] is not None:
+                d[k] = json.loads(d[k])
+        return d
+
+    def one(self, sql: str, *args) -> dict | None:
+        return self._row(self.conn().execute(sql, args).fetchone())
+
+    def all(self, sql: str, *args) -> list[dict]:
+        return [self._row(r) for r in self.conn().execute(sql, args).fetchall()]
+
+    def insert(self, table: str, **values) -> int:
+        values = {k: json.dumps(v, ensure_ascii=False) if k in JSON_COLS and v is not None else v for k, v in values.items()}
+        if table != "assets":
+            values.setdefault("created_at", now())
+        cols = ", ".join(values)
+        ph = ", ".join("?" for _ in values)
+        with self.conn() as c:
+            cur = c.execute(f"INSERT INTO {table} ({cols}) VALUES ({ph})", tuple(values.values()))
+            return cur.lastrowid
+
+    def update(self, table: str, row_id, **values) -> None:
+        values = {k: json.dumps(v, ensure_ascii=False) if k in JSON_COLS and v is not None else v for k, v in values.items()}
+        sets = ", ".join(f"{k} = ?" for k in values)
+        with self.conn() as c:
+            c.execute(f"UPDATE {table} SET {sets} WHERE id = ?", (*values.values(), row_id))
