@@ -155,3 +155,22 @@ def test_design_sheet_flow(client, monkeypatch):
     d = client.post(f"{P}/characters/lio/sheets/{ids[1]}/reject").json()
     assert d["sheet_id"] is None
     assert "approved design sheet" not in client.get(f"{P}/specs/{spec}").json()["prompt"]
+
+
+def test_roster_split_and_batch_create(client, monkeypatch):
+    """One setting document -> proposals (unique ids, valid templates) -> draft characters with full design specs."""
+    monkeypatch.setenv("PIXELPIPE_FAKE_AGENT", "1")
+    doc = "# 莉奥：见习回响聆听者，青绿色乱发，拿着黄铜铃铛\n\n芽芽：会发光的小芽精灵\n\n莉奥：同名的第二个角色"
+    props = client.post(f"{P}/characters/split", json={"text": doc}).json()
+    assert [p["name"] for p in props] == ["莉奥", "芽芽", "莉奥"]
+    ids = [p["id"] for p in props]
+    assert len(set(ids)) == 3 and all(i and i.replace("_", "").isalnum() for i in ids)
+    assert all(p["palette"] and p["proportions"] for p in props)
+    assert client.post(f"{P}/characters/split", json={"text": "  "}).status_code == 400
+
+    r = client.post(f"{P}/characters/batch", json={"characters": props}).json()
+    assert r["created"] == ids and r["errors"] == []
+    d = client.get(f"{P}/characters/{ids[1]}").json()
+    assert d["bible_status"] == "draft" and d["bible"]["palette"] and d["bible"]["idea"] == "会发光的小芽精灵" and d["cells"]
+    again = client.post(f"{P}/characters/batch", json={"characters": props[:1]}).json()
+    assert again["created"] == [] and "already exists" in again["errors"][0]["error"]

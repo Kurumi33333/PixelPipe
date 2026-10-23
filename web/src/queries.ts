@@ -1,7 +1,7 @@
 // Server state via TanStack Query. Query keys are always scoped by project id.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from '@/components/ui/toast'
-import { api, type AnimationPayload, type Candidate } from './api'
+import { api, type AnimationPayload, type Candidate, type RosterProposal } from './api'
 import { setUndo } from './undo'
 
 export const qk = {
@@ -82,6 +82,17 @@ export function useCharacterMutations(pid: string, cid: string) {
   })
   const rejectSheet = useMutation({ mutationFn: (sid: number) => api.rejectSheet(pid, cid, sid), onSuccess: refresh, onError })
   return { updateBible, draftBible, fill, drawSheets, approveSheet, rejectSheet }
+}
+
+export function useRosterImport(pid: string) {
+  const qc = useQueryClient()
+  const split = useMutation({ mutationFn: (text: string) => api.splitRoster(pid, text), onError })
+  const create = useMutation({
+    mutationFn: (v: { characters: RosterProposal[]; confirm: boolean }) => api.createCharacters(pid, v.characters, v.confirm),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['project', pid] }),
+    onError,
+  })
+  return { split, create }
 }
 
 export function useCreateCharacter(pid: string) {

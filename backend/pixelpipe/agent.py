@@ -92,3 +92,77 @@ def draft_bible(project: Project, char: dict, template: dict, idea: str, timeout
             raise RuntimeError("agent produced no answer")
         data = json.loads(out.read_text(encoding="utf-8"))
     return {k: data[k] for k in BIBLE_SCHEMA["required"]}
+
+
+# --- roster splitting: one big setting document -> one design spec per character -------------------------
+def _split_schema(templates: list[str]) -> dict:
+    item = {
+        "type": "object", "additionalProperties": False,
+        "required": ["id", "name", "template", "idea", *BIBLE_SCHEMA["required"]],
+        "properties": {
+            "id": {"type": "string", "description": "lowercase ascii letters, digits, underscores; short, unique"},
+            "name": {"type": "string", "description": "display name as written in the document"},
+            "template": {"type": "string", "enum": templates, "description": "asset template that fits this character"},
+            "idea": {"type": "string", "description": "one sentence: what it is, in the document's own words (any language)"},
+            **BIBLE_SCHEMA["properties"],
+        },
+    }
+    return {"type": "object", "additionalProperties": False, "required": ["characters"],
+            "properties": {"characters": {"type": "array", "items": item}}}
+
+
+SPLIT_PROMPT = """You are the art director's assistant for a pixel-art game asset pipeline.
+Do NOT run any shell commands and do NOT read or write files. Answer only with the JSON object.
+
+Project: {project_name}
+Project summary: {project_desc}
+Project art style: {style}
+Asset templates (pick one per character):
+{templates}
+
+Below is a setting document that describes several characters / creatures. Split it into one entry per distinct
+character that needs game art. Skip places, items, factions and lore that are not a character. For each character write
+the full design spec used in every image prompt (english): description, key_features, forbidden, proportions, outfit,
+accessories, palette (6-10 named colours with hex). Keep everything the document states; invent only what is missing,
+consistent with the document and the project's style. `idea` is a one-sentence summary; `name` is the document's name.
+At most {limit} characters.
+
+--- DOCUMENT ---
+{text}
+--- END ---
+"""
+
+
+def _fake_split(text: str, templates: list[str]) -> list[dict]:
+    out = []
+    for block in [b.strip() for b in text.replace("\r", "").split("\n\n") if b.strip()]:
+        head, _, rest = block.partition("\n")
+        name = head.lstrip("#-* ").split("：")[0].split(":")[0].strip() or "unnamed"
+        idea = (head.lstrip("#-* ").partition("：")[2] or head.partition(":")[2] or rest or head).strip()
+        out.append({"id": "", "name": name, "template": templates[0], "idea": idea, **_fake({"name": name}, idea)})
+    return out
+
+
+def split_roster(project: Project, text: str, templates: dict[str, dict], limit: int = 12, timeout: int = 600) -> list[dict]:
+    if os.environ.get("PIXELPIPE_FAKE_AGENT"):
+        return _fake_split(text, list(templates))[:limit]
+    codex = shutil.which("codex") or shutil.which("codex.cmd")
+    if not codex:
+        raise RuntimeError("codex CLI not found on PATH")
+    with tempfile.TemporaryDirectory(prefix="pixelpipe-agent-") as tmp:
+        schema, out = Path(tmp) / "schema.json", Path(tmp) / "out.json"
+        schema.write_text(json.dumps(_split_schema(list(templates))), encoding="utf-8")
+        prompt = SPLIT_PROMPT.format(
+            project_name=project.cfg.get("name", project.id), project_desc=project.cfg.get("description", ""),
+            style=project.art["style_tags"], limit=limit, text=text,
+            templates="\n".join(f"- {k}: {t.get('label', '')} ({t.get('description', '')})" for k, t in templates.items()),
+        )
+        cmd = [codex, "exec", "-C", str(REPO_ROOT), "-s", "read-only", "--skip-git-repo-check", "--ephemeral",
+               "--output-schema", str(schema), "-o", str(out), "-"]
+        try:
+            subprocess.run(cmd, input=prompt, text=True, encoding="utf-8", capture_output=True, timeout=timeout, check=False)
+        except subprocess.TimeoutExpired as e:
+            raise RuntimeError("agent timed out") from e
+        if not out.exists():
+            raise RuntimeError("agent produced no answer")
+        return json.loads(out.read_text(encoding="utf-8"))["characters"][:limit]

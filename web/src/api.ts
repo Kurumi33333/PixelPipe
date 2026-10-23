@@ -78,6 +78,9 @@ export interface CharacterBible {
   palette?: { name: string; hex: string }[]
 }
 
+/** One character the Agent found in a pasted setting document (editable before it is created). */
+export interface RosterProposal extends CharacterBible { id: string; name: string; template: string; idea: string }
+
 /** One character design sheet draw (handbook §23). */
 export interface SheetRow { id: number; status: string; pick: 'pending' | 'approved' | 'rejected'; error: string | null; created_at: string }
 
@@ -187,6 +190,9 @@ export const api = {
   templates: (pid: string) => req<Record<string, AssetTemplate>>('GET', `${P(pid)}/templates`),
   createCharacter: (pid: string, v: { id: string; name: string; template: string; idea: string }) =>
     req<CharacterDetail>('POST', `${P(pid)}/characters`, v),
+  splitRoster: (pid: string, text: string) => req<RosterProposal[]>('POST', `${P(pid)}/characters/split`, { text }),
+  createCharacters: (pid: string, characters: RosterProposal[], confirm: boolean) =>
+    req<{ created: string[]; errors: { id: string; error: string }[] }>('POST', `${P(pid)}/characters/batch`, { characters, confirm }),
   character: (pid: string, cid: string) => req<CharacterDetail>('GET', `${P(pid)}/characters/${cid}`),
   updateBible: (pid: string, cid: string, fields: Partial<CharacterBible>, confirm: boolean) =>
     req<CharacterDetail>('PUT', `${P(pid)}/characters/${cid}/bible`, { fields, confirm }),

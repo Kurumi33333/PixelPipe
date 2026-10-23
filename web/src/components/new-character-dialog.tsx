@@ -6,7 +6,9 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/ui/spinner'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
+import { RosterImport } from '@/components/roster-import'
 import { cn } from '@/lib/utils'
 import { useCreateCharacter, useTemplates } from '@/queries'
 
@@ -39,8 +41,14 @@ export function NewCharacterDialog({ pid, open, onOpenChange }: { pid: string; o
       <DialogContent className="sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>新建角色</DialogTitle>
-          <DialogDescription>选一个资产模板，角色建好后会自动展开成一张资产清单，由 Agent 逐格填满，你只负责审核。</DialogDescription>
+          <DialogDescription>选一个资产模板，角色建好后会自动展开成一张资产清单，由 Agent 逐格填满，你只负责审核。也可以直接导入一份整体设定集，让 Agent 逐个拆分。</DialogDescription>
         </DialogHeader>
+        <Tabs defaultValue="one">
+          <TabsList className="w-full">
+            <TabsTrigger value="one">单个创建</TabsTrigger>
+            <TabsTrigger value="roster">导入整体设定集</TabsTrigger>
+          </TabsList>
+          <TabsContent value="one" className="flex flex-col gap-4">
         <form id="new-character" onSubmit={submit}>
           <FieldGroup>
             <Field>
@@ -84,6 +92,9 @@ export function NewCharacterDialog({ pid, open, onOpenChange }: { pid: string; o
             {create.isPending && <Spinner data-icon="inline-start" />}创建角色
           </Button>
         </DialogFooter>
+          </TabsContent>
+          <TabsContent value="roster"><RosterImport pid={pid} onDone={() => onOpenChange(false)} /></TabsContent>
+        </Tabs>
       </DialogContent>
     </Dialog>
   )

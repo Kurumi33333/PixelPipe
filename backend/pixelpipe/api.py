@@ -100,6 +100,29 @@ def create_character(pid: str, body: NewCharacter):
     return _call(wb(pid).create_character, body.id, body.name, body.template, body.idea)
 
 
+class Roster(BaseModel):
+    text: str
+
+
+@app.post("/api/projects/{pid}/characters/split")
+def split_roster(pid: str, body: Roster):
+    """Agent turns one big setting document into per-character proposals (read-only)."""
+    try:
+        return _call(wb(pid).split_roster, body.text)
+    except RuntimeError as e:
+        raise HTTPException(502, f"agent failed: {e}") from e
+
+
+class BatchCharacters(BaseModel):
+    characters: list[dict]
+    confirm: bool = False
+
+
+@app.post("/api/projects/{pid}/characters/batch")
+def create_characters(pid: str, body: BatchCharacters):
+    return _call(wb(pid).create_characters, body.characters, body.confirm)
+
+
 @app.get("/api/projects/{pid}/characters/{cid}")
 def character(pid: str, cid: str):
     return _call(wb(pid).character_detail, cid)

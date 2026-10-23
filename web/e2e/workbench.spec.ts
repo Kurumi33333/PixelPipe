@@ -314,3 +314,20 @@ test('bad import path shows an error toast', async ({ page }) => {
   await expect(page.getByText('操作失败')).toBeVisible()
   await expect(page.getByText(/not a file/)).toBeVisible()
 })
+
+test('roster import: paste a setting document → Agent splits it → create characters with full specs', async ({ page }) => {
+  await page.goto('/p/e2e')
+  await page.getByRole('button', { name: '新建角色' }).first().click()
+  const dlg = page.getByRole('dialog')
+  await dlg.getByRole('tab', { name: '导入整体设定集' }).click()
+  await dlg.getByRole('textbox', { name: '整体设定集' }).fill('# 阿澈：戴护目镜的年轻机械师\n\n小团子：一只会发光的云朵生物')
+  await dlg.getByRole('button', { name: '让 Agent 拆分' }).click()
+  const rows = dlg.getByTestId('roster-row')
+  await expect(rows).toHaveCount(2)
+  await expect(rows.first().getByLabel('名称')).toHaveValue('阿澈')
+  await rows.nth(1).getByRole('checkbox').click() // skip the second one
+  await dlg.getByRole('button', { name: '创建 1 个角色' }).click()
+  await expect(page).toHaveURL(/\/p\/e2e\/c\/[a-z0-9_]+$/)
+  await expect(page.getByRole('heading', { name: /阿澈/ })).toBeVisible()
+  await expect(page.getByText('已确认', { exact: true })).toBeAttached() // confirmed straight away
+})
