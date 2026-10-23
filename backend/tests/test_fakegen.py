@@ -174,3 +174,36 @@ def test_roster_split_and_batch_create(client, monkeypatch):
     assert d["bible_status"] == "draft" and d["bible"]["palette"] and d["bible"]["idea"] == "会发光的小芽精灵" and d["cells"]
     again = client.post(f"{P}/characters/batch", json={"characters": props[:1]}).json()
     assert again["created"] == [] and "already exists" in again["errors"][0]["error"]
+
+
+def test_world_and_persistent_roster(client, monkeypatch):
+    """World document round-trips; roster import persists entries, build links them to characters, batch sheets."""
+    monkeypatch.setenv("PIXELPIPE_FAKE_AGENT", "1")
+    assert client.get(f"{P}/world").json()["text"] == ""
+    assert client.put(f"{P}/world", json={"text": "# 异界\n回响之地"}).json()["text"].startswith("# 异界")
+    assert client.get(f"{P}/world").json()["text"] == "# 异界\n回响之地"
+
+    r = client.post(f"{P}/roster/import", json={"text": "甲：第一个\n\n乙：第二个"}).json()
+    new = [e for e in r if e["name"] in ("甲", "乙")]
+    assert len(new) == 2 and all(e["stage"] == "new" and e["spec"]["palette"] and e["source"] for e in new)
+    a, b = new
+    assert client.post(f"{P}/roster/import", json={"text": " "}).status_code == 400
+
+    r = client.patch(f"{P}/roster/{a['id']}", json={"fields": {"name": "甲改"}}).json()
+    assert next(e for e in r if e["id"] == a["id"])["name"] == "甲改"
+    assert client.patch(f"{P}/roster/{a['id']}", json={"fields": {"template": "nope"}}).status_code == 400
+    assert all(e["id"] != b["id"] for e in client.delete(f"{P}/roster/{b['id']}").json())
+
+    built = client.post(f"{P}/roster/build", json={"ids": [a["id"]], "confirm": True}).json()
+    assert built["created"] == [a["id"]]
+    e = next(e for e in client.get(f"{P}/roster").json() if e["id"] == a["id"])
+    assert e["stage"] == "confirmed" and e["character_id"] == a["id"]
+    assert client.patch(f"{P}/roster/{a['id']}", json={"fields": {"name": "x"}}).status_code == 400
+    assert client.delete(f"{P}/roster/{a['id']}").status_code == 400
+    assert client.get(f"{P}/characters/{a['id']}").json()["roster_source"]["idea"] == a["idea"]
+
+    # batch design sheets: the confirmed character without a sheet gets queued once
+    monkeypatch.setattr("pixelpipe.workbench._jobs", __import__("queue").Queue())
+    monkeypatch.setattr("pixelpipe.workbench._ensure_worker", lambda: None)
+    assert a["id"] in client.post(f"{P}/roster/sheets", json={"n": 1}).json()["characters"]
+    assert a["id"] not in client.post(f"{P}/roster/sheets", json={"n": 1}).json()["characters"]

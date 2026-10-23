@@ -128,6 +128,80 @@ class Workbench:
         self._write_character_file(cid)
         return self.character_detail(cid)
 
+    # --- world (§25 ②) ---------------------------------------------------------------------------
+    def get_world(self) -> dict:
+        path = self.p.world_path
+        return {"text": path.read_text(encoding="utf-8") if path.exists() else "",
+                "updated_at": path.stat().st_mtime if path.exists() else None}
+
+    def set_world(self, text: str) -> dict:
+        self.p.world_path.write_text(text, encoding="utf-8")
+        return self.get_world()
+
+    def _world(self) -> str:
+        return self.get_world()["text"]
+
+    # --- asset roster (§25 ③) --------------------------------------------------------------------
+    def _roster_view(self, r: dict) -> dict:
+        ch = self.db.one("SELECT bible_status, sheet_id FROM characters WHERE id = ?", r["character_id"]) if r["character_id"] else None
+        stage = "new" if not ch else "designed" if ch["sheet_id"] else "confirmed" if ch["bible_status"] == "confirmed" else "draft"
+        return {**r, "spec": r["spec"] or {}, "stage": stage}
+
+    def roster(self) -> list[dict]:
+        return [self._roster_view(r) for r in self.db.all("SELECT * FROM roster ORDER BY created_at, rowid")]
+
+    def roster_import(self, text: str) -> list[dict]:
+        """Agent splits the document (with the world as context) and the entries are appended to the roster."""
+        for c in self.split_roster(text):
+            self.db.insert("roster", id=c["id"], name=c["name"], template=c["template"], idea=c.get("idea", ""),
+                           source=c.get("source", ""), spec={k: v for k, v in c.items() if k in BIBLE_FIELDS and k not in ("name", "idea")})
+        return self.roster()
+
+    def _roster_entry(self, rid: str) -> dict:
+        r = self.db.one("SELECT * FROM roster WHERE id = ?", rid)
+        if not r:
+            raise ValueError(f"unknown roster entry {rid!r}")
+        return r
+
+    def roster_update(self, rid: str, fields: dict) -> list[dict]:
+        r = self._roster_entry(rid)
+        if r["character_id"]:
+            raise ValueError("this entry is already built; edit the character instead")
+        if "template" in fields and fields["template"] not in self.p.cfg.get("asset_templates", {}):
+            raise ValueError(f"unknown asset template {fields['template']!r}")
+        upd = {k: fields[k] for k in ("name", "template", "idea") if k in fields}
+        if upd:
+            self.db.update("roster", rid, **upd)
+        return self.roster()
+
+    def roster_delete(self, rid: str) -> list[dict]:
+        if self._roster_entry(rid)["character_id"]:
+            raise ValueError("this entry is already built; it cannot be removed")
+        with self.db.conn() as c:
+            c.execute("DELETE FROM roster WHERE id = ?", (rid,))
+        return self.roster()
+
+    def roster_build(self, ids: list[str], confirm: bool = False) -> dict:
+        """Turn roster entries into characters (their design spec becomes the bible) and link them."""
+        items = []
+        for rid in ids:
+            r = self._roster_entry(rid)
+            if not r["character_id"]:
+                items.append({**(r["spec"] or {}), "id": r["id"], "name": r["name"], "template": r["template"], "idea": r["idea"]})
+        res = self.create_characters(items, confirm)
+        for cid in res["created"]:
+            self.db.update("roster", cid, character_id=cid)
+        return res
+
+    def draw_sheets_batch(self, n: int) -> list[str]:
+        """Queue design sheets for every confirmed character that has none yet."""
+        out = []
+        for ch in self.db.all("SELECT id FROM characters WHERE bible_status = 'confirmed' AND sheet_id IS NULL"):
+            if not self.db.one("SELECT id FROM sheets WHERE character_id = ?", ch["id"]):
+                self.draw_sheets(ch["id"], n)
+                out.append(ch["id"])
+        return out
+
     def split_roster(self, text: str) -> list[dict]:
         """Agent splits a whole setting document into per-character proposals (nothing is created yet)."""
         import re
@@ -135,9 +209,9 @@ class Workbench:
         if not text.strip():
             raise ValueError("the document is empty")
         templates = self.p.cfg.get("asset_templates", {})
-        taken = {r["id"] for r in self.db.all("SELECT id FROM characters")}
+        taken = {r["id"] for r in self.db.all("SELECT id FROM characters UNION SELECT id FROM roster")}
         out = []
-        for c in agent.split_roster(self.p, text.strip(), templates):
+        for c in agent.split_roster(self.p, text.strip(), templates, world=self._world()):
             base = re.sub(r"[^a-z0-9_]+", "_", (c.get("id") or "").lower()).strip("_") or f"char_{len(out) + 1}"
             cid, n = base, 2
             while cid in taken:
@@ -170,7 +244,7 @@ class Workbench:
         """Agent fills description / key features / forbidden from the idea (status: draft)."""
         ch = self.character(cid)
         t = self.p.cfg.get("asset_templates", {}).get(ch["template"] or "", {})
-        draft = agent.draft_bible(self.p, ch, t, ch["bible"].get("idea", ""))
+        draft = agent.draft_bible(self.p, ch, t, ch["bible"].get("idea", ""), world=self._world())
         self.db.update("characters", cid, bible={**ch["bible"], **draft}, bible_status="draft")
         self._write_character_file(cid)
         return self.character_detail(cid)
@@ -213,8 +287,9 @@ class Workbench:
         anchor = t.get("identity_anchor")
         sheets = [{k: s[k] for k in ("id", "status", "pick", "error", "created_at")}
                   for s in self.db.all("SELECT * FROM sheets WHERE character_id = ? ORDER BY id", cid)]
+        src = self.db.one("SELECT idea, source FROM roster WHERE character_id = ?", cid)
         return {
-            **ch, "sheets": sheets, "cells": cells, "clip_labels": labels, "template_label": t.get("label"),
+            **ch, "sheets": sheets, "roster_source": src, "cells": cells, "clip_labels": labels, "template_label": t.get("label"),
             "draws_per_cell": t.get("draws_per_cell", 4), "anchor_slot": anchor,
             "progress": {"approved": sum(c["status"] == "approved" for c in cells), "total": len(cells),
                          "review": sum(c["to_review"] for c in cells), "drawing": sum(c["pending_draws"] for c in cells)},

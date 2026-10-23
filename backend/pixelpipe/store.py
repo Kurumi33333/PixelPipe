@@ -57,6 +57,16 @@ CREATE TABLE IF NOT EXISTS sheets (             -- character design sheets (hand
     error TEXT,
     created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS roster (             -- asset roster (handbook §25): one entry per asset in the setting document
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    template TEXT NOT NULL,
+    idea TEXT NOT NULL DEFAULT '',
+    source TEXT NOT NULL DEFAULT '',       -- the passage of the document this entry came from
+    spec TEXT,                             -- JSON: proposed design (proportions, outfit, accessories, palette ...)
+    character_id TEXT,                     -- set once the entry is built into a character
+    created_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS assets (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     candidate_id INTEGER NOT NULL REFERENCES candidates(id),
@@ -66,7 +76,7 @@ CREATE TABLE IF NOT EXISTS assets (
 );
 """
 
-JSON_COLS = {"bible", "meta", "report", "reject_reasons", "play_order", "play_ms", "edits"}
+JSON_COLS = {"bible", "spec", "meta", "report", "reject_reasons", "play_order", "play_ms", "edits"}
 
 # Columns added after the first release: (table, column, declaration). Applied on open.
 MIGRATIONS = [

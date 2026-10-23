@@ -66,6 +66,11 @@ class Project:
         return self.root / "assets" / "approved"
 
     @property
+    def world_path(self) -> Path:
+        """The world-building document (handbook §25), plain text / markdown, versioned with the project."""
+        return self.root / "WORLD.md"
+
+    @property
     def characters_dir(self) -> Path:
         return self.root / "characters"
 
