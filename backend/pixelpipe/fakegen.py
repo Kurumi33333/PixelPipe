@@ -58,7 +58,7 @@ def _profile(seed: int) -> str:
 def parse_prompt(prompt: str) -> dict:
     frames = int(re.search(r"(\d+) frames", prompt).group(1))
     cols, rows = map(int, re.search(r"(\d+) columns x (\d+) rows", prompt).groups())
-    key = re.search(r"#([0-9A-Fa-f]{6})", prompt)
+    key = re.search(r"solid flat \w+ #([0-9A-Fa-f]{6})", prompt)  # not a palette colour from the bible
     low = prompt.lower()
     if "back / north" in low:
         direction = "n"
@@ -265,6 +265,27 @@ def generate(prompt: str, images: list[Path], run_dir: Path, timeout: int, workd
             meta = {"status": "done", "returncode": 0, "elapsed_s": 0.0, "thread_id": f"fake-{seed}",
                     "images": [str(dst)], "commands_attempted": 0, "quota_before": None, "quota_after": None,
                     "fake": True, "profile": profile}
+    (run_dir / "meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
+    return meta
+
+
+def generate_sheet(prompt: str, run_dir: Path) -> dict:
+    """Offline stand-in for a character design sheet: four figures in a row on the chroma background."""
+    run_dir.mkdir(parents=True, exist_ok=True)
+    (run_dir / "prompt.md").write_text(prompt, encoding="utf-8")
+    with _lock:
+        seed = next(_counter)
+    img = np.zeros((1024, 1536, 3), np.uint8)
+    img[:] = (255, 0, 255)
+    for i in range(4):
+        x0 = 130 + i * 340
+        _rect(img, x0 + 40, 250, x0 + 160, 370, (217, 160, 102))   # head
+        _rect(img, x0 + 20, 370, x0 + 180, 620, (43, 58, 103))     # cloak
+        _rect(img, x0 + 50, 620, x0 + 150, 700, (58, 42, 34))      # boots
+    dst = run_dir / "raw_1.png"
+    Image.fromarray(img, "RGB").save(dst)
+    meta = {"status": "done", "returncode": 0, "elapsed_s": 0.0, "thread_id": f"fake-sheet-{seed}", "images": [str(dst)],
+            "commands_attempted": 0, "quota_before": None, "quota_after": None, "fake": True}
     (run_dir / "meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
     return meta
 

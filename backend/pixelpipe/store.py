@@ -46,6 +46,17 @@ CREATE TABLE IF NOT EXISTS candidates (
     play_order TEXT,                       -- JSON list, 1-based frame numbers
     created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS sheets (             -- character design sheets (handbook §23): one image per draw
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    character_id TEXT NOT NULL REFERENCES characters(id),
+    status TEXT NOT NULL,                  -- queued / running / done / failed / timeout
+    pick TEXT NOT NULL DEFAULT 'pending',  -- pending / approved / rejected
+    run_dir TEXT,
+    raw_path TEXT,
+    meta TEXT,
+    error TEXT,
+    created_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS assets (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     candidate_id INTEGER NOT NULL REFERENCES candidates(id),
@@ -62,6 +73,7 @@ MIGRATIONS = [
     ("characters", "template", "TEXT"),
     ("characters", "bible_status", "TEXT NOT NULL DEFAULT 'draft'"),   # draft / confirmed
     ("characters", "anchor_candidate_id", "INTEGER"),
+    ("characters", "sheet_id", "INTEGER"),   # the approved design sheet (§23)
     ("specs", "from_template", "INTEGER NOT NULL DEFAULT 0"),
     ("candidates", "play_ms", "TEXT"),   # JSON: per-frame ms aligned with play_order, null = clip default
     ("candidates", "edits", "TEXT"),     # JSON: {frame: {flip, dx, dy, erase}} manual touch-ups

@@ -21,14 +21,15 @@ from .imaging.convert import convert_sheet, preview_gif, sheet_image
 from .imaging.edit import apply_edit, clean_edits
 from .imaging.gates import gate_profile, run_all
 from . import agent
-from .prompts import compile_prompt, rework_hints
+from .prompts import compile_prompt, compile_sheet_prompt, rework_hints
 from .store import Store, now
 
+BIBLE_FIELDS = ("name", "description", "key_features", "forbidden", "idea", "proportions", "outfit", "accessories", "palette")
 REJECT_TAGS = ["不顺", "像踏步", "半步/单侧", "换人了", "比例不对", "道具错", "有残留", "其他"]
 
 
 # --- global generation queue ----------------------------------------------------------
-_jobs: "queue.Queue[tuple[str, int]]" = queue.Queue()
+_jobs: "queue.Queue[tuple[str, str, int]]" = queue.Queue()  # (project, "gen" | "sheet", row id)
 _worker: threading.Thread | None = None
 _benches: dict[str, "Workbench"] = {}
 _lock = threading.Lock()
@@ -43,9 +44,10 @@ def get_workbench(project_id: str) -> "Workbench":
 
 def _worker_loop() -> None:
     while True:
-        project_id, gen_id = _jobs.get()
+        project_id, kind, row_id = _jobs.get()
         try:
-            get_workbench(project_id).run_generation(gen_id)
+            wb = get_workbench(project_id)
+            wb.run_sheet(row_id) if kind == "sheet" else wb.run_generation(row_id)
         except Exception:  # keep the worker alive; the error is stored on the generation
             traceback.print_exc()
         finally:
@@ -128,7 +130,7 @@ class Workbench:
 
     def update_bible(self, cid: str, fields: dict, confirm: bool = False) -> dict:
         ch = self.character(cid)
-        bible = {**ch["bible"], **{k: v for k, v in fields.items() if k in ("name", "description", "key_features", "forbidden", "idea")}}
+        bible = {**ch["bible"], **{k: v for k, v in fields.items() if k in BIBLE_FIELDS}}
         self.db.update("characters", cid, bible=bible, name=bible["name"],
                        bible_status="confirmed" if confirm else ch["bible_status"])
         self._write_character_file(cid)
@@ -179,8 +181,10 @@ class Workbench:
         labels = {c["clip"]: c.get("label", c["clip"]) for c in self.p.cfg["animation_sets"].get(aset, [])}
         t = self.p.cfg.get("asset_templates", {}).get(ch["template"] or "", {})
         anchor = t.get("identity_anchor")
+        sheets = [{k: s[k] for k in ("id", "status", "pick", "error", "created_at")}
+                  for s in self.db.all("SELECT * FROM sheets WHERE character_id = ? ORDER BY id", cid)]
         return {
-            **ch, "cells": cells, "clip_labels": labels, "template_label": t.get("label"),
+            **ch, "sheets": sheets, "cells": cells, "clip_labels": labels, "template_label": t.get("label"),
             "draws_per_cell": t.get("draws_per_cell", 4), "anchor_slot": anchor,
             "progress": {"approved": sum(c["status"] == "approved" for c in cells), "total": len(cells),
                          "review": sum(c["to_review"] for c in cells), "drawing": sum(c["pending_draws"] for c in cells)},
@@ -190,7 +194,7 @@ class Workbench:
         out = []
         for ch in self.db.all("SELECT id FROM characters ORDER BY created_at, id"):
             d = self.character_detail(ch["id"])
-            out.append({k: d[k] for k in ("id", "name", "template", "template_label", "asset_class", "bible_status", "progress", "anchor_candidate_id")})
+            out.append({k: d[k] for k in ("id", "name", "template", "template_label", "asset_class", "bible_status", "progress", "anchor_candidate_id", "sheet_id")})
         return out
 
     def fill(self, cid: str, per_cell: int | None = None, only_anchor: bool = False) -> dict:
@@ -217,6 +221,65 @@ class Workbench:
             self.approve(candidate_id)
         self.db.update("characters", cid, anchor_candidate_id=candidate_id)
         return self.character_detail(cid)
+
+    # --- character design sheets (§23) -----------------------------------------------------------
+    def draw_sheets(self, cid: str, n: int) -> list[int]:
+        """Queue n design-sheet draws for the character (one image each; pick the best, it becomes the reference)."""
+        self.character(cid)
+        ids = [self.db.insert("sheets", character_id=cid, status="queued") for _ in range(n)]
+        for sid in ids:
+            _jobs.put((self.p.id, "sheet", sid))
+        _ensure_worker()
+        return ids
+
+    def run_sheet(self, sid: int) -> None:
+        row = self.db.one("SELECT * FROM sheets WHERE id = ?", sid)
+        ch = self.character(row["character_id"])
+        run_dir = self.p.runs_dir / f"sheet_{sid:05d}"
+        self.db.update("sheets", sid, status="running", run_dir=str(run_dir))
+        try:
+            prompt = compile_sheet_prompt(self.p, ch)
+            if fakegen.enabled():
+                meta = fakegen.generate_sheet(prompt, run_dir)
+            else:
+                meta = generation.generate(prompt, [], run_dir, self.p.gen["timeout_s"], REPO_ROOT)
+        except Exception as e:
+            self.db.update("sheets", sid, status="failed", error=str(e))
+            return
+        self.db.update("sheets", sid, status=meta["status"], meta=meta, raw_path=(meta["images"] or [None])[0])
+
+    def sheet(self, sid: int) -> dict:
+        s = self.db.one("SELECT * FROM sheets WHERE id = ?", sid)
+        if not s:
+            raise KeyError(f"unknown sheet {sid}")
+        return s
+
+    def approve_sheet(self, cid: str, sid: int) -> dict:
+        """The character's reference design sheet: later animation draws attach this image."""
+        s = self.sheet(sid)
+        if s["character_id"] != cid or not s["raw_path"]:
+            raise ValueError("sheet has no image or belongs to another character")
+        self.db.update("sheets", sid, pick="approved")
+        for other in self.db.all("SELECT id FROM sheets WHERE character_id = ? AND pick = 'approved' AND id != ?", cid, sid):
+            self.db.update("sheets", other["id"], pick="pending")
+        dst = self.p.approved_dir / cid / "design_sheet.png"
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(s["raw_path"], dst)
+        self.db.update("characters", cid, sheet_id=sid)
+        return self.character_detail(cid)
+
+    def reject_sheet(self, cid: str, sid: int) -> dict:
+        s = self.sheet(sid)
+        self.db.update("sheets", sid, pick="rejected")
+        if self.character(cid)["sheet_id"] == sid:
+            self.db.update("characters", cid, sheet_id=None)
+            (self.p.approved_dir / cid / "design_sheet.png").unlink(missing_ok=True)
+        return self.character_detail(cid)
+
+    def _sheet_ref(self, cid: str) -> Path | None:
+        sid = self.character(cid)["sheet_id"]
+        raw = sid and self.sheet(sid)["raw_path"]
+        return Path(raw) if raw and Path(raw).is_file() else None
 
     def review_queue(self) -> list[dict]:
         """Every converted, pending candidate across characters, best first per cell."""
@@ -260,7 +323,8 @@ class Workbench:
         reasons = [r for row in self.db.all("SELECT reject_reasons FROM candidates WHERE spec_id = ? AND status = 'rejected'", sid)
                    for r in (row["reject_reasons"] or [])]
         s["rework_hints"] = rework_hints(reasons)
-        s["prompt"] = compile_prompt(self.p, self.character(s["character_id"]), s["clip_def"], s["direction"], s["rework_hints"])
+        s["prompt"] = compile_prompt(self.p, self.character(s["character_id"]), s["clip_def"], s["direction"], s["rework_hints"],
+                                     reference=self._sheet_ref(s["character_id"]) is not None)
         return s
 
     def list_specs(self) -> list[dict]:
@@ -275,7 +339,7 @@ class Workbench:
         self.spec(spec_id)
         ids = [self.db.insert("generations", spec_id=spec_id, status="queued") for _ in range(n)]
         for gid in ids:
-            _jobs.put((self.p.id, gid))
+            _jobs.put((self.p.id, "gen", gid))
         _ensure_worker()
         return ids
 
@@ -290,7 +354,8 @@ class Workbench:
                 meta = fakegen.generate(spec["prompt"], [], run_dir, self.p.gen["timeout_s"], REPO_ROOT,
                                         native_height=sum(band) // 2 if band else 66)
             else:
-                meta = generation.generate(spec["prompt"], [], run_dir, self.p.gen["timeout_s"], REPO_ROOT)
+                ref = self._sheet_ref(spec["character_id"])
+                meta = generation.generate(spec["prompt"], [ref] if ref else [], run_dir, self.p.gen["timeout_s"], REPO_ROOT)
         except Exception as e:
             self.db.update("generations", gen_id, status="failed", error=str(e))
             return

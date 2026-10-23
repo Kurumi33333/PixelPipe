@@ -1,12 +1,11 @@
 // Review inbox (handbook §21 step ④): every gated candidate across characters, best first.
 // Keyboard: A approve · R reject · E frame order · J/K or ←/→ move. Acting advances to the next item.
 import { Link, useNavigate } from '@tanstack/react-router'
-import { AnchorIcon, CheckIcon, ChevronLeftIcon, ChevronRightIcon, InboxIcon, ListOrderedIcon, XIcon } from 'lucide-react'
+import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, InboxIcon, ListOrderedIcon, XIcon } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useDefaultLayout } from 'react-resizable-panels'
 import { useIsMobile } from '@/hooks/use-mobile'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
@@ -18,8 +17,10 @@ import { cn } from '@/lib/utils'
 import { DIR_SHORT, GATE_LABEL, type ReviewItem, type Verdict } from './api'
 import { Choice, GateIssues, VERDICT_TEXT, VerdictBadge } from './common'
 import { runUndo } from './undo'
+import { frameH, frameW } from './frameEdit'
+import { ScrollArea } from '@/components/ui/scroll-area'
 import { PixelPlayer, frameBust, useFramesById } from './pixel'
-import { useCharacter, useCharacterMutations, useReview, useSpecMutations, useStatus } from './queries'
+import { useCharacter, useReview, useSpecMutations, useStatus } from './queries'
 
 export function ReviewPage({ pid }: { pid: string }) {
   const { data: all } = useReview(pid)
@@ -76,8 +77,8 @@ export function ReviewPage({ pid }: { pid: string }) {
   }
 
   return (
-    <div className="flex max-w-6xl flex-col gap-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+    <div className="flex h-full min-h-0 flex-col gap-3">
+      <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-2">
         <div>
           <h1 className="text-xl font-semibold">审核收件箱</h1>
           <p className="text-sm text-muted-foreground">{items.length}{items.length !== all.length ? ` / ${all.length}` : ''} 张待审 · 按 Gate 结果排序，最好的在前</p>
@@ -90,7 +91,7 @@ export function ReviewPage({ pid }: { pid: string }) {
       {(() => {
         const card = (
           <AnimatePresence mode="wait" initial={false}>
-            <motion.div key={item.id} initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -12 }} transition={{ duration: 0.15 }}>
+            <motion.div key={item.id} className="h-full" initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -12 }} transition={{ duration: 0.15 }}>
               <ReviewCard pid={pid} item={item} siblings={siblings} pos={idx + 1} total={items.length} onPrev={() => go(-1)} onNext={() => go(1)} onDone={next} />
             </motion.div>
           </AnimatePresence>
@@ -98,10 +99,10 @@ export function ReviewPage({ pid }: { pid: string }) {
         const queue = <QueueList items={items} current={item.id} onPick={setCurrentId} />
         if (isMobile) return <div className="flex flex-col gap-4">{card}{queue}</div>
         return (
-          <ResizablePanelGroup orientation="horizontal" defaultLayout={layout.defaultLayout} onLayoutChanged={layout.onLayoutChanged} className="gap-0">
-            <ResizablePanel id="card" minSize="40%" className="pr-4">{card}</ResizablePanel>
+          <ResizablePanelGroup orientation="horizontal" defaultLayout={layout.defaultLayout} onLayoutChanged={layout.onLayoutChanged} className="min-h-0 flex-1 gap-0">
+            <ResizablePanel id="card" minSize="40%" className="min-h-0 pr-4">{card}</ResizablePanel>
             <ResizableHandle withHandle />
-            <ResizablePanel id="queue" defaultSize="26%" minSize={200} maxSize="45%" className="pl-4">{queue}</ResizablePanel>
+            <ResizablePanel id="queue" defaultSize="26%" minSize={200} maxSize="45%" className="min-h-0 pl-4">{queue}</ResizablePanel>
           </ResizablePanelGroup>
         )
       })()}
@@ -111,9 +112,10 @@ export function ReviewPage({ pid }: { pid: string }) {
 
 function QueueList({ items, current, onPick }: { items: ReviewItem[]; current: number; onPick: (id: number) => void }) {
   return (
-    <Card size="sm">
+    <Card size="sm" className="h-full min-h-0">
       <CardHeader><CardTitle>队列</CardTitle></CardHeader>
-      <CardContent className="flex max-h-[560px] flex-col gap-1 overflow-y-auto">
+      <CardContent className="min-h-0 flex-1">
+       <ScrollArea className="h-full"><div className="flex flex-col gap-1">
         {items.map(i => (
           <button key={i.id} type="button" onClick={() => onPick(i.id)}
             className={cn('flex items-center justify-between rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent', i.id === current && 'bg-accent')}>
@@ -121,6 +123,7 @@ function QueueList({ items, current, onPick }: { items: ReviewItem[]; current: n
             {i.report.overall && <VerdictBadge v={i.report.overall}>{VERDICT_TEXT[i.report.overall]}</VerdictBadge>}
           </button>
         ))}
+       </div></ScrollArea>
       </CardContent>
     </Card>
   )
@@ -133,15 +136,26 @@ function ReviewCard({ pid, item, siblings, pos, total, onPrev, onNext, onDone }:
   const navigate = useNavigate()
   const m = useSpecMutations(pid, item.spec_id)
   const { data: ch } = useCharacter(pid, item.character_id)
-  const cm = useCharacterMutations(pid, item.character_id)
   const { data: status } = useStatus()
   const r = item.report
   const frames = useFramesById(pid, item.id, r.conversion?.native_sizes.length ?? 0, frameBust(item))
+  // Integer zoom that fits the stage, so the card never needs the page to scroll.
+  const stageRef = useRef<HTMLDivElement>(null)
+  const [stage, setStage] = useState<{ w: number; h: number } | null>(null)
+  useEffect(() => {
+    const el = stageRef.current
+    if (!el) return
+    const ro = new ResizeObserver(([e]) => setStage({ w: e.contentRect.width, h: e.contentRect.height }))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  const fw = frames[0] ? frameW(frames[0]) : 64
+  const fh = frames[0] ? frameH(frames[0]) : 80
+  const zoom = stage ? Math.max(1, Math.min(5, Math.floor(Math.min((stage.h - 8) / fh, (stage.w - 8) / fw)))) : 3
   const [rejecting, setRejecting] = useState(false)
   const [reasons, setReasons] = useState<string[]>([])
   const clipLabel = ch?.clip_labels[item.clip] ?? item.clip
-  const isAnchorCell = ch?.anchor_slot?.clip === item.clip && ch.anchor_slot.direction === item.direction
-  const busy = m.approve.isPending || m.reject.isPending || cm.setAnchor.isPending
+  const busy = m.approve.isPending || m.reject.isPending
 
   const approve = () => m.approve.mutate(item.id, { onSuccess: () => onDone() })
   // Approve and drop the cell's other pending candidates in one go (no rework hints: nothing was wrong with them).
@@ -151,7 +165,6 @@ function ReviewCard({ pid, item, siblings, pos, total, onPrev, onNext, onDone }:
       onDone(siblings.map(s => s.id))
     },
   })
-  const anchor = () => cm.setAnchor.mutate(item.id, { onSuccess: () => onDone() })
   const reject = () => m.reject.mutate({ cid: item.id, reasons }, { onSuccess: () => { setRejecting(false); setReasons([]); onDone() } })
   const editOrder = () => navigate({ to: '/p/$pid/spec/$sid', params: { pid, sid: String(item.spec_id) }, search: { edit: item.id } })
 
@@ -176,12 +189,11 @@ function ReviewCard({ pid, item, siblings, pos, total, onPrev, onNext, onDone }:
   })
 
   return (
-    <Card data-testid="review-card">
+    <Card data-testid="review-card" className="h-full min-h-0">
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <Link to="/p/$pid/c/$cid" params={{ pid, cid: item.character_id }} className="hover:underline">{item.character_name}</Link>
           <span className="text-muted-foreground">·</span>{clipLabel} · {DIR_SHORT[item.direction] ?? item.direction}
-          {isAnchorCell && <Badge variant="outline"><AnchorIcon />身份锚格</Badge>}
         </CardTitle>
         <CardDescription>候选 #{item.id} · 第 {pos} / {total} 张</CardDescription>
         <CardAction className="flex items-center gap-1">
@@ -190,9 +202,9 @@ function ReviewCard({ pid, item, siblings, pos, total, onPrev, onNext, onDone }:
           <Button size="icon-sm" variant="ghost" aria-label="下一张" onClick={onNext}><ChevronRightIcon /></Button>
         </CardAction>
       </CardHeader>
-      <CardContent className="flex flex-col gap-3">
-        <div className="grid min-h-[360px] place-items-center overflow-visible rounded-lg bg-stage py-6">
-          {frames.length ? <PixelPlayer frames={frames} order={item.play_order} ms={120} durations={item.play_ms} zoom={4} /> : <span className="text-white/50">…</span>}
+      <CardContent className="flex min-h-0 flex-1 flex-col gap-3">
+        <div ref={stageRef} className="grid min-h-[220px] flex-1 place-items-center overflow-hidden rounded-lg bg-stage py-3">
+          {frames.length ? <PixelPlayer frames={frames} order={item.play_order} ms={120} durations={item.play_ms} zoom={zoom} /> : <span className="text-white/50">…</span>}
         </div>
         {r.gates && (
           <div className="flex flex-wrap gap-1">
@@ -232,9 +244,6 @@ function ReviewCard({ pid, item, siblings, pos, total, onPrev, onNext, onDone }:
             <Button variant="secondary" onClick={approveClear} disabled={busy}>
               <CheckIcon data-icon="inline-start" />采用并淘汰同格其余 {siblings.length} 张 <Kbd>⇧A</Kbd>
             </Button>
-          )}
-          {isAnchorCell && !ch?.anchor_candidate_id && (
-            <Button variant="secondary" onClick={anchor} disabled={busy}><AnchorIcon data-icon="inline-start" />采用并设为身份锚</Button>
           )}
           <Button variant="secondary" onClick={editOrder}><ListOrderedIcon data-icon="inline-start" />帧序 <Kbd>E</Kbd></Button>
           <Button variant="ghost" className="text-fail" onClick={() => setRejecting(true)}><XIcon data-icon="inline-start" />淘汰 <Kbd>R</Kbd></Button>
