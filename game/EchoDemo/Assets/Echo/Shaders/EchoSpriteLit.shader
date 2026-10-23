@@ -12,6 +12,8 @@ Shader "Echo/SpriteLit"
             #pragma vertex vert
             #pragma fragment frag
             #pragma multi_compile _ _ADDITIONAL_LIGHTS
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex);
@@ -37,8 +39,9 @@ Shader "Echo/SpriteLit"
                 half hy = (Luma(sy1.rgb) * sy1.a - Luma(sy0.rgb) * sy0.a) + (sy1.a - sy0.a) * 0.9;
                 float3 n = normalize(float3(-hx * _Bump, -hy * _Bump, -1.0 * 0.9) + float3(0, 0.30, 0));
                 n = normalize(float3(n.x, n.y, n.z)); // x=right, y=up, z toward the camera is -z in world
-                Light ml = GetMainLight();
-                half3 lit = ml.color * saturate(dot(n, normalize(ml.direction)) * 0.6 + 0.4) * 0.8;
+                // 3D scenery casts sun shadows; the upright sprite samples them per pixel (no effect when the sun has no shadows)
+                Light ml = GetMainLight(TransformWorldToShadowCoord(v.wp + float3(0, 0, -0.15)));
+                half3 lit = ml.color * saturate(dot(n, normalize(ml.direction)) * 0.6 + 0.4) * 0.8 * lerp(0.35, 1.0, ml.shadowAttenuation);
                 half3 amb = half3(0.40, 0.42, 0.50);
                 #ifdef _ADDITIONAL_LIGHTS
                 uint cnt = GetAdditionalLightsCount();

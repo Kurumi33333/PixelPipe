@@ -15,7 +15,11 @@ namespace EchoDemo.Editor
     /// Unity -batchmode -projectPath game/EchoDemo -executeMethod EchoDemo.Editor.EchoBuilder.BuildAll -quit</summary>
     public static class EchoBuilder
     {
-        const string Root = "Assets/Echo", ScenePath = "Assets/Echo/Echo.unity";
+        const string Root = "Assets/Echo";
+        // Town3D: the comparison variant with 3D houses (EchoTown3D) instead of house sprites; same camera, light, props, characters
+        public static bool Town3D;
+        static string ScenePath => Town3D ? "Assets/Echo/Echo3D.unity" : "Assets/Echo/Echo.unity";
+        static readonly HashSet<string> ReplacedIn3D = new HashSet<string> { "house_large", "tavern", "farmhouse", "house_small" };
 
         // name, x, z, height in world units (width follows the aspect ratio)
         static readonly (string n, double x, double z, double h)[] Props =
@@ -37,6 +41,9 @@ namespace EchoDemo.Editor
         // distant landmarks may be enlarged by an integer factor; every other prop is drawn 1:1 at the characters' density
         static readonly HashSet<string> FarLandmarks = new HashSet<string> { "academy", "castle_tower", "castle_gate", "watchtower", "windmill" };
 
+        [MenuItem("Echo/Build All 3D")]
+        public static void BuildAll3D() { Town3D = true; BuildAll(); }
+
         [MenuItem("Echo/Build All")]
         public static void BuildAll()
         {
@@ -44,6 +51,7 @@ namespace EchoDemo.Editor
             ImportSprites();
             var rp = MakePipeline();
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            if (Town3D) EchoTown3D.Prepare();
             BuildWorld(rp);
             EditorSceneManager.SaveScene(scene, ScenePath);
             var scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
@@ -92,6 +100,9 @@ namespace EchoDemo.Editor
             var so = new SerializedObject(rp);
             void Set(string n, int v) { var p = so.FindProperty(n); if (p != null) p.intValue = v; }
             Set("m_MSAA", 4); Set("m_SupportsHDR", 1); Set("m_ColorGradingMode", 1);
+            // sun shadows for the 3D scenery: far enough to cover the village from the follow camera, crisp texels
+            Set("m_MainLightShadowsSupported", 1); Set("m_MainLightShadowmapResolution", 4096); Set("m_ShadowCascadeCount", 2); Set("m_SoftShadowsSupported", 1);
+            { var p = so.FindProperty("m_ShadowDistance"); if (p != null) p.floatValue = 80f; }
             so.ApplyModifiedProperties();
             GraphicsSettings.defaultRenderPipeline = rp;
             for (var i = 0; i < QualitySettings.names.Length; i++) { QualitySettings.SetQualityLevel(i); QualitySettings.renderPipeline = rp; }
@@ -132,6 +143,8 @@ namespace EchoDemo.Editor
 
             var sun = new GameObject("Sun").AddComponent<Light>(); sun.type = LightType.Directional; sun.intensity = 1.05f;
             sun.color = new Color(1f, 0.93f, 0.8f); sun.transform.rotation = Quaternion.Euler(50, -30, 0);
+            // 3D scenery: sun from the front-left so fronts are lit and cast shadows fall back-right, visible from the camera
+            if (Town3D) { sun.transform.rotation = Quaternion.Euler(40, 35, 0); sun.shadows = LightShadows.Soft; sun.shadowStrength = 0.78f; sun.shadowBias = 0.05f; sun.shadowNormalBias = 0.3f; }
 
             // ground
             var gtex = AssetDatabase.LoadAssetAtPath<Texture2D>($"{Root}/ground.png");
@@ -163,7 +176,13 @@ namespace EchoDemo.Editor
             ShadowMat = new Material(Shader.Find("Echo/Shadow")); AssetDatabase.CreateAsset(ShadowMat, $"{Root}/ShadowMat.mat");
 
             var propsRoot = new GameObject("Props").transform;
-            foreach (var (n, x, z, h) in Props) AddProp(propsRoot, n, (float)x, (float)z, (float)h, spriteMat, shadowSprite);
+            foreach (var (n, x, z, h) in Props)
+                if (!Town3D || !ReplacedIn3D.Contains(n)) AddProp(propsRoot, n, (float)x, (float)z, (float)h, spriteMat, shadowSprite);
+            if (Town3D)
+            {
+                var town = new GameObject("Town3D").transform;
+                foreach (var hs in EchoTown3D.Village) EchoTown3D.Build(town, hs);
+            }
             // trees and bushes: ring around the village, a few in the foreground
             var rng = new System.Random(11);
             for (int i = 0; i < 70; i++)
@@ -352,7 +371,7 @@ namespace EchoDemo.Editor
             var bloom = prof.Add<Bloom>(true); bloom.threshold.Override(0.85f); bloom.intensity.Override(0.9f); bloom.scatter.Override(0.7f);
             var vig = prof.Add<Vignette>(true); vig.intensity.Override(0.28f); vig.smoothness.Override(0.5f);
             var dof = prof.Add<DepthOfField>(true); dof.mode.Override(DepthOfFieldMode.Bokeh);
-            dof.focusDistance.Override(23f); dof.focalLength.Override(95f); dof.aperture.Override(3.6f); dof.bladeCount.Override(6);
+            dof.focusDistance.Override(23f); dof.focalLength.Override(95f); dof.aperture.Override(2.8f); dof.bladeCount.Override(6);
             var ca = prof.Add<ColorAdjustments>(true); ca.postExposure.Override(0.1f); ca.contrast.Override(20); ca.saturation.Override(4);
             ca.colorFilter.Override(new Color(1f, 0.97f, 0.92f));
             var tm = prof.Add<Tonemapping>(true); tm.mode.Override(TonemappingMode.Neutral);
@@ -369,6 +388,7 @@ namespace EchoDemo.Editor
             var args = System.Environment.GetCommandLineArgs();
             var i = System.Array.IndexOf(args, "-out");
             var exe = i >= 0 ? args[i + 1] : "Build/Echo.exe";
+            Town3D = System.Array.IndexOf(args, "-town3d") >= 0;
             var rep = BuildPipeline.BuildPlayer(new[] { ScenePath }, exe, BuildTarget.StandaloneWindows64, BuildOptions.None);
             Debug.Log("[Echo] player build " + rep.summary.result);
         }
