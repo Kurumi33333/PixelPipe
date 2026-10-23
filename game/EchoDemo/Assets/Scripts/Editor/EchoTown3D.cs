@@ -51,7 +51,7 @@ namespace EchoDemo.Editor
                 ti.wrapMode = TextureWrapMode.Repeat; ti.textureCompression = TextureImporterCompression.Uncompressed; ti.npotScale = TextureImporterNPOTScale.None;
                 ti.SaveAndReimport();
             }
-            Mats.Clear(); Cache.Clear(); decorRng = new System.Random(5);
+            Mats.Clear(); Cache.Clear(); decorRng = new System.Random(5); ground = null;
             foreach (Cls k in System.Enum.GetValues(typeof(Cls))) Mats[k] = MakeMat(k);
             Interior = new Material(Shader.Find("Echo/PixelTriplanar")); Interior.SetColor("_Color", new Color32(34, 26, 30, 255));
             AssetDatabase.CreateAsset(Interior, $"{OutDir}/mat_interior.mat");
@@ -293,9 +293,7 @@ namespace EchoDemo.Editor
         {
             var root = new GameObject("Terrain3D").transform; root.SetParent(parent, false);
             root.gameObject.AddComponent<EchoDemo.EchoTerrainActive>();
-            Grass = new Material(Shader.Find("Echo/PixelTriplanar"));
-            Grass.SetTexture("_MainTex", AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Echo/Props/tile_grass.png")); Grass.SetFloat("_Wrap", 0.45f);
-            AssetDatabase.CreateAsset(Grass, $"{OutDir}/mat_grass.mat");
+            Grass = GroundMat();
             var stone = Mats[Cls.Stone];
             Tread = new Material(Shader.Find("Echo/PixelTriplanar"));
             Tread.SetTexture("_MainTex", AssetDatabase.LoadAssetAtPath<Texture2D>($"{MatTexDir}/cobble.png")); Tread.SetFloat("_Wrap", 0.45f);
@@ -305,18 +303,46 @@ namespace EchoDemo.Editor
             Box(root, "terrace2", new Vector3(-x2, h1 - 0.5f, z2), new Vector3(x2, h2, 80), Grass, stone);
             Box(root, "ledge1", new Vector3(-400, h1 - 0.02f, z1 - 0.18f), new Vector3(400, h1 + 0.14f, z1 + 0.3f), stone, stone);
             Box(root, "ledge2", new Vector3(-x2 - 0.18f, h2 - 0.02f, z2 - 0.18f), new Vector3(x2 + 0.18f, h2 + 0.14f, z2 + 0.3f), stone, stone);
-            int n = EchoDemo.EchoTerrain.Steps;
+            // kit stairs (one 2 m module per cell) and kit retaining walls (fieldstone wall sunk so its top meets the
+            // terrace, a stone border on top) along every terrace edge in view; cells with stairs stay open
+            var kit = new GameObject("KitTerrain").transform; kit.SetParent(root, false);
+            float C = EchoDemo.EchoTerrain.Cell, wallH = 3f * EchoKit.M;
             foreach (var st in EchoDemo.EchoTerrain.Stairs)
+                for (float x = st.x0 + C / 2; x < st.x1; x += C)
+                    EchoKit.Piece(kit, "Stairs_Exterior_Straight", new Vector3(x, st.h0, st.z0 + C / 2) / EchoKit.M, StairRot);
+            bool Stair(float x, float z) => EchoDemo.EchoTerrain.Stairs.Any(s => x > s.x0 && x < s.x1 && Mathf.Abs(z - s.z1) < 0.1f);
+            void Edge(float x, float z, float h, float rot)
             {
-                float dz = (st.z1 - st.z0) / n, dh = (st.h1 - st.h0) / n;
-                for (int i = 0; i < n; i++)
-                    Box(root, "step", new Vector3(st.x0, st.h0 - 0.3f, st.z0 + i * dz), new Vector3(st.x1, st.h0 + (i + 1) * dh, st.z1 + 0.3f), Tread, stone);
-                // low cheek walls on both sides of the flight
-                foreach (var cx in new[] { st.x0 - 0.35f, st.x1 })
-                    Box(root, "cheek", new Vector3(cx, st.h0 - 0.3f, st.z0), new Vector3(cx + 0.35f, st.h1 + 0.25f, st.z1 + 0.3f), stone, stone);
+                EchoKit.Piece(kit, "Wall_UnevenBrick_Straight", new Vector3(x, h - wallH, z) / EchoKit.M, rot + EchoKit.WallFlip);
+                EchoKit.Piece(kit, "Prop_ExteriorBorder_Straight1", new Vector3(x, h - 0.05f, z) / EchoKit.M, rot);
             }
+            for (int i = -26; i < 26; i++) { float x = (i + 0.5f) * C; if (!Stair(x, z1)) Edge(x, z1, h1, 0); }
+            for (int i = -8; i < 8; i++) { float x = (i + 0.5f) * C; if (!Stair(x, z2)) Edge(x, z2, h2, 0); }
+            for (int j = 0; j < 12; j++) { float z = z2 + (j + 0.5f) * C; Edge(-x2, z, h2, 90); Edge(x2, z, h2, -90); }
             foreach (var r in root.GetComponentsInChildren<MeshRenderer>()) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
         }
+
+        public static float StairRot = 180f;   // kit stairs face +z when turned 180 (they climb away from the camera)
+
+        /// <summary>Organic ground (Echo/PixelGround): one layer map, AI pixel-art grass / dry grass / dirt / flagstone / sand.</summary>
+        public static Material GroundMat()
+        {
+            if (ground) return ground;
+            var sp = "Assets/Echo/ground_splat.png";
+            var ti = (TextureImporter)AssetImporter.GetAtPath(sp);
+            if (ti) { ti.textureType = TextureImporterType.Default; ti.sRGBTexture = false; ti.filterMode = FilterMode.Point; ti.mipmapEnabled = false; ti.wrapMode = TextureWrapMode.Clamp; ti.textureCompression = TextureImporterCompression.Uncompressed; ti.npotScale = TextureImporterNPOTScale.None; ti.SaveAndReimport(); }
+            ground = new Material(Shader.Find("Echo/PixelGround")) { name = "ground" };
+            ground.SetTexture("_Splat", AssetDatabase.LoadAssetAtPath<Texture2D>(sp));
+            string[] layers = { "ground_grass", "ground_grass_dry", "ground_dirt", "ground_flagstone", "ground_sand" };
+            for (int i = 0; i < layers.Length; i++)
+            {
+                var t = AssetDatabase.LoadAssetAtPath<Texture2D>($"{MatTexDir}/{layers[i]}.png");
+                if (t) ground.SetTexture("_L" + i, t); else Debug.LogWarning("[Echo3D] missing ground layer " + layers[i]);
+            }
+            AssetDatabase.CreateAsset(ground, $"{OutDir}/mat_ground.mat");
+            return ground;
+        }
+        static Material ground;
 
         static Mesh PrismMesh(int sides, float r, float h, bool cone)
         {
@@ -376,6 +402,7 @@ namespace EchoDemo.Editor
         /// <summary>The castle on the upper terrace: front curtain wall with a gate, round towers, the keep behind.</summary>
         public static void Castle(Transform parent)
         {
+            if (EchoKit.Ready) { EchoKit.Castle(parent); return; }
             var root = new GameObject("Castle3D").transform; root.SetParent(parent, false);
             var stone = Mats[Cls.Stone]; float y = EchoDemo.EchoTerrain.T2H, zf = EchoDemo.EchoTerrain.T2Z + 1.5f, zb = zf + 14f, xw = 15f, wh = 5.5f, th = 1.0f, gate = 2.4f;
             Box(root, "wall_front_l", new Vector3(-xw, y, zf), new Vector3(-gate, y + wh, zf + th), stone, stone, true);

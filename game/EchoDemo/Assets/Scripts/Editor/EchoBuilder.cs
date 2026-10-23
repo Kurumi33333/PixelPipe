@@ -192,7 +192,7 @@ namespace EchoDemo.Editor
             Object.DestroyImmediate(ground.GetComponent<Collider>());
             ground.transform.rotation = Quaternion.Euler(90, 0, 0);
             ground.transform.localScale = new Vector3(gtex.width / 32f, gtex.height / 32f, 1);
-            ground.GetComponent<MeshRenderer>().sharedMaterial = SaveMat(LitGround(gtex), "Ground");
+            ground.GetComponent<MeshRenderer>().sharedMaterial = Town3D ? EchoTown3D.GroundMat() : SaveMat(LitGround(gtex), "Ground");
             // far field so the horizon is not an abrupt edge
             var far = GameObject.CreatePrimitive(PrimitiveType.Quad); far.name = "FarField";
             Object.DestroyImmediate(far.GetComponent<Collider>());
@@ -228,8 +228,8 @@ namespace EchoDemo.Editor
                 EchoTown3D.Terrain(town);
                 EchoNature3D.Backdrop(town);
                 EchoNature3D.Clouds(town, spriteMat);
-                EchoTown3D.Castle(town);
                 EchoKit.Prepare();
+                EchoTown3D.Castle(town);
                 foreach (var hs in EchoKit.Village) EchoKit.Build(town, hs);
             }
             // trees and bushes: ring around the village, a few in the foreground
@@ -411,8 +411,7 @@ namespace EchoDemo.Editor
             // foreground framing: big tree canopies parented to the camera, thrown out of focus by the near blur
             var fgMat = AssetDatabase.LoadAssetAtPath<Material>($"{Root}/SpriteMat.mat");
             // 3D variant: out-of-focus foliage in the lower frame corners, like OT2's foreground framing (thrown out of focus by DoF)
-            var fg = Town3D ? new[] { ("scatter_1", -5.2f, -4.9f, 5.0f, false), ("scatter_3", 5.4f, -5.1f, 4.8f, true), ("scatter_2", -1.6f, -5.4f, 3.0f, true), ("scatter_1", 2.2f, -5.5f, 3.2f, false),
-                                      ("scatter_3", -6.4f, 1.9f, 4.4f, true), ("scatter_1", 6.8f, 2.2f, 4.6f, false) }
+            var fg = Town3D ? new[] { ("scatter_1", -5.9f, -5.3f, 3.3f, false), ("scatter_3", 6.0f, -5.4f, 3.0f, true), ("scatter_3", -7.0f, 3.0f, 2.8f, true) }
                             : new[] { ("tree_b", -9.6f, -4.9f, 6.0f, true), ("tree_b", 9.8f, -5.0f, 6.2f, false) };
             foreach (var (nm, px, py, sc, flip) in fg)
             {

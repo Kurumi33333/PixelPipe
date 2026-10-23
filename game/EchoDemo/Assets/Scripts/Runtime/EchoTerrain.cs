@@ -9,15 +9,17 @@ namespace EchoDemo
     {
         public static bool Active;
 
-        public const float T1Z = 7.5f, T1H = 1.5f;                 // village terrace: everything behind the plaza
-        public const float T2Z = 17f, T2H = 3.0f, T2X = 20f;       // castle terrace, |x| <= T2X
+        // heights and stair cells follow the Quaternius kit: 1 m rise = 1.35 units, wall / stair modules 2 m = 2.7 units wide
+        public const float Cell = 2.7f;
+        public const float T1Z = 7.5f, T1H = 1.35f;                // village terrace: everything behind the plaza
+        public const float T2Z = 17f, T2H = 2.7f, T2X = 8 * Cell;  // castle terrace, |x| <= T2X
         public const int Steps = 4;
 
         // stair ramps: x0, x1, z0, z1, bottom height, top height (they protrude in front of the terrace edge)
         public static readonly (float x0, float x1, float z0, float z1, float h0, float h1)[] Stairs =
         {
-            (-2.5f, 2.5f, 5.5f, T1Z, 0f, T1H), (20.5f, 24f, 5.5f, T1Z, 0f, T1H), (-26f, -22.5f, 5.5f, T1Z, 0f, T1H),
-            (-2.5f, 2.5f, 15f, T2Z, T1H, T2H),
+            (-Cell, Cell, T1Z - Cell, T1Z, 0f, T1H), (7 * Cell, 8 * Cell, T1Z - Cell, T1Z, 0f, T1H), (-9 * Cell, -8 * Cell, T1Z - Cell, T1Z, 0f, T1H),
+            (-Cell, Cell, T2Z - Cell, T2Z, T1H, T2H),
         };
 
         /// <summary>Terrace height without stairs.</summary>

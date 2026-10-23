@@ -21,15 +21,41 @@ namespace EchoDemo.Editor
         static readonly Dictionary<string, (string set, Color tint, float spec, float cull)> Map = new()
         {
             ["MI_WoodTrim"] = ("WoodTrim", Color.white, 0.7f, 2), ["MI_WoodTrim_Wear"] = ("WoodTrim", new Color(0.92f, 0.9f, 0.86f), 0.6f, 2),
-            ["MI_Plaster"] = ("Plaster", Color.white, 0.4f, 2), ["MI_RockTrim"] = ("RockTrim", Color.white, 1.0f, 2),
+            ["MI_Plaster"] = ("Plaster", Color.white, 0.4f, 2), ["MI_RockTrim"] = ("RockTrim", new Color(0.6f, 0.58f, 0.56f), 0.5f, 2),
             ["MI_Brick"] = ("Brick", Color.white, 1.0f, 2), ["MI_RedBrick"] = ("RedBrick", Color.white, 0.9f, 2),
             ["MI_RoundTiles"] = ("RoundTiles", Color.white, 1.5f, 2), ["MI_UnevenBrick"] = ("UnevenBrick", Color.white, 1.1f, 2),
             ["MI_MetalOrnaments"] = ("MetalOrnaments", Color.white, 1.2f, 0), ["MI_WindowGlass"] = (null, new Color(0.10f, 0.12f, 0.16f), 1.6f, 2),
             ["MI_Vine"] = ("Vine", new Color(0.32f, 0.5f, 0.22f), 0.2f, 0),
         };
 
+        public static bool Ready;
+
+        /// <summary>Castle on the upper terrace from kit modules: a two-storey fieldstone curtain wall with an arched gate and a
+        /// stone border on top, square fieldstone towers with conical tile roofs, and a three-storey keep behind.</summary>
+        public static void Castle(Transform parent)
+        {
+            var root = new GameObject("CastleKit").transform; root.SetParent(parent, false);
+            float y = EchoDemo.EchoTerrain.T2H, zf = EchoDemo.EchoTerrain.T2Z + 2.2f;   // front face of the curtain wall
+            for (int i = -5; i < 5; i++)
+            {
+                float x = (i + 0.5f) * 2f;   // metres
+                bool gate = i == -1 || i == 0;
+                string low = gate ? (i == -1 ? "Wall_UnevenBrick_Door_Round" : "Wall_UnevenBrick_Door_Round") : (i % 3 == 0 ? "Wall_UnevenBrick_Window_Thin_Round" : "Wall_UnevenBrick_Straight");
+                Wall(root, low, new Vector3(x, y / M, zf / M), 0);
+                Wall(root, i % 2 == 0 ? "Wall_UnevenBrick_Window_Thin_Round" : "Wall_UnevenBrick_Straight", new Vector3(x, y / M + 3, zf / M), 0);
+                Piece(root, "Prop_ExteriorBorder_Straight1", new Vector3(x, y / M + 6, zf / M - 0.3f), 0);
+            }
+            var col = root.gameObject.AddComponent<BoxCollider>(); col.center = new Vector3(0, y + 3 * M, zf + 0.2f); col.size = new Vector3(20 * M, 6 * M, 0.8f);
+            foreach (var tx in new[] { -12.4f * M, 12.4f * M })
+                Build(root, new House { name = "tower_front", x = tx, z = zf + 2 * M, w = 4, d = 4, storeys = 3, allStone = true, tower = true, door = 9, chimney = false });
+            foreach (var tx in new[] { -9f * M, 9f * M })
+                Build(root, new House { name = "tower_back", x = tx, z = zf + 14 * M, w = 4, d = 4, storeys = 4, allStone = true, tower = true, door = 9, chimney = false });
+            Build(root, new House { name = "keep", x = 0, z = zf + 10 * M, w = 8, d = 8, storeys = 3, allStone = true, door = 1, chimney = false });
+        }
+
         public static void Prepare()
         {
+            Ready = true;
             Directory.CreateDirectory(Out);
             AssetDatabase.Refresh();
             foreach (var p in Directory.GetFiles($"{Dir}/Pixel", "*.png"))
@@ -101,6 +127,7 @@ namespace EchoDemo.Editor
             public int w = 4, d = 6, storeys = 2, door = 0;             // footprint in metres (even), storeys of 3 m; door cell on the front
             public bool stoneBase = true, woodGrid = true, roundDoor = true, chimney = true, balcony;
             public bool eaveFront;   // turned so a long side faces the camera; the door goes on that side
+            public bool allStone, tower;   // castle parts: fieldstone on every storey; tower = conical tower roof instead of a gable
         }
 
         /// <summary>Door leaf / window frame that fills a wall piece's opening (same origin and rotation as the wall).</summary>
@@ -114,8 +141,12 @@ namespace EchoDemo.Editor
             return null;
         }
 
+        // kit wall modules face +z (fieldstone / timber outside, plaster inside): turn them 180 so the outside faces `rot`'s -z
+        public const float WallFlip = 180f;
+
         static void Wall(Transform root, string wall, Vector3 pos, float rot)
         {
+            rot += WallFlip;
             Piece(root, wall, pos, rot);
             var f = Filler(wall); if (f != null) Piece(root, f, pos, rot);
         }
@@ -135,6 +166,7 @@ namespace EchoDemo.Editor
                 float y = s * 3f; bool ground = s == 0;
                 string WallName(bool front, int i)
                 {
+                    if (!ground && h.allStone) return i % 2 == 0 ? "Wall_UnevenBrick_Window_Thin_Round" : "Wall_UnevenBrick_Straight";
                     if (ground && h.stoneBase) return front && i == h.door ? (h.roundDoor ? "Wall_UnevenBrick_Door_Round" : "Wall_UnevenBrick_Door_Flat") : (i % 2 == 1 ? "Wall_UnevenBrick_Window_Wide_Round" : "Wall_UnevenBrick_Straight");
                     if (ground) return front && i == h.door ? (h.roundDoor ? "Wall_Plaster_Door_Round" : "Wall_Plaster_Door_Flat") : (i % 2 == 1 ? "Wall_Plaster_Window_Wide_Round" : "Wall_Plaster_Straight");
                     return i % 2 == 0 ? "Wall_Plaster_Window_Thin_Round" : (h.woodGrid ? "Wall_Plaster_WoodGrid" : "Wall_Plaster_Window_Wide_Flat");
@@ -152,7 +184,7 @@ namespace EchoDemo.Editor
                     Wall(root, WallName(false, j + 1), new Vector3(hw, y, cz), -90);
                 }
                 foreach (var (cx, cz) in new[] { (-hw, -hd), (hw, -hd), (-hw, hd), (hw, hd) })
-                    Piece(root, ground && h.stoneBase ? "Corner_Exterior_Brick" : "Corner_Exterior_Wood", new Vector3(cx, y, cz), 0);
+                    Piece(root, (ground && h.stoneBase) || h.allStone ? "Corner_Exterior_Brick" : "Corner_Exterior_Wood", new Vector3(cx, y, cz), 0);
                 if (!ground && h.balcony) Piece(root, "Balcony_Simple_Straight", new Vector3(-hw + 1 + 2 * (h.door % nx), y, -hd), 0);
             }
             float top = h.storeys * 3f;
@@ -161,6 +193,12 @@ namespace EchoDemo.Editor
             inside.transform.SetParent(root, false); inside.transform.localPosition = new Vector3(0, top / 2 * M, 0);
             inside.transform.localScale = new Vector3((h.w - 0.6f) * M, (top - 0.1f) * M, (h.d - 0.6f) * M);
             inside.GetComponent<MeshRenderer>().sharedMaterial = Interior;
+            if (h.tower)
+            {
+                Piece(root, "Roof_Tower_RoundTiles", new Vector3(0, top, 0), 0);
+                var tc = root.gameObject.AddComponent<BoxCollider>(); tc.center = new Vector3(0, top / 2 * M, 0); tc.size = new Vector3(h.w * M, top * M, h.d * M);
+                return root.gameObject;
+            }
             int rw = RoofW.OrderBy(v => Mathf.Abs(v - h.w)).First();
             var roof = Piece(root, $"Roof_RoundTiles_{rw}x{h.d}", new Vector3(0, top, 0), 0) ?? Piece(root, $"Roof_RoundTiles_{rw}x{rw}", new Vector3(0, top, 0), 0);
             Piece(root, $"Roof_Front_Brick{rw}", new Vector3(0, top, -hd), 0);

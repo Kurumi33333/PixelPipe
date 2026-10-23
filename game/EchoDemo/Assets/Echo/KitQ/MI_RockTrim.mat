@@ -44,10 +44,10 @@ Material:
     - _HazeMax: 0.85
     - _HazeStart: 45
     - _NormalStrength: 1.8
-    - _Spec: 1
+    - _Spec: 0.5
     - _Wrap: 0.3
     m_Colors:
-    - _Color: {r: 1, g: 1, b: 1, a: 1}
+    - _Color: {r: 0.6, g: 0.58, b: 0.56, a: 1}
     - _HazeColor: {r: 0.74, g: 0.83, b: 0.93, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
