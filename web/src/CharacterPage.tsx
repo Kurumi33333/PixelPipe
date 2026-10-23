@@ -1,5 +1,5 @@
-// Character page: the closed loop of handbook §21/§23 — ① bible ② design sheet ③ fill the
-// matrix ④ review ⑤ export — plus the asset matrix (clip rows x direction columns).
+// Character page: the closed loop of handbook §21/§23 — ① character design (bible + design sheet) ② fill the
+// matrix ③ review ④ export — plus the asset matrix (clip rows x direction columns).
 import { Link } from '@tanstack/react-router'
 import { CheckIcon, DicesIcon, InboxIcon, SparklesIcon, UploadIcon, WandSparklesIcon, XIcon } from 'lucide-react'
 import { motion } from 'motion/react'
@@ -31,7 +31,9 @@ export function CharacterPage({ pid, cid }: { pid: string; cid: string }) {
   if (!ch) return <Skeleton className="h-96 w-full max-w-5xl" />
 
   const { approved, total, review, drawing } = ch.progress
-  const step = ch.bible_status !== 'confirmed' ? 1 : !ch.sheet_id ? 2 : approved < total ? (review ? 4 : 3) : 5
+  // Characters that already have approved clips (made before design sheets existed) are past the design step.
+  const designed = (ch.bible_status === 'confirmed' && !!ch.sheet_id) || approved > 0
+  const step = !designed ? 1 : approved < total ? (review ? 3 : 2) : 4
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-4">
@@ -71,11 +73,11 @@ type SetupTab = 'bible' | 'sheet' | 'fill'
 // The three setup cards share one fixed-size slot, so switching never changes the layout. The tab follows the
 // current step automatically; the others stay mounted so unsaved typing in 设定 survives a switch.
 function SetupTabs({ pid, ch, step }: { pid: string; ch: CharacterDetail; step: number }) {
-  const forStep: SetupTab = step === 1 ? 'bible' : step === 2 ? 'sheet' : 'fill'
+  const forStep: SetupTab = step === 1 ? (ch.bible_status === 'confirmed' ? 'sheet' : 'bible') : 'fill'
   const [tab, setTab] = useState<SetupTab>(forStep)
   useEffect(() => setTab(forStep), [forStep])
-  const done = (t: SetupTab) => (t === 'bible' ? ch.bible_status === 'confirmed' : t === 'sheet' ? !!ch.sheet_id : step === 5)
-  const items: [SetupTab, string][] = [['bible', '① 设定'], ['sheet', '② 设定集'], ['fill', '③ 填满']]
+  const done = (t: SetupTab) => (t === 'bible' ? ch.bible_status === 'confirmed' : t === 'sheet' ? !!ch.sheet_id : step === 4)
+  const items: [SetupTab, string][] = [['bible', '文字设定'], ['sheet', '设定集'], ['fill', '填满']]
   return (
     <Tabs value={tab} onValueChange={v => setTab(v as SetupTab)} className="min-h-0">
       <TabsList className="w-full shrink-0">
@@ -90,7 +92,7 @@ function SetupTabs({ pid, ch, step }: { pid: string; ch: CharacterDetail; step: 
   )
 }
 
-const STEPS = ['确认设定', '定稿设定集', '填满资产', '审核', '导出']
+const STEPS = ['角色设定', '填满资产', '审核', '导出']
 
 function Steps({ step }: { step: number }) {
   return (
@@ -114,7 +116,7 @@ function Steps({ step }: { step: number }) {
   )
 }
 
-// --- ① bible ------------------------------------------------------------------------------------
+// --- ① design: bible ------------------------------------------------------------------------------------
 const lines = (v?: string[]) => (v ?? []).join('\n')
 const splitLines = (v: string) => v.split('\n').map(s => s.trim()).filter(Boolean)
 const paletteText = (v?: { name: string; hex: string }[]) => (v ?? []).map(c => `${c.name} ${c.hex}`.trim()).join('\n')
@@ -161,7 +163,7 @@ function BibleCard({ pid, ch }: { pid: string; ch: CharacterDetail }) {
   return (
     <Card className="min-h-0 flex-1">
       <CardHeader>
-        <CardTitle title="设定会写进每次生图的提示词（设定集和所有动作），让设计趋同。只需写想法，其余可由 Agent 补全。">① 角色设定</CardTitle>
+        <CardTitle title="设定会写进每次生图的提示词（设定集和所有动作），让设计趋同。只需写想法，其余可由 Agent 补全。">文字设定</CardTitle>
         <CardAction className="flex items-center gap-1">
           {dirty && <Badge variant="outline" className="text-warn">未保存</Badge>}
           {confirmed ? <Badge variant="secondary" className="bg-pass/15 text-pass">已确认</Badge> : <Badge variant="outline">草稿</Badge>}
@@ -218,7 +220,7 @@ function BibleCard({ pid, ch }: { pid: string; ch: CharacterDetail }) {
   )
 }
 
-// --- ② design sheet (§23) ---------------------------------------------------------------------------
+// --- ① design: sheet (§23) ---------------------------------------------------------------------------
 function SheetCard({ pid, ch }: { pid: string; ch: CharacterDetail }) {
   const m = useCharacterMutations(pid, ch.id)
   const [n, setN] = useState(2)
@@ -227,7 +229,7 @@ function SheetCard({ pid, ch }: { pid: string; ch: CharacterDetail }) {
   return (
     <Card className="min-h-0 flex-1">
       <CardHeader>
-        <CardTitle>② 设定集</CardTitle>
+        <CardTitle>设定集</CardTitle>
         <CardDescription>按设定生成三视图 + 3/4 视角 + 调色板的设定稿，选定一张后，所有动作都以它为参考。</CardDescription>
         <CardAction>{ch.sheet_id ? <Badge variant="secondary" className="bg-pass/15 text-pass">已定稿</Badge> : null}</CardAction>
       </CardHeader>
@@ -267,7 +269,7 @@ function SheetCard({ pid, ch }: { pid: string; ch: CharacterDetail }) {
   )
 }
 
-// --- ③ fill --------------------------------------------------------------------------------------
+// --- ② fill --------------------------------------------------------------------------------------
 function FillCard({ pid, ch }: { pid: string; ch: CharacterDetail }) {
   const m = useCharacterMutations(pid, ch.id)
   const [perCell, setPerCell] = useState(ch.draws_per_cell)
@@ -276,7 +278,7 @@ function FillCard({ pid, ch }: { pid: string; ch: CharacterDetail }) {
   return (
     <Card className="min-h-0 flex-1">
       <CardHeader>
-        <CardTitle>③ 一键填满</CardTitle>
+        <CardTitle>一键填满</CardTitle>
         <CardDescription>Agent 按模板逐格抽卡，Gate 自动筛掉不合格的，结果进入审核收件箱。已采用、待审或生成中的格子会跳过。</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-3 min-h-0 flex-1 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
@@ -295,12 +297,12 @@ function FillCard({ pid, ch }: { pid: string; ch: CharacterDetail }) {
         </p>
         {ch.progress.review > 0 && (
           <Button variant="secondary" render={<Link to="/p/$pid/review" params={{ pid }} />} nativeButton={false}>
-            <InboxIcon data-icon="inline-start" />④ 去审核（{ch.progress.review} 张）
+            <InboxIcon data-icon="inline-start" />去审核（{ch.progress.review} 张）
           </Button>
         )}
         {ch.progress.approved === ch.progress.total && ch.progress.total > 0 && (
           <Button render={<Link to="/p/$pid" params={{ pid }} hash="export" />} nativeButton={false}>
-            <UploadIcon data-icon="inline-start" />⑤ 导出到 Unity
+            <UploadIcon data-icon="inline-start" />导出到 Unity
           </Button>
         )}
       </CardContent>
