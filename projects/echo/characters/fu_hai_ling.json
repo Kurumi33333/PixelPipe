@@ -1,0 +1,53 @@
+{
+  "id": "fu_hai_ling",
+  "name": "浮海灵",
+  "template": "flying_creature",
+  "asset_class": "flying",
+  "animation_set": "creature_basic",
+  "idea": "内含微弱星光回响、漂浮于空中的水母状生物。",
+  "description": "A floating jellyfish-like spirit with a translucent blue-violet bell and long drifting tentacles, rendered in cute semi-chibi pixel art with crisp edges and a dark outline.",
+  "key_features": [
+    "Blue-violet translucent bell-shaped canopy",
+    "Faint star-like lights visible inside the canopy",
+    "Long, gently flowing tentacles",
+    "A calm, buoyant silhouette"
+  ],
+  "forbidden": [
+    "No clothing or carried lantern",
+    "No extra bells, wings, or faces",
+    "No extra characters, text, or symbols"
+  ],
+  "proportions": "A broad rounded canopy above a smaller inner body, with long tentacles trailing well below it.",
+  "outfit": [],
+  "accessories": [],
+  "palette": [
+    {
+      "name": "Canopy Blue Violet",
+      "hex": "#7777C8"
+    },
+    {
+      "name": "Canopy Highlight",
+      "hex": "#A5A8E7"
+    },
+    {
+      "name": "Canopy Shadow",
+      "hex": "#4B4F91"
+    },
+    {
+      "name": "Tentacle Lavender",
+      "hex": "#9B91D0"
+    },
+    {
+      "name": "Star Light",
+      "hex": "#F6E9B8"
+    },
+    {
+      "name": "Cool Glow",
+      "hex": "#B8E8F0"
+    },
+    {
+      "name": "Dark Outline",
+      "hex": "#302D49"
+    }
+  ]
+}

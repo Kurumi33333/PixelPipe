@@ -1,0 +1,57 @@
+{
+  "id": "yi_ji_shou_wei",
+  "name": "遗迹守卫",
+  "template": "large_creature",
+  "asset_class": "creature_large",
+  "animation_set": "creature_basic",
+  "idea": "由灰色石块与金属构成、身上带蓝色回响纹路和苔藓的古代设施构造体。",
+  "description": "A monumental humanoid construct of gray stone and metal marked with glowing blue echo lines and moss, rendered in semi-chibi pixel art with crisp edges and a dark outline.",
+  "key_features": [
+    "Humanoid giant formed from gray stone blocks and metal",
+    "Glowing blue echo patterns across the body",
+    "Patches of green moss on stone surfaces",
+    "Ancient, heavy silhouette with broad shoulders"
+  ],
+  "forbidden": [
+    "No clothing, weapons, or carried props",
+    "No extra heads, limbs, or glowing eyes",
+    "No extra characters, text, or symbols"
+  ],
+  "proportions": "A broad-shouldered giant with a blocky torso, thick limbs, and a head smaller than its upper body.",
+  "outfit": [],
+  "accessories": [],
+  "palette": [
+    {
+      "name": "Stone Gray",
+      "hex": "#85888A"
+    },
+    {
+      "name": "Stone Highlight",
+      "hex": "#B2B3AE"
+    },
+    {
+      "name": "Stone Shadow",
+      "hex": "#555B62"
+    },
+    {
+      "name": "Aged Metal",
+      "hex": "#6D747B"
+    },
+    {
+      "name": "Echo Blue",
+      "hex": "#4EA9D8"
+    },
+    {
+      "name": "Echo Glow",
+      "hex": "#9AE6F2"
+    },
+    {
+      "name": "Moss Green",
+      "hex": "#5D8057"
+    },
+    {
+      "name": "Dark Outline",
+      "hex": "#282B34"
+    }
+  ]
+}

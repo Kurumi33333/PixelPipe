@@ -1,0 +1,53 @@
+{
+  "id": "yan_ke_gui",
+  "name": "岩壳龟",
+  "template": "medium_creature",
+  "asset_class": "creature_medium",
+  "animation_set": "creature_basic",
+  "idea": "背负岩石、苔藓与小花的长寿生物，擅长防御、负重和采集。",
+  "description": "A sturdy, long-lived turtle carrying a gray rocky shell covered in moss and small flowers, rendered in cute semi-chibi pixel art with crisp edges and a dark outline.",
+  "key_features": [
+    "Gray head and sturdy gray limbs",
+    "Heavy back shell made of uneven gray rocks",
+    "Green moss and small flowers growing over the shell",
+    "Low, grounded stance"
+  ],
+  "forbidden": [
+    "No clothing, harness, or carried tools",
+    "No extra heads, shells, or limbs",
+    "No extra characters, text, or symbols"
+  ],
+  "proportions": "Low and broad, with a compact head, short sturdy legs, and a large domed shell that dominates the body.",
+  "outfit": [],
+  "accessories": [],
+  "palette": [
+    {
+      "name": "Rock Gray",
+      "hex": "#858982"
+    },
+    {
+      "name": "Stone Highlight",
+      "hex": "#B0B1A5"
+    },
+    {
+      "name": "Stone Shadow",
+      "hex": "#5C625F"
+    },
+    {
+      "name": "Moss Green",
+      "hex": "#56845B"
+    },
+    {
+      "name": "Flower Cream",
+      "hex": "#F0DCA9"
+    },
+    {
+      "name": "Flower Orange",
+      "hex": "#D88A4C"
+    },
+    {
+      "name": "Dark Outline",
+      "hex": "#302D39"
+    }
+  ]
+}

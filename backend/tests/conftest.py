@@ -22,7 +22,7 @@ os.environ["PIXELPIPE_DISABLE_GENERATION"] = "1"  # tests must stub generation.g
 def _make_project(pid: str) -> Path:
     root = _TMP / pid
     root.mkdir()
-    shutil.copy(REPO / "projects" / "echo" / "project.json", root / "project.json")
+    shutil.copy(FIXTURES / "project.json", root / "project.json")
     (root / "characters").mkdir()
     shutil.copy(FIXTURES / "adventurer.json", root / "characters" / "adventurer.json")
     cfg = json.loads((root / "project.json").read_text(encoding="utf-8"))

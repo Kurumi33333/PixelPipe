@@ -1,0 +1,51 @@
+{
+  "id": "ling_wei_tu",
+  "name": "铃尾兔",
+  "template": "small_creature",
+  "asset_class": "creature_small",
+  "animation_set": "creature_basic",
+  "idea": "耳朵末端和尾部带着铃铛、警觉而善奔跑的兔子。",
+  "description": "An alert, quick-footed rabbit with long pink-orange ears and bright golden bells, rendered in cute semi-chibi pixel art with crisp edges and a dark outline.",
+  "key_features": [
+    "Pale blue-gray body with a white chest and belly",
+    "Long pink-orange ears",
+    "Small golden bells hanging from both ear tips",
+    "One golden bell centered at the tail tip"
+  ],
+  "forbidden": [
+    "No clothing, ribbons, or carried props",
+    "No extra ears, tails, or bells beyond the described three",
+    "No extra characters, text, or symbols"
+  ],
+  "proportions": "Large rounded head, compact body, long upright ears, powerful hind legs, and small forepaws.",
+  "outfit": [],
+  "accessories": [
+    "Small golden bells at both ear tips and one at the centered tail tip"
+  ],
+  "palette": [
+    {
+      "name": "Blue Gray",
+      "hex": "#A9BBC7"
+    },
+    {
+      "name": "Cool Gray Shadow",
+      "hex": "#778E9C"
+    },
+    {
+      "name": "Soft White",
+      "hex": "#F1EEE4"
+    },
+    {
+      "name": "Pink Orange",
+      "hex": "#E98E82"
+    },
+    {
+      "name": "Bell Gold",
+      "hex": "#E7B64D"
+    },
+    {
+      "name": "Dark Outline",
+      "hex": "#302D39"
+    }
+  ]
+}

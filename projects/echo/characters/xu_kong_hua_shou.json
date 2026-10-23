@@ -1,0 +1,53 @@
+{
+  "id": "xu_kong_hua_shou",
+  "name": "虚空花兽",
+  "template": "large_creature",
+  "asset_class": "creature_large",
+  "animation_set": "creature_basic",
+  "idea": "深层回响中如花般绽放、会散播致幻孢子的异形。",
+  "description": "A towering void creature shaped like a purple and magenta bloom with a luminous eye-like center, rendered in eerie but cute semi-chibi pixel art with crisp edges and a dark outline.",
+  "key_features": [
+    "Huge layered purple and magenta flower body",
+    "One glowing eye-shaped flower center",
+    "Distinct broad petals radiating around the center",
+    "A light scatter of spores around the bloom"
+  ],
+  "forbidden": [
+    "No humanoid body or clothing",
+    "No extra eyes or additional faces",
+    "No gore, extra characters, text, or symbols"
+  ],
+  "proportions": "A broad flower mass several times wider than its compact base, with large petals surrounding a dominant central bloom.",
+  "outfit": [],
+  "accessories": [],
+  "palette": [
+    {
+      "name": "Deep Purple Petal",
+      "hex": "#583B83"
+    },
+    {
+      "name": "Violet Petal",
+      "hex": "#8652B2"
+    },
+    {
+      "name": "Magenta",
+      "hex": "#D447A4"
+    },
+    {
+      "name": "Petal Pink Highlight",
+      "hex": "#EF78C1"
+    },
+    {
+      "name": "Eye Glow",
+      "hex": "#F2D78E"
+    },
+    {
+      "name": "Spore Lavender",
+      "hex": "#B99AD6"
+    },
+    {
+      "name": "Dark Outline",
+      "hex": "#292238"
+    }
+  ]
+}

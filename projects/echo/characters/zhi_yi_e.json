@@ -1,0 +1,49 @@
+{
+  "id": "zhi_yi_e",
+  "name": "纸翼蛾",
+  "template": "flying_creature",
+  "asset_class": "flying",
+  "animation_set": "creature_basic",
+  "idea": "翅膀带橙色涡纹、会被灯火与回响吸引的飞蛾。",
+  "description": "A small night moth with delicate cream wings and orange swirls around a deep-blue body, rendered in cute semi-chibi pixel art with crisp edges and a dark outline.",
+  "key_features": [
+    "Thin, paper-like cream wings",
+    "Orange spiral markings on both wings",
+    "Deep-blue body",
+    "Compact moth silhouette with paired antennae"
+  ],
+  "forbidden": [
+    "No clothing or carried lantern",
+    "No extra wings or additional eyes",
+    "No extra characters, text, or symbols"
+  ],
+  "proportions": "Small compact body with broad wings about twice its body width and short paired antennae.",
+  "outfit": [],
+  "accessories": [],
+  "palette": [
+    {
+      "name": "Cream Wing",
+      "hex": "#F2E4C5"
+    },
+    {
+      "name": "Wing Shadow",
+      "hex": "#D4C5A6"
+    },
+    {
+      "name": "Swirl Orange",
+      "hex": "#D9864A"
+    },
+    {
+      "name": "Deep Blue",
+      "hex": "#2D4161"
+    },
+    {
+      "name": "Warm Wing Highlight",
+      "hex": "#FFF1D6"
+    },
+    {
+      "name": "Dark Outline",
+      "hex": "#29283B"
+    }
+  ]
+}

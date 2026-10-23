@@ -1,0 +1,53 @@
+{
+  "id": "hui_xiang_ju_yan",
+  "name": "回响巨眼",
+  "template": "flying_creature",
+  "asset_class": "flying",
+  "animation_set": "creature_basic",
+  "idea": "漂浮于空中、眼中映照其他世界景象的巨型生物。",
+  "description": "A huge floating purple eye surrounded by dark stones, its gaze reflecting another world, rendered in eerie semi-chibi pixel art with crisp edges and a dark outline.",
+  "key_features": [
+    "One enormous glowing purple eyeball",
+    "The iris reflects a tiny, alien landscape",
+    "Dark stone fragments orbit around the eye",
+    "Floating silhouette with no visible body"
+  ],
+  "forbidden": [
+    "No humanoid body or clothing",
+    "No extra eyes or faces",
+    "No gore, extra characters, text, or symbols"
+  ],
+  "proportions": "A single oversized spherical eye dominates the form, with several smaller stone fragments orbiting around it.",
+  "outfit": [],
+  "accessories": [],
+  "palette": [
+    {
+      "name": "Eye Violet",
+      "hex": "#9868D0"
+    },
+    {
+      "name": "Eye Purple Shadow",
+      "hex": "#573B91"
+    },
+    {
+      "name": "Iris Glow",
+      "hex": "#C9A4F0"
+    },
+    {
+      "name": "Iris Highlight",
+      "hex": "#F2D9FF"
+    },
+    {
+      "name": "Orbit Stone",
+      "hex": "#49444F"
+    },
+    {
+      "name": "Stone Highlight",
+      "hex": "#77717E"
+    },
+    {
+      "name": "Dark Outline",
+      "hex": "#282334"
+    }
+  ]
+}

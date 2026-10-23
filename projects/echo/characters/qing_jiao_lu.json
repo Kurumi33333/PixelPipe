@@ -1,0 +1,53 @@
+{
+  "id": "qing_jiao_lu",
+  "name": "青角鹿",
+  "template": "medium_creature",
+  "asset_class": "creature_medium",
+  "animation_set": "creature_basic",
+  "idea": "月夜出现、拥有发光蓝色树枝状鹿角并象征希望与指引的鹿。",
+  "description": "A gentle golden-brown deer with glowing branch-like blue antlers and white spots, rendered in cute semi-chibi pixel art with crisp edges and a dark outline.",
+  "key_features": [
+    "Branching blue antlers with a soft glow",
+    "Golden-brown coat",
+    "White spots along the back and flanks",
+    "White chest and belly"
+  ],
+  "forbidden": [
+    "No clothing, saddle, or carried props",
+    "No extra antlers, horns, or limbs",
+    "No extra characters, text, or symbols"
+  ],
+  "proportions": "Slender deer body with long graceful legs, a small head, and antlers wider than the head.",
+  "outfit": [],
+  "accessories": [],
+  "palette": [
+    {
+      "name": "Golden Brown",
+      "hex": "#B77C3F"
+    },
+    {
+      "name": "Warm Coat Highlight",
+      "hex": "#D9A75B"
+    },
+    {
+      "name": "White",
+      "hex": "#F3EBDD"
+    },
+    {
+      "name": "Antler Blue",
+      "hex": "#69BCE0"
+    },
+    {
+      "name": "Glow Pale Blue",
+      "hex": "#B6ECF4"
+    },
+    {
+      "name": "Hoof Brown",
+      "hex": "#654735"
+    },
+    {
+      "name": "Dark Outline",
+      "hex": "#302D39"
+    }
+  ]
+}

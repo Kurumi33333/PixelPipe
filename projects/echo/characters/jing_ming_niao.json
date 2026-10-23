@@ -1,0 +1,53 @@
+{
+  "id": "jing_ming_niao",
+  "name": "晶鸣鸟",
+  "template": "flying_creature",
+  "asset_class": "flying",
+  "animation_set": "creature_basic",
+  "idea": "体内有共鸣水晶、鸣叫时会引发微弱回响的鸟。",
+  "description": "A small bird with blue-violet crystal wings and a faintly resonant crystal within its body, rendered in cute semi-chibi pixel art with crisp edges and a dark outline.",
+  "key_features": [
+    "Blue-violet crystal-feather wings",
+    "A visible resonant crystal set within the chest",
+    "Small streamlined bird body",
+    "Faceted wing surfaces that catch light"
+  ],
+  "forbidden": [
+    "No clothing or carried objects",
+    "No extra wings, beaks, or crystals outside the described body",
+    "No extra characters, text, or symbols"
+  ],
+  "proportions": "Compact bird body with a small rounded head, short tail, and wings broad enough to frame the body in flight.",
+  "outfit": [],
+  "accessories": [],
+  "palette": [
+    {
+      "name": "Crystal Blue",
+      "hex": "#5A8CCB"
+    },
+    {
+      "name": "Crystal Violet",
+      "hex": "#8477C9"
+    },
+    {
+      "name": "Crystal Highlight",
+      "hex": "#B8DDF1"
+    },
+    {
+      "name": "Body Blue Gray",
+      "hex": "#8298B2"
+    },
+    {
+      "name": "Resonance Light",
+      "hex": "#D4F0F0"
+    },
+    {
+      "name": "Beak Warm Gray",
+      "hex": "#B5A58B"
+    },
+    {
+      "name": "Dark Outline",
+      "hex": "#29283D"
+    }
+  ]
+}

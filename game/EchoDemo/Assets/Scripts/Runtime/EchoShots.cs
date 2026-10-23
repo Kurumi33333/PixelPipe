@@ -1,0 +1,36 @@
+using System.Collections;
+using System.IO;
+using UnityEngine;
+
+namespace EchoDemo
+{
+    /// <summary>Headless proof run: `Echo.exe -screen-width 1920 -screen-height 1080 -shots <dir>` walks the player to a few
+    /// spots, saves a screenshot at each and quits. Without the flag the component does nothing.</summary>
+    public class EchoShots : MonoBehaviour
+    {
+        IEnumerator Start()
+        {
+            var args = System.Environment.GetCommandLineArgs();
+            int i = System.Array.IndexOf(args, "-shots");
+            if (i < 0 || i + 1 >= args.Length) yield break;
+            var dir = args[i + 1]; Directory.CreateDirectory(dir);
+            var player = FindFirstObjectByType<EchoPlayer>(); var cam = Camera.main.GetComponent<EchoCamera>();
+            var spots = new (string, Vector3)[] { ("plaza", new Vector3(0, 0, -4)), ("village", new Vector3(-9, 0, 5)), ("ruins", new Vector3(22, 0, -9)), ("pond", new Vector3(12, 0, -12)) };
+            player.autoWalk = true;
+            foreach (var (name, pos) in spots)
+            {
+                player.transform.position = pos; cam.follow = 100;
+                yield return new WaitForSeconds(0.6f);
+                cam.follow = 5;
+                for (int k = 0; k < 2; k++)
+                {
+                    yield return new WaitForSeconds(0.9f);
+                    yield return new WaitForEndOfFrame();
+                    ScreenCapture.CaptureScreenshot(Path.Combine(dir, $"{name}_{k}.png"));
+                }
+            }
+            yield return new WaitForSeconds(0.5f);
+            Application.Quit();
+        }
+    }
+}
