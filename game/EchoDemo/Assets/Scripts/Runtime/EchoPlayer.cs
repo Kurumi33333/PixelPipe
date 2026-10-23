@@ -24,7 +24,7 @@ namespace EchoDemo
                 facing = Mathf.Abs(d.x) > Mathf.Abs(d.y) ? (d.x > 0 ? "e" : "w") : (d.y > 0 ? "n" : "s");
                 var p = transform.position + new Vector3(d.x, 0, d.y) * ((run ? runSpeed : walkSpeed) * Time.deltaTime);
                 p.x = Mathf.Clamp(p.x, -bounds.x, bounds.x); p.z = Mathf.Clamp(p.z, -14f, bounds.y);
-                transform.position = p;
+                if (EchoTerrain.CanStep(transform.position, p)) { p.y = EchoTerrain.Height(p.x, p.z); transform.position = p; }
             }
             Play((d.sqrMagnitude > 0.01f ? (run ? "run_" : "walk_") : "idle_") + facing);
         }

@@ -50,7 +50,7 @@ namespace EchoDemo.Editor
                 ti.wrapMode = TextureWrapMode.Repeat; ti.textureCompression = TextureImporterCompression.Uncompressed; ti.npotScale = TextureImporterNPOTScale.None;
                 ti.SaveAndReimport();
             }
-            Mats.Clear(); Cache.Clear();
+            Mats.Clear(); Cache.Clear(); decorRng = new System.Random(5);
             foreach (Cls k in System.Enum.GetValues(typeof(Cls))) Mats[k] = MakeMat(k);
             Interior = new Material(Shader.Find("Echo/PixelTriplanar")); Interior.SetColor("_Color", new Color32(34, 26, 30, 255));
             AssetDatabase.CreateAsset(Interior, $"{OutDir}/mat_interior.mat");
@@ -121,6 +121,8 @@ namespace EchoDemo.Editor
         }
 
         /// <summary>Place a kit piece; it is rotated so that its outward side (the side its geometry sits on) faces `outward`.</summary>
+        static Dictionary<Cls, Cls> Remap;   // material class swap for the building being assembled (e.g. plaster -> stone)
+
         static GameObject Place(Transform parent, string piece, Vector3 localPos, Vector3 outward, float scale = S, Cls? overrideAll = null)
         {
             var (mesh, mats) = Piece(piece);
@@ -132,7 +134,8 @@ namespace EchoDemo.Editor
             g.transform.localPosition = localPos; g.transform.localScale = Vector3.one * scale;
             g.AddComponent<MeshFilter>().sharedMesh = mesh;
             var r = g.AddComponent<MeshRenderer>();
-            r.sharedMaterials = overrideAll.HasValue ? Enumerable.Repeat(Mats[overrideAll.Value], mats.Length).ToArray() : mats;
+            r.sharedMaterials = overrideAll.HasValue ? Enumerable.Repeat(Mats[overrideAll.Value], mats.Length).ToArray()
+                : Remap == null ? mats : mats.Select(m => Remap.Where(kv => Mats[kv.Key] == m).Select(kv => Mats[kv.Value]).FirstOrDefault() ?? m).ToArray();
             return g;
         }
 
@@ -140,7 +143,7 @@ namespace EchoDemo.Editor
         public class House
         {
             public string name = "house"; public float x, z; public int w = 2, d = 1, storeys = 1, door = 0;
-            public bool timberUpper, chimney = true, gableFront; public Cls roof = Cls.RoofRed;   // gableFront: turned 90 deg, gable + door face the camera
+            public bool timberUpper, chimney = true, gableFront, stone, inn; public Cls roof = Cls.RoofRed;   // stone: plaster walls become cut stone   // gableFront: turned 90 deg, gable + door face the camera
         }
 
         public static GameObject Build(Transform parent, House h)
@@ -148,7 +151,8 @@ namespace EchoDemo.Editor
             float W = h.w * S, D = h.d * S;
             // pivot at the footprint centre; its front edge sits at z = h.z whichever way the house is turned
             var pivot = new GameObject(h.name).transform; pivot.SetParent(parent, false);
-            pivot.position = new Vector3(h.x, 0, h.z + (h.gableFront ? W : D) / 2f);
+            pivot.position = new Vector3(h.x, EchoDemo.EchoTerrain.Plateau(h.x, h.z + 0.5f), h.z + (h.gableFront ? W : D) / 2f);
+            Remap = h.stone ? new Dictionary<Cls, Cls> { [Cls.Plaster] = Cls.Stone } : null;
             pivot.rotation = Quaternion.Euler(0, h.gableFront ? -90 : 0, 0);
             var root = new GameObject("house").transform; root.SetParent(pivot, false);
             root.localPosition = new Vector3(-W / 2f, 0, -D / 2f);   // origin = front-left corner, front (eave side) faces local -z
@@ -161,6 +165,7 @@ namespace EchoDemo.Editor
                     float cx = (i + 0.5f) * S;
                     string front = st == 0 && i == h.door ? wall + "-door" : wall + "-window-shutters";
                     Place(root, front, new Vector3(cx, y, S / 2f), Vector3.back);
+                    if (!h.gableFront) Decor(root, h, new Vector3(cx, y, S / 2f), Vector3.back, st, front.EndsWith("-door"), i == 0 || i == h.w - 1);
                     Place(root, wall + (i % 2 == 0 ? "-window-small" : ""), new Vector3(cx, y, D - S / 2f), Vector3.forward);
                 }
                 for (int j = 0; j < h.d; j++)
@@ -168,18 +173,20 @@ namespace EchoDemo.Editor
                     float cz = (j + 0.5f) * S;
                     string left = h.gableFront && st == 0 && j == h.d / 2 ? wall + "-door" : wall + (h.gableFront || (h.d > 1 && j == 0) ? "-window-shutters" : "");
                     Place(root, left, new Vector3(S / 2f, y, cz), Vector3.left);
+                    if (h.gableFront) Decor(root, h, new Vector3(S / 2f, y, cz), Vector3.left, st, left.EndsWith("-door"), j == 0 || j == h.d - 1);
                     Place(root, wall + (j == h.d - 1 ? "-window-small" : ""), new Vector3(W - S / 2f, y, cz), Vector3.right);
                 }
             }
             // dark interior so window and door openings read as rooms, not as holes to the other side
-            var inside = GameObject.CreatePrimitive(PrimitiveType.Cube); inside.name = "interior"; Object.DestroyImmediate(inside.GetComponent<Collider>());
+            var inside = GameObject.CreatePrimitive(PrimitiveType.Cube); inside.name = "interior";   // its box collider blocks walkers
             inside.transform.SetParent(root, false); inside.transform.localPosition = new Vector3(W / 2f, h.storeys * S / 2f, D / 2f);
             inside.transform.localScale = new Vector3(W - 0.9f, h.storeys * S - 0.05f, D - 0.9f);
             inside.GetComponent<MeshRenderer>().sharedMaterial = Interior;
             float top = h.storeys * S, rise = D / 2f * 0.95f;
-            Roof(root, W, D, top, rise, h.roof, h.timberUpper ? Cls.Timber : Cls.Plaster);
-            if (h.chimney) Place(root, "chimney", new Vector3(W * 0.72f, top + rise * 0.35f, D * 0.7f), Vector3.zero, S * 0.75f);
+            Roof(root, W, D, top, rise, h.roof, h.stone ? Cls.Stone : h.timberUpper ? Cls.Timber : Cls.Plaster);
+            if (h.chimney) Place(root, "chimney", new Vector3(W * 0.72f, top + rise * (1f - Mathf.Abs(0.7f * D - D / 2f) / (D / 2f)) - 0.4f, D * 0.7f), Vector3.zero, S * 0.75f);   // base just under the back slope
             foreach (var r in root.GetComponentsInChildren<MeshRenderer>()) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+            Remap = null;
             return pivot.gameObject;
         }
 
@@ -220,15 +227,195 @@ namespace EchoDemo.Editor
             return root.gameObject;
         }
 
+        // ---------------------------------------------------------------- wall decals
+        public static Material SpriteMat;   // Echo/SpriteLit, set by the scene builder
+        static System.Random decorRng = new System.Random(5);
+
+        /// <summary>A flat pixel-art decal (Props/decal_*.png, 1:1 density) flush on a wall, bottom-centre at `pos` (root-local).</summary>
+        static void Decal(Transform root, string name, Vector3 pos, Vector3 outward)
+        {
+            var sp = AssetDatabase.LoadAssetAtPath<Sprite>($"Assets/Echo/Props/{name}.png");
+            if (!sp) { Debug.LogWarning("[Echo3D] missing decal " + name); return; }
+            var g = new GameObject(name); g.transform.SetParent(root, false);
+            g.transform.localPosition = pos + outward * 0.07f;
+            g.transform.localRotation = Quaternion.LookRotation(-outward);
+            g.transform.localScale = Vector3.one * (sp.pixelsPerUnit / 32f);
+            var r = g.AddComponent<SpriteRenderer>(); r.sprite = sp; r.sharedMaterial = SpriteMat;
+        }
+
+        /// <summary>Dress one camera-facing wall slot: flower boxes under windows, a lantern (or the inn sign) by the door,
+        /// ivy on end walls. `slot` is the wall piece's cell centre; the wall face is S/2 out along `outward`.</summary>
+        static void Decor(Transform root, House h, Vector3 slot, Vector3 outward, int storey, bool door, bool end)
+        {
+            if (h.stone) return;   // castle keep: dressed by Castle() instead
+            var face = slot + outward * (S / 2f); var along = Vector3.Cross(Vector3.up, outward).normalized;
+            if (door)
+            {
+                if (h.inn) Decal(root, "decal_sign_inn", face + along * 1.55f + Vector3.up * 1.9f, outward);
+                else if (decorRng.NextDouble() < 0.7) Decal(root, "decal_wall_lantern", face + along * 1.45f + Vector3.up * 2.1f, outward);
+            }
+            else if (decorRng.NextDouble() < (storey == 0 ? 0.75 : 0.45))
+                Decal(root, "decal_flowerbox", face + Vector3.up * 0.95f, outward);   // just under the window sill
+            if (end && storey == 0 && decorRng.NextDouble() < 0.45)
+                Decal(root, "decal_ivy", face + along * (decorRng.NextDouble() < 0.5 ? -1.45f : 1.45f) + Vector3.up * 0.55f, outward);   // hangs from just under the eave
+        }
+
+        // ---------------------------------------------------------------- terrain, stairs, castle
+        static Material Grass, Tread;
+
+        /// <summary>Box mesh (no bottom): submesh 0 = top, submesh 1 = sides. Faces wind so their normal points outward.</summary>
+        static Mesh BoxMesh(Vector3 lo, Vector3 hi)
+        {
+            var v = new List<Vector3>(); var top = new List<int>(); var side = new List<int>();
+            void Q(List<int> t, Vector3 a, Vector3 b, Vector3 c, Vector3 d) { int i = v.Count; v.AddRange(new[] { a, b, c, d }); t.AddRange(new[] { i, i + 1, i + 2, i, i + 2, i + 3 }); }
+            float x0 = lo.x, y0 = lo.y, z0 = lo.z, x1 = hi.x, y1 = hi.y, z1 = hi.z;
+            Q(top, new Vector3(x0, y1, z0), new Vector3(x0, y1, z1), new Vector3(x1, y1, z1), new Vector3(x1, y1, z0));
+            Q(side, new Vector3(x0, y0, z0), new Vector3(x0, y1, z0), new Vector3(x1, y1, z0), new Vector3(x1, y0, z0));
+            Q(side, new Vector3(x1, y0, z1), new Vector3(x1, y1, z1), new Vector3(x0, y1, z1), new Vector3(x0, y0, z1));
+            Q(side, new Vector3(x0, y0, z1), new Vector3(x0, y1, z1), new Vector3(x0, y1, z0), new Vector3(x0, y0, z0));
+            Q(side, new Vector3(x1, y0, z0), new Vector3(x1, y1, z0), new Vector3(x1, y1, z1), new Vector3(x1, y0, z1));
+            var m = new Mesh(); m.SetVertices(v); m.subMeshCount = 2; m.SetTriangles(top, 0); m.SetTriangles(side, 1);
+            m.RecalculateNormals(); m.RecalculateBounds(); return m;
+        }
+
+        static GameObject Box(Transform parent, string name, Vector3 lo, Vector3 hi, Material topMat, Material sideMat, bool collide = false)
+        {
+            var g = new GameObject(name); g.transform.SetParent(parent, false);
+            var m = BoxMesh(lo, hi); AssetDatabase.CreateAsset(m, AssetDatabase.GenerateUniqueAssetPath($"{OutDir}/box.asset"));
+            g.AddComponent<MeshFilter>().sharedMesh = m; g.AddComponent<MeshRenderer>().sharedMaterials = new[] { topMat, sideMat };
+            if (collide) { var c = g.AddComponent<BoxCollider>(); c.center = (lo + hi) / 2f; c.size = hi - lo; }
+            return g;
+        }
+
+        /// <summary>Terraces (grass top, stone retaining wall with a ledge) and stepped stone stairs, from EchoTerrain.</summary>
+        public static void Terrain(Transform parent)
+        {
+            var root = new GameObject("Terrain3D").transform; root.SetParent(parent, false);
+            root.gameObject.AddComponent<EchoDemo.EchoTerrainActive>();
+            Grass = new Material(Shader.Find("Echo/PixelTriplanar"));
+            Grass.SetTexture("_MainTex", AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Echo/Props/tile_grass.png")); Grass.SetFloat("_Wrap", 0.45f);
+            AssetDatabase.CreateAsset(Grass, $"{OutDir}/mat_grass.mat");
+            var stone = Mats[Cls.Stone];
+            Tread = new Material(Shader.Find("Echo/PixelTriplanar"));
+            Tread.SetTexture("_MainTex", AssetDatabase.LoadAssetAtPath<Texture2D>($"{MatTexDir}/cobble.png")); Tread.SetFloat("_Wrap", 0.45f);
+            AssetDatabase.CreateAsset(Tread, $"{OutDir}/mat_tread.mat");
+            float h1 = EchoDemo.EchoTerrain.T1H, h2 = EchoDemo.EchoTerrain.T2H, z1 = EchoDemo.EchoTerrain.T1Z, z2 = EchoDemo.EchoTerrain.T2Z, x2 = EchoDemo.EchoTerrain.T2X;
+            Box(root, "terrace1", new Vector3(-80, -0.5f, z1), new Vector3(80, h1, 80), Grass, stone);
+            Box(root, "terrace2", new Vector3(-x2, h1 - 0.5f, z2), new Vector3(x2, h2, 80), Grass, stone);
+            Box(root, "ledge1", new Vector3(-80, h1 - 0.02f, z1 - 0.18f), new Vector3(80, h1 + 0.14f, z1 + 0.3f), stone, stone);
+            Box(root, "ledge2", new Vector3(-x2 - 0.18f, h2 - 0.02f, z2 - 0.18f), new Vector3(x2 + 0.18f, h2 + 0.14f, z2 + 0.3f), stone, stone);
+            int n = EchoDemo.EchoTerrain.Steps;
+            foreach (var st in EchoDemo.EchoTerrain.Stairs)
+            {
+                float dz = (st.z1 - st.z0) / n, dh = (st.h1 - st.h0) / n;
+                for (int i = 0; i < n; i++)
+                    Box(root, "step", new Vector3(st.x0, st.h0 - 0.3f, st.z0 + i * dz), new Vector3(st.x1, st.h0 + (i + 1) * dh, st.z1 + 0.3f), Tread, stone);
+                // low cheek walls on both sides of the flight
+                foreach (var cx in new[] { st.x0 - 0.35f, st.x1 })
+                    Box(root, "cheek", new Vector3(cx, st.h0 - 0.3f, st.z0), new Vector3(cx + 0.35f, st.h1 + 0.25f, st.z1 + 0.3f), stone, stone);
+            }
+            foreach (var r in root.GetComponentsInChildren<MeshRenderer>()) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+        }
+
+        static Mesh PrismMesh(int sides, float r, float h, bool cone)
+        {
+            var v = new List<Vector3>(); var t = new List<int>();
+            for (int i = 0; i < sides; i++)
+            {
+                float a0 = i * Mathf.PI * 2 / sides, a1 = (i + 1) * Mathf.PI * 2 / sides;
+                var p0 = new Vector3(Mathf.Cos(a0) * r, 0, Mathf.Sin(a0) * r); var p1 = new Vector3(Mathf.Cos(a1) * r, 0, Mathf.Sin(a1) * r);
+                int k = v.Count;
+                if (cone) { v.AddRange(new[] { p0, new Vector3(0, h, 0), p1 }); t.AddRange(new[] { k, k + 1, k + 2 }); }
+                else { v.AddRange(new[] { p0, p0 + Vector3.up * h, p1 + Vector3.up * h, p1 }); t.AddRange(new[] { k, k + 1, k + 2, k, k + 2, k + 3 }); }
+            }
+            if (!cone)
+            {
+                for (int i = 0; i < sides; i++)
+                {
+                    float a0 = i * Mathf.PI * 2 / sides, a1 = (i + 1) * Mathf.PI * 2 / sides;
+                    int k = v.Count; v.Add(new Vector3(Mathf.Cos(a0) * r, h, Mathf.Sin(a0) * r)); v.Add(new Vector3(0, h, 0)); v.Add(new Vector3(Mathf.Cos(a1) * r, h, Mathf.Sin(a1) * r));
+                    t.AddRange(new[] { k, k + 1, k + 2 });
+                }
+            }
+            var m = new Mesh(); m.SetVertices(v); m.SetTriangles(t, 0); m.RecalculateNormals(); m.RecalculateBounds();
+            AssetDatabase.CreateAsset(m, AssetDatabase.GenerateUniqueAssetPath($"{OutDir}/prism.asset"));
+            return m;
+        }
+
+        static GameObject MeshObj(Transform parent, string name, Mesh m, Material mat, Vector3 pos)
+        {
+            var g = new GameObject(name); g.transform.SetParent(parent, false); g.transform.localPosition = pos;
+            g.AddComponent<MeshFilter>().sharedMesh = m; g.AddComponent<MeshRenderer>().sharedMaterial = mat;
+            return g;
+        }
+
+        static void Merlons(Transform parent, Vector3 from, Vector3 to, float y, Material mat)
+        {
+            float len = Vector3.Distance(from, to); int n = Mathf.Max(1, Mathf.FloorToInt(len / 1.6f));
+            var dir = (to - from).normalized; var side = Vector3.Cross(Vector3.up, dir) * 0.45f;
+            for (int i = 0; i <= n; i++)
+            {
+                var c = from + dir * (len * i / n);
+                var a = c - dir * 0.4f - side; var b = c + dir * 0.4f + side;
+                Box(parent, "merlon", new Vector3(Mathf.Min(a.x, b.x), y, Mathf.Min(a.z, b.z)), new Vector3(Mathf.Max(a.x, b.x), y + 0.8f, Mathf.Max(a.z, b.z)), mat, mat);
+            }
+        }
+
+        static void Tower(Transform parent, float x, float z, float y, float r, float h)
+        {
+            var stone = Mats[Cls.Stone];
+            var body = MeshObj(parent, "tower", PrismMesh(10, r, h, false), stone, new Vector3(x, y, z));
+            var col = body.AddComponent<CapsuleCollider>(); col.radius = r; col.height = h; col.center = new Vector3(0, h / 2, 0);
+            MeshObj(parent, "tower_roof", PrismMesh(10, r + 0.5f, h * 0.55f, true), Mats[Cls.RoofSlate], new Vector3(x, y + h, z));
+            // arrow slits: dark recessed strips on the camera side
+            for (int i = 0; i < 2; i++)
+                Box(parent, "slit", new Vector3(x - 0.18f, y + h * (0.35f + i * 0.3f), z - r - 0.02f), new Vector3(x + 0.18f, y + h * (0.35f + i * 0.3f) + 1.0f, z - r + 0.2f), Interior, Interior);
+        }
+
+        /// <summary>The castle on the upper terrace: front curtain wall with a gate, round towers, the keep behind.</summary>
+        public static void Castle(Transform parent)
+        {
+            var root = new GameObject("Castle3D").transform; root.SetParent(parent, false);
+            var stone = Mats[Cls.Stone]; float y = EchoDemo.EchoTerrain.T2H, zf = EchoDemo.EchoTerrain.T2Z + 1.5f, zb = zf + 14f, xw = 15f, wh = 5.5f, th = 1.0f, gate = 2.4f;
+            Box(root, "wall_front_l", new Vector3(-xw, y, zf), new Vector3(-gate, y + wh, zf + th), stone, stone, true);
+            Box(root, "wall_front_r", new Vector3(gate, y, zf), new Vector3(xw, y + wh, zf + th), stone, stone, true);
+            Box(root, "gate_lintel", new Vector3(-gate, y + 4.2f, zf), new Vector3(gate, y + wh, zf + th), stone, stone);
+            Box(root, "gate_dark", new Vector3(-gate, y, zf + th * 0.6f), new Vector3(gate, y + 4.2f, zf + th), Interior, Interior, true);
+            Box(root, "wall_side_l", new Vector3(-xw - th, y, zf), new Vector3(-xw, y + wh, zb), stone, stone, true);
+            Box(root, "wall_side_r", new Vector3(xw, y, zf), new Vector3(xw + th, y + wh, zb), stone, stone, true);
+            Merlons(root, new Vector3(-xw, 0, zf + 0.2f), new Vector3(-gate, 0, zf + 0.2f), y + wh, stone);
+            Merlons(root, new Vector3(gate, 0, zf + 0.2f), new Vector3(xw, 0, zf + 0.2f), y + wh, stone);
+            foreach (var tx in new[] { -xw, xw }) { Tower(root, tx, zf + 0.5f, y, 2.6f, 9.5f); Tower(root, tx, zb, y, 2.6f, 11f); }
+            foreach (var bx in new[] { -9f, -5.5f, 5.5f, 9f }) Decal(root, "decal_banner_wall", new Vector3(bx, y + wh - 3.1f, zf), Vector3.back);
+            Tower(root, -gate - 1.2f, zf + 0.3f, y, 1.5f, 7.2f); Tower(root, gate + 1.2f, zf + 0.3f, y, 1.5f, 7.2f);
+            Build(root, new House { name = "keep", x = 0, z = zf + 4f, w = 4, d = 3, storeys = 3, stone = true, roof = Cls.RoofSlate, chimney = false, door = 1 });
+            foreach (var r in root.GetComponentsInChildren<MeshRenderer>()) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+        }
+
+        /// <summary>True where sprites (trees, bushes, flora, spawns) must not stand: inside houses or the castle, on stairs,
+        /// or on a terrace edge.</summary>
+        public static bool Blocked(float x, float z, float pad)
+        {
+            foreach (var h in Village)
+            {
+                float w = (h.gableFront ? h.d : h.w) * S, d = (h.gableFront ? h.w : h.d) * S;
+                if (x > h.x - w / 2 - pad && x < h.x + w / 2 + pad && z > h.z - pad && z < h.z + d + pad) return true;
+            }
+            if (Mathf.Abs(x) < 17.5f + pad && z > EchoDemo.EchoTerrain.T2Z - 0.5f - pad) return true;
+            if (EchoDemo.EchoTerrain.OnStairs(x, z, 0.6f + pad)) return true;
+            if (Mathf.Abs(z - EchoDemo.EchoTerrain.T1Z) < 0.6f + pad * 0.5f) return true;
+            return Mathf.Abs(x) < EchoDemo.EchoTerrain.T2X + 0.7f && Mathf.Abs(z - EchoDemo.EchoTerrain.T2Z) < 0.6f + pad * 0.5f;
+        }
+
         /// <summary>The comparison layout: the same village block as the sprite scene, rebuilt in 3D at true scale.</summary>
         public static readonly House[] Village =
         {
-            new House { name = "house_small_w", x = -24, z = 6, w = 2, d = 1 },
-            new House { name = "house_large", x = -14, z = 9.5f, w = 3, d = 2, storeys = 2, timberUpper = true, door = 1 },
-            new House { name = "tavern", x = -3, z = 11, w = 3, d = 2, storeys = 2, timberUpper = true, roof = Cls.RoofSlate, gableFront = true },
-            new House { name = "farmhouse", x = 8, z = 10.5f, w = 3, d = 1, door = 1 },
-            new House { name = "house_small_e", x = 18, z = 9, w = 2, d = 2, roof = Cls.RoofSlate, gableFront = true },
-            new House { name = "house_large_e", x = 31, z = 8, w = 2, d = 2, storeys = 2, timberUpper = true },
+            new House { name = "house_small_w", x = -15, z = 8.2f, w = 2, d = 1 },
+            new House { name = "house_large", x = -38, z = 9.5f, w = 3, d = 2, storeys = 2, timberUpper = true, door = 1 },
+            new House { name = "tavern", x = -26, z = 8.6f, w = 3, d = 2, storeys = 2, timberUpper = true, roof = Cls.RoofSlate, gableFront = true, inn = true },
+            new House { name = "farmhouse", x = 10, z = 9.5f, w = 3, d = 1, door = 1 },
+            new House { name = "house_small_e", x = 29, z = 9, w = 2, d = 2, roof = Cls.RoofSlate, gableFront = true },
+            new House { name = "house_large_e", x = 38, z = 8.5f, w = 2, d = 2, storeys = 2, timberUpper = true },
         };
     }
 }

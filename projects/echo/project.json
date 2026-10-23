@@ -33,6 +33,7 @@
     "echo_entity": {"pivot": "center", "skip_gates": ["G5_motion", "G5b_cycle"]},
     "vfx": {"pivot": "center", "skip_gates": ["G4_baseline", "G5b_cycle", "G6_identity"]},
     "env_prop": {"static": true, "native_height_px": [24, 140], "pivot": "bottom_center", "palette_colors": 20},
+    "env_decal": {"static": true, "native_height_px": [12, 140], "pivot": "bottom_center", "palette_colors": 16, "view": "a perfectly straight-on front elevation, flat and orthographic like a sticker: no perspective, no top or side faces visible, as if mounted flat on a wall that faces the viewer."},
     "env_prop_large": {"static": true, "block_hint_px": 3, "native_height_px": [100, 340], "pivot": "bottom_center", "palette_colors": 24}
   },
   "animation_sets": {
@@ -61,6 +62,14 @@
       "animation_set": "env_static",
       "identity_anchor": {"clip": "still", "direction": "s"},
       "draws_per_cell": 3
+    },
+    "env_decal": {
+      "label": "墙面贴花",
+      "description": "贴在 3D 建筑墙面上的正视平面件：招牌、花箱、藤蔓、壁灯等",
+      "asset_class": "env_decal",
+      "animation_set": "env_static",
+      "identity_anchor": {"clip": "still", "direction": "s"},
+      "draws_per_cell": 2
     },
     "env_prop": {
       "label": "环境道具",

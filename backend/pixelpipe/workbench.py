@@ -483,7 +483,7 @@ class Workbench:
         cls = self.p.cls(self.character(s["character_id"])["asset_class"])
         s["prompt"] = compile_prompt(self.p, self.character(s["character_id"]), s["clip_def"], s["direction"], s["rework_hints"],
                                      reference=self._sheet_ref(s["character_id"]) is not None,
-                                     static=bool(cls.get("static")), block_px=cls.get("block_hint_px", 6))
+                                     static=bool(cls.get("static")), block_px=cls.get("block_hint_px", 6), view=cls.get("view"))
         return s
 
     def list_specs(self) -> list[dict]:

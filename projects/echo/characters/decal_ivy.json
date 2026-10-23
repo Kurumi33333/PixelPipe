@@ -1,0 +1,18 @@
+{
+  "id": "decal_ivy",
+  "name": "藤蔓",
+  "template": "env_decal",
+  "asset_class": "env_decal",
+  "animation_set": "env_static",
+  "idea": "a patch of climbing ivy",
+  "description": "an irregular patch of climbing ivy: dense green leaves at the top thinning out into a few hanging tendrils at the bottom, organic ragged outline",
+  "key_features": [
+    "ivy leaves",
+    "hanging tendrils"
+  ],
+  "forbidden": [
+    "wall",
+    "flowers",
+    "people"
+  ]
+}

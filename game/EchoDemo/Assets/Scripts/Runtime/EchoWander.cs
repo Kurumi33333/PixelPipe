@@ -16,10 +16,11 @@ namespace EchoDemo
 
         void Update()
         {
-            var to = goal - transform.position; to.y = 0;
+            var to = goal - transform.position; to.y = 0; goal.y = transform.position.y;
             if (to.magnitude > 0.08f)
             {
-                transform.position += to.normalized * speed * Time.deltaTime;
+                var p = transform.position + to.normalized * speed * Time.deltaTime;
+                if (EchoTerrain.CanStep(transform.position, p)) { p.y = EchoTerrain.Height(p.x, p.z); transform.position = p; } else goal = transform.position;
                 if (Mathf.Abs(to.x) > 0.02f && sr) sr.flipX = to.x < 0;
                 Play("move_e");
             }

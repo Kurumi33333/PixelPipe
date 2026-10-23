@@ -117,6 +117,28 @@ PROPS4 = [
     dict(PROPS[1], id="env_pine_l", template="env_prop_large"),
 ]
 
+# wall decals for the 3D houses: flat front elevations (env_decal class), placed flush on the walls at 1:1 density
+PROPS5 = [
+    dict(id="decal_sign_inn", name="酒馆招牌", idea="a tavern signboard", template="env_decal",
+         description="a small rectangular wooden signboard with a dark frame and a painted golden beer mug, hung from two short chains under an iron bracket",
+         key_features=["painted mug", "wooden board"], forbidden=["text", "letters", "people", "wall"]),
+    dict(id="decal_flowerbox", name="花箱", idea="a window flower box", template="env_decal",
+         description="a long narrow wooden window flower box overflowing with small red, pink and yellow flowers and green leaves trailing over the front edge",
+         key_features=["wooden box", "colourful flowers"], forbidden=["window", "wall", "people"]),
+    dict(id="decal_ivy", name="藤蔓", idea="a patch of climbing ivy", template="env_decal",
+         description="an irregular patch of climbing ivy: dense green leaves at the top thinning out into a few hanging tendrils at the bottom, organic ragged outline",
+         key_features=["ivy leaves", "hanging tendrils"], forbidden=["wall", "flowers", "people"]),
+    dict(id="decal_wall_lantern", name="壁灯", idea="an iron wall lantern", template="env_decal",
+         description="a black wrought-iron wall lantern on a curled bracket, with a warm glowing yellow glass box",
+         key_features=["glowing glass", "iron bracket"], forbidden=["wall", "people"]),
+    dict(id="decal_banner_wall", name="墙旗", idea="a hanging wall banner", template="env_decal",
+         description="a long royal-blue cloth banner hanging from a short gold rod, with a gold cross emblem and a pointed bottom edge with a gold fringe",
+         key_features=["blue cloth", "gold cross"], forbidden=["pole", "wall", "people"]),
+    dict(id="decal_crates", name="木箱堆", idea="stacked crates against a wall", template="env_decal",
+         description="two stacked wooden crates and a barrel standing side by side, seen straight from the front",
+         key_features=["crates", "barrel"], forbidden=["wall", "people"]),
+]
+
 UNITY_NAME = {"env_oak": "tree_a", "env_pine": "tree_b", "env_cottage": "house_small", "env_tavern": "tavern",
               "env_house_large": "house_large", "env_farmhouse": "farmhouse", "env_fountain": "fountain", "env_well": "well",
               "env_windmill": "windmill", "env_watchtower": "watchtower", "env_academy": "academy", "env_castle_gate": "castle_gate",
@@ -129,7 +151,7 @@ UNITY_NAME = {"env_oak": "tree_a", "env_pine": "tree_b", "env_cottage": "house_s
 if __name__ == "__main__":
     n = int(sys.argv[1]) if len(sys.argv) > 1 else 2
     if len(sys.argv) > 2:
-        PROPS = {"2": PROPS2, "3": PROPS3, "4": PROPS4}[sys.argv[2]]
+        PROPS = {"2": PROPS2, "3": PROPS3, "4": PROPS4, "5": PROPS5}[sys.argv[2]]
     wb = get_workbench("echo")
     for p in PROPS:
         if not wb.db.one("SELECT id FROM characters WHERE id = ?", p["id"]):

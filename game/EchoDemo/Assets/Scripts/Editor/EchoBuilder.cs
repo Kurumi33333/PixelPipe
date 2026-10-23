@@ -19,7 +19,9 @@ namespace EchoDemo.Editor
         // Town3D: the comparison variant with 3D houses (EchoTown3D) instead of house sprites; same camera, light, props, characters
         public static bool Town3D;
         static string ScenePath => Town3D ? "Assets/Echo/Echo3D.unity" : "Assets/Echo/Echo.unity";
-        static readonly HashSet<string> ReplacedIn3D = new HashSet<string> { "house_large", "tavern", "farmhouse", "house_small" };
+        static readonly HashSet<string> ReplacedIn3D = new HashSet<string> { "house_large", "tavern", "farmhouse", "house_small", "academy", "castle_gate", "castle_tower" };
+        // sprite landmarks that would stand inside the 3D village are moved out to its flanks
+        static readonly Dictionary<string, (float x, float z)> Moved3D = new() { ["watchtower"] = (-50f, 12f), ["windmill"] = (50f, 12f) };
 
         // name, x, z, height in world units (width follows the aspect ratio)
         static readonly (string n, double x, double z, double h)[] Props =
@@ -136,6 +138,7 @@ namespace EchoDemo.Editor
         // ---------------------------------------------------------------- world
         static void BuildWorld(UniversalRenderPipelineAsset rp)
         {
+            EchoTerrain.Active = Town3D;   // prop / character heights below follow the terraces
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
             RenderSettings.ambientLight = new Color(0.40f, 0.42f, 0.50f);
             RenderSettings.fog = true; RenderSettings.fogMode = FogMode.Linear;
@@ -177,10 +180,16 @@ namespace EchoDemo.Editor
 
             var propsRoot = new GameObject("Props").transform;
             foreach (var (n, x, z, h) in Props)
-                if (!Town3D || !ReplacedIn3D.Contains(n)) AddProp(propsRoot, n, (float)x, (float)z, (float)h, spriteMat, shadowSprite);
+            {
+                if (Town3D && ReplacedIn3D.Contains(n)) continue;
+                var (px, pz) = Town3D && Moved3D.TryGetValue(n, out var mv) ? mv : ((float)x, (float)z);
+                AddProp(propsRoot, n, px, pz, (float)h, spriteMat, shadowSprite);
+            }
             if (Town3D)
             {
-                var town = new GameObject("Town3D").transform;
+                var town = new GameObject("Town3D").transform; EchoTown3D.SpriteMat = spriteMat;
+                EchoTown3D.Terrain(town);
+                EchoTown3D.Castle(town);
                 foreach (var hs in EchoTown3D.Village) EchoTown3D.Build(town, hs);
             }
             // trees and bushes: ring around the village, a few in the foreground
@@ -190,12 +199,14 @@ namespace EchoDemo.Editor
                 float x = (float)(rng.NextDouble() * 62 - 31), z = (float)(rng.NextDouble() * 40 - 20);
                 bool nearPlaza = Mathf.Abs(x) < 12 && z > -8 && z < 8, onRoad = z > -9 && z < -5.5f || (x > -9.5f && x < -6 && z < -2);
                 if ((x > 6 && x < 19 && z > -19 && z < -9) || nearPlaza || onRoad || z < -9 || (z < 0 && Mathf.Abs(x) < 15) || (z > 7 && z < 17 && Mathf.Abs(x) < 26 && rng.NextDouble() < 0.8)) continue;
+                if (Town3D && EchoTown3D.Blocked(x, z, 1.6f)) continue;
                 AddProp(propsRoot, TreeNames[rng.Next(2)], x, z, 3.6f + (float)rng.NextDouble() * 1.6f, swayMat, shadowSprite);
             }
             for (int i = 0; i < 38; i++)
             {
                 float x = (float)(rng.NextDouble() * 60 - 30), z = (float)(rng.NextDouble() * 40 - 20);
                 if (Mathf.Abs(x) < 9 && z > -4 && z < 7 || z > -9 && z < -5.5f || (x > 6 && x < 19 && z > -19 && z < -9)) continue;
+                if (Town3D && EchoTown3D.Blocked(x, z, 0.8f)) continue;
                 AddProp(propsRoot, "scatter_" + (1 + rng.Next(3)), x, z, 1.1f + (float)rng.NextDouble() * 0.5f, spriteMat, null);
             }
 
@@ -215,6 +226,7 @@ namespace EchoDemo.Editor
                 bool road = (z > -9.5f && z < -5f) || (x > -9.5f && x < -6f && z < -2f);
                 bool pond = x > 6 && x < 19 && z > -20 && z < -8;
                 if (plaza || road || pond || z > 21) continue;
+                if (Town3D && EchoTown3D.Blocked(x, z, 0.3f)) continue;
                 bool flower = fr.NextDouble() < 0.28;
                 string nm = flower ? "flower_" + (1 + fr.Next(5)) : "tuft_" + (1 + fr.Next(4));
                 float hh = flower ? 0.75f + (float)fr.NextDouble() * 0.3f : 0.5f + (float)fr.NextDouble() * 0.35f;
@@ -265,7 +277,7 @@ namespace EchoDemo.Editor
             var sp = AssetDatabase.LoadAssetAtPath<Sprite>($"{Root}/Props/{name}.png");
             if (!sp) { Debug.LogWarning("missing prop " + name); return null; }
             var g = new GameObject(name); g.transform.SetParent(parent);
-            g.transform.position = new Vector3(x, 0, z);
+            g.transform.position = new Vector3(x, EchoTerrain.Height(x, z), z);
             // pixel integrity: every art pixel becomes an integer block of a 1/32-unit grid, so props and characters share one density
             // generated env_prop art is drawn at the characters' density: near/mid props stay 1:1, only far landmarks are enlarged
             float k = FarLandmarks.Contains(name) ? Mathf.Max(1f, Mathf.Floor(height * 32f / sp.rect.height + 0.6f)) : 1f;
@@ -301,7 +313,8 @@ namespace EchoDemo.Editor
             var dir = $"{Root}/Characters/{id}";
             var ctrl = AssetDatabase.LoadAssetAtPath<UnityEditor.Animations.AnimatorController>($"{dir}/{id}.controller");
             if (!ctrl) { Debug.LogWarning("no exported character " + id); return null; }
-            var g = new GameObject(id); g.transform.SetParent(parent); g.transform.position = new Vector3(x, 0, z);
+            if (Town3D && EchoTown3D.Blocked(x, z, 0.5f)) z = 4.5f;   // spawn points inside a 3D house move to the plaza edge
+            var g = new GameObject(id); g.transform.SetParent(parent); g.transform.position = new Vector3(x, EchoTerrain.Height(x, z), z);
             var holder = new GameObject("sprite"); holder.transform.SetParent(g.transform, false); holder.transform.localPosition = new Vector3(0, lift, 0);
             var r = holder.AddComponent<SpriteRenderer>(); r.sharedMaterial = mat;
             var idle = Directory.GetFiles(dir, creature ? "idle_e.png" : "idle_s.png").FirstOrDefault() ?? Directory.GetFiles(dir, "walk_s.png").FirstOrDefault();
