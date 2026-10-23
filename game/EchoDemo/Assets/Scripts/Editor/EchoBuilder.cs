@@ -67,11 +67,11 @@ namespace EchoDemo.Editor
                 ti.SetTextureSettings(s);
                 ti.SaveAndReimport();
             }
-            foreach (var p in new[] { $"{Root}/ground.png", $"{Root}/backdrop.png" })
+            foreach (var p in new[] { $"{Root}/ground.png", $"{Root}/backdrop.png", $"{Root}/far_grass.png" })
             {
                 var ti = (TextureImporter)AssetImporter.GetAtPath(p);
                 if (ti == null) continue;
-                ti.textureType = TextureImporterType.Default; ti.mipmapEnabled = false; ti.wrapMode = TextureWrapMode.Clamp;
+                bool rep = p.EndsWith("far_grass.png"); ti.textureType = TextureImporterType.Default; ti.mipmapEnabled = rep; ti.wrapMode = rep ? TextureWrapMode.Repeat : TextureWrapMode.Clamp;
                 ti.filterMode = p.EndsWith("ground.png") ? FilterMode.Point : FilterMode.Bilinear;
                 ti.textureCompression = TextureImporterCompression.Uncompressed; ti.maxTextureSize = 4096;
                 ti.SaveAndReimport();
@@ -97,6 +97,13 @@ namespace EchoDemo.Editor
             return rp;
         }
 
+        static Material FarMat()
+        {
+            var m = Mat("Universal Render Pipeline/Unlit", AssetDatabase.LoadAssetAtPath<Texture2D>($"{Root}/far_grass.png"));
+            m.mainTextureScale = new Vector2(700f / 16f, 500f / 16f); m.SetTextureScale("_BaseMap", new Vector2(700f / 16f, 500f / 16f));
+            return m;
+        }
+
         static Material Mat(string shader, Texture tex = null, Color? col = null, bool transparent = false)
         {
             var m = new Material(Shader.Find(shader));
@@ -112,7 +119,7 @@ namespace EchoDemo.Editor
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
             RenderSettings.ambientLight = new Color(1f, 0.95f, 0.88f);
             RenderSettings.fog = true; RenderSettings.fogMode = FogMode.Linear;
-            RenderSettings.fogColor = new Color(0.72f, 0.82f, 0.92f); RenderSettings.fogStartDistance = 38; RenderSettings.fogEndDistance = 150;
+            RenderSettings.fogColor = new Color(0.72f, 0.82f, 0.92f); RenderSettings.fogStartDistance = 40; RenderSettings.fogEndDistance = 200;
 
             var sun = new GameObject("Sun").AddComponent<Light>(); sun.type = LightType.Directional; sun.intensity = 1.1f;
             sun.color = new Color(1f, 0.93f, 0.8f); sun.transform.rotation = Quaternion.Euler(50, -30, 0);
@@ -129,18 +136,20 @@ namespace EchoDemo.Editor
             Object.DestroyImmediate(far.GetComponent<Collider>());
             far.transform.rotation = Quaternion.Euler(90, 0, 0); far.transform.position = new Vector3(0, -0.02f, 0);
             far.transform.localScale = new Vector3(700, 500, 1);
-            far.GetComponent<MeshRenderer>().sharedMaterial = SaveMat(Mat("Universal Render Pipeline/Unlit", null, new Color(0.34f, 0.5f, 0.24f)), "FarField");
+            far.GetComponent<MeshRenderer>().sharedMaterial = SaveMat(FarMat(), "FarField");
 
             // backdrop
             var bd = AssetDatabase.LoadAssetAtPath<Texture2D>($"{Root}/backdrop.png");
             var back = GameObject.CreatePrimitive(PrimitiveType.Quad); back.name = "Backdrop";
             Object.DestroyImmediate(back.GetComponent<Collider>());
             float bw = 240, bh = bw * bd.height / bd.width;
-            back.transform.position = new Vector3(0, bh / 2 - 6, 92); back.transform.localScale = new Vector3(bw, bh, 1);
+            { float k = 60f / 92f; bw *= k; bh *= k; back.transform.position = new Vector3(0, bh / 2 - 3, 60); back.transform.localScale = new Vector3(bw, bh, 1); }
             back.GetComponent<MeshRenderer>().sharedMaterial = SaveMat(Mat("Universal Render Pipeline/Unlit", bd), "Backdrop");
 
             var spriteMat = new Material(Shader.Find("Echo/SpriteCutout"));
             AssetDatabase.CreateAsset(spriteMat, $"{Root}/SpriteMat.mat");
+            var swayMat = new Material(Shader.Find("Echo/SpriteCutout")); swayMat.SetFloat("_Sway", 1f);
+            AssetDatabase.CreateAsset(swayMat, $"{Root}/SwayMat.mat");
             var shadowSprite = MakeShadowSprite();
             ShadowMat = new Material(Shader.Find("Echo/Shadow")); AssetDatabase.CreateAsset(ShadowMat, $"{Root}/ShadowMat.mat");
 
@@ -153,7 +162,7 @@ namespace EchoDemo.Editor
                 float x = (float)(rng.NextDouble() * 62 - 31), z = (float)(rng.NextDouble() * 40 - 20);
                 bool nearPlaza = Mathf.Abs(x) < 12 && z > -8 && z < 8, onRoad = z > -9 && z < -5.5f || (x > -9.5f && x < -6 && z < -2);
                 if ((x > 6 && x < 19 && z > -19 && z < -9) || nearPlaza || onRoad || z < -9 || (z < 0 && Mathf.Abs(x) < 15) || (z > 7 && z < 17 && Mathf.Abs(x) < 26 && rng.NextDouble() < 0.8)) continue;
-                AddProp(propsRoot, TreeNames[rng.Next(2)], x, z, 3.6f + (float)rng.NextDouble() * 1.6f, spriteMat, shadowSprite);
+                AddProp(propsRoot, TreeNames[rng.Next(2)], x, z, 3.6f + (float)rng.NextDouble() * 1.6f, swayMat, shadowSprite);
             }
             for (int i = 0; i < 38; i++)
             {
@@ -282,7 +291,7 @@ namespace EchoDemo.Editor
             go.transform.position = (player ? player.position : Vector3.zero) + off;
             // foreground framing: big tree canopies parented to the camera, thrown out of focus by the near blur
             var fgMat = AssetDatabase.LoadAssetAtPath<Material>($"{Root}/SpriteMat.mat");
-            foreach (var (nm, px, py, sc, flip) in new[] { ("tree_a", -7.2f, -4.3f, 8.2f, false), ("tree_b", 7.5f, -4.6f, 8.8f, true) })
+            foreach (var (nm, px, py, sc, flip) in new[] { ("tree_a", -8.4f, -4.6f, 6.6f, false), ("tree_b", 8.6f, -4.8f, 7.0f, true) })
             {
                 var sp = AssetDatabase.LoadAssetAtPath<Sprite>($"{Root}/Props/{nm}.png"); if (!sp) continue;
                 var f = new GameObject("fg_" + nm); f.transform.SetParent(go.transform, false);
