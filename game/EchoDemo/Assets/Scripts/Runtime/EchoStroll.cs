@@ -20,7 +20,7 @@ namespace EchoDemo
         void Update()
         {
             if (route == null || route.Length == 0 || !Has("walk_s")) return;
-            if (wait > 0) { wait -= Time.deltaTime; Play("idle_" + facing); return; }
+            if (wait > 0) { wait -= Time.deltaTime; Play(Has("idle_" + facing) ? "idle_" + facing : "idle_s"); return; }   // never walk in place
             var to = route[next] - transform.position; to.y = 0;
             if (to.magnitude < 0.1f)
             {
