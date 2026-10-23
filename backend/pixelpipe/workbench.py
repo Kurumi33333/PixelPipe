@@ -30,7 +30,7 @@ REJECT_TAGS = ["不顺", "像踏步", "半步/单侧", "换人了", "比例不�
 
 # --- global generation queue ----------------------------------------------------------
 _jobs: "queue.Queue[tuple[str, str, int]]" = queue.Queue()  # (project, "gen" | "sheet", row id)
-_worker: threading.Thread | None = None
+_workers: list[threading.Thread] = []
 _benches: dict[str, "Workbench"] = {}
 _lock = threading.Lock()
 
@@ -54,11 +54,21 @@ def _worker_loop() -> None:
             _jobs.task_done()
 
 
+def worker_count() -> int:
+    """Parallel generation workers (env PIXELPIPE_WORKERS, default 1: one Codex account, so keep it small; 3 works well)."""
+    import os
+
+    try:
+        return max(1, min(8, int(os.environ.get("PIXELPIPE_WORKERS", "1"))))
+    except ValueError:
+        return 1
+
+
 def _ensure_worker() -> None:
-    global _worker
-    if _worker is None or not _worker.is_alive():
-        _worker = threading.Thread(target=_worker_loop, name="pixelpipe-gen", daemon=True)
-        _worker.start()
+    _workers[:] = [w for w in _workers if w.is_alive()]
+    while len(_workers) < worker_count():
+        w = threading.Thread(target=_worker_loop, name=f"pixelpipe-gen-{len(_workers)}", daemon=True)
+        w.start(); _workers.append(w)
 
 
 def queue_size() -> int:
