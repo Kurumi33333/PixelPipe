@@ -62,14 +62,57 @@ def rework_hints(reasons: list[str]) -> list[str]:
     return [REWORK_HINTS[r] for r in dict.fromkeys(reasons) if r in REWORK_HINTS]
 
 
+def design_lines(bible: dict) -> list[str]:
+    """The structured design (§23): proportions, outfit, accessories, palette. Stated the same way in every prompt."""
+    out = []
+    if bible.get("proportions"):
+        out.append(f"Proportions: {bible['proportions']}")
+    if bible.get("outfit"):
+        out.append("Outfit: " + "; ".join(bible["outfit"]))
+    if bible.get("accessories"):
+        out.append("Accessories and props: " + "; ".join(bible["accessories"]))
+    pal = [f"{c.get('name', '')} {c.get('hex', '')}".strip() for c in bible.get("palette") or []]
+    if pal:
+        out.append("Palette (use only these colours, plus one darker shade of each and a dark outline): " + ", ".join(pal))
+    return out
+
+
 def character_text(character: dict) -> str:
     bible = character["bible"]
     text = bible.get("description") or character["name"]
     feats = bible.get("key_features") or []
-    return f"{text}; keep identical in every frame: {', '.join(feats)}" if feats else text
+    text = f"{text}; keep identical in every frame: {', '.join(feats)}" if feats else text
+    extra = design_lines(bible)
+    return text + "".join(f". {x}" for x in extra)
 
 
-def compile_prompt(project: Project, character: dict, clip: dict, direction: str, avoid: list[str] | None = None) -> str:
+SHEET_TEMPLATE = """{header}
+
+Image content: a pixel-art character design sheet for a 2D game.
+- Character (identical in every view): {character}.
+- Style: {style_tags}. Flat shading with one highlight and one shadow tone, no gradients, no dithering, no blur. Every figure is drawn at the same pixel scale.
+- Never add: {forbidden}.
+- Layout: the SAME character four times in one row, evenly spaced, all the same height (about 55% of the image height), standing on one shared baseline in a neutral relaxed pose, in this order: 1) front view 2) three-quarter view (camera slightly above, the game's main view: top of the head and shoulders visible, character upright) 3) left side view 4) back view. Below the row, a strip of small square colour swatches showing the palette used.
+- Background: solid flat {chroma_name} {chroma_hex} everywhere, no text, no labels, no frame, no grid lines.
+- Image aspect: landscape, roughly {aspect}.
+"""
+
+
+def compile_sheet_prompt(project: Project, character: dict) -> str:
+    w, h = project.gen["canvas"]
+    key = project.gen["chroma_key"].upper()
+    return SHEET_TEMPLATE.format(
+        header=HEADER, character=character_text(character), style_tags=project.art["style_tags"],
+        forbidden=", ".join(character["bible"].get("forbidden", [])) or "extra props, extra characters",
+        chroma_name=CHROMA_NAMES.get(key, "flat"), chroma_hex=key, aspect=f"{w // _gcd(w, h)}:{h // _gcd(w, h)}",
+    )
+
+
+REFERENCE_LINE = "\n- Reference: the attached image is this character's approved design sheet. Draw exactly this character (same colours, outfit, accessories, proportions); do not copy the sheet's layout."
+
+
+def compile_prompt(project: Project, character: dict, clip: dict, direction: str, avoid: list[str] | None = None,
+                   reference: bool = False) -> str:
     cols, rows = project.sheet_layout(clip["frames"])
     w, h = project.gen["canvas"]
     tpl_path = project.gen.get("prompt_template")
@@ -81,7 +124,7 @@ def compile_prompt(project: Project, character: dict, clip: dict, direction: str
     return template.format(
         header=HEADER,
         character=character_text(character),
-        view=("\n- Camera: " + project.art["view"]) if project.art.get("view") else "",
+        view=(("\n- Camera: " + project.art["view"]) if project.art.get("view") else "") + (REFERENCE_LINE if reference else ""),
         avoid=("\n- Fix from the last review: " + "; ".join(avoid) + ".") if avoid else "",
         style_tags=project.art["style_tags"],
         forbidden=", ".join(bible.get("forbidden", [])) or "extra props, extra characters",

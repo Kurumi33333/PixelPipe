@@ -45,6 +45,7 @@ export interface CharacterSummary {
   bible_status: 'draft' | 'confirmed'
   progress: Progress
   anchor_candidate_id: number | null
+  sheet_id: number | null
 }
 
 export type CellStatus = 'empty' | 'drawing' | 'review' | 'rework' | 'approved'
@@ -71,10 +72,18 @@ export interface CharacterBible {
   key_features?: string[]
   forbidden?: string[]
   animation_set?: string
+  proportions?: string
+  outfit?: string[]
+  accessories?: string[]
+  palette?: { name: string; hex: string }[]
 }
+
+/** One character design sheet draw (handbook §23). */
+export interface SheetRow { id: number; status: string; pick: 'pending' | 'approved' | 'rejected'; error: string | null; created_at: string }
 
 export interface CharacterDetail extends CharacterSummary {
   bible: CharacterBible
+  sheets: SheetRow[]
   cells: Cell[]
   clip_labels: Record<string, string>
   draws_per_cell: number
@@ -182,10 +191,12 @@ export const api = {
   updateBible: (pid: string, cid: string, fields: Partial<CharacterBible>, confirm: boolean) =>
     req<CharacterDetail>('PUT', `${P(pid)}/characters/${cid}/bible`, { fields, confirm }),
   draftBible: (pid: string, cid: string) => req<CharacterDetail>('POST', `${P(pid)}/characters/${cid}/bible/draft`),
-  fill: (pid: string, cid: string, v: { per_cell?: number; only_anchor?: boolean }) =>
+  fill: (pid: string, cid: string, v: { per_cell?: number }) =>
     req<{ cells: number; draws: number }>('POST', `${P(pid)}/characters/${cid}/fill`, v),
-  setAnchor: (pid: string, cid: string, candidate_id: number) =>
-    req<CharacterDetail>('POST', `${P(pid)}/characters/${cid}/anchor`, { candidate_id }),
+  drawSheets: (pid: string, cid: string, n: number) => req<{ sheets: number[] }>('POST', `${P(pid)}/characters/${cid}/sheets`, { n }),
+  approveSheet: (pid: string, cid: string, sid: number) => req<CharacterDetail>('POST', `${P(pid)}/characters/${cid}/sheets/${sid}/approve`),
+  rejectSheet: (pid: string, cid: string, sid: number) => req<CharacterDetail>('POST', `${P(pid)}/characters/${cid}/sheets/${sid}/reject`),
+  sheetImage: (pid: string, sid: number) => `${P(pid)}/sheets/${sid}/image`,
   review: (pid: string) => req<ReviewItem[]>('GET', `${P(pid)}/review`),
   specs: (pid: string) => req<Spec[]>('GET', `${P(pid)}/specs`),
   spec: (pid: string, sid: number) => req<Spec>('GET', `${P(pid)}/specs/${sid}`),

@@ -116,7 +116,42 @@ def test_full_loop_without_codex(client, monkeypatch, tmp_path):
     d = client.get(f"{P}/characters/sprout").json()
     assert d["progress"]["approved"] == d["progress"]["total"] == 2
     out = client.post(f"{P}/export/unity", json={"assets_dir": str(tmp_path / "unity")}).json()
-    names = {m.rsplit("/", 1)[-1] for m in out["written"] if "/sprout/" in m}
+    written = [m.replace("\\", "/") for m in out["written"]]  # Windows paths use backslashes
+    names = {m.rsplit("/", 1)[-1] for m in written if "/sprout/" in m}
     assert names == {"idle_e.png", "move_e.png"}
     manifest = json.loads((tmp_path / "unity" / "sprout" / "move_e.pixelpipe.json").read_text())
     assert len(manifest["frames"]) == 6 and manifest["cell"] == [64, 64] and manifest["loop"] is True
+
+
+def test_design_sheet_flow(client, monkeypatch):
+    """Structured bible -> design sheet draws -> approve one -> animation prompts carry the design + reference."""
+    monkeypatch.setenv("PIXELPIPE_FAKE_GENERATION", "synthetic")
+    assert client.post(f"{P}/characters", json={"id": "lio", "name": "Lio", "template": "small_creature"}).status_code == 200
+    design = {"proportions": "3 heads tall", "outfit": ["indigo cloak #2B3A67"], "accessories": ["brass bell in the right hand"],
+              "palette": [{"name": "teal", "hex": "#2F7F86"}]}
+    d = client.put(f"{P}/characters/lio/bible", json={"fields": design, "confirm": True}).json()
+    assert d["bible"]["palette"][0]["hex"] == "#2F7F86" and d["sheet_id"] is None
+
+    ids = client.post(f"{P}/characters/lio/sheets", json={"n": 2}).json()["sheets"]
+    assert len(ids) == 2
+    deadline = time.time() + 60
+    while time.time() < deadline:
+        d = client.get(f"{P}/characters/lio").json()
+        if all(s["status"] == "done" for s in d["sheets"]):
+            break
+        time.sleep(0.3)
+    assert [s["status"] for s in d["sheets"]] == ["done", "done"]
+    assert client.get(f"{P}/sheets/{ids[0]}/image").status_code == 200
+
+    d = client.post(f"{P}/characters/lio/sheets/{ids[0]}/approve").json()
+    assert d["sheet_id"] == ids[0] and d["sheets"][0]["pick"] == "approved"
+    d = client.post(f"{P}/characters/lio/sheets/{ids[1]}/approve").json()
+    assert d["sheet_id"] == ids[1] and [s["pick"] for s in d["sheets"]] == ["pending", "approved"]
+
+    spec = client.get(f"{P}/characters/lio").json()["cells"][0]["spec_id"]
+    prompt = client.get(f"{P}/specs/{spec}").json()["prompt"]
+    assert "indigo cloak #2B3A67" in prompt and "teal #2F7F86" in prompt and "approved design sheet" in prompt
+
+    d = client.post(f"{P}/characters/lio/sheets/{ids[1]}/reject").json()
+    assert d["sheet_id"] is None
+    assert "approved design sheet" not in client.get(f"{P}/specs/{spec}").json()["prompt"]

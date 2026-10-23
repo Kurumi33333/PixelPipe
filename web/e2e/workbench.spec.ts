@@ -43,7 +43,7 @@ const orderOf = (page: Page) =>
 
 const card = (page: Page, id: number) => page.locator('[data-slot=card]').filter({ has: page.getByText(`#${id}`, { exact: true }) })
 
-test('character flow: template → bible → matrix cell → import → order editor (dnd) → review inbox → anchor → export', async ({ page, request }) => {
+test('character flow: template → bible → matrix cell → import → order editor (dnd) → review inbox → export', async ({ page, request }) => {
   await page.goto('/')
   await expect(page).toHaveURL(/\/p\/e2e$/)
   await expect(page.getByRole('heading', { name: 'E2E 测试项目' })).toBeVisible()
@@ -66,10 +66,11 @@ test('character flow: template → bible → matrix cell → import → order ed
   await page.getByRole('button', { name: 'Agent 补全' }).click()
   await expect(page.getByLabel('描述')).toHaveValue('法师: young academy mage in a blue robe')
   await page.getByRole('button', { name: '确认设定' }).click()
-  await expect(page.getByText('已确认', { exact: true })).toBeVisible()
-  await expect(page.getByRole('button', { name: /抽身份锚/ })).toBeEnabled()
+  // the 已确认 badge sits in the 设定 tab, which auto-switches to 设定集 once confirmed
+  await expect(page.getByText('已确认', { exact: true })).toBeAttached()
+  await expect(page.getByRole('button', { name: /抽设定集/ })).toBeEnabled()
 
-  // ② open the identity-anchor cell (walk · 正面) and import two existing sheets (no quota)
+  // ② open a cell (walk · 正面) and import two existing sheets (no quota)
   await page.getByRole('link', { name: '行走 · 正面：未开始' }).click()
   await expect(page).toHaveURL(/\/p\/e2e\/spec\/\d+$/)
   const sid = Number(page.url().split('/').pop())
@@ -157,26 +158,26 @@ test('character flow: template → bible → matrix cell → import → order ed
   const restored = (await (await request.get(`http://127.0.0.1:8010/api/projects/e2e/specs/${sid}/candidates`)).json()).find((c: { id: number }) => c.id === 1)
   expect(restored.edits).toBeNull()
 
-  // ④ review inbox: best first; approve #1 as the identity anchor, reject #2 with a reason
+  // ④ review inbox: best first; approve #1, reject #2 with a reason
   await page.getByRole('link', { name: '审核收件箱' }).click()
   await expect(page).toHaveURL(/\/p\/e2e\/review$/)
   const rc = page.getByTestId('review-card')
   await expect(rc.getByText('候选 #1 · 第 1 / 2 张')).toBeVisible()
-  await expect(rc.getByText('身份锚格')).toBeVisible()
-  await rc.getByRole('button', { name: '采用并设为身份锚' }).click()
+  await rc.getByRole('button', { name: /^采用 A/ }).click()
   await expect(rc.getByText('候选 #2 · 第 1 / 1 张')).toBeVisible()
   await page.keyboard.press('r')
   await rc.getByRole('button', { name: '比例不对' }).click()
   await rc.getByRole('button', { name: '确认淘汰' }).click()
   await expect(page.getByText('收件箱是空的')).toBeVisible()
 
-  // back on the character: 1/16, anchor cell approved; rejection reasons became rework hints
+  // back on the character: 1/16, walk cell approved; rejection reasons became rework hints
   await page.getByRole('link', { name: '法师' }).first().click()
   await expect(page).toHaveURL(/\/p\/e2e\/c\/mage$/)
   await expect(page.getByText('已采用 1 / 16')).toBeVisible()
   const anchorCell = page.getByRole('link', { name: '行走 · 正面：已采用' })
   await expect(anchorCell).toHaveAttribute('data-status', 'approved')
   await expect(anchorCell.getByTestId('pixel-player')).toBeVisible()
+  await page.getByRole('tab', { name: /③ 填满/ }).click()
   await expect(page.getByRole('button', { name: '填满 15 格（60 张）' })).toBeEnabled()
   const spec = await (await request.get(`http://127.0.0.1:8010/api/projects/e2e/specs/${sid}`)).json()
   expect(spec.prompt).toContain('Fix from the last review')
@@ -210,7 +211,17 @@ test('closed loop with simulated generation: fill → queue → review inbox →
 
   await page.getByRole('button', { name: 'Agent 补全' }).click()
   await page.getByRole('button', { name: '确认设定' }).click()
-  await expect(page.getByText('已确认', { exact: true })).toBeVisible()
+  // ② design sheet (§23): draw two offline, pick one; animation prompts then carry the sheet as reference
+  await page.getByRole('button', { name: /抽设定集（2 张）/ }).click()
+  const sheets = page.getByTestId('sheet-item')
+  await expect(sheets).toHaveCount(2)
+  await expect(sheets.first().getByRole('img')).toBeVisible({ timeout: 60_000 })
+  await sheets.first().getByRole('button', { name: '定稿' }).click()
+  await expect(sheets.first()).toHaveAttribute('data-pick', 'approved')
+
+  // ③ the right column moves on to 填满 by itself
+  await page.getByRole('tab', { name: /③ 填满/ }).click()
+  await expect(page.getByRole('button', { name: /填满 2 格（8 张）/ })).toBeVisible()
 
   // ③ fill both open cells (2 draws each): queue runs offline, cells move to 待审
   await page.getByRole('button', { name: /填满 2 格（8 张）/ }).click()

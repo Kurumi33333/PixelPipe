@@ -135,6 +135,35 @@ def fill(pid: str, cid: str, body: Fill):
     return _call(wb(pid).fill, cid, body.per_cell, body.only_anchor)
 
 
+class Sheets(BaseModel):
+    n: int = 2
+
+
+@app.post("/api/projects/{pid}/characters/{cid}/sheets")
+def draw_sheets(pid: str, cid: str, body: Sheets):
+    if not 1 <= body.n <= 8:
+        raise HTTPException(400, "n must be between 1 and 8")
+    return {"sheets": _call(wb(pid).draw_sheets, cid, body.n)}
+
+
+@app.post("/api/projects/{pid}/characters/{cid}/sheets/{sid}/approve")
+def approve_sheet(pid: str, cid: str, sid: int):
+    return _call(wb(pid).approve_sheet, cid, sid)
+
+
+@app.post("/api/projects/{pid}/characters/{cid}/sheets/{sid}/reject")
+def reject_sheet(pid: str, cid: str, sid: int):
+    return _call(wb(pid).reject_sheet, cid, sid)
+
+
+@app.get("/api/projects/{pid}/sheets/{sid}/image")
+def sheet_image(pid: str, sid: int):
+    s = _call(wb(pid).sheet, sid)
+    if not s["raw_path"] or not Path(s["raw_path"]).is_file():
+        raise HTTPException(404, "no image")
+    return FileResponse(s["raw_path"], headers={"Cache-Control": "no-store"})
+
+
 class Anchor(BaseModel):
     candidate_id: int
 

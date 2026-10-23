@@ -42,7 +42,7 @@ export const useCharacter = (pid: string, cid: string) =>
     queryKey: ['project', pid, 'character', cid],
     queryFn: () => api.character(pid, cid),
     enabled: !!cid,
-    refetchInterval: q => (q.state.data?.cells.some(c => c.status === 'drawing') ? 2000 : false),
+    refetchInterval: q => (q.state.data?.cells.some(c => c.status === 'drawing') || q.state.data?.sheets.some(s => s.status === 'queued' || s.status === 'running') ? 2000 : false),
   })
 
 /** Review inbox across characters. */
@@ -63,19 +63,25 @@ export function useCharacterMutations(pid: string, cid: string) {
     onError,
   })
   const fill = useMutation({
-    mutationFn: (v: { per_cell?: number; only_anchor?: boolean }) => api.fill(pid, cid, v),
+    mutationFn: (v: { per_cell?: number }) => api.fill(pid, cid, v),
     onSuccess: r => {
       refresh()
       toast.add({ title: r.draws ? `已加入队列：${r.cells} 格 × 抽卡 = ${r.draws} 张` : '没有需要抽卡的格子', description: r.draws ? '每张约 1 分钟，生成完会进入审核收件箱' : undefined, type: 'success' })
     },
     onError,
   })
-  const setAnchor = useMutation({
-    mutationFn: (candidateId: number) => api.setAnchor(pid, cid, candidateId),
-    onSuccess: () => { refresh(); toast.add({ title: '已设为身份锚', type: 'success' }) },
+  const drawSheets = useMutation({
+    mutationFn: (n: number) => api.drawSheets(pid, cid, n),
+    onSuccess: r => { refresh(); toast.add({ title: `已加入队列：${r.sheets.length} 张设定集`, description: '每张约 1 分钟', type: 'success' }) },
     onError,
   })
-  return { updateBible, draftBible, fill, setAnchor }
+  const approveSheet = useMutation({
+    mutationFn: (sid: number) => api.approveSheet(pid, cid, sid),
+    onSuccess: () => { refresh(); toast.add({ title: '设定集已定稿', description: '之后的动作都会以它为参考', type: 'success' }) },
+    onError,
+  })
+  const rejectSheet = useMutation({ mutationFn: (sid: number) => api.rejectSheet(pid, cid, sid), onSuccess: refresh, onError })
+  return { updateBible, draftBible, fill, drawSheets, approveSheet, rejectSheet }
 }
 
 export function useCreateCharacter(pid: string) {
