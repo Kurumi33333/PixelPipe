@@ -127,6 +127,59 @@ namespace EchoDemo.Editor
             }
         }
 
+        // ---------------------------------------------------------------- village life: bunting, clotheslines
+        static Material ropeMat;
+
+        static void Rope(Transform parent, Vector3 a, Vector3 b, float sag, int segs, System.Func<float, Vector3, int> each = null)
+        {
+            if (!ropeMat) { ropeMat = new Material(Shader.Find("Echo/PixelTriplanar")) { name = "rope" }; ropeMat.SetColor("_Color", new Color(0.32f, 0.24f, 0.17f)); AssetDatabase.CreateAsset(ropeMat, $"{OutDir}/mat_rope.mat"); }
+            Vector3 P(float t) => Vector3.Lerp(a, b, t) - Vector3.up * sag * 4 * t * (1 - t);
+            for (int i = 0; i < segs; i++)
+            {
+                Vector3 p0 = P(i / (float)segs), p1 = P((i + 1) / (float)segs);
+                var g = GameObject.CreatePrimitive(PrimitiveType.Cube); g.name = "rope"; Object.DestroyImmediate(g.GetComponent<Collider>());
+                g.transform.SetParent(parent, false); g.transform.position = (p0 + p1) / 2; g.transform.rotation = Quaternion.LookRotation(p1 - p0);
+                g.transform.localScale = new Vector3(0.06f, 0.06f, (p1 - p0).magnitude + 0.02f);
+                g.GetComponent<MeshRenderer>().sharedMaterial = ropeMat;
+            }
+            if (each != null) for (float t = 0.04f; t < 0.97f;) { int adv = each(t, P(t)); t += adv / 100f; }
+        }
+
+        static GameObject Hang(Transform parent, string sprite, Vector3 top, Material mat, bool sway)
+        {
+            var sp = AssetDatabase.LoadAssetAtPath<Sprite>($"Assets/Echo/Props/{sprite}.png"); if (!sp) { Debug.LogWarning("[Echo3D] missing " + sprite); return null; }
+            var g = new GameObject(sprite); g.transform.SetParent(parent, false);
+            float s = sp.pixelsPerUnit / 32f; g.transform.localScale = Vector3.one * s;
+            g.transform.position = top - Vector3.up * sp.rect.height / 32f;   // sprites pivot at the bottom: hang from the top edge
+            var r = g.AddComponent<SpriteRenderer>(); r.sprite = sp; r.sharedMaterial = mat; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+            if (sway) g.AddComponent<EchoDemo.EchoSway>();
+            return g;
+        }
+
+        /// <summary>Strings of pixel pennants across the plaza and the terrace street, and clotheslines with AI-drawn laundry.</summary>
+        public static void VillageLife(Transform parent, Material spriteMat)
+        {
+            var root = new GameObject("VillageLife").transform; root.SetParent(parent, false);
+            float t1 = EchoDemo.EchoTerrain.T1H;
+            int fi = 0;
+            int Flag(float t, Vector3 p) { Hang(root, "flag_" + (fi++ % 5), p + Vector3.down * 0.02f, spriteMat, false); return 7; }
+            Rope(root, new Vector3(-5.5f, 3.35f, 5.5f), new Vector3(5.5f, 3.35f, 5.5f), 0.7f, 18, Flag);
+            Rope(root, new Vector3(-12.2f, t1 + 3.7f, 9.0f), new Vector3(7.2f, t1 + 3.5f, 9.6f), 1.2f, 30, Flag);
+            Rope(root, new Vector3(-31f, t1 + 3.9f, 9.2f), new Vector3(-21.2f, t1 + 3.9f, 9.4f), 0.9f, 18, Flag);
+            string[] laundry = { "decal_laundry_shirt", "decal_laundry_sheet", "decal_laundry_pants" };
+            foreach (var (a, b) in new[] { (new Vector3(15.5f, t1, 9.9f), new Vector3(21.5f, t1, 9.9f)), (new Vector3(-20.5f, 0, -3.2f), new Vector3(-15f, 0, -3.6f)) })
+            {
+                foreach (var p in new[] { a, b })
+                {
+                    var post = GameObject.CreatePrimitive(PrimitiveType.Cube); post.name = "post"; post.transform.SetParent(root, false);
+                    post.transform.position = p + Vector3.up * 1.15f; post.transform.localScale = new Vector3(0.16f, 2.3f, 0.16f);
+                    post.GetComponent<MeshRenderer>().sharedMaterial = EchoTown3D.MatOf(EchoTown3D.Cls.Timber);
+                }
+                int li = 0;
+                Rope(root, a + Vector3.up * 2.2f, b + Vector3.up * 2.2f, 0.3f, 10, (t, p) => { Hang(root, laundry[li++ % 3], p + Vector3.down * 0.03f, spriteMat, false); return 30; });
+            }
+        }
+
         // ---------------------------------------------------------------- atmosphere
         static Mesh QuadMesh(Vector3 c, Vector3 right, Vector3 up, float w, float l)
         {

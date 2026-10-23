@@ -1,0 +1,18 @@
+{
+  "id": "decal_laundry_shirt",
+  "name": "晾晒衬衫",
+  "template": "env_decal",
+  "asset_class": "env_decal",
+  "animation_set": "env_static",
+  "idea": "a shirt hanging on a line",
+  "description": "a plain linen shirt hanging by two wooden clothes pegs from a thin rope, cream white with soft fold shadows",
+  "key_features": [
+    "linen shirt",
+    "two pegs"
+  ],
+  "forbidden": [
+    "wall",
+    "people",
+    "pole"
+  ]
+}

@@ -230,6 +230,7 @@ namespace EchoDemo.Editor
                 EchoNature3D.Backdrop(town, spriteMat);
                 EchoNature3D.Clouds(town, spriteMat);
                 EchoNature3D.Atmosphere(town, sun.transform.forward, Pitch);
+                EchoNature3D.VillageLife(town, spriteMat);
                 var tod = new GameObject("TimeOfDay").AddComponent<EchoTimeOfDay>(); tod.sun = sun; tod.glow = new[] { EchoKit.GlassMat, EchoKit.InteriorMat };
                 EchoTown3D.Castle(town);
                 foreach (var hs in EchoKit.Village) EchoKit.Build(town, hs);
@@ -284,7 +285,11 @@ namespace EchoDemo.Editor
             {
                 var g = AddCharacter(chars, id, x, z, isPlayer, spriteMat, shadowSprite);
                 if (g && isPlayer) player = g.transform;
+                if (g && Routes.TryGetValue(id, out var route)) g.AddComponent<EchoStroll>().route = route.Select(p => new Vector3(p.x, 0, p.y)).ToArray();
             }
+            // farm chickens peck around the haystack and the cart
+            foreach (var (x, z) in new[] { (13.5f, -3.2f), (15.2f, -2.4f), (16.4f, -4.8f), (12.2f, -4.4f) })
+                AddCharacter(chars, "village_chicken", x, z, false, spriteMat, shadowSprite, true);
             // creatures wander around their spawn point (east clips, west is flipX)
             foreach (var (id, x, z, lift) in new[] { ("tai_rong_tuan", -12f, -2f, 0f), ("ling_wei_tu", 10f, 6f, 0f), ("yan_ke_gui", 14f, -6f, 0f), ("qing_jiao_lu", -17f, 8f, 0f), ("xing_hen_hu", 18f, 9f, 0f), ("zhi_yi_e", -4f, 5f, 1.5f), ("fu_hai_ling", 6f, 3f, 1.8f), ("jing_ming_niao", -10f, 11f, 2.4f) })
                 AddCharacter(chars, id, x, z, false, spriteMat, shadowSprite, true, lift);
@@ -366,14 +371,41 @@ namespace EchoDemo.Editor
             if (idle != null) r.sprite = AssetDatabase.LoadAllAssetsAtPath(idle.Replace('\\', '/')).OfType<Sprite>().OrderBy(s => s.name).First();
             { float th = Targets.TryGetValue(id, out var t) ? t : CharHeight; float sh = r.sprite ? r.sprite.bounds.size.y : 3f;
               holder.transform.localScale = Vector3.one * (th / Mathf.Max(0.5f, sh)); }
+            // clips drawn at different native sizes keep one world height (EchoKeepHeight); measured from the PNGs here
+            {
+                var pngs = Directory.GetFiles(dir, "*.png").Select(p => p.Replace('\\', '/')).ToArray();
+                if (pngs.Length > 1)
+                {
+                    var kh = holder.AddComponent<EchoKeepHeight>(); kh.target = Targets.TryGetValue(id, out var t2) ? t2 : CharHeight;
+                    kh.clips = pngs.Select(p => AssetDatabase.LoadAssetAtPath<Texture2D>(p)).ToArray();
+                    kh.heightPx = pngs.Select(OpaqueHeight).ToArray();
+                    if (r.sprite) { int k = System.Array.IndexOf(kh.clips, r.sprite.texture); if (k >= 0 && kh.heightPx[k] > 0) holder.transform.localScale = Vector3.one * (kh.target / (kh.heightPx[k] / 32f)); }
+                }
+            }
             holder.AddComponent<EchoBillboard>();
             var anim = holder.AddComponent<Animator>(); anim.runtimeAnimatorController = ctrl; if (creature) { var w = holder.GetComponent<Animator>(); g.AddComponent<EchoWander>(); } else if (!isPlayer) holder.AddComponent<EchoIdle>();
             if (!creature) { var pl = g.AddComponent<EchoPlayer>(); pl.enabled = isPlayer; }
             AddShadow(g.transform, creature ? Mathf.Max(1.0f, (Targets.TryGetValue(id, out var tt) ? tt : 1.5f) * 0.85f) : 1.5f, 0.45f, shadow, true);
             return g;
         }
+        /// <summary>Opaque pixel rows of a clip sheet (all frames in one row): the drawn character's height in pixels.</summary>
+        static float OpaqueHeight(string png)
+        {
+            var t = new Texture2D(2, 2); if (!t.LoadImage(File.ReadAllBytes(png))) return 0;
+            var px = t.GetPixels32(); int top = -1, bot = -1;
+            for (int y = 0; y < t.height; y++) for (int x = 0; x < t.width; x++) if (px[y * t.width + x].a > 127) { if (bot < 0) bot = y; top = y; break; }
+            Object.DestroyImmediate(t); return top < 0 ? 0 : top - bot + 1;
+        }
         const float CharHeight = 2.5f;
-        static readonly System.Collections.Generic.Dictionary<string, float> Targets = new() { ["human_adventurer"] = 2.3f, ["human_mage"] = 2.3f, ["human_knight"] = 2.5f, ["beastfolk_cat"] = 2.1f, ["beastfolk_fox"] = 2.1f, ["oni_warrior"] = 2.7f, ["oni_sorceress"] = 2.4f, ["demon_king"] = 3.4f, ["tai_rong_tuan"] = 1.0f, ["ling_wei_tu"] = 1.1f, ["yan_ke_gui"] = 1.2f, ["qing_jiao_lu"] = 2.3f, ["xing_hen_hu"] = 1.8f, ["zhi_yi_e"] = 1.0f, ["fu_hai_ling"] = 1.0f, ["jing_ming_niao"] = 1.2f };
+        // villager walking loops (x, z); the knight climbs the plaza stairs onto the village terrace and back
+        static readonly Dictionary<string, Vector2[]> Routes = new()
+        {
+            ["human_mage"] = new[] { new Vector2(-3, -1), new Vector2(-4.5f, 2.5f), new Vector2(3, 3), new Vector2(3.5f, -1) },
+            ["human_knight"] = new[] { new Vector2(2, -1.5f), new Vector2(1.5f, 4), new Vector2(1.5f, 9.5f), new Vector2(-1.5f, 9.5f), new Vector2(-1.5f, 4), new Vector2(-2, -1.5f) },
+            ["beastfolk_cat"] = new[] { new Vector2(-7, -7.5f), new Vector2(-14, -7.2f), new Vector2(-7, -6.4f), new Vector2(0, -6.8f) },
+            ["beastfolk_fox"] = new[] { new Vector2(7.5f, -7), new Vector2(14, -6.6f), new Vector2(7, -5.6f), new Vector2(2, -7.2f) },
+        };
+        static readonly System.Collections.Generic.Dictionary<string, float> Targets = new() { ["human_adventurer"] = 2.3f, ["human_mage"] = 2.3f, ["human_knight"] = 2.5f, ["beastfolk_cat"] = 2.1f, ["beastfolk_fox"] = 2.1f, ["oni_warrior"] = 2.7f, ["oni_sorceress"] = 2.4f, ["demon_king"] = 3.4f, ["tai_rong_tuan"] = 1.0f, ["village_chicken"] = 0.75f, ["ling_wei_tu"] = 1.1f, ["yan_ke_gui"] = 1.2f, ["qing_jiao_lu"] = 2.3f, ["xing_hen_hu"] = 1.8f, ["zhi_yi_e"] = 1.0f, ["fu_hai_ling"] = 1.0f, ["jing_ming_niao"] = 1.2f };
 
         static void AddParticles()
         {

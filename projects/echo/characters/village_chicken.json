@@ -1,0 +1,19 @@
+{
+  "id": "village_chicken",
+  "name": "鸡",
+  "template": "small_creature",
+  "asset_class": "creature_small",
+  "animation_set": "creature_basic",
+  "idea": "a farm chicken",
+  "description": "a plump white farm hen with a small red comb and wattle, a yellow beak and yellow legs, short tail feathers; cute semi-chibi proportions",
+  "key_features": [
+    "white plumage",
+    "red comb",
+    "yellow legs"
+  ],
+  "forbidden": [
+    "eggs",
+    "chicks",
+    "ground"
+  ]
+}
