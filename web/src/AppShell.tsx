@@ -1,6 +1,6 @@
 // App shell: shadcn sidebar-07 (collapsible to icons) + inset page with a header
 // (sidebar trigger, breadcrumb, command palette button, theme toggle).
-import { Link, useMatchRoute, useNavigate, useParams } from '@tanstack/react-router'
+import { Link, useMatchRoute, useNavigate, useParams, useRouterState } from '@tanstack/react-router'
 import { SearchIcon } from 'lucide-react'
 import { Fragment, useState, type ReactNode } from 'react'
 import { AppSidebar } from '@/components/app-sidebar'
@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/breadcrumb'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
+import { ScrollArea } from '@/components/ui/scroll-area'
 import { Separator } from '@/components/ui/separator'
 import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar'
 import { DIR_LABEL } from './api'
@@ -23,11 +24,14 @@ export function AppShell({ pid, children }: { pid: string; children?: ReactNode 
   const [cmdOpen, setCmdOpen] = useState(false)
   const [newProject, setNewProject] = useState(false)
   const [newChar, setNewChar] = useState(false)
+  // Pages that lay themselves out to exactly one screen (and scroll inside their own panels) vs pages that scroll as a whole.
+  const fit = useRouterState({ select: st => /\/c\/[^/]+\/?$|\/review\/?$/.test(st.location.pathname) })
 
   return (
-    <SidebarProvider className="h-full">
+    // The window never scrolls: pages either fit one screen (`fit`) or scroll inside an overlay ScrollArea.
+    <SidebarProvider className="h-svh overflow-hidden">
       <AppSidebar pid={pid} onNewProject={() => setNewProject(true)} onNewCharacter={() => setNewChar(true)} />
-      <SidebarInset className="min-w-0">
+      <SidebarInset className="min-h-0 min-w-0 overflow-hidden">
         <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-2 border-b bg-background/80 px-4 backdrop-blur">
           <SidebarTrigger className="-ml-1" />
           <Separator orientation="vertical" className="mr-2 data-vertical:h-4 data-vertical:self-auto" />
@@ -40,7 +44,9 @@ export function AppShell({ pid, children }: { pid: string; children?: ReactNode 
             <ThemeToggle />
           </div>
         </header>
-        <div className="flex-1 p-6">{children}</div>
+        {fit
+          ? <div className="min-h-0 flex-1 p-6">{children}</div>
+          : <ScrollArea className="min-h-0 flex-1"><div className="p-6">{children}</div></ScrollArea>}
       </SidebarInset>
 
       <CommandMenu pid={pid} open={cmdOpen} onOpenChange={setCmdOpen}
