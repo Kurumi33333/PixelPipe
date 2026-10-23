@@ -14,9 +14,10 @@ def _cell(detail, clip, direction):
 
 def test_templates_expand_to_slots(client):
     t = client.get(f"{P}/templates").json()
-    assert set(t) == {"main_character", "small_creature"}
+    assert set(t) == {"env_prop", "main_character", "small_creature"}
     assert len(t["main_character"]["slots"]) == 16  # 3 clips x 4 dirs + 4 battle clips x east
     assert len(t["small_creature"]["slots"]) == 2
+    assert len(t["env_prop"]["slots"]) == 1
 
 
 def test_create_character_builds_matrix(client, tmp_projects):
