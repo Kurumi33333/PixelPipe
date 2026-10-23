@@ -24,7 +24,7 @@ def main() -> None:
     cfg = json.loads((REPO / "projects" / "echo" / "project.json").read_text(encoding="utf-8"))
     cfg.update(id="e2e", name="E2E 测试项目")
     (root / "project.json").write_text(json.dumps(cfg, ensure_ascii=False), encoding="utf-8")
-    for f in (REPO / "projects" / "echo" / "characters").glob("*.json"):
+    for f in (REPO / "backend" / "tests" / "fixtures").glob("*.json"):
         shutil.copy(f, root / "characters" / f.name)
     os.environ["PIXELPIPE_PROJECTS"] = str(tmp)
     os.environ["PIXELPIPE_DISABLE_GENERATION"] = "1"  # e2e never spends real quota

@@ -1,0 +1,73 @@
+{
+  "id": "human_mage",
+  "name": "人类·法师",
+  "template": "main_character",
+  "asset_class": "humanoid_adult",
+  "animation_set": "humanoid_main",
+  "idea": "一位来自学院、探寻世界真理并关注遗迹与星空秘密的年轻法师。",
+  "description": "A thoughtful young human academy mage with a gently ornate blue-and-gold travel look.",
+  "key_features": [
+    "Deep blue hood framing short, wavy golden-blonde hair and a pale face",
+    "Long blue robe with gold edging and small gold decorations",
+    "Cream shoulder capelet and a visible cream underskirt",
+    "Brown belt with a gold buckle at the waist",
+    "Ornate wooden staff with a bronze-gold head and bright blue gem, held on her right side"
+  ],
+  "forbidden": [
+    "Extra characters",
+    "Extra weapons, books, or shields",
+    "A separate hat or head accessory",
+    "Glasses or added jewelry",
+    "Colors or garments not shown in the reference"
+  ],
+  "proportions": "About three and a half heads tall, with a slightly oversized rounded head, short limbs, small hands, and compact feet; semi-chibi but not extremely super-deformed.",
+  "outfit": [
+    "Long, split-front blue cloth robe with broad sleeves, gold trim, and small gold motifs (#29488F)",
+    "Deep blue cloth hood attached to the robe, framing the face (#29488F)",
+    "Short cream cloth shoulder capelet with soft rounded edges (#E9D8BA)",
+    "Cream gathered blouse with a modest collar and puffed sleeves (#E9D8BA)",
+    "Cream underskirt visible beneath the robe, with a narrow gold hem (#E9D8BA)",
+    "Brown leather waist belt with a small gold buckle, plus dark brown calf-high leather boots (#70472F)"
+  ],
+  "accessories": [
+    "Wooden staff with an ornate bronze-gold head and bright blue central gem, held on her right side (#70472F, #C58A45, #4C9ACB)"
+  ],
+  "palette": [
+    {
+      "name": "Dark outline",
+      "hex": "#342B2B"
+    },
+    {
+      "name": "Pale peach skin",
+      "hex": "#F0BE91"
+    },
+    {
+      "name": "Golden blonde hair",
+      "hex": "#E8C17F"
+    },
+    {
+      "name": "Royal blue robe and hood",
+      "hex": "#29488F"
+    },
+    {
+      "name": "Warm cream cloth",
+      "hex": "#E9D8BA"
+    },
+    {
+      "name": "Antique gold trim and staff metal",
+      "hex": "#C58A45"
+    },
+    {
+      "name": "Brown leather and staff wood",
+      "hex": "#70472F"
+    },
+    {
+      "name": "Dark brown boots",
+      "hex": "#49312F"
+    },
+    {
+      "name": "Bright blue staff gem",
+      "hex": "#4C9ACB"
+    }
+  ]
+}

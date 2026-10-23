@@ -72,7 +72,8 @@ def _world_block(world: str) -> str:
     return f"World setting (every design must fit it):\n---\n{world}\n---\n" if world else ""
 
 
-def draft_bible(project: Project, char: dict, template: dict, idea: str, timeout: int = 240, world: str = "") -> dict:
+def draft_bible(project: Project, char: dict, template: dict, idea: str, timeout: int = 240, world: str = "",
+                image: Path | None = None) -> dict:
     if os.environ.get("PIXELPIPE_FAKE_AGENT"):
         return _fake(char, idea)
     codex = shutil.which("codex") or shutil.which("codex.cmd")
@@ -87,8 +88,12 @@ def draft_bible(project: Project, char: dict, template: dict, idea: str, timeout
             style=project.art["style_tags"], template_label=template.get("label", ""), template_desc=template.get("description", ""),
             name=char["name"], idea=idea or "(none)", world=_world_block(world),
         )
+        if image:
+            prompt += ("\nAn approved design picture of this character is attached. The bible MUST describe exactly what it shows: "
+                       "outfit, accessories, hair, proportions, and every colour (estimate each hex from the picture). "
+                       "Do not invent items that are not in the picture.\n")
         cmd = [codex, "exec", "-C", str(REPO_ROOT), "-s", "read-only", "--skip-git-repo-check", "--ephemeral",
-               "--output-schema", str(schema), "-o", str(out), "-"]
+               "--output-schema", str(schema), "-o", str(out)] + (["-i", str(Path(image).resolve())] if image else []) + ["-"]
         try:
             subprocess.run(cmd, input=prompt, text=True, encoding="utf-8", capture_output=True, timeout=timeout, check=False)
         except subprocess.TimeoutExpired as e:

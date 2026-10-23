@@ -253,6 +253,16 @@ def draw_sheets(pid: str, cid: str, body: Sheets):
     return {"sheets": _call(wb(pid).draw_sheets, cid, body.n)}
 
 
+class SheetImport(BaseModel):
+    path: str
+    approve: bool = True
+
+
+@app.post("/api/projects/{pid}/characters/{cid}/sheets/import")
+def import_sheet(pid: str, cid: str, body: SheetImport):
+    return _call(wb(pid).import_sheet, cid, Path(body.path), body.approve)
+
+
 @app.post("/api/projects/{pid}/characters/{cid}/sheets/{sid}/approve")
 def approve_sheet(pid: str, cid: str, sid: int):
     return _call(wb(pid).approve_sheet, cid, sid)

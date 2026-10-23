@@ -1,0 +1,74 @@
+{
+  "id": "divine_child",
+  "name": "神子",
+  "template": "main_character",
+  "asset_class": "humanoid_adult",
+  "animation_set": "humanoid_main",
+  "idea": "一位来自遥远星空、拥有预见未来之力并与世界异常回响相连的神秘少女。",
+  "description": "A mysterious young oracle with a gentle, ethereal presence and a soft lavender-and-ivory fantasy look.",
+  "key_features": [
+    "Long, wavy lavender-silver hair with a straight fringe and face-framing locks",
+    "Large violet eyes and pale peach skin",
+    "Flared ivory robe-dress with wide sleeves and gold edging",
+    "Deep navy inner layer with pale blue accents",
+    "Gold-set blue crystal brooch centered on her chest",
+    "Small gold hair clasp on her left side"
+  ],
+  "forbidden": [
+    "Extra weapons, shields, or handheld props beyond the pictured crystal wand",
+    "Hats, crowns, or headwear",
+    "Horns, wings, tails, or animal features",
+    "Extra characters",
+    "Additional jewelry or decorative symbols"
+  ],
+  "proportions": "About three heads tall, with a large head, compact torso, short slim limbs, and small hands and feet.",
+  "outfit": [
+    "Flared ivory robe-dress with wide bell sleeves and split panels, woven cloth, #F2EBDD",
+    "Fitted deep-navy high-neck inner tunic, matte cloth, #26385D",
+    "Pale blue inset cuffs and robe edging, soft cloth, #A8D5E6",
+    "Dark navy ankle boots with restrained gold trim, leather, #303951"
+  ],
+  "accessories": [
+    "Small gold hair clasp on her left side, #D6A34F",
+    "Blue crystal brooch in a gold setting centered on her chest, #4387C4 and #D6A34F",
+    "Ornate gold wand with a blue crystal, shown separately at the sheet's left; no carrying hand is shown, #D6A34F and #4387C4"
+  ],
+  "palette": [
+    {
+      "name": "Pale peach skin",
+      "hex": "#F4D5C5"
+    },
+    {
+      "name": "Lavender-silver hair",
+      "hex": "#B7A7C7"
+    },
+    {
+      "name": "Hair shadow",
+      "hex": "#877695"
+    },
+    {
+      "name": "Violet eyes",
+      "hex": "#51466F"
+    },
+    {
+      "name": "Warm ivory",
+      "hex": "#F2EBDD"
+    },
+    {
+      "name": "Deep navy",
+      "hex": "#26385D"
+    },
+    {
+      "name": "Pale blue",
+      "hex": "#A8D5E6"
+    },
+    {
+      "name": "Antique gold",
+      "hex": "#D6A34F"
+    },
+    {
+      "name": "Crystal blue",
+      "hex": "#4387C4"
+    }
+  ]
+}

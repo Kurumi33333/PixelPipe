@@ -1,0 +1,77 @@
+{
+  "id": "oni_warrior",
+  "name": "鬼人族·战士",
+  "template": "main_character",
+  "asset_class": "humanoid_adult",
+  "animation_set": "humanoid_main",
+  "idea": "一位力量强大而沉稳、背负鬼人血脉并寻找自身生存之道的战士。",
+  "description": "A stoic oni warrior with long silver hair, upward-curving crimson horns, layered dark armor, and a heavy curved blade in a grounded semi-chibi fantasy style.",
+  "key_features": [
+    "Long wavy silver-white hair with loose bangs framing the face and falling to the shoulders",
+    "Two upward-curving dark crimson horns with darker bases",
+    "Layered charcoal armor with bronze-gold chest detailing",
+    "Crimson neck wrap and long cape draped behind the shoulders",
+    "Oversized curved greatsword carried on his right side"
+  ],
+  "forbidden": [
+    "No helmet or hat covering the horns",
+    "No shield, second sword, or extra weapons",
+    "No wings, tail, or additional horns",
+    "No companions, creatures, or background characters"
+  ],
+  "proportions": "Roughly three and a half heads tall, with a slightly oversized head, broad compact torso, sturdy short limbs, small gloved hands, and heavy boots.",
+  "outfit": [
+    "Broad-shouldered layered charcoal plate and dark leather cuirass with bronze-gold chest etching (#382B2D, etching #A76D3E)",
+    "High-neck crimson cloth wrap and long flowing cape (#9C2633)",
+    "Fitted midnight-navy cloth trousers with muted red-brown knee panels (#28253F, panels #71313A)",
+    "Dark umber leather forearm bracers and gloves (#503830)",
+    "Heavy dark brown leather boots with red-brown armor plates (#443033)",
+    "Broad dark brown leather waist belt (#503830)"
+  ],
+  "accessories": [
+    "Oversized curved greatsword with a blackened iron blade, crimson edge, and dark leather grip, carried on his right side (#514148, edge #9C2633, grip #503830)",
+    "Round antique-bronze belt buckle centered at the waist (#A76D3E)"
+  ],
+  "palette": [
+    {
+      "name": "warm ivory skin",
+      "hex": "#E8B6A0"
+    },
+    {
+      "name": "silver-white hair",
+      "hex": "#D8D0D1"
+    },
+    {
+      "name": "dark crimson horns",
+      "hex": "#84202E"
+    },
+    {
+      "name": "charcoal armor and outline",
+      "hex": "#382B2D"
+    },
+    {
+      "name": "dark umber leather",
+      "hex": "#503830"
+    },
+    {
+      "name": "crimson cloth",
+      "hex": "#9C2633"
+    },
+    {
+      "name": "muted red armor accents",
+      "hex": "#71313A"
+    },
+    {
+      "name": "midnight navy",
+      "hex": "#28253F"
+    },
+    {
+      "name": "antique bronze",
+      "hex": "#A76D3E"
+    },
+    {
+      "name": "blackened iron",
+      "hex": "#514148"
+    }
+  ]
+}

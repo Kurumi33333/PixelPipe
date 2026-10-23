@@ -1,0 +1,78 @@
+{
+  "id": "human_knight",
+  "name": "人类·骑士",
+  "template": "main_character",
+  "asset_class": "humanoid_adult",
+  "animation_set": "humanoid_main",
+  "idea": "一位出身名门、相信秩序与守护并寻找真正正义的金发骑士。",
+  "description": "A resolute young human noble knight in semi-chibi fantasy pixel art, with a slightly oversized head, crisp dark outlines, and a warm, classic heroic look.",
+  "key_features": [
+    "Short tousled honey-blond hair with a forward fringe",
+    "Layered silver-gray plate armor over dark underclothes",
+    "Royal-blue tabard with antique-gold trim and a matching long cape",
+    "Straight sword held in the right hand",
+    "Single dark umber shield carried on the left arm, marked with a gold cross-like emblem",
+    "Round gold belt buckle with a blue center"
+  ],
+  "forbidden": [
+    "Helmet, hat, crown, or headwear",
+    "Any additional weapons or shields",
+    "Extra characters",
+    "Horns, wings, or unrelated jewelry"
+  ],
+  "proportions": "About four and a half heads tall, with a slightly oversized head, compact torso, short sturdy limbs, small gloved hands, and sturdy boots.",
+  "outfit": [
+    "Fitted charcoal gambeson and trousers beneath the armor, matte cloth, #39333A",
+    "Layered breastplate, rounded shoulder plates, forearm guards, and greaves in worn silver-gray steel, #AAA4A0",
+    "Long royal-blue front tabard with narrow antique-gold edging and small gold motifs, woven cloth, #2B4D93 and #D6A341",
+    "Full-length royal-blue shoulder cape, heavy cloth, #2B4D93",
+    "Dark brown leather belt, gloves, and sturdy boots, #5A3D30"
+  ],
+  "accessories": [
+    "Straight steel sword with a gold crossguard and dark leather grip, held on the character's right side, #AAA4A0, #D6A341, and #5A3D30",
+    "Single dark umber shield with a pale metal rim and gold cross-like emblem, carried on the character's left arm, #574542, #D9CBB2, and #D6A341",
+    "Round gold belt buckle with a blue center, centered at the waist, #D6A341 and #2B4D93"
+  ],
+  "palette": [
+    {
+      "name": "Warm peach skin",
+      "hex": "#E9AE7C"
+    },
+    {
+      "name": "Honey blond",
+      "hex": "#D99750"
+    },
+    {
+      "name": "Ivory cloth and shield rim",
+      "hex": "#D9CBB2"
+    },
+    {
+      "name": "Silver steel",
+      "hex": "#AAA4A0"
+    },
+    {
+      "name": "Charcoal underclothes",
+      "hex": "#39333A"
+    },
+    {
+      "name": "Royal blue",
+      "hex": "#2B4D93"
+    },
+    {
+      "name": "Antique gold",
+      "hex": "#D6A341"
+    },
+    {
+      "name": "Dark leather brown",
+      "hex": "#5A3D30"
+    },
+    {
+      "name": "Shield umber",
+      "hex": "#574542"
+    },
+    {
+      "name": "Deep outline",
+      "hex": "#30252B"
+    }
+  ]
+}

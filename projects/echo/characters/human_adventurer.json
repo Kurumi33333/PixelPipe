@@ -1,0 +1,79 @@
+{
+  "id": "human_adventurer",
+  "name": "人类·冒险者（主角候选）",
+  "template": "main_character",
+  "asset_class": "humanoid_adult",
+  "animation_set": "humanoid_main",
+  "idea": "一位出身平凡、怀着好奇心踏上旅途并不断成长的人类冒险者。",
+  "description": "A curious young human traveler with tousled chestnut hair and a practical, warmly rustic fantasy-adventurer look in crisp semi-chibi pixel art.",
+  "key_features": [
+    "Tousled dark chestnut hair with an uneven fringe",
+    "Fair peach skin and large brown eyes",
+    "Deep red hooded cloak with split tails over an ivory tunic",
+    "Crossed brown leather harness, belt pouches, and a gold chest clasp",
+    "Charcoal trousers and tall brown boots with russet wraps",
+    "Long silver sword at the character's right hip and a small framed teal charm at the left hip"
+  ],
+  "forbidden": [
+    "Extra characters or creatures",
+    "Hats, helmets, horns, or animal ears",
+    "Shields, bows, or additional weapons",
+    "Extra jewelry or clothing not shown in the reference"
+  ],
+  "proportions": "About four heads tall, with a slightly enlarged head, compact torso, short sturdy limbs, and small hands and feet.",
+  "outfit": [
+    "Hooded, split-tail travel cloak in heavy matte red cloth, #A7352E",
+    "Simple long-sleeved tunic with a loose V-neck in warm ivory linen, #E7D8BB",
+    "Cross-body adventurer harness with broad straps in worn brown leather, #68442F",
+    "Wide utility belt with a round gold buckle and attached leather pouches, #68442F",
+    "Straight, fitted trousers in charcoal gray cloth, #3C3A3B",
+    "Tall brown leather boots with russet cuffs and wraps, #8D4C2D"
+  ],
+  "accessories": [
+    "Long silver steel sword with a brown grip and gold guard, hanging at the character's right hip",
+    "Small gold clasp at the center of the chest",
+    "Small dark bronze framed charm with a red top and blue-green center, at the character's left hip"
+  ],
+  "palette": [
+    {
+      "name": "Peach skin",
+      "hex": "#E9B784"
+    },
+    {
+      "name": "Chestnut hair",
+      "hex": "#4A2923"
+    },
+    {
+      "name": "Deep cloak red",
+      "hex": "#A7352E"
+    },
+    {
+      "name": "Warm ivory",
+      "hex": "#E7D8BB"
+    },
+    {
+      "name": "Worn leather brown",
+      "hex": "#68442F"
+    },
+    {
+      "name": "Charcoal gray",
+      "hex": "#3C3A3B"
+    },
+    {
+      "name": "Russet brown",
+      "hex": "#8D4C2D"
+    },
+    {
+      "name": "Antique gold",
+      "hex": "#C79B42"
+    },
+    {
+      "name": "Muted steel",
+      "hex": "#C9C6BA"
+    },
+    {
+      "name": "Blue-green",
+      "hex": "#4C7D78"
+    }
+  ]
+}
