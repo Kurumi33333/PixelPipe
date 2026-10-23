@@ -197,10 +197,15 @@ def convert_sheet(
     expected_frames: int,
     colors: int = 32,
     class_cell: tuple[int, int] | None = None,
+    single: bool = False,
 ) -> Conversion:
     rgb = np.asarray(sheet.convert("RGB")).astype(int)
     fg = ~chroma_mask(rgb, key)
-    boxes = detect_sprites(fg)
+    if single:  # one object that may have gaps (foliage, windows): bounding box of everything that is not background
+        rows, cols = np.where(fg.sum(axis=1) > 2)[0], np.where(fg.sum(axis=0) > 2)[0]
+        boxes = [(int(cols[0]), int(rows[0]), int(cols[-1]) + 1, int(rows[-1]) + 1)] if len(rows) and len(cols) else []
+    else:
+        boxes = detect_sprites(fg)
     if len(boxes) != expected_frames:
         raise ValueError(f"expected {expected_frames} sprites, detected {len(boxes)}")
 

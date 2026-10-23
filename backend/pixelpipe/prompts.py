@@ -25,6 +25,20 @@ Image content: a pixel-art sprite sheet for a 2D game.
 - Image aspect: landscape, roughly {aspect}.
 """
 
+ENV_TEMPLATE = """{header}
+
+Image content: ONE single environment prop for a 2D game, drawn as true low-resolution pixel art.
+- Object: {character}. Style: {style_tags}.
+- Never add: {forbidden}.
+- Pixel art rules: the picture must look like it was drawn on a small pixel grid and enlarged with nearest-neighbour: every pixel is a clearly visible square block of the same size (each block about 6 screen pixels), hard edges, NO anti-aliasing, NO smooth gradients, NO painterly brush texture, NO blur, NO dithering noise. Flat colour regions with one highlight tone and one shadow tone per material, a 1-block dark outline around the whole silhouette, a small limited palette (about 16 colours).
+- View: {view_text} The object stands upright; its base is the lowest point.{avoid}{reference}
+- Layout: exactly one object, centered, fully inside the image with a wide empty margin on every side, nothing else in the picture. No ground patch, no cast shadow, no grass around the base, no people.
+- Background: solid flat {chroma_name} {chroma_hex} everywhere, no gradient, no text, no labels, no grid lines, no borders.
+- Image aspect: landscape, roughly {aspect}.
+"""
+
+ENV_REFERENCE_LINE = "\n- Reference: the attached image is this prop's approved design sheet. Draw exactly this prop (same colours, shapes, proportions); do not copy the sheet's layout."
+
 # Tool-default clip wording (structure only, no numbers). Projects can override.
 CLIP_PROMPTS = {
     "idle": "idle breathing loop: subtle breathing, a gentle sway of hair and cape, feet stay planted; the last frame flows back into the first",
@@ -112,9 +126,20 @@ REFERENCE_LINE = "\n- Reference: the attached image is this character's approved
 
 
 def compile_prompt(project: Project, character: dict, clip: dict, direction: str, avoid: list[str] | None = None,
-                   reference: bool = False) -> str:
+                   reference: bool = False, static: bool = False) -> str:
     cols, rows = project.sheet_layout(clip["frames"])
     w, h = project.gen["canvas"]
+    if static:  # one environment prop, no animation (asset class with "static": true)
+        key = project.gen["chroma_key"].upper()
+        bible = character["bible"]
+        default_view = "three-quarter top-down view like a classic 16-bit RPG: seen from slightly above, the front face and a little of the roof or crown visible."
+        return ENV_TEMPLATE.format(
+            header=HEADER, character=character_text(character), style_tags=project.art["style_tags"],
+            forbidden=", ".join(bible.get("forbidden", [])) or "people, animals, text",
+            view_text=project.art.get("env_view") or default_view,
+            avoid=("\n- Fix from the last review: " + "; ".join(avoid) + ".") if avoid else "",
+            reference=ENV_REFERENCE_LINE if reference else "",
+            chroma_name=CHROMA_NAMES.get(key, "flat"), chroma_hex=key, aspect=f"{w // _gcd(w, h)}:{h // _gcd(w, h)}")
     tpl_path = project.gen.get("prompt_template")
     template = DEFAULT_TEMPLATE
     if tpl_path and str(tpl_path).endswith(".tpl.md"):

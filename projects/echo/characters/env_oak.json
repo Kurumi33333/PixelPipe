@@ -1,0 +1,19 @@
+{
+  "id": "env_oak",
+  "name": "橡树",
+  "template": "env_prop",
+  "asset_class": "env_prop",
+  "animation_set": "env_static",
+  "idea": "a broad leafy oak tree",
+  "description": "a broad round-crowned deciduous oak tree with a thick brown trunk and visible roots; the crown is built from clumped leaf masses in 3 greens (yellow-green highlights, mid green, dark teal-green shadow); a few lighter leaf clusters on the sunlit upper left",
+  "key_features": [
+    "round clumpy crown",
+    "thick brown trunk"
+  ],
+  "forbidden": [
+    "fruit",
+    "birds",
+    "grass patch",
+    "ground shadow"
+  ]
+}

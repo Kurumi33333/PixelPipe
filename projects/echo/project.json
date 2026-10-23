@@ -31,9 +31,13 @@
     "creature_large": {"native_height_px": [128, 256], "cell": [256, 256], "pivot": "bottom_center"},
     "flying": {"cell": [64, 64], "pivot": "center", "skip_gates": ["G4_baseline"]},
     "echo_entity": {"pivot": "center", "skip_gates": ["G5_motion", "G5b_cycle"]},
-    "vfx": {"pivot": "center", "skip_gates": ["G4_baseline", "G5b_cycle", "G6_identity"]}
+    "vfx": {"pivot": "center", "skip_gates": ["G4_baseline", "G5b_cycle", "G6_identity"]},
+    "env_prop": {"static": true, "native_height_px": [24, 140], "pivot": "bottom_center", "palette_colors": 20}
   },
   "animation_sets": {
+    "env_static": [
+      {"clip": "still", "label": "静态", "frames": 1, "ms": 1000, "loop": true, "directions": ["s"]}
+    ],
     "humanoid_main": [
       {"clip": "idle", "label": "待机", "frames": 6, "ms": 160, "loop": true, "directions": ["s", "n", "e", "w"]},
       {"clip": "walk", "label": "行走", "frames": 8, "ms": 120, "loop": true, "directions": ["s", "n", "e", "w"]},
@@ -49,6 +53,14 @@
     ]
   },
   "asset_templates": {
+    "env_prop": {
+      "label": "环境道具",
+      "description": "树木、房屋等环境静态资产：单张真像素图，不做动画",
+      "asset_class": "env_prop",
+      "animation_set": "env_static",
+      "identity_anchor": {"clip": "still", "direction": "s"},
+      "draws_per_cell": 3
+    },
     "main_character": {
       "label": "主要角色",
       "description": "主角和队友：探索 3 个动作 × 4 方向 + 战斗 4 个动作（静态头像以后加入）",

@@ -19,7 +19,7 @@ from . import fakegen, generation
 from .config import REPO_ROOT, Project, load_project
 from .imaging.convert import convert_sheet, preview_gif, sheet_image
 from .imaging.edit import apply_edit, clean_edits
-from .imaging.gates import gate_profile, run_all
+from .imaging.gates import gate_profile, run_all, run_static
 from . import agent
 from .prompts import compile_prompt, compile_sheet_prompt, rework_hints
 from .store import Store, now
@@ -481,7 +481,8 @@ class Workbench:
                    for r in (row["reject_reasons"] or [])]
         s["rework_hints"] = rework_hints(reasons)
         s["prompt"] = compile_prompt(self.p, self.character(s["character_id"]), s["clip_def"], s["direction"], s["rework_hints"],
-                                     reference=self._sheet_ref(s["character_id"]) is not None)
+                                     reference=self._sheet_ref(s["character_id"]) is not None,
+                                     static=bool(self.p.cls(self.character(s["character_id"])["asset_class"]).get("static")))
         return s
 
     def list_specs(self) -> list[dict]:
@@ -549,10 +550,11 @@ class Workbench:
         cdef = spec["clip_def"]
         layout = self.p.sheet_layout(cdef["frames"])
         sheet = Image.open(cand["raw_path"])
-        conv = convert_sheet(sheet, self.p.chroma_rgb(), cdef["frames"], self.p.art["palette_colors"],
-                             tuple(cls["cell"]) if cls.get("cell") else None)
-        report = run_all(sheet, conv, self.p, cls, layout, cdef["frames"], front_view=spec["direction"] in ("s", "n"),
-                         profile=gate_profile(cdef))
+        static = bool(cls.get("static"))
+        conv = convert_sheet(sheet, self.p.chroma_rgb(), cdef["frames"], cls.get("palette_colors") or self.p.art["palette_colors"],
+                             tuple(cls["cell"]) if cls.get("cell") else None, single=static)
+        report = run_static(sheet, conv, self.p, cls) if static else run_all(
+            sheet, conv, self.p, cls, layout, cdef["frames"], front_view=spec["direction"] in ("s", "n"), profile=gate_profile(cdef))
         report["conversion"] = {"cell": conv.cell, "block_px": conv.block_px, "native_sizes": conv.native_sizes, "notes": conv.notes}
 
         out = Path(cand["raw_path"]).parent / f"cand_{cid:05d}"

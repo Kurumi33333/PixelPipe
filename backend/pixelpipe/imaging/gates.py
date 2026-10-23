@@ -192,6 +192,19 @@ def g6_size(conv: Conversion, cls: dict) -> tuple[str, dict]:
     return _v(ok), {"native_height": med, "band": band, "fits_class_cell": conv.fits_class_cell}
 
 
+def run_static(sheet: Image.Image, conv: Conversion, project, cls: dict) -> dict:
+    """Gates for a single static prop (environment asset): clean background, square pixel grid, size band."""
+    from .convert import chroma_mask
+
+    rgb = np.asarray(sheet.convert("RGB")).astype(int)
+    bg = chroma_mask(rgb, project.chroma_rgb())
+    gates = {"G1_background": g1_background(rgb, bg, conv.boxes), "G3_grid": g3_grid(conv), "G6_size": g6_size(conv, cls)}
+    verdicts = [v for v, _ in gates.values()]
+    overall = "fail" if "fail" in verdicts else ("warn" if "warn" in verdicts else "pass")
+    order = {"order": [1], "steps": [], "mean_step": 0.0, "max_step": 0.0, "cycle": {"complete": None}, "original_steps": []}
+    return {"overall": overall, "gates": {k: {"verdict": v, **d} for k, (v, d) in gates.items()}, "order": order}
+
+
 def run_all(sheet: Image.Image, conv: Conversion, project, cls: dict, layout, expected: int,
             front_view: bool = True, profile: str = LOCOMOTION) -> dict:
     """All gates for one candidate. Returns {'gates': {...}, 'order': {...}}."""

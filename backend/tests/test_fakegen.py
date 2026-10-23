@@ -257,3 +257,19 @@ def test_html_script_data_is_extracted():
             '"img":"data:image/png;base64,AAAA"}],"x":1};</script></body></html>') % ("河谷农耕与旅店网络" * 40)
     t = extract_text("w.html", page.encode())
     assert "[DATA]" in t and "人族" in t and "河谷农耕" in t and "base64" not in t and "[NAV]" not in t
+
+
+def test_env_prop_static_asset_converts_and_passes():
+    p = load_project("t_echo")
+    cd = p.clip_def("env_static", "still")
+    ch = {"name": "oak", "bible": {"description": "a broad oak tree", "forbidden": []}}
+    prompt = compile_prompt(p, ch, cd, "s", static=True)
+    assert "environment prop" in prompt and "sprite sheet" not in prompt
+    sheet = fakegen.render_sheet(prompt, 3, "good")
+    cls = p.cls("env_prop")
+    conv = convert_sheet(sheet, p.chroma_rgb(), 1, cls["palette_colors"], None, single=True)
+    from pixelpipe.imaging.gates import run_static
+
+    rep = run_static(sheet, conv, p, cls)
+    assert rep["overall"] == "pass", rep["gates"]
+    assert len(conv.frames) == 1 and abs(conv.block_px[0] - 6.0) < 0.15
