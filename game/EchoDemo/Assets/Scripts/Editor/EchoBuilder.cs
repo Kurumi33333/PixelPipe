@@ -97,6 +97,13 @@ namespace EchoDemo.Editor
             return rp;
         }
 
+        static Material LitGround(Texture tex)
+        {
+            var m = Mat("Universal Render Pipeline/Simple Lit", tex);
+            m.SetColor("_SpecColor", Color.black); m.SetFloat("_Smoothness", 0f);
+            return m;
+        }
+
         static Material FarMat()
         {
             var m = Mat("Universal Render Pipeline/Unlit", AssetDatabase.LoadAssetAtPath<Texture2D>($"{Root}/far_grass.png"));
@@ -117,11 +124,11 @@ namespace EchoDemo.Editor
         static void BuildWorld(UniversalRenderPipelineAsset rp)
         {
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
-            RenderSettings.ambientLight = new Color(1f, 0.95f, 0.88f);
+            RenderSettings.ambientLight = new Color(0.40f, 0.42f, 0.50f);
             RenderSettings.fog = true; RenderSettings.fogMode = FogMode.Linear;
             RenderSettings.fogColor = new Color(0.72f, 0.82f, 0.92f); RenderSettings.fogStartDistance = 40; RenderSettings.fogEndDistance = 200;
 
-            var sun = new GameObject("Sun").AddComponent<Light>(); sun.type = LightType.Directional; sun.intensity = 1.1f;
+            var sun = new GameObject("Sun").AddComponent<Light>(); sun.type = LightType.Directional; sun.intensity = 1.05f;
             sun.color = new Color(1f, 0.93f, 0.8f); sun.transform.rotation = Quaternion.Euler(50, -30, 0);
 
             // ground
@@ -130,7 +137,7 @@ namespace EchoDemo.Editor
             Object.DestroyImmediate(ground.GetComponent<Collider>());
             ground.transform.rotation = Quaternion.Euler(90, 0, 0);
             ground.transform.localScale = new Vector3(gtex.width / 32f, gtex.height / 32f, 1);
-            ground.GetComponent<MeshRenderer>().sharedMaterial = SaveMat(Mat("Universal Render Pipeline/Unlit", gtex), "Ground");
+            ground.GetComponent<MeshRenderer>().sharedMaterial = SaveMat(LitGround(gtex), "Ground");
             // far field so the horizon is not an abrupt edge
             var far = GameObject.CreatePrimitive(PrimitiveType.Quad); far.name = "FarField";
             Object.DestroyImmediate(far.GetComponent<Collider>());
@@ -146,9 +153,9 @@ namespace EchoDemo.Editor
             { float k = 60f / 92f; bw *= k; bh *= k; back.transform.position = new Vector3(0, bh / 2 - 3, 60); back.transform.localScale = new Vector3(bw, bh, 1); }
             back.GetComponent<MeshRenderer>().sharedMaterial = SaveMat(Mat("Universal Render Pipeline/Unlit", bd), "Backdrop");
 
-            var spriteMat = new Material(Shader.Find("Echo/SpriteCutout"));
+            var spriteMat = new Material(Shader.Find("Echo/SpriteLit"));
             AssetDatabase.CreateAsset(spriteMat, $"{Root}/SpriteMat.mat");
-            var swayMat = new Material(Shader.Find("Echo/SpriteCutout")); swayMat.SetFloat("_Sway", 1f);
+            var swayMat = new Material(Shader.Find("Echo/SpriteLit")); swayMat.SetFloat("_Sway", 1f);
             AssetDatabase.CreateAsset(swayMat, $"{Root}/SwayMat.mat");
             var shadowSprite = MakeShadowSprite();
             ShadowMat = new Material(Shader.Find("Echo/Shadow")); AssetDatabase.CreateAsset(ShadowMat, $"{Root}/ShadowMat.mat");
@@ -169,6 +176,23 @@ namespace EchoDemo.Editor
                 float x = (float)(rng.NextDouble() * 60 - 30), z = (float)(rng.NextDouble() * 40 - 20);
                 if (Mathf.Abs(x) < 9 && z > -4 && z < 7 || z > -9 && z < -5.5f || (x > 6 && x < 19 && z > -19 && z < -9)) continue;
                 AddProp(propsRoot, "scatter_" + (1 + rng.Next(3)), x, z, 1.1f + (float)rng.NextDouble() * 0.5f, spriteMat, null);
+            }
+
+            // dense grass tufts and flowers: the small-detail density HD-2D relies on
+            var flora = new GameObject("Flora").transform;
+            var fr = new System.Random(23);
+            for (int i = 0, made = 0; i < 12000 && made < 1700; i++)
+            {
+                float x = (float)(fr.NextDouble() * 60 - 30), z = (float)(fr.NextDouble() * 36 - 19);
+                bool plaza = x * x / 64f + (z - 1f) * (z - 1f) / 38f < 1f;
+                bool road = (z > -9.5f && z < -5f) || (x > -9.5f && x < -6f && z < -2f);
+                bool pond = x > 6 && x < 19 && z > -20 && z < -8;
+                if (plaza || road || pond || z > 21) continue;
+                bool flower = fr.NextDouble() < 0.28;
+                string nm = flower ? "flower_" + (1 + fr.Next(5)) : "tuft_" + (1 + fr.Next(4));
+                float hh = flower ? 0.75f + (float)fr.NextDouble() * 0.3f : 0.5f + (float)fr.NextDouble() * 0.35f;
+                var o = AddProp(flora, nm, x, z, hh, swayMat, null);
+                if (o != null) made++;
             }
 
             // characters
@@ -220,6 +244,14 @@ namespace EchoDemo.Editor
             var r = g.AddComponent<SpriteRenderer>(); r.sprite = sp; r.sharedMaterial = mat;
             g.AddComponent<EchoBillboard>();
             if (name.StartsWith("tree") || name.StartsWith("scatter")) g.AddComponent<EchoSway>();
+            if (name == "lamp" || name == "brazier" || name == "crystal")
+            {
+                var lt = new GameObject("light").AddComponent<Light>(); lt.transform.SetParent(g.transform, false);
+                lt.transform.position = g.transform.position + new Vector3(0, height * 0.8f, -0.6f);
+                lt.type = LightType.Point; lt.range = name == "lamp" ? 7.5f : 6f; lt.intensity = 2.2f;
+                lt.color = name == "crystal" ? new Color(0.5f, 0.85f, 1f) : name == "brazier" ? new Color(0.75f, 0.45f, 1f) : new Color(1f, 0.78f, 0.45f);
+                lt.shadows = LightShadows.None;
+            }
             if (shadow) AddShadow(g.transform, Mathf.Min(sp.rect.width / sp.pixelsPerUnit * s * 0.6f, 3.2f), 0.4f, shadow);
             return g;
         }

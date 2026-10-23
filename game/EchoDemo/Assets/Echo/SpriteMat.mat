@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: SpriteMat
-  m_Shader: {fileID: 4800000, guid: 07f96b92be043a54882b1a8cdf36e647, type: 3}
+  m_Shader: {fileID: 4800000, guid: 32a67a5d9e1a3d04e9bef0ea2078deb6, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
@@ -29,6 +29,7 @@ Material:
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
+    - _Bump: 2.2
     - _Cutoff: 0.5
     - _Sway: 0
     m_Colors:
