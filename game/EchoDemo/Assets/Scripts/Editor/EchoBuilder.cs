@@ -229,7 +229,8 @@ namespace EchoDemo.Editor
                 EchoNature3D.Backdrop(town);
                 EchoNature3D.Clouds(town, spriteMat);
                 EchoTown3D.Castle(town);
-                foreach (var hs in EchoTown3D.Village) EchoTown3D.Build(town, hs);
+                EchoKit.Prepare();
+                foreach (var hs in EchoKit.Village) EchoKit.Build(town, hs);
             }
             // trees and bushes: ring around the village, a few in the foreground
             var rng = new System.Random(11);
@@ -410,7 +411,8 @@ namespace EchoDemo.Editor
             // foreground framing: big tree canopies parented to the camera, thrown out of focus by the near blur
             var fgMat = AssetDatabase.LoadAssetAtPath<Material>($"{Root}/SpriteMat.mat");
             // 3D variant: out-of-focus foliage in the lower frame corners, like OT2's foreground framing (thrown out of focus by DoF)
-            var fg = Town3D ? new[] { ("scatter_1", -5.6f, -4.5f, 4.2f, false), ("scatter_3", 5.9f, -4.6f, 4.0f, true), ("scatter_2", -2.4f, -4.9f, 2.6f, true), ("tree_b", 7.6f, -5.6f, 7.5f, false) }
+            var fg = Town3D ? new[] { ("scatter_1", -5.2f, -4.9f, 5.0f, false), ("scatter_3", 5.4f, -5.1f, 4.8f, true), ("scatter_2", -1.6f, -5.4f, 3.0f, true), ("scatter_1", 2.2f, -5.5f, 3.2f, false),
+                                      ("scatter_3", -6.4f, 1.9f, 4.4f, true), ("scatter_1", 6.8f, 2.2f, 4.6f, false) }
                             : new[] { ("tree_b", -9.6f, -4.9f, 6.0f, true), ("tree_b", 9.8f, -5.0f, 6.2f, false) };
             foreach (var (nm, px, py, sc, flip) in fg)
             {
@@ -449,7 +451,7 @@ namespace EchoDemo.Editor
             var bloom = prof.Add<Bloom>(true); bloom.threshold.Override(1.05f); bloom.intensity.Override(1.1f); bloom.scatter.Override(0.75f);
             var vig = prof.Add<Vignette>(true); vig.intensity.Override(0.46f); vig.smoothness.Override(0.42f); vig.color.Override(new Color(0.05f, 0.03f, 0.02f));
             var dof = prof.Add<DepthOfField>(true); dof.mode.Override(DepthOfFieldMode.Bokeh);
-            dof.focusDistance.Override(Dist); dof.focalLength.Override(300f); dof.aperture.Override(1.4f);   // ~22-26 px CoC at frame top/bottom dof.bladeCount.Override(7);
+            dof.focusDistance.Override(Dist); dof.focalLength.Override(340f); dof.aperture.Override(1.1f);   // ~22-26 px CoC at frame top/bottom dof.bladeCount.Override(7);
             var tm = prof.Add<Tonemapping>(true); tm.mode.Override(TonemappingMode.ACES);
             var ca = prof.Add<ColorAdjustments>(true); ca.postExposure.Override(0.42f); ca.contrast.Override(22); ca.saturation.Override(-24);
             ca.colorFilter.Override(new Color(1f, 0.94f, 0.84f));

@@ -47,3 +47,7 @@ game/EchoDemo/Assets/Echo/Characters/
 game/Build3D/
 game/shots3d/
 projects/*/concept/materials/runs/
+projects/*/concept/kit_textures/runs/
+game/kit_preview.png
+game/house_preview.png
+game/EchoDemo/kit_bounds.txt

@@ -1,0 +1,242 @@
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+
+namespace EchoDemo.Editor
+{
+    /// <summary>Quaternius Medieval Village MegaKit (CC0) for the HD-2D scene: imports the FBX pieces, swaps their PBR materials
+    /// (MI_*) for Echo/PixelLit with the pixelized / AI-redrawn texture sets, and places pieces at the scene's scale
+    /// (1 m = M world units, so a 3 m storey is ~1.75x a character).</summary>
+    public static class EchoKit
+    {
+        public const string Dir = "Assets/ThirdParty/QuaterniusVillage", Out = "Assets/Echo/KitQ";
+        public const float M = 1.35f;
+        static readonly Dictionary<string, Material> Mats = new();
+        static Material Interior;
+
+        // kit material -> (texture set, tint, specular, cull)
+        static readonly Dictionary<string, (string set, Color tint, float spec, float cull)> Map = new()
+        {
+            ["MI_WoodTrim"] = ("WoodTrim", Color.white, 0.7f, 2), ["MI_WoodTrim_Wear"] = ("WoodTrim", new Color(0.92f, 0.9f, 0.86f), 0.6f, 2),
+            ["MI_Plaster"] = ("Plaster", Color.white, 0.4f, 2), ["MI_RockTrim"] = ("RockTrim", Color.white, 1.0f, 2),
+            ["MI_Brick"] = ("Brick", Color.white, 1.0f, 2), ["MI_RedBrick"] = ("RedBrick", Color.white, 0.9f, 2),
+            ["MI_RoundTiles"] = ("RoundTiles", Color.white, 1.5f, 2), ["MI_UnevenBrick"] = ("UnevenBrick", Color.white, 1.1f, 2),
+            ["MI_MetalOrnaments"] = ("MetalOrnaments", Color.white, 1.2f, 0), ["MI_WindowGlass"] = (null, new Color(0.10f, 0.12f, 0.16f), 1.6f, 2),
+            ["MI_Vine"] = ("Vine", new Color(0.32f, 0.5f, 0.22f), 0.2f, 0),
+        };
+
+        public static void Prepare()
+        {
+            Directory.CreateDirectory(Out);
+            AssetDatabase.Refresh();
+            foreach (var p in Directory.GetFiles($"{Dir}/Pixel", "*.png"))
+            {
+                var path = p.Replace('\\', '/'); var ti = (TextureImporter)AssetImporter.GetAtPath(path); if (!ti) continue;
+                bool nrm = path.EndsWith("_normal.png"), lin = nrm || path.EndsWith("_rough.png");
+                ti.textureType = nrm ? TextureImporterType.NormalMap : TextureImporterType.Default; ti.sRGBTexture = !lin;
+                ti.filterMode = FilterMode.Point; ti.mipmapEnabled = false; ti.wrapMode = TextureWrapMode.Repeat;
+                ti.textureCompression = TextureImporterCompression.Uncompressed; ti.alphaIsTransparency = path.Contains("Vine");
+                ti.SaveAndReimport();
+            }
+            Mats.Clear();
+            foreach (var (k, v) in Map) Mats[k] = MakeMat(k, v);
+            Interior = new Material(Shader.Find("Echo/PixelLit")) { name = "interior" }; Interior.SetColor("_Color", new Color(0.09f, 0.07f, 0.07f)); Interior.SetFloat("_Spec", 0);
+            AssetDatabase.CreateAsset(Interior, $"{Out}/interior.mat");
+        }
+
+        static Texture2D Tex(string set, string kind)
+        {
+            // an AI redraw (<set>_ai.png) wins over the procedural pixelization when it exists
+            var ai = AssetDatabase.LoadAssetAtPath<Texture2D>($"{Dir}/Pixel/{set}_ai.png");
+            return kind == "albedo" && ai ? ai : AssetDatabase.LoadAssetAtPath<Texture2D>($"{Dir}/Pixel/{set}_{kind}.png");
+        }
+
+        static Material MakeMat(string name, (string set, Color tint, float spec, float cull) v)
+        {
+            var m = new Material(Shader.Find("Echo/PixelLit")) { name = name };
+            if (v.set != null)
+            {
+                m.SetTexture("_BaseMap", Tex(v.set, "albedo"));
+                var n = Tex(v.set, "normal"); if (n) m.SetTexture("_NormalMap", n);
+                var r = Tex(v.set, "rough"); if (r) m.SetTexture("_RoughMap", r);
+            }
+            else m.SetTexture("_RoughMap", Texture2D.blackTexture);
+            m.SetColor("_Color", v.tint); m.SetFloat("_Spec", v.spec); m.SetFloat("_Cull", v.cull); m.SetFloat("_NormalStrength", 1.8f);
+            m.SetFloat("_Edge", v.set == "Plaster" ? 0.6f : 1.4f);
+            m.SetFloat("_Cutoff", v.set == "Vine" ? 0.5f : 0f);
+            AssetDatabase.CreateAsset(m, $"{Out}/{name}.mat");
+            return m;
+        }
+
+        static Material Swap(Material src)
+        {
+            if (!src) return Mats["MI_Plaster"];
+            var key = Mats.Keys.Where(k => src.name.StartsWith(k)).OrderByDescending(k => k.Length).FirstOrDefault();
+            return key != null ? Mats[key] : src;
+        }
+
+        /// <summary>Instantiate a kit piece at a root-local position (metres, kit space), rotated about y, scaled to the scene.</summary>
+        public static GameObject Piece(Transform parent, string name, Vector3 posM, float rotY = 0f)
+        {
+            var asset = AssetDatabase.LoadAssetAtPath<GameObject>($"{Dir}/FBX/{name}.fbx");
+            if (!asset) { Debug.LogWarning("[EchoKit] missing piece " + name); return null; }
+            var g = (GameObject)Object.Instantiate(asset, parent, false); g.name = name;
+            g.transform.localPosition = posM * M; g.transform.localRotation = Quaternion.Euler(0, rotY, 0) * asset.transform.localRotation;   // keep the FBX's Z-up fix
+            g.transform.localScale = Vector3.Scale(g.transform.localScale, Vector3.one * M);
+            foreach (var r in g.GetComponentsInChildren<MeshRenderer>())
+            {
+                r.sharedMaterials = r.sharedMaterials.Select(Swap).ToArray();
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+            }
+            return g;
+        }
+
+        // ---------------------------------------------------------------- houses
+        public class House
+        {
+            public string name = "house"; public float x, z, rotY;    // world position of the footprint centre (scene units), turn
+            public int w = 4, d = 6, storeys = 2, door = 0;             // footprint in metres (even), storeys of 3 m; door cell on the front
+            public bool stoneBase = true, woodGrid = true, roundDoor = true, chimney = true, balcony;
+            public bool eaveFront;   // turned so a long side faces the camera; the door goes on that side
+        }
+
+        /// <summary>Door leaf / window frame that fills a wall piece's opening (same origin and rotation as the wall).</summary>
+        static string Filler(string wall)
+        {
+            if (wall.Contains("Door_Round")) return "Door_1_Round";
+            if (wall.Contains("Door_Flat")) return "Door_1_Flat";
+            if (wall.Contains("Window_Wide_Round")) return "Window_Wide_Round1";
+            if (wall.Contains("Window_Thin_Round")) return "Window_Thin_Round1";
+            if (wall.Contains("Window_Wide_Flat")) return "Window_Wide_Flat1";
+            return null;
+        }
+
+        static void Wall(Transform root, string wall, Vector3 pos, float rot)
+        {
+            Piece(root, wall, pos, rot);
+            var f = Filler(wall); if (f != null) Piece(root, f, pos, rot);
+        }
+
+        static readonly int[] RoofW = { 4, 6, 8 };
+
+        /// <summary>Assemble a house from kit modules: per storey a ring of 2 m wall pieces (ground floor stone or plaster with
+        /// a door and windows, upper floors timber-framed plaster), corner posts, a round-tile gable roof whose ridge runs
+        /// front-to-back (gable faces the camera) with the gable triangles filled, a chimney. Front = local -z.</summary>
+        public static GameObject Build(Transform parent, House h)
+        {
+            var root = new GameObject(h.name).transform; root.SetParent(parent, false);
+            root.position = new Vector3(h.x, EchoDemo.EchoTerrain.Plateau(h.x, h.z), h.z); root.rotation = Quaternion.Euler(0, h.eaveFront ? -90 : h.rotY, 0);
+            int nx = h.w / 2, nz = h.d / 2; float hw = h.w / 2f, hd = h.d / 2f;
+            for (int s = 0; s < h.storeys; s++)
+            {
+                float y = s * 3f; bool ground = s == 0;
+                string WallName(bool front, int i)
+                {
+                    if (ground && h.stoneBase) return front && i == h.door ? (h.roundDoor ? "Wall_UnevenBrick_Door_Round" : "Wall_UnevenBrick_Door_Flat") : (i % 2 == 1 ? "Wall_UnevenBrick_Window_Wide_Round" : "Wall_UnevenBrick_Straight");
+                    if (ground) return front && i == h.door ? (h.roundDoor ? "Wall_Plaster_Door_Round" : "Wall_Plaster_Door_Flat") : (i % 2 == 1 ? "Wall_Plaster_Window_Wide_Round" : "Wall_Plaster_Straight");
+                    return i % 2 == 0 ? "Wall_Plaster_Window_Thin_Round" : (h.woodGrid ? "Wall_Plaster_WoodGrid" : "Wall_Plaster_Window_Wide_Flat");
+                }
+                for (int i = 0; i < nx; i++)
+                {
+                    float cx = -hw + 1 + 2 * i;
+                    Wall(root, WallName(!h.eaveFront, i), new Vector3(cx, y, -hd), 0);
+                    Wall(root, WallName(false, i + 1), new Vector3(cx, y, hd), 180);
+                }
+                for (int j = 0; j < nz; j++)
+                {
+                    float cz = -hd + 1 + 2 * j;
+                    Wall(root, WallName(h.eaveFront, j), new Vector3(-hw, y, cz), 90);   // eave-front: local -x faces the camera
+                    Wall(root, WallName(false, j + 1), new Vector3(hw, y, cz), -90);
+                }
+                foreach (var (cx, cz) in new[] { (-hw, -hd), (hw, -hd), (-hw, hd), (hw, hd) })
+                    Piece(root, ground && h.stoneBase ? "Corner_Exterior_Brick" : "Corner_Exterior_Wood", new Vector3(cx, y, cz), 0);
+                if (!ground && h.balcony) Piece(root, "Balcony_Simple_Straight", new Vector3(-hw + 1 + 2 * (h.door % nx), y, -hd), 0);
+            }
+            float top = h.storeys * 3f;
+            // dark interior: openings read as rooms
+            var inside = GameObject.CreatePrimitive(PrimitiveType.Cube); inside.name = "interior"; Object.DestroyImmediate(inside.GetComponent<Collider>());
+            inside.transform.SetParent(root, false); inside.transform.localPosition = new Vector3(0, top / 2 * M, 0);
+            inside.transform.localScale = new Vector3((h.w - 0.6f) * M, (top - 0.1f) * M, (h.d - 0.6f) * M);
+            inside.GetComponent<MeshRenderer>().sharedMaterial = Interior;
+            int rw = RoofW.OrderBy(v => Mathf.Abs(v - h.w)).First();
+            var roof = Piece(root, $"Roof_RoundTiles_{rw}x{h.d}", new Vector3(0, top, 0), 0) ?? Piece(root, $"Roof_RoundTiles_{rw}x{rw}", new Vector3(0, top, 0), 0);
+            Piece(root, $"Roof_Front_Brick{rw}", new Vector3(0, top, -hd), 0);
+            Piece(root, $"Roof_Front_Brick{rw}", new Vector3(0, top, hd), 180);
+            if (h.chimney) Piece(root, "Prop_Chimney", new Vector3(hw * 0.45f, top - 1.2f, hd * 0.4f), 0);
+            // the walls' box collider for walkers
+            var col = root.gameObject.AddComponent<BoxCollider>(); col.center = new Vector3(0, top / 2 * M, 0); col.size = new Vector3(h.w * M, top * M, h.d * M);
+            return root.gameObject;
+        }
+
+        /// <summary>The village on the lower terrace, x / z = footprint centre in scene units (front edge kept where the
+        /// earlier sprite / Kenney houses stood).</summary>
+        public static readonly House[] Village =
+        {
+            new House { name = "house_west_far", x = -38, z = 13.6f, w = 6, d = 8, storeys = 2, eaveFront = true, door = 1 },
+            new House { name = "tavern", x = -26, z = 14.0f, w = 6, d = 8, storeys = 2, door = 1, balcony = true, stoneBase = false },
+            new House { name = "house_small_w", x = -15, z = 12.3f, w = 4, d = 6, storeys = 1, door = 0 },
+            new House { name = "farmhouse", x = 10, z = 12.2f, w = 4, d = 8, storeys = 1, eaveFront = true, door = 2 },
+            new House { name = "house_small_e", x = 29, z = 13.1f, w = 6, d = 6, storeys = 2, door = 1, stoneBase = false, woodGrid = false },
+            new House { name = "house_east_far", x = 38, z = 13.9f, w = 4, d = 8, storeys = 2, door = 0, balcony = true },
+        };
+
+        /// <summary>Footprint test for scattering sprites (trees, flora, spawns) around the kit houses.</summary>
+        public static bool Occupied(float x, float z, float pad)
+        {
+            foreach (var h in Village)
+            {
+                float ex = (h.eaveFront ? h.d : h.w) * M / 2 + pad, ez = (h.eaveFront ? h.w : h.d) * M / 2 + pad;
+                if (Mathf.Abs(x - h.x) < ex && Mathf.Abs(z - h.z) < ez) return true;
+            }
+            return false;
+        }
+
+        public static void PreviewHouse()
+        {
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            Prepare();
+            var sun = new GameObject("sun").AddComponent<Light>(); sun.type = LightType.Directional; sun.transform.rotation = Quaternion.Euler(30, 38, 0); sun.intensity = 1.6f; sun.color = new Color(1f, 0.82f, 0.6f); sun.shadows = LightShadows.Soft;
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat; RenderSettings.ambientLight = new Color(0.22f, 0.24f, 0.3f);
+            var g = GameObject.CreatePrimitive(PrimitiveType.Plane); g.transform.localScale = Vector3.one * 10;
+            Build(null, new House { name = "a", x = -9, z = 0, w = 4, d = 6, storeys = 2, door = 0 });
+            Build(null, new House { name = "b", x = 0, z = 0, w = 6, d = 8, storeys = 2, door = 1, stoneBase = false, balcony = true });
+            Build(null, new House { name = "c", x = 11, z = 0, w = 6, d = 8, storeys = 1, door = 1, eaveFront = true });
+            var cam = new GameObject("cam").AddComponent<Camera>(); cam.fieldOfView = 28; cam.transform.rotation = Quaternion.Euler(32, 0, 0);
+            cam.transform.position = new Vector3(0, 4, 0) + Quaternion.Euler(32, 0, 0) * new Vector3(0, 0, -46); cam.backgroundColor = new Color(0.4f, 0.45f, 0.5f); cam.clearFlags = CameraClearFlags.SolidColor;
+            int w = 1920, hgt = 1080; var rt = new RenderTexture(w, hgt, 24); cam.targetTexture = rt; cam.Render(); RenderTexture.active = rt;
+            var tex = new Texture2D(w, hgt, TextureFormat.RGB24, false); tex.ReadPixels(new Rect(0, 0, w, hgt), 0, 0); tex.Apply();
+            File.WriteAllBytes(args("-out", "house_preview.png"), tex.EncodeToPNG());
+        }
+
+        // ---------------------------------------------------------------- preview (learn piece orientation and size)
+        public static void Preview()
+        {
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            Prepare();
+            var sun = new GameObject("sun").AddComponent<Light>(); sun.type = LightType.Directional; sun.transform.rotation = Quaternion.Euler(40, 30, 0); sun.intensity = 1.3f;
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat; RenderSettings.ambientLight = new Color(0.45f, 0.47f, 0.55f);
+            var names = args("-pieces", "Wall_Plaster_Straight,Wall_Plaster_Door_Round,Wall_Plaster_Window_Wide_Round,Wall_UnevenBrick_Straight,Corner_Exterior_Wood,Corner_Exterior_Brick,Floor_WoodDark,Roof_RoundTiles_4x4,Roof_RoundTiles_6x8,Roof_Front_Brick4,Overhang_Plaster_Long,Balcony_Simple_Straight,Stairs_Exterior_Straight,Prop_Chimney,Prop_Crate,Prop_Wagon").Split(',');
+            var root = new GameObject("pieces").transform; var lines = new List<string>(); float x = 0;
+            foreach (var n in names)
+            {
+                var g = Piece(root, n, Vector3.zero); if (!g) continue;
+                var b = new Bounds(g.transform.position, Vector3.zero); foreach (var r in g.GetComponentsInChildren<Renderer>()) b.Encapsulate(r.bounds);
+                g.transform.position += new Vector3(x - b.min.x, 0, 0); x += b.size.x + 1.5f;
+                lines.Add($"{n}: size {b.size} min {b.min - g.transform.position + new Vector3(x - b.size.x - 1.5f, 0, 0)} max {b.max}");
+            }
+            File.WriteAllLines("kit_bounds.txt", lines);
+            var cam = new GameObject("cam").AddComponent<Camera>(); cam.orthographic = true; cam.orthographicSize = 9;
+            cam.transform.rotation = Quaternion.Euler(28, 0, 0); cam.transform.position = new Vector3(x / 2, 14, -26);
+            cam.aspect = 3.2f; cam.backgroundColor = new Color(0.4f, 0.45f, 0.5f); cam.clearFlags = CameraClearFlags.SolidColor;
+            int w = 2880, h = 900; var rt = new RenderTexture(w, h, 24); cam.targetTexture = rt; cam.Render(); RenderTexture.active = rt;
+            var tex = new Texture2D(w, h, TextureFormat.RGB24, false); tex.ReadPixels(new Rect(0, 0, w, h), 0, 0); tex.Apply();
+            File.WriteAllBytes(args("-out", "kit_preview.png"), tex.EncodeToPNG());
+            Debug.Log("[EchoKit] preview " + string.Join(" | ", lines));
+        }
+
+        static string args(string k, string d) { var a = System.Environment.GetCommandLineArgs(); int i = System.Array.IndexOf(a, k); return i >= 0 && i + 1 < a.Length ? a[i + 1] : d; }
+    }
+}

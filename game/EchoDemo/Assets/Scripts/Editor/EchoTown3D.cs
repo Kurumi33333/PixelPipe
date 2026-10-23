@@ -397,11 +397,7 @@ namespace EchoDemo.Editor
         /// or on a terrace edge.</summary>
         public static bool Blocked(float x, float z, float pad)
         {
-            foreach (var h in Village)
-            {
-                float w = (h.gableFront ? h.d : h.w) * S, d = (h.gableFront ? h.w : h.d) * S;
-                if (x > h.x - w / 2 - pad && x < h.x + w / 2 + pad && z > h.z - pad && z < h.z + d + pad) return true;
-            }
+            if (EchoKit.Occupied(x, z, pad)) return true;   // houses are kit-built now (EchoKit.Village)
             if (Mathf.Abs(x) < 17.5f + pad && z > EchoDemo.EchoTerrain.T2Z - 0.5f - pad) return true;
             if (EchoDemo.EchoTerrain.OnStairs(x, z, 0.6f + pad)) return true;
             if (Mathf.Abs(z - EchoDemo.EchoTerrain.T1Z) < 0.6f + pad * 0.5f) return true;
