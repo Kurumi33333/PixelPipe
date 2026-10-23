@@ -67,11 +67,11 @@ namespace EchoDemo.Editor
                 ti.SetTextureSettings(s);
                 ti.SaveAndReimport();
             }
-            foreach (var p in new[] { $"{Root}/ground.png", $"{Root}/backdrop.png", $"{Root}/far_grass.png" })
+            foreach (var p in new[] { $"{Root}/ground.png", $"{Root}/backdrop.png", $"{Root}/far_grass.png", $"{Root}/water_glint.png" })
             {
                 var ti = (TextureImporter)AssetImporter.GetAtPath(p);
                 if (ti == null) continue;
-                bool rep = p.EndsWith("far_grass.png"); ti.textureType = TextureImporterType.Default; ti.mipmapEnabled = rep; ti.wrapMode = rep ? TextureWrapMode.Repeat : TextureWrapMode.Clamp;
+                bool rep = p.EndsWith("far_grass.png") || p.EndsWith("water_glint.png"); ti.textureType = TextureImporterType.Default; ti.mipmapEnabled = rep; ti.wrapMode = rep ? TextureWrapMode.Repeat : TextureWrapMode.Clamp;
                 ti.filterMode = p.EndsWith("ground.png") ? FilterMode.Point : FilterMode.Bilinear;
                 ti.textureCompression = TextureImporterCompression.Uncompressed; ti.maxTextureSize = 4096;
                 ti.SaveAndReimport();
@@ -178,6 +178,12 @@ namespace EchoDemo.Editor
                 AddProp(propsRoot, "scatter_" + (1 + rng.Next(3)), x, z, 1.1f + (float)rng.NextDouble() * 0.5f, spriteMat, null);
             }
 
+            // animated glints over the pond
+            var wq = GameObject.CreatePrimitive(PrimitiveType.Quad); wq.name = "PondGlint"; Object.DestroyImmediate(wq.GetComponent<Collider>());
+            wq.transform.rotation = Quaternion.Euler(90, 0, 0); wq.transform.position = new Vector3(12, 0.03f, -14); wq.transform.localScale = new Vector3(10.5f, 7.2f, 1);
+            var wm = new Material(Shader.Find("Echo/WaterGlint")); wm.mainTexture = AssetDatabase.LoadAssetAtPath<Texture2D>($"{Root}/water_glint.png");
+            AssetDatabase.CreateAsset(wm, $"{Root}/WaterGlint.mat"); wq.GetComponent<MeshRenderer>().sharedMaterial = wm;
+
             // dense grass tufts and flowers: the small-detail density HD-2D relies on
             var flora = new GameObject("Flora").transform;
             var fr = new System.Random(23);
@@ -247,8 +253,8 @@ namespace EchoDemo.Editor
             if (name == "lamp" || name == "brazier" || name == "crystal")
             {
                 var lt = new GameObject("light").AddComponent<Light>(); lt.transform.SetParent(g.transform, false);
-                lt.transform.position = g.transform.position + new Vector3(0, height * 0.8f, -0.6f);
-                lt.type = LightType.Point; lt.range = name == "lamp" ? 7.5f : 6f; lt.intensity = 2.2f;
+                lt.transform.position = g.transform.position + new Vector3(0, height * 0.8f, -1.6f);
+                lt.type = LightType.Point; lt.range = name == "lamp" ? 9f : 4.5f; lt.intensity = name == "lamp" ? 3.6f : 1.1f;
                 lt.color = name == "crystal" ? new Color(0.5f, 0.85f, 1f) : name == "brazier" ? new Color(0.75f, 0.45f, 1f) : new Color(1f, 0.78f, 0.45f);
                 lt.shadows = LightShadows.None;
             }
@@ -323,7 +329,7 @@ namespace EchoDemo.Editor
             go.transform.position = (player ? player.position : Vector3.zero) + off;
             // foreground framing: big tree canopies parented to the camera, thrown out of focus by the near blur
             var fgMat = AssetDatabase.LoadAssetAtPath<Material>($"{Root}/SpriteMat.mat");
-            foreach (var (nm, px, py, sc, flip) in new[] { ("tree_a", -8.4f, -4.6f, 6.6f, false), ("tree_b", 8.6f, -4.8f, 7.0f, true) })
+            foreach (var (nm, px, py, sc, flip) in new[] { ("tree_b", -7.6f, -4.6f, 6.8f, true), ("tree_b", 7.8f, -4.8f, 7.0f, false) })
             {
                 var sp = AssetDatabase.LoadAssetAtPath<Sprite>($"{Root}/Props/{nm}.png"); if (!sp) continue;
                 var f = new GameObject("fg_" + nm); f.transform.SetParent(go.transform, false);
@@ -341,10 +347,10 @@ namespace EchoDemo.Editor
             var vig = prof.Add<Vignette>(true); vig.intensity.Override(0.28f); vig.smoothness.Override(0.5f);
             var dof = prof.Add<DepthOfField>(true); dof.mode.Override(DepthOfFieldMode.Bokeh);
             dof.focusDistance.Override(23f); dof.focalLength.Override(95f); dof.aperture.Override(3.6f); dof.bladeCount.Override(6);
-            var ca = prof.Add<ColorAdjustments>(true); ca.postExposure.Override(0.25f); ca.contrast.Override(14); ca.saturation.Override(16);
+            var ca = prof.Add<ColorAdjustments>(true); ca.postExposure.Override(0.1f); ca.contrast.Override(20); ca.saturation.Override(4);
             ca.colorFilter.Override(new Color(1f, 0.97f, 0.92f));
             var tm = prof.Add<Tonemapping>(true); tm.mode.Override(TonemappingMode.Neutral);
-            var wb = prof.Add<WhiteBalance>(true); wb.temperature.Override(8);
+            var wb = prof.Add<WhiteBalance>(true); wb.temperature.Override(4);
             var sh = prof.Add<ShadowsMidtonesHighlights>(true);
             sh.shadows.Override(new Vector4(0.9f, 0.95f, 1.1f, -0.1f)); sh.highlights.Override(new Vector4(1.1f, 1.04f, 0.92f, 0.1f));
             vol.sharedProfile = prof;

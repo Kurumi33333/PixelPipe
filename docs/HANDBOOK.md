@@ -1097,7 +1097,8 @@ Spike 阶段的脚本为了快，把异界回响的参数直接写在了代码�
 - **Unity 演示**（`game/EchoDemo`，Unity 6000.3 / URP 17.3）：透视相机（俯仰 21°、FOV 40）、直立 billboard + `Echo/SpriteCutout`、自定义 `Echo/Shadow`（Transparent 队列、ZTest LEqual）、`Echo/Mote`（加法混合光点）、前景树挡板 + Bokeh 景深、暖色调 Volume。`game/run.sh` 重建场景并在构建出的播放器里截图到 `game/shots/`（编辑模式渲染没有后处理）。
 - **踩坑**：后处理必须给 `UniversalRendererData.postProcessData` 赋值，否则 Volume 全部静默无效；Gaussian DoF 半径被夹死，要用 Bokeh；运行时脚本一文件一个 MonoBehaviour，命名空间 `EchoDemo`。
 - **画面迭代（第二轮）**：`backend/scripts/smooth_alpha.py` 对切片道具做 alpha 中值滤波 + 去碎屑 + 颜色外溢，消除锯齿切边（细长道具用 3、其余用 5）；地面砖随机翻转/转置并柔化斑点；`Echo/SpriteCutout` 加入脚底接触阴影、暖色顶光和左上轮廓边缘光，树木加风吹摆动（`_Sway`）；远景改为重复草地贴图 + 雾，背景板前移到 z=60，消除地平线上的纯色带；前景树缩小。
-- **验收（诚实评估）**：第二轮后画面按歧路旅人量表自评约 70%，仍未达 80%。剩余差距：背景仍是平面概念图、道具无真实光照/法线、地面细节仍偏重复、主角只有 idle 片段。
+- **对标八方旅人 2 的第三轮**（先分析技术栈：UE4、3D 场景 + 公告板精灵、动态光影、景深/移轴、高密度地块与装饰；公开资料没有后处理参数和法线细节）：不换引擎，Unity URP 足以实现。`Echo/SpriteLit` 从贴图亮度 + alpha 现算伪法线，吃主光和点光源；灯/水晶/火盆放真实点光源，地面改 Simple Lit 以接收光；`make_tufts.py` 程序化生成草丛与花（约 1700 个公告板，带摆动）；`Echo/WaterGlint` 池塘闪光；调色降低饱和、提高对比、偏冷阴影。
+- **验收（诚实评估）**：第三轮后画面按八方旅人量表自评约 75%，仍未达 80%。剩余差距：地形无高低差、背景仍是平面概念图、NPC 只有待机动画、无天气/云影。
 
 ## 附录 A：Spike 实验记录
 

@@ -49,7 +49,7 @@ Shader "Echo/SpriteLit"
                 }
                 #endif
                 half up = smoothstep(0.0, 0.6, v.uv.y);
-                half3 rgb = c.rgb * (amb + lit) * lerp(0.86, 1.04, up);
+                half3 rgb = c.rgb * min(amb + lit, half3(1.3, 1.3, 1.3)) * lerp(0.86, 1.04, up);
                 return half4(rgb, 1);
             }
             ENDHLSL
