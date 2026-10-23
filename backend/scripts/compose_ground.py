@@ -69,8 +69,9 @@ def main(props: str, out: str, w: int = 64, h: int = 44) -> None:
     alt = np.asarray(layer("grass2"), np.float32)
     m = np.clip((lo - .45) * 4, 0, 1)[..., None]                 # lighter meadow patches in big soft blobs
     acc = base * (1 - m) + alt * m
-    soft = np.asarray(Image.fromarray(acc.astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.6)), np.float32)
-    acc = acc * 0.55 + soft * 0.45                               # calm the tile speckle so repetition reads less
+    # calm the tile speckle without softening pixels: pull each pixel toward the field's local mean colour
+    mean = acc.reshape(-1, 3).mean(0)
+    acc = acc * 0.72 + mean * 0.28
     warp = noise(24, 2)
     for name, blur in (("dirt", 7), ("sand", 5), ("stone", 4), ("water", 3)):
         mask = Image.new("L", (W, H))
