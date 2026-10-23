@@ -32,7 +32,8 @@
     "flying": {"cell": [64, 64], "pivot": "center", "skip_gates": ["G4_baseline"]},
     "echo_entity": {"pivot": "center", "skip_gates": ["G5_motion", "G5b_cycle"]},
     "vfx": {"pivot": "center", "skip_gates": ["G4_baseline", "G5b_cycle", "G6_identity"]},
-    "env_prop": {"static": true, "native_height_px": [24, 140], "pivot": "bottom_center", "palette_colors": 20}
+    "env_prop": {"static": true, "native_height_px": [24, 140], "pivot": "bottom_center", "palette_colors": 20},
+    "env_prop_large": {"static": true, "block_hint_px": 3, "native_height_px": [100, 340], "pivot": "bottom_center", "palette_colors": 24}
   },
   "animation_sets": {
     "env_static": [
@@ -53,6 +54,14 @@
     ]
   },
   "asset_templates": {
+    "env_prop_large": {
+      "label": "大型环境道具",
+      "description": "大树、高塔等需要更多像素细节的静态资产：更小的像素块（约 3px），原生尺寸更大",
+      "asset_class": "env_prop_large",
+      "animation_set": "env_static",
+      "identity_anchor": {"clip": "still", "direction": "s"},
+      "draws_per_cell": 3
+    },
     "env_prop": {
       "label": "环境道具",
       "description": "树木、房屋等环境静态资产：单张真像素图，不做动画",

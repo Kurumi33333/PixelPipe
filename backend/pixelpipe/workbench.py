@@ -480,9 +480,10 @@ class Workbench:
         reasons = [r for row in self.db.all("SELECT reject_reasons FROM candidates WHERE spec_id = ? AND status = 'rejected'", sid)
                    for r in (row["reject_reasons"] or [])]
         s["rework_hints"] = rework_hints(reasons)
+        cls = self.p.cls(self.character(s["character_id"])["asset_class"])
         s["prompt"] = compile_prompt(self.p, self.character(s["character_id"]), s["clip_def"], s["direction"], s["rework_hints"],
                                      reference=self._sheet_ref(s["character_id"]) is not None,
-                                     static=bool(self.p.cls(self.character(s["character_id"])["asset_class"]).get("static")))
+                                     static=bool(cls.get("static")), block_px=cls.get("block_hint_px", 6))
         return s
 
     def list_specs(self) -> list[dict]:
