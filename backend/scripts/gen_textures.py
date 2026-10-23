@@ -29,6 +29,7 @@ MATERIALS = {
     "roof_slate": "overlapping dark blue-grey slate roof shingles in neat staggered rows, each shingle with a lighter top edge and a dark shadow line under it",
     "cobble": "grey cobblestone paving of rounded stones with dark gaps and a little grass between some stones",
     "wood_light": "light honey-coloured wooden beam surface with long grain lines, a hard-edged old timber look",
+    "rock": "a natural rough mountain rock face, grey-brown stone with irregular cracks, ledges and a few tufts of moss; no bricks, no masonry, no regular blocks",
 }
 
 PROMPT = """{header}
