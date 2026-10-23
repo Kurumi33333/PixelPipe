@@ -26,7 +26,7 @@ namespace EchoDemo.Editor
             ("house_small", -21, 7, 4.2), ("house_large", 29, 8, 5.2),
             ("fountain", 0, 1.5, 4), ("lamp", -5.5, -2.5, 3.6), ("lamp", 5.5, -2.5, 3.6), ("lamp", -5.5, 5.5, 3.6), ("lamp", 5.5, 5.5, 3.6),
             ("banner", -8, 1, 4.2), ("banner", 8, 1, 4.2), ("statue", 9.5, 6.5, 4.2), ("well", -10, 4, 2.8),
-            ("crates", 10.5, -5.2, 1.7), ("cart", 13, -5.6, 2.2), ("haystack", 17, -4, 1.3), ("crates", -14, -5, 1.6),
+            ("crates", 10.5, -5.2, 1.7), ("cart", 13, -5.6, 1.7), ("haystack", 17, -4, 1.3), ("crates", -14, -5, 1.6),
             ("fence", -22, -5.4, 1.5), ("fence", -19.5, -5.4, 1.5), ("fence", -17, -5.4, 1.5), ("fence", 20, -5.4, 1.5), ("fence", 22.5, -5.4, 1.5),
             ("ruin_gate", 24, -1, 5.2), ("ruin_corridor", 30, 3, 5.4), ("echo_altar", 20.5, 3, 4.6), ("ruined_tower", 32, -1, 5.6),
             ("pillars", 19.5, -4, 3.4), ("pillars", 29, -5, 3.4), ("crystal", 23, -6.5, 2.0), ("crystal", 27, -6, 2.2), ("brazier", 21.5, -6.8, 2.6), ("moss_block", 18, -7, 2.0),
@@ -61,7 +61,7 @@ namespace EchoDemo.Editor
                 var tile = Path.GetFileName(p).StartsWith("tile_");
                 ti.textureType = TextureImporterType.Sprite; ti.spriteImportMode = SpriteImportMode.Single;
                 ti.spritePixelsPerUnit = 100; ti.alphaIsTransparency = true; ti.mipmapEnabled = false;
-                ti.filterMode = FilterMode.Bilinear; ti.textureCompression = TextureImporterCompression.Uncompressed;
+                ti.filterMode = FilterMode.Point; ti.textureCompression = TextureImporterCompression.Uncompressed;
                 var s = new TextureImporterSettings(); ti.ReadTextureSettings(s);
                 s.spriteAlignment = (int)SpriteAlignment.BottomCenter; s.spriteMeshType = SpriteMeshType.FullRect;
                 ti.SetTextureSettings(s);
@@ -245,7 +245,9 @@ namespace EchoDemo.Editor
             if (!sp) { Debug.LogWarning("missing prop " + name); return null; }
             var g = new GameObject(name); g.transform.SetParent(parent);
             g.transform.position = new Vector3(x, 0, z);
-            float s = height / (sp.rect.height / sp.pixelsPerUnit);
+            // pixel integrity: every art pixel becomes an integer block of a 1/32-unit grid, so props and characters share one density
+            float k = Mathf.Max(1f, Mathf.Floor(height * 32f / sp.rect.height + 0.6f));
+            float s = k * sp.pixelsPerUnit / 32f;
             g.transform.localScale = new Vector3(s, s, 1);
             var r = g.AddComponent<SpriteRenderer>(); r.sprite = sp; r.sharedMaterial = mat;
             g.AddComponent<EchoBillboard>();
@@ -329,7 +331,7 @@ namespace EchoDemo.Editor
             go.transform.position = (player ? player.position : Vector3.zero) + off;
             // foreground framing: big tree canopies parented to the camera, thrown out of focus by the near blur
             var fgMat = AssetDatabase.LoadAssetAtPath<Material>($"{Root}/SpriteMat.mat");
-            foreach (var (nm, px, py, sc, flip) in new[] { ("tree_b", -7.6f, -4.6f, 6.8f, true), ("tree_b", 7.8f, -4.8f, 7.0f, false) })
+            foreach (var (nm, px, py, sc, flip) in new[] { ("tree_b", -9.6f, -4.9f, 6.0f, true), ("tree_b", 9.8f, -5.0f, 6.2f, false) })
             {
                 var sp = AssetDatabase.LoadAssetAtPath<Sprite>($"{Root}/Props/{nm}.png"); if (!sp) continue;
                 var f = new GameObject("fg_" + nm); f.transform.SetParent(go.transform, false);
