@@ -35,6 +35,7 @@ namespace EchoDemo.Editor
         };
 
         static readonly Dictionary<Cls, Material> Mats = new();
+        public static Material MatOf(Cls k) => Mats[k];
         static readonly Dictionary<string, (Mesh mesh, Material[] mats)> Cache = new();
 
         public static void Prepare()
@@ -300,9 +301,9 @@ namespace EchoDemo.Editor
             Tread.SetTexture("_MainTex", AssetDatabase.LoadAssetAtPath<Texture2D>($"{MatTexDir}/cobble.png")); Tread.SetFloat("_Wrap", 0.45f);
             AssetDatabase.CreateAsset(Tread, $"{OutDir}/mat_tread.mat");
             float h1 = EchoDemo.EchoTerrain.T1H, h2 = EchoDemo.EchoTerrain.T2H, z1 = EchoDemo.EchoTerrain.T1Z, z2 = EchoDemo.EchoTerrain.T2Z, x2 = EchoDemo.EchoTerrain.T2X;
-            Box(root, "terrace1", new Vector3(-80, -0.5f, z1), new Vector3(80, h1, 80), Grass, stone);
+            Box(root, "terrace1", new Vector3(-400, -0.5f, z1), new Vector3(400, h1, 400), Grass, stone);   // runs out under the far ridges
             Box(root, "terrace2", new Vector3(-x2, h1 - 0.5f, z2), new Vector3(x2, h2, 80), Grass, stone);
-            Box(root, "ledge1", new Vector3(-80, h1 - 0.02f, z1 - 0.18f), new Vector3(80, h1 + 0.14f, z1 + 0.3f), stone, stone);
+            Box(root, "ledge1", new Vector3(-400, h1 - 0.02f, z1 - 0.18f), new Vector3(400, h1 + 0.14f, z1 + 0.3f), stone, stone);
             Box(root, "ledge2", new Vector3(-x2 - 0.18f, h2 - 0.02f, z2 - 0.18f), new Vector3(x2 + 0.18f, h2 + 0.14f, z2 + 0.3f), stone, stone);
             int n = EchoDemo.EchoTerrain.Steps;
             foreach (var st in EchoDemo.EchoTerrain.Stairs)

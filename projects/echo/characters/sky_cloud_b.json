@@ -1,0 +1,18 @@
+{
+  "id": "sky_cloud_b",
+  "name": "积云B",
+  "template": "env_decal",
+  "asset_class": "env_decal",
+  "animation_set": "env_static",
+  "idea": "a long flat cloud",
+  "description": "a long wide flat stratocumulus cloud bank, white puffs along the top edge and a straight pale blue-grey bottom, 3 to 4 tones only",
+  "key_features": [
+    "long and flat"
+  ],
+  "forbidden": [
+    "sun",
+    "birds",
+    "rain",
+    "sky background"
+  ]
+}

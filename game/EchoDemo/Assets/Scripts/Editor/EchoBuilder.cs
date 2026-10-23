@@ -163,9 +163,9 @@ namespace EchoDemo.Editor
             far.transform.localScale = new Vector3(700, 500, 1);
             far.GetComponent<MeshRenderer>().sharedMaterial = SaveMat(FarMat(), "FarField");
 
-            // backdrop
+            // backdrop (the 3D variant has layered 3D ridges and a sky instead, see EchoNature3D)
             var bd = AssetDatabase.LoadAssetAtPath<Texture2D>($"{Root}/backdrop.png");
-            var back = GameObject.CreatePrimitive(PrimitiveType.Quad); back.name = "Backdrop";
+            var back = GameObject.CreatePrimitive(PrimitiveType.Quad); back.name = "Backdrop"; back.SetActive(!Town3D);
             Object.DestroyImmediate(back.GetComponent<Collider>());
             float bw = 240, bh = bw * bd.height / bd.width;
             { float k = 60f / 92f; bw *= k; bh *= k; back.transform.position = new Vector3(0, bh / 2 - 3, 60); back.transform.localScale = new Vector3(bw, bh, 1); }
@@ -189,6 +189,8 @@ namespace EchoDemo.Editor
             {
                 var town = new GameObject("Town3D").transform; EchoTown3D.SpriteMat = spriteMat;
                 EchoTown3D.Terrain(town);
+                EchoNature3D.Backdrop(town);
+                EchoNature3D.Clouds(town, spriteMat);
                 EchoTown3D.Castle(town);
                 foreach (var hs in EchoTown3D.Village) EchoTown3D.Build(town, hs);
             }
@@ -200,7 +202,8 @@ namespace EchoDemo.Editor
                 bool nearPlaza = Mathf.Abs(x) < 12 && z > -8 && z < 8, onRoad = z > -9 && z < -5.5f || (x > -9.5f && x < -6 && z < -2);
                 if ((x > 6 && x < 19 && z > -19 && z < -9) || nearPlaza || onRoad || z < -9 || (z < 0 && Mathf.Abs(x) < 15) || (z > 7 && z < 17 && Mathf.Abs(x) < 26 && rng.NextDouble() < 0.8)) continue;
                 if (Town3D && EchoTown3D.Blocked(x, z, 1.6f)) continue;
-                AddProp(propsRoot, TreeNames[rng.Next(2)], x, z, 3.6f + (float)rng.NextDouble() * 1.6f, swayMat, shadowSprite);
+                if (Town3D) EchoNature3D.Tree(propsRoot, x, z, rng.Next(2) == 1, rng, swayMat, EchoTown3D.MatOf(EchoTown3D.Cls.Timber));
+                else AddProp(propsRoot, TreeNames[rng.Next(2)], x, z, 3.6f + (float)rng.NextDouble() * 1.6f, swayMat, shadowSprite);
             }
             for (int i = 0; i < 38; i++)
             {
@@ -285,6 +288,7 @@ namespace EchoDemo.Editor
             float s = k * sp.pixelsPerUnit / 32f;
             g.transform.localScale = new Vector3(s, s, 1);
             var r = g.AddComponent<SpriteRenderer>(); r.sprite = sp; r.sharedMaterial = mat;
+            if (Town3D && shadow) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;   // real sun shadows from upright sprites
             g.AddComponent<EchoBillboard>();
             if (name.StartsWith("tree") || name.StartsWith("scatter")) g.AddComponent<EchoSway>();
             if (name == "lamp" || name == "brazier" || name == "crystal")
@@ -317,6 +321,7 @@ namespace EchoDemo.Editor
             var g = new GameObject(id); g.transform.SetParent(parent); g.transform.position = new Vector3(x, EchoTerrain.Height(x, z), z);
             var holder = new GameObject("sprite"); holder.transform.SetParent(g.transform, false); holder.transform.localPosition = new Vector3(0, lift, 0);
             var r = holder.AddComponent<SpriteRenderer>(); r.sharedMaterial = mat;
+            if (Town3D) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
             var idle = Directory.GetFiles(dir, creature ? "idle_e.png" : "idle_s.png").FirstOrDefault() ?? Directory.GetFiles(dir, "walk_s.png").FirstOrDefault();
             if (idle != null) r.sprite = AssetDatabase.LoadAllAssetsAtPath(idle.Replace('\\', '/')).OfType<Sprite>().OrderBy(s => s.name).First();
             { float th = Targets.TryGetValue(id, out var t) ? t : CharHeight; float sh = r.sprite ? r.sprite.bounds.size.y : 3f;
@@ -357,7 +362,7 @@ namespace EchoDemo.Editor
         {
             var go = new GameObject("Main Camera") { tag = "MainCamera" };
             var cam = go.AddComponent<Camera>(); cam.fieldOfView = Fov; cam.nearClipPlane = 0.5f; cam.farClipPlane = 400; cam.allowHDR = true; cam.allowMSAA = true;
-            cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = new Color(0.55f, 0.72f, 0.92f);
+            cam.clearFlags = Town3D ? CameraClearFlags.Skybox : CameraClearFlags.SolidColor; cam.backgroundColor = new Color(0.55f, 0.72f, 0.92f);
             cam.transparencySortMode = TransparencySortMode.CustomAxis; cam.transparencySortAxis = new Vector3(0, 0, 1);
             var ud = go.AddComponent<UniversalAdditionalCameraData>(); ud.renderPostProcessing = true; ud.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
             go.AddComponent<AudioListener>();

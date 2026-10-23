@@ -10,6 +10,10 @@ Shader "Echo/PixelTriplanar"
         _TexelsPerUnit ("Texels per unit", Float) = 32
         _UseVertexColor ("Use vertex colour", Float) = 0
         _Wrap ("Light wrap", Range(0,1)) = 0.25
+        _HazeColor ("Haze colour", Color) = (0.74, 0.83, 0.93, 1)
+        _HazeStart ("Haze start", Float) = 45
+        _HazeEnd ("Haze end", Float) = 230
+        _HazeMax ("Haze max", Range(0,1)) = 0.85
     }
     SubShader
     {
@@ -17,7 +21,14 @@ Shader "Echo/PixelTriplanar"
         HLSLINCLUDE
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         TEXTURE2D(_MainTex); SAMPLER(sampler_point_repeat);
-        CBUFFER_START(UnityPerMaterial) float4 _MainTex_ST; float4 _MainTex_TexelSize; half4 _Color; float _TexelsPerUnit; half _UseVertexColor; half _Wrap; CBUFFER_END
+        CBUFFER_START(UnityPerMaterial) float4 _MainTex_ST; float4 _MainTex_TexelSize; half4 _Color; float _TexelsPerUnit; half _UseVertexColor; half _Wrap;
+            half4 _HazeColor; float _HazeStart; float _HazeEnd; half _HazeMax; CBUFFER_END
+        // aerial perspective: far scenery fades toward the horizon colour (explicit, so it never depends on fog variants)
+        half3 Haze(half3 c, float3 wp)
+        {
+            float d = distance(wp, _WorldSpaceCameraPos);
+            return lerp(c, _HazeColor.rgb, saturate((d - _HazeStart) / (_HazeEnd - _HazeStart)) * _HazeMax);
+        }
 
         // face plane basis: horizontal tangent along the face, second axis down the face (walls: up, roofs: down-slope)
         void Basis(float3 n, out float3 t, out float3 b)
@@ -68,7 +79,7 @@ Shader "Echo/PixelTriplanar"
                 #endif
                 half3 amb = SampleSH(n) * 0.9 + unity_AmbientSky.rgb * 0.0;
                 half3 rgb = albedo * (amb + lit);
-                rgb = MixFog(rgb, v.fog);
+                rgb = Haze(rgb, v.wp);
                 return half4(rgb, 1);
             }
             ENDHLSL

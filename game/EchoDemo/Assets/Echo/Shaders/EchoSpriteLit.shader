@@ -1,6 +1,7 @@
 Shader "Echo/SpriteLit"
 {
-    Properties { _MainTex ("Sprite", 2D) = "white" {} _Color ("Tint", Color) = (1,1,1,1) _Cutoff ("Cutoff", Range(0,1)) = 0.5 _Sway ("Sway", Float) = 0 _Bump ("Bump", Float) = 2.2 }
+    Properties { _MainTex ("Sprite", 2D) = "white" {} _Color ("Tint", Color) = (1,1,1,1) _Cutoff ("Cutoff", Range(0,1)) = 0.5 _Sway ("Sway", Float) = 0 _Bump ("Bump", Float) = 2.2
+        _HazeColor ("Haze colour", Color) = (0.74, 0.83, 0.93, 1) _HazeStart ("Haze start", Float) = 45 _HazeEnd ("Haze end", Float) = 230 _HazeMax ("Haze max", Range(0,1)) = 0.85 }
     SubShader
     {
         Tags { "Queue"="AlphaTest" "RenderType"="TransparentCutout" "RenderPipeline"="UniversalPipeline" }
@@ -17,7 +18,7 @@ Shader "Echo/SpriteLit"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex);
-            CBUFFER_START(UnityPerMaterial) float4 _MainTex_ST; float4 _MainTex_TexelSize; half4 _Color; half _Cutoff; half _Sway; half _Bump; CBUFFER_END
+            CBUFFER_START(UnityPerMaterial) float4 _MainTex_ST; float4 _MainTex_TexelSize; half4 _Color; half _Cutoff; half _Sway; half _Bump; half4 _HazeColor; float _HazeStart; float _HazeEnd; half _HazeMax; CBUFFER_END
             struct A { float4 pos : POSITION; float2 uv : TEXCOORD0; half4 col : COLOR; };
             struct V { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; half4 col : COLOR; float3 wp : TEXCOORD1; };
             V vert(A a)
@@ -53,8 +54,38 @@ Shader "Echo/SpriteLit"
                 #endif
                 half up = smoothstep(0.0, 0.6, v.uv.y);
                 half3 rgb = c.rgb * min(amb + lit, half3(1.3, 1.3, 1.3)) * lerp(0.86, 1.04, up);
+                rgb = lerp(rgb, _HazeColor.rgb, saturate((distance(v.wp, _WorldSpaceCameraPos) - _HazeStart) / (_HazeEnd - _HazeStart)) * _HazeMax);   // aerial perspective
                 return half4(rgb, 1);
             }
+            ENDHLSL
+        }
+        Pass
+        {
+            // upright sprites cast sun shadows in the 3D-scenery scene (renderer shadowCastingMode decides per sprite)
+            Name "ShadowCaster" Tags { "LightMode"="ShadowCaster" }
+            ZWrite On ColorMask 0 Cull Off
+            HLSLPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex);
+            CBUFFER_START(UnityPerMaterial) float4 _MainTex_ST; float4 _MainTex_TexelSize; half4 _Color; half _Cutoff; half _Sway; half _Bump; half4 _HazeColor; float _HazeStart; float _HazeEnd; half _HazeMax; CBUFFER_END
+            float3 _LightDirection;
+            struct A { float4 pos : POSITION; float2 uv : TEXCOORD0; };
+            struct V { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; };
+            V vert(A a)
+            {
+                V v; float3 wp = TransformObjectToWorld(a.pos.xyz);
+                v.pos = TransformWorldToHClip(ApplyShadowBias(wp, -_LightDirection, _LightDirection));
+                #if UNITY_REVERSED_Z
+                v.pos.z = min(v.pos.z, UNITY_NEAR_CLIP_VALUE);
+                #else
+                v.pos.z = max(v.pos.z, UNITY_NEAR_CLIP_VALUE);
+                #endif
+                v.uv = a.uv; return v;
+            }
+            half4 frag(V v) : SV_Target { clip(SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, v.uv).a - _Cutoff); return 0; }
             ENDHLSL
         }
         Pass
@@ -66,7 +97,7 @@ Shader "Echo/SpriteLit"
             #pragma fragment frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex);
-            CBUFFER_START(UnityPerMaterial) float4 _MainTex_ST; float4 _MainTex_TexelSize; half4 _Color; half _Cutoff; half _Sway; half _Bump; CBUFFER_END
+            CBUFFER_START(UnityPerMaterial) float4 _MainTex_ST; float4 _MainTex_TexelSize; half4 _Color; half _Cutoff; half _Sway; half _Bump; half4 _HazeColor; float _HazeStart; float _HazeEnd; half _HazeMax; CBUFFER_END
             struct A { float4 pos : POSITION; float2 uv : TEXCOORD0; };
             struct V { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; };
             V vert(A a) { V v; v.pos = TransformObjectToHClip(a.pos.xyz); v.uv = a.uv; return v; }

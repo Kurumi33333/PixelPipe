@@ -29,6 +29,17 @@ namespace EchoDemo
                     ScreenCapture.CaptureScreenshot(Path.Combine(dir, $"{name}_{k}.png"));
                 }
             }
+            // vista: a lower camera pitch from the west terrace, so the far layers (ridges, clouds) are in frame
+            if (EchoTerrain.Active)
+            {
+                float pitch = 9f, dist = cam.offset.magnitude;
+                cam.offset = new Vector3(0, dist * Mathf.Sin(pitch * Mathf.Deg2Rad), -dist * Mathf.Cos(pitch * Mathf.Deg2Rad));
+                cam.transform.rotation = Quaternion.Euler(pitch, 0, 0);
+                var v = new Vector3(-52f, 0, 14f); v.y = EchoTerrain.Height(v.x, v.z); player.autoWalk = false; player.transform.position = v; cam.follow = 100;
+                yield return new WaitForSeconds(0.8f);
+                yield return new WaitForEndOfFrame();
+                ScreenCapture.CaptureScreenshot(Path.Combine(dir, "vista_0.png"));
+            }
             yield return new WaitForSeconds(0.5f);
             Application.Quit();
         }

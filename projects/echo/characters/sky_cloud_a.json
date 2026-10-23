@@ -1,0 +1,19 @@
+{
+  "id": "sky_cloud_a",
+  "name": "积云A",
+  "template": "env_decal",
+  "asset_class": "env_decal",
+  "animation_set": "env_static",
+  "idea": "a big cumulus cloud",
+  "description": "a big fluffy white cumulus cloud with a flat pale blue-grey underside, soft rounded puffs on top lit warm white from the upper left, 3 to 4 tones only",
+  "key_features": [
+    "rounded puffs",
+    "flat underside"
+  ],
+  "forbidden": [
+    "sun",
+    "birds",
+    "rain",
+    "sky background"
+  ]
+}

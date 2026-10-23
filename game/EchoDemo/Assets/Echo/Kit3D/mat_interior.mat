@@ -29,10 +29,14 @@ Material:
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
+    - _HazeEnd: 230
+    - _HazeMax: 0.85
+    - _HazeStart: 45
     - _TexelsPerUnit: 32
     - _UseVertexColor: 0
     - _Wrap: 0.25
     m_Colors:
     - _Color: {r: 0.13333334, g: 0.101960786, b: 0.11764706, a: 1}
+    - _HazeColor: {r: 0.74, g: 0.83, b: 0.93, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

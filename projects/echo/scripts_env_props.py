@@ -139,6 +139,19 @@ PROPS5 = [
          key_features=["crates", "barrel"], forbidden=["wall", "people"]),
 ]
 
+# sky: pixel clouds for the 3D backdrop (flat front view, scaled with distance so their pixels match the characters on screen)
+PROPS6 = [
+    dict(id="sky_cloud_a", name="积云A", idea="a big cumulus cloud", template="env_decal",
+         description="a big fluffy white cumulus cloud with a flat pale blue-grey underside, soft rounded puffs on top lit warm white from the upper left, 3 to 4 tones only",
+         key_features=["rounded puffs", "flat underside"], forbidden=["sun", "birds", "rain", "sky background"]),
+    dict(id="sky_cloud_b", name="积云B", idea="a long flat cloud", template="env_decal",
+         description="a long wide flat stratocumulus cloud bank, white puffs along the top edge and a straight pale blue-grey bottom, 3 to 4 tones only",
+         key_features=["long and flat"], forbidden=["sun", "birds", "rain", "sky background"]),
+    dict(id="sky_cloud_c", name="小云", idea="a small puffy cloud", template="env_decal",
+         description="a small puffy white cloud made of three round puffs, pale blue-grey shading at the bottom, 3 tones only",
+         key_features=["three puffs"], forbidden=["sun", "birds", "rain", "sky background"]),
+]
+
 UNITY_NAME = {"env_oak": "tree_a", "env_pine": "tree_b", "env_cottage": "house_small", "env_tavern": "tavern",
               "env_house_large": "house_large", "env_farmhouse": "farmhouse", "env_fountain": "fountain", "env_well": "well",
               "env_windmill": "windmill", "env_watchtower": "watchtower", "env_academy": "academy", "env_castle_gate": "castle_gate",
@@ -151,7 +164,7 @@ UNITY_NAME = {"env_oak": "tree_a", "env_pine": "tree_b", "env_cottage": "house_s
 if __name__ == "__main__":
     n = int(sys.argv[1]) if len(sys.argv) > 1 else 2
     if len(sys.argv) > 2:
-        PROPS = {"2": PROPS2, "3": PROPS3, "4": PROPS4, "5": PROPS5}[sys.argv[2]]
+        PROPS = {"2": PROPS2, "3": PROPS3, "4": PROPS4, "5": PROPS5, "6": PROPS6}[sys.argv[2]]
     wb = get_workbench("echo")
     for p in PROPS:
         if not wb.db.one("SELECT id FROM characters WHERE id = ?", p["id"]):

@@ -31,8 +31,12 @@ Material:
     m_Floats:
     - _Bump: 2.2
     - _Cutoff: 0.5
+    - _HazeEnd: 230
+    - _HazeMax: 0.85
+    - _HazeStart: 45
     - _Sway: 0
     m_Colors:
     - _Color: {r: 1, g: 1, b: 1, a: 1}
+    - _HazeColor: {r: 0.74, g: 0.83, b: 0.93, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
