@@ -3,7 +3,8 @@ import { FlaskConicalIcon, GaugeIcon, ListOrderedIcon } from 'lucide-react'
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar'
 import { useStatus } from '@/queries'
 
-const pct = (v: number | null | undefined) => (v == null ? '—' : `${v}%`)
+// The API reports used %; the sidebar shows what is left.
+const left = (used: number | null | undefined) => (used == null ? '—' : `${Math.round(Math.max(0, 100 - used) * 10) / 10}%`)
 
 export function NavStatus() {
   const { data: s } = useStatus()
@@ -29,10 +30,10 @@ export function NavStatus() {
         </SidebarMenuButton>
       </SidebarMenuItem>
       <SidebarMenuItem>
-        <SidebarMenuButton tooltip={`额度 5 小时 ${pct(s?.quota?.five_hour_pct)} · 每周 ${pct(s?.quota?.weekly_pct)}`} className="cursor-default">
+        <SidebarMenuButton tooltip={`剩余额度 5 小时 ${left(s?.quota?.five_hour_pct)} · 每周 ${left(s?.quota?.weekly_pct)}`} className="cursor-default">
           <GaugeIcon />
-          <span>额度</span>
-          <span className="ml-auto text-xs text-muted-foreground tabular-nums">5h {pct(s?.quota?.five_hour_pct)} · 周 {pct(s?.quota?.weekly_pct)}</span>
+          <span>剩余额度</span>
+          <span className="ml-auto text-xs text-muted-foreground tabular-nums">5h {left(s?.quota?.five_hour_pct)} · 周 {left(s?.quota?.weekly_pct)}</span>
         </SidebarMenuButton>
       </SidebarMenuItem>
     </SidebarMenu>
