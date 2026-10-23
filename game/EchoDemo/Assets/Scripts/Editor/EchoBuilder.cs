@@ -225,11 +225,12 @@ namespace EchoDemo.Editor
             if (Town3D)
             {
                 var town = new GameObject("Town3D").transform; EchoTown3D.SpriteMat = spriteMat;
+                EchoKit.Prepare();   // kit materials first: terrain stairs, castle, houses and the dusk glow all use them
                 EchoTown3D.Terrain(town);
-                EchoNature3D.Backdrop(town);
+                EchoNature3D.Backdrop(town, spriteMat);
                 EchoNature3D.Clouds(town, spriteMat);
                 EchoNature3D.Atmosphere(town, sun.transform.forward, Pitch);
-                EchoKit.Prepare();
+                var tod = new GameObject("TimeOfDay").AddComponent<EchoTimeOfDay>(); tod.sun = sun; tod.glow = new[] { EchoKit.GlassMat, EchoKit.InteriorMat };
                 EchoTown3D.Castle(town);
                 foreach (var hs in EchoKit.Village) EchoKit.Build(town, hs);
             }
@@ -428,7 +429,20 @@ namespace EchoDemo.Editor
         {
             var go = new GameObject("PostFX"); var vol = go.AddComponent<Volume>(); vol.isGlobal = true;
             var prof = ScriptableObject.CreateInstance<VolumeProfile>(); AssetDatabase.CreateAsset(prof, $"{Root}/PostFX.asset");
-            if (Town3D) { Grade3D(prof); vol.sharedProfile = prof; foreach (var c in prof.components) AssetDatabase.AddObjectToAsset(c, prof); EditorUtility.SetDirty(prof); AssetDatabase.SaveAssets(); return; }
+            if (Town3D)
+            {
+                Grade3D(prof); vol.sharedProfile = prof; foreach (var c in prof.components) AssetDatabase.AddObjectToAsset(c, prof);
+                // dusk grade, blended in by EchoTimeOfDay: darker, warmer highlights, deeper violet shadows, heavier vignette
+                var dgo = new GameObject("PostFX_Dusk"); var dv = dgo.AddComponent<Volume>(); dv.isGlobal = true; dv.priority = 1; dv.weight = 0;
+                var dp = ScriptableObject.CreateInstance<VolumeProfile>(); AssetDatabase.CreateAsset(dp, $"{Root}/PostFX_Dusk.asset");
+                var dca = dp.Add<ColorAdjustments>(true); dca.postExposure.Override(0.55f); dca.contrast.Override(26); dca.saturation.Override(-10); dca.colorFilter.Override(new Color(1f, 0.86f, 0.74f));
+                var dst = dp.Add<SplitToning>(true); dst.shadows.Override(new Color(0.32f, 0.3f, 0.6f)); dst.highlights.Override(new Color(1f, 0.7f, 0.42f)); dst.balance.Override(-25);
+                var dvg = dp.Add<Vignette>(true); dvg.intensity.Override(0.55f); dvg.smoothness.Override(0.45f); dvg.color.Override(new Color(0.05f, 0.02f, 0.04f));
+                var dbl = dp.Add<Bloom>(true); dbl.threshold.Override(0.9f); dbl.intensity.Override(1.6f); dbl.scatter.Override(0.8f);
+                dv.sharedProfile = dp; foreach (var c in dp.components) AssetDatabase.AddObjectToAsset(c, dp); EditorUtility.SetDirty(dp);
+                var todc = Object.FindFirstObjectByType<EchoTimeOfDay>(); if (todc) todc.duskVolume = dv;
+                EditorUtility.SetDirty(prof); AssetDatabase.SaveAssets(); return;
+            }
             var bloom = prof.Add<Bloom>(true); bloom.threshold.Override(0.85f); bloom.intensity.Override(0.9f); bloom.scatter.Override(0.7f);
             var vig = prof.Add<Vignette>(true); vig.intensity.Override(0.28f); vig.smoothness.Override(0.5f);
             var dof = prof.Add<DepthOfField>(true); dof.mode.Override(DepthOfFieldMode.Bokeh);

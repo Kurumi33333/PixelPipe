@@ -10,7 +10,7 @@ namespace EchoDemo.Editor
     public static class EchoNature3D
     {
         const string OutDir = "Assets/Echo/Kit3D", MatTexDir = "Assets/Echo/Materials";
-        const float CamDist = 22f;   // camera-to-player distance at which 1 texel = 1/32 unit is the reference pixel size
+        const float CamDist = 46f, CamBack = 39f;   // follow-camera distance to the player (1 texel = 1/32 unit there) and how far behind it the camera sits (z)
 
         static Material LayerMat(string tex, float dist, Color tint)
         {
@@ -28,53 +28,76 @@ namespace EchoDemo.Editor
             return v / n + 0.5f;
         }
 
-        /// <summary>One ridge layer: a faceted heightfield strip, submeshes grass / rock / snow.</summary>
-        static void Ridge(Transform parent, string name, float z0, float depth, float height, float halfLen, int seed, float dist, bool snow)
+        /// <summary>One ridge layer: a smooth heightfield strip (shared vertices, smooth normals, so it no longer reads as
+        /// low-poly facets) split into grass / rock / snow by slope and height, with conifer silhouettes scattered on its
+        /// gentler slopes. Texel density and tree sprite scale follow the distance from the camera.</summary>
+        static void Ridge(Transform parent, string name, float z0, float depth, float height, float halfLen, int seed, bool snow, Material treeMat)
         {
-            int nx = 120, nz = 10;
+            int nx = 280, nz = 24;
             float H(float x, float z)
             {
                 float zc = z0 + depth * 0.35f, w = depth * 0.42f;
                 float bell = Mathf.Exp(-Mathf.Pow((z - zc) / w, 2));
                 float ridge = 0.35f + 0.65f * Mathf.Pow(Noise(x / (height * 2.2f), seed), 1.6f);
-                return height * ridge * bell * (0.85f + 0.3f * Noise(x / 9f + z / 7f, seed + 3));
+                return height * ridge * bell * (0.85f + 0.3f * Noise(x / 9f + z / 7f, seed + 3)) + (Noise(x / 2.5f + z / 3.1f, seed + 7) - 0.5f) * height * 0.04f;
             }
+            float baseY = EchoDemo.EchoTerrain.T1H - 0.1f, dist = z0 + depth * 0.35f + CamBack;
             var v = new List<Vector3>(); var subs = new[] { new List<int>(), new List<int>(), new List<int>() };
-            for (int i = 0; i < nx; i++)
-                for (int j = 0; j < nz; j++)
+            for (int j = 0; j <= nz; j++)
+                for (int i = 0; i <= nx; i++)
                 {
-                    float x0 = -halfLen + 2 * halfLen * i / nx, x1 = -halfLen + 2 * halfLen * (i + 1) / nx;
-                    float za = z0 + depth * j / nz, zb = z0 + depth * (j + 1) / nz;
-                    var p00 = new Vector3(x0, H(x0, za), za); var p10 = new Vector3(x1, H(x1, za), za);
-                    var p01 = new Vector3(x0, H(x0, zb), zb); var p11 = new Vector3(x1, H(x1, zb), zb);
-                    foreach (var (a, b, c) in new[] { (p00, p01, p11), (p00, p11, p10) })
+                    float x = -halfLen + 2 * halfLen * i / nx, z = z0 + depth * j / nz;
+                    v.Add(new Vector3(x, H(x, z), z));
+                }
+            for (int j = 0; j < nz; j++)
+                for (int i = 0; i < nx; i++)
+                {
+                    int a = j * (nx + 1) + i, b = a + nx + 1, c = b + 1, d = a + 1;
+                    foreach (var (p, q, r) in new[] { (a, b, c), (a, c, d) })
                     {
-                        var n = Vector3.Cross(b - a, c - a).normalized; float y = (a.y + b.y + c.y) / 3f;
+                        var n = Vector3.Cross(v[q] - v[p], v[r] - v[p]).normalized; float y = (v[p].y + v[q].y + v[r].y) / 3f;
                         int s = snow && y > height * 0.62f ? 2 : n.y < 0.72f ? 1 : 0;
-                        int k = v.Count; v.AddRange(new[] { a, b, c }); subs[s].AddRange(new[] { k, k + 1, k + 2 });
+                        subs[s].AddRange(new[] { p, q, r });
                     }
                 }
             var m = new Mesh { name = name, indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
             m.SetVertices(v); m.subMeshCount = 3; for (int s = 0; s < 3; s++) m.SetTriangles(subs[s], s);
             m.RecalculateNormals(); m.RecalculateBounds();
             AssetDatabase.CreateAsset(m, $"{OutDir}/{name}.asset");
-            var g = new GameObject(name); g.transform.SetParent(parent, false); g.transform.localPosition = new Vector3(0, EchoDemo.EchoTerrain.T1H - 0.1f, 0);
+            var g = new GameObject(name); g.transform.SetParent(parent, false); g.transform.localPosition = new Vector3(0, baseY, 0);
             g.AddComponent<MeshFilter>().sharedMesh = m;
-            var r = g.AddComponent<MeshRenderer>(); r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            r.sharedMaterials = new[]
+            var rr = g.AddComponent<MeshRenderer>(); rr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            rr.sharedMaterials = new[]
             {
-                LayerMat("Assets/Echo/Props/tile_grass.png", dist, new Color(0.92f, 1f, 0.92f)),
+                LayerMat($"{MatTexDir}/ground_grass.png", dist, new Color(0.9f, 0.98f, 0.88f)),
                 LayerMat($"{MatTexDir}/rock.png", dist, new Color(0.95f, 0.95f, 1.0f)),
                 LayerMat($"{MatTexDir}/plaster.png", dist, new Color(1.05f, 1.08f, 1.15f)),
             };
+            // conifer silhouettes on the gentle, lower slopes (forest edges read from far away)
+            var sp = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Echo/Props/tree_b.png"); if (!sp || !treeMat) return;
+            var trees = new GameObject(name + "_trees").transform; trees.SetParent(parent, false);
+            var rng = new System.Random(seed * 31);
+            int want = (int)(halfLen * 1.6f), made = 0;
+            for (int tries = 0; tries < want * 8 && made < want; tries++)
+            {
+                float x = (float)(rng.NextDouble() * 2 - 1) * halfLen, z = z0 + (float)rng.NextDouble() * depth * 0.6f;
+                float y = H(x, z), slope = (Mathf.Abs(H(x + 1, z) - H(x - 1, z)) + Mathf.Abs(H(x, z + 1) - H(x, z - 1))) * 0.5f;
+                if (slope > 0.55f || y > height * 0.55f || Noise(x / 14f, seed + 11) < 0.45f) continue;   // in clumps, off the cliffs
+                float k = Mathf.Max(1f, Mathf.Round((z + CamBack) / CamDist));
+                var t = new GameObject("t"); t.transform.SetParent(trees, false); t.transform.position = new Vector3(x, baseY + y - 0.3f, z);
+                t.transform.localScale = Vector3.one * (k * sp.pixelsPerUnit / 32f * (0.7f + 0.5f * (float)rng.NextDouble()));
+                var r = t.AddComponent<SpriteRenderer>(); r.sprite = sp; r.sharedMaterial = treeMat; r.color = new Color(0.8f, 0.85f, 0.85f);
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                made++;
+            }
         }
 
-        public static void Backdrop(Transform parent)
+        public static void Backdrop(Transform parent, Material treeMat = null)
         {
             var root = new GameObject("Backdrop3D").transform; root.SetParent(parent, false);
-            Ridge(root, "ridge_hills", 34f, 30f, 7f, 220f, 1, 62f, false);
-            Ridge(root, "ridge_mid", 62f, 50f, 22f, 260f, 2, 95f, false);
-            Ridge(root, "ridge_far", 105f, 75f, 48f, 320f, 3, 150f, true);
+            Ridge(root, "ridge_hills", 34f, 30f, 7f, 220f, 1, false, treeMat);
+            Ridge(root, "ridge_mid", 62f, 50f, 22f, 260f, 2, false, treeMat);
+            Ridge(root, "ridge_far", 105f, 75f, 48f, 320f, 3, true, null);
             // sky: procedural gradient; fog fades the far ridges into its horizon colour
             var sky = new Material(Shader.Find("Skybox/Procedural"));
             sky.SetFloat("_SunSize", 0.025f); sky.SetFloat("_AtmosphereThickness", 0.85f); sky.SetFloat("_Exposure", 1.15f);
@@ -95,7 +118,7 @@ namespace EchoDemo.Editor
             {
                 var sp = AssetDatabase.LoadAssetAtPath<Sprite>($"Assets/Echo/Props/{names[i % 3]}.png");
                 if (!sp) { Debug.LogWarning("[Echo3D] missing cloud " + names[i % 3]); return; }
-                float z = 150f + (float)rng.NextDouble() * 110f, dist = z + 20f, k = Mathf.Round(dist / CamDist);
+                float z = 150f + (float)rng.NextDouble() * 110f, dist = z + CamBack, k = Mathf.Round(dist / CamDist);
                 var g = new GameObject(sp.name); g.transform.SetParent(root, false);
                 g.transform.position = new Vector3((float)(rng.NextDouble() * 520 - 260), 34f + (float)rng.NextDouble() * 40f, z);
                 g.transform.localScale = Vector3.one * (k * sp.pixelsPerUnit / 32f);
@@ -197,7 +220,8 @@ namespace EchoDemo.Editor
             var m = new Material(Shader.Find("Echo/PixelLit")) { name = name };
             m.SetTexture("_BaseMap", AssetDatabase.LoadAssetAtPath<Texture2D>(path)); m.SetFloat("_Cutoff", 0.5f); m.SetFloat("_Cull", 0);
             m.SetFloat("_Spec", 0.15f); m.SetFloat("_Edge", 0f); m.SetFloat("_Wrap", 0.55f); m.SetTexture("_RoughMap", Texture2D.whiteTexture);
-            m.SetFloat("_ShadowFloor", 0.5f); m.SetFloat("_Translucency", 0.35f); m.SetColor("_Color", new Color(1.25f, 1.25f, 1.15f));
+            m.SetFloat("_ShadowFloor", 0.5f); m.SetFloat("_Translucency", 0.35f);
+            m.SetFloat("_Sway", name == "leaf_pine" ? 0.09f : 0.14f); m.SetFloat("_SwayHeight", 7f); m.SetColor("_Color", new Color(1.25f, 1.25f, 1.15f));
             AssetDatabase.CreateAsset(m, $"{OutDir}/mat_{name}.mat");
             return m;
         }

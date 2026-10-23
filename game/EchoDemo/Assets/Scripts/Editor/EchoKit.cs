@@ -29,6 +29,8 @@ namespace EchoDemo.Editor
         };
 
         public static bool Ready;
+        public static Material GlassMat => Mats.TryGetValue("MI_WindowGlass", out var m) ? m : null;
+        public static Material InteriorMat => Interior;
 
         /// <summary>Castle on the upper terrace from kit modules: a two-storey fieldstone curtain wall with an arched gate and a
         /// stone border on top, square fieldstone towers with conical tile roofs, and a three-storey keep behind.</summary>
@@ -204,6 +206,11 @@ namespace EchoDemo.Editor
             Piece(root, $"Roof_Front_Brick{rw}", new Vector3(0, top, -hd), 0);
             Piece(root, $"Roof_Front_Brick{rw}", new Vector3(0, top, hd), 180);
             if (h.chimney) Piece(root, "Prop_Chimney", new Vector3(hw * 0.45f, top - 1.2f, hd * 0.4f), 0);
+            // dusk: a warm light at the door (enabled by EchoTimeOfDay)
+            var dl = new GameObject("door_light").AddComponent<Light>(); dl.transform.SetParent(root, false);
+            dl.transform.localPosition = new Vector3((h.eaveFront ? 0 : -hw + 1 + 2 * (h.door % Mathf.Max(1, nx))) * M, 2.4f * M, (-hd - 1.1f) * M);
+            if (h.eaveFront) dl.transform.localPosition = new Vector3((-hw - 1.1f) * M, 2.4f * M, (-hd + 1 + 2 * (h.door % Mathf.Max(1, nz))) * M);
+            dl.type = LightType.Point; dl.range = 7f; dl.intensity = 3.2f; dl.color = new Color(1f, 0.66f, 0.35f); dl.shadows = LightShadows.None; dl.enabled = false;
             // the walls' box collider for walkers
             var col = root.gameObject.AddComponent<BoxCollider>(); col.center = new Vector3(0, top / 2 * M, 0); col.size = new Vector3(h.w * M, top * M, h.d * M);
             return root.gameObject;

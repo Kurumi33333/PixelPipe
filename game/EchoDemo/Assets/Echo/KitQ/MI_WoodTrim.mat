@@ -46,10 +46,13 @@ Material:
     - _NormalStrength: 1.8
     - _ShadowFloor: 0
     - _Spec: 0.7
+    - _Sway: 0
+    - _SwayHeight: 6
     - _Translucency: 0
     - _Wrap: 0.3
     m_Colors:
     - _Color: {r: 1, g: 1, b: 1, a: 1}
+    - _Emission: {r: 0, g: 0, b: 0, a: 0}
     - _HazeColor: {r: 0.74, g: 0.83, b: 0.93, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

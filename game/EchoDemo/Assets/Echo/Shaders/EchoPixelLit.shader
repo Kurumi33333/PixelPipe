@@ -17,6 +17,9 @@ Shader "Echo/PixelLit"
         _Wrap ("Light wrap", Range(0,1)) = 0.3
         _Cutoff ("Alpha cutoff", Range(0,1)) = 0.5
         [Enum(UnityEngine.Rendering.CullMode)] _Cull ("Cull", Float) = 2
+        _Sway ("Wind sway (units at the top)", Float) = 0
+        _SwayHeight ("Sway full height", Float) = 6
+        [HDR] _Emission ("Emission (window glow)", Color) = (0,0,0,0)
         _HazeColor ("Haze colour", Color) = (0.74, 0.83, 0.93, 1)
         _HazeStart ("Haze start", Float) = 45
         _HazeEnd ("Haze end", Float) = 230
@@ -31,8 +34,20 @@ Shader "Echo/PixelLit"
         TEXTURE2D(_BaseMap); TEXTURE2D(_NormalMap); TEXTURE2D(_RoughMap); SAMPLER(sampler_point_repeat);
         CBUFFER_START(UnityPerMaterial)
             float4 _BaseMap_ST; float4 _BaseMap_TexelSize; half4 _Color; half _NormalStrength; half _Spec; half _Edge; half _ShadowFloor; half _Translucency; half _Wrap; half _Cutoff; float _Cull;
-            half4 _HazeColor; float _HazeStart; float _HazeEnd; half _HazeMax;
+            half4 _HazeColor; float _HazeStart; float _HazeEnd; half _HazeMax; float _Sway; float _SwayHeight; half4 _Emission;
         CBUFFER_END
+        // wind: the object (a tree) bends with height above its origin; a slow gust per tree plus a quicker flutter per card.
+        // The offset is snapped to the 1/32-unit pixel grid so foliage moves in pixel steps, like hand-animated sprites.
+        float3 SwayWS(float3 posOS)
+        {
+            float3 wp = TransformObjectToWorld(posOS);
+            if (_Sway <= 0) return wp;
+            float3 root = TransformObjectToWorld(float3(0, 0, 0)); float t = _Time.y;
+            float h = saturate(posOS.y / _SwayHeight); h *= h;
+            float o = (sin(t * 1.1 + root.x * 0.5 + root.z * 0.3) * 0.65 + sin(t * 2.7 + wp.x * 1.7 + wp.y * 1.3) * 0.25) * _Sway * h;
+            o = round(o * 32) / 32;
+            return wp + float3(o, 0, o * 0.4);
+        }
         float2 TexelUV(float2 uv, out float2 uvT, out float2 cell)
         {
             uvT = uv * _BaseMap_TexelSize.zw; cell = floor(uvT) + 0.5; return cell * _BaseMap_TexelSize.xy;
@@ -56,7 +71,7 @@ Shader "Echo/PixelLit"
             struct V { float4 pos : SV_POSITION; float3 wp : TEXCOORD0; float3 n : TEXCOORD1; float4 t : TEXCOORD2; float2 uv : TEXCOORD3; };
             V vert(A a)
             {
-                V v; v.wp = TransformObjectToWorld(a.pos.xyz); v.n = TransformObjectToWorldNormal(a.n);
+                V v; v.wp = SwayWS(a.pos.xyz); v.n = TransformObjectToWorldNormal(a.n);
                 v.t = float4(TransformObjectToWorldDir(a.t.xyz), a.t.w * GetOddNegativeScale());
                 v.pos = TransformWorldToHClip(v.wp); v.uv = TRANSFORM_TEX(a.uv, _BaseMap); return v;
             }
@@ -107,6 +122,7 @@ Shader "Echo/PixelLit"
                 half3 amb = SampleSH(n) * ao.indirectAmbientOcclusion;
                 half3 rgb = alb.rgb * (amb + lit);
                 rgb = lerp(rgb, _HazeColor.rgb, saturate((distance(wpS, _WorldSpaceCameraPos) - _HazeStart) / (_HazeEnd - _HazeStart)) * _HazeMax);
+                rgb += _Emission.rgb;
                 return half4(rgb, 1);
             }
             ENDHLSL
@@ -124,7 +140,7 @@ Shader "Echo/PixelLit"
             struct V { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; };
             V vert(A a)
             {
-                V v; float3 wp = TransformObjectToWorld(a.pos.xyz), wn = TransformObjectToWorldNormal(a.n);
+                V v; float3 wp = SwayWS(a.pos.xyz), wn = TransformObjectToWorldNormal(a.n);
                 v.pos = TransformWorldToHClip(ApplyShadowBias(wp, wn, _LightDirection));
                 #if UNITY_REVERSED_Z
                 v.pos.z = min(v.pos.z, UNITY_NEAR_CLIP_VALUE);
@@ -145,7 +161,7 @@ Shader "Echo/PixelLit"
             #pragma fragment frag
             struct A { float4 pos : POSITION; float2 uv : TEXCOORD0; };
             struct V { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; };
-            V vert(A a) { V v; v.pos = TransformObjectToHClip(a.pos.xyz); v.uv = TRANSFORM_TEX(a.uv, _BaseMap); return v; }
+            V vert(A a) { V v; v.pos = TransformWorldToHClip(SwayWS(a.pos.xyz)); v.uv = TRANSFORM_TEX(a.uv, _BaseMap); return v; }
             half4 frag(V v) : SV_Target { float2 t, c; clip(SAMPLE_TEXTURE2D(_BaseMap, sampler_point_repeat, TexelUV(v.uv, t, c)).a * _Color.a - _Cutoff); return 0; }
             ENDHLSL
         }
@@ -158,7 +174,7 @@ Shader "Echo/PixelLit"
             #pragma fragment frag
             struct A { float4 pos : POSITION; float3 n : NORMAL; float2 uv : TEXCOORD0; };
             struct V { float4 pos : SV_POSITION; float3 n : TEXCOORD0; float2 uv : TEXCOORD1; };
-            V vert(A a) { V v; v.pos = TransformObjectToHClip(a.pos.xyz); v.n = TransformObjectToWorldNormal(a.n); v.uv = TRANSFORM_TEX(a.uv, _BaseMap); return v; }
+            V vert(A a) { V v; v.pos = TransformWorldToHClip(SwayWS(a.pos.xyz)); v.n = TransformObjectToWorldNormal(a.n); v.uv = TRANSFORM_TEX(a.uv, _BaseMap); return v; }
             half4 frag(V v) : SV_Target { float2 t, c; clip(SAMPLE_TEXTURE2D(_BaseMap, sampler_point_repeat, TexelUV(v.uv, t, c)).a * _Color.a - _Cutoff); return half4(normalize(v.n), 0); }
             ENDHLSL
         }
