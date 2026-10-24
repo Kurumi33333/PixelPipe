@@ -97,6 +97,8 @@ export interface RosterEntry {
   spec: Partial<CharacterBible>
   character_id: string | null
   stage: 'new' | 'draft' | 'confirmed' | 'designed'
+  sheet_id: number | null
+  sheets: { id: number; status: string; pick: SheetRow['pick'] }[]
 }
 
 /** One character design sheet draw (handbook §23). */

@@ -324,6 +324,7 @@ test('world + roster: write the world → paste a setting document → entries p
 
   // ③ roster: Agent splits the document into persistent entries
   await page.goto('/p/e2e/roster')
+  await page.getByRole('button', { name: '追加设定文档' }).click()
   await page.getByRole('textbox', { name: '整体设定集' }).fill('# 阿澈：戴护目镜的年轻机械师\n\n小团子：一只会发光的云朵生物')
   await page.getByRole('button', { name: '让 Agent 拆分并追加' }).click()
   const entries = page.getByTestId('roster-entry')
