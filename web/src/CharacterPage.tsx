@@ -313,7 +313,7 @@ function FillCard({ pid, ch }: { pid: string; ch: CharacterDetail }) {
           </Button>
         )}
         {complete && (
-          <Button render={<Link to="/p/$pid" params={{ pid }} hash="export" />} nativeButton={false}>
+          <Button render={<Link to="/p/$pid/export" params={{ pid }} />} nativeButton={false}>
             <UploadIcon data-icon="inline-start" />导出到 Unity
           </Button>
         )}

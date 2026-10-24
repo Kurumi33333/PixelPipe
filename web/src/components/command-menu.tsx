@@ -65,7 +65,7 @@ export function CommandMenu({ pid, open, onOpenChange, onNewProject }: {
               <CommandItem value="review inbox 审核收件箱" onSelect={run(() => navigate({ to: '/p/$pid/review', params: { pid } }))}><InboxIcon />审核收件箱</CommandItem>
               <CommandItem value="sync characters 同步角色" onSelect={run(() => syncCharacters.mutate())}><RefreshCwIcon />同步角色</CommandItem>
               <CommandItem value="overview 概览" onSelect={run(() => navigate({ to: '/p/$pid', params: { pid } }))}><LayoutDashboardIcon />项目概览</CommandItem>
-              <CommandItem value="export unity 导出" onSelect={run(() => navigate({ to: '/p/$pid', params: { pid }, hash: 'export' }))}><UploadIcon />导出到 Unity</CommandItem>
+              <CommandItem value="export unity 导出" onSelect={run(() => navigate({ to: '/p/$pid/export', params: { pid } }))}><UploadIcon />导出到 Unity</CommandItem>
             </CommandGroup>
           )}
           <CommandSeparator />
