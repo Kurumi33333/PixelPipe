@@ -10,7 +10,7 @@ export interface ClipDef { clip: string; frames: number; ms: number; loop: boole
 export interface ProjectConfig {
   id: string
   name: string
-  art: { style_tags: string; tile_px: number; ppu: number; palette_colors: number }
+  art: { view?: string; style_tags: string; tile_px: number; ppu: number; palette_colors: number }
   generation: { chroma_key: string; sheet_layout: [number, number] }
   classes: Record<string, { cell?: [number, number]; native_height_px?: [number, number]; pivot?: string }>
   animation_sets: Record<string, ClipDef[]>

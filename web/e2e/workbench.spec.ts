@@ -44,6 +44,7 @@ const orderOf = (page: Page) =>
 /** Assets only come out of the roster: reserve one there (fake Agent reads `名称（id/category）：idea`), approve, then build it as a draft. */
 async function fromRoster(page: Page, line: string, name: string, template: string) {
   await page.goto('/p/e2e/roster')
+  await page.getByRole('button', { name: /资产清单/ }).click()   // the roster is a step flow; adding lives in the last step
   await page.getByRole('button', { name: '追加资产' }).click()
   await page.getByRole('textbox', { name: '追加什么' }).fill(line)
   await page.getByRole('button', { name: '让 Agent 起草追加方案' }).click()
@@ -357,6 +358,7 @@ test('world + roster: write the world → paste a setting document → entries p
   await expect(page.getByTestId('doc-page')).toHaveText(/第 2 \/ [2-9] 页/)
   // ③ roster: the Agent drafts an add proposal; nothing is stored until the diff is approved
   await page.goto('/p/e2e/roster')
+  await page.getByRole('button', { name: /资产清单/ }).click()   // the roster is a step flow; adding lives in the last step
   await page.getByRole('button', { name: '追加资产' }).click()
   await page.getByRole('textbox', { name: '追加什么' }).fill('# 阿澈：戴护目镜的年轻机械师\n\n小团子：一只会发光的云朵生物')
   await page.getByRole('button', { name: '让 Agent 起草追加方案' }).click()
@@ -398,8 +400,10 @@ test('world + roster: write the world → paste a setting document → entries p
   await dialog.getByRole('button', { name: '采用并落库' }).click()
   await dialog.getByRole('button', { name: '关闭' }).click()
   await expect(entries).toHaveCount(1)
+  await page.getByRole('button', { name: /审核并采用/ }).click()
   await page.getByRole('button', { name: /修改记录/ }).click()
   await page.getByTestId('proposal-history').getByRole('button', { name: '回滚' }).click()
+  await page.getByRole('button', { name: /资产清单/ }).click()
   await expect(entries).toHaveCount(2)
   await page.getByRole('button', { name: '资产档案' }).click()
   await expect(page.getByTestId('catalog-md')).toContainText('小团子')
