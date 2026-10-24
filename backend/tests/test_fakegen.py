@@ -245,6 +245,12 @@ def test_world_documents(client):
     assert up("bad.pdf", b"not a pdf").status_code == 400
     assert client.post(f"{P}/world/docs", json={"name": "a.txt", "data": "***"}).status_code == 400
 
+    f = client.get(f"{P}/world/docs/lore.md/file")
+    assert f.status_code == 200 and f.content.decode() == "# 回响\n冷色调" and f.headers["content-type"].startswith("text/markdown")
+    h = client.get(f"{P}/world/docs/page.html/file")
+    assert h.headers["content-type"].startswith("text/html") and "sandbox" in h.headers["content-security-policy"]
+    assert client.get(f"{P}/world/docs/nope.md/file").status_code == 404
+
     r = client.delete(f"{P}/world/docs/lore.md").json()
     assert "lore.md" not in {d["name"] for d in r["docs"]} and "冷色调" not in get_workbench("t_echo")._world()
 

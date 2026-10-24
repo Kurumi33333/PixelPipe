@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { FileTextIcon, SaveIcon, Trash2Icon, UploadIcon } from 'lucide-react'
+import { FileCodeIcon, FileTextIcon, FileTypeIcon, Trash2Icon, UploadIcon } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Spinner } from '@/components/ui/spinner'
-import { Textarea } from '@/components/ui/textarea'
 import { toast } from '@/components/ui/toast'
+import { cn } from '@/lib/utils'
+import { DocPreview, docKind } from './DocPreview'
 import { useWorld, useWorldMutations } from './queries'
 
 const ACCEPT = '.pdf,.txt,.md,.markdown,.html,.htm'
@@ -21,80 +21,78 @@ function toBase64(file: File): Promise<string> {
 }
 
 const kb = (n: number) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`)
+const KIND_ICON = { pdf: FileTypeIcon, html: FileCodeIcon, md: FileTextIcon, txt: FileTextIcon }
+const KIND_LABEL = { pdf: 'PDF', html: 'HTML', md: 'Markdown', txt: '文本' }
 
-/** Design level 2 (handbook §25): the world-building material. Written notes (WORLD.md) plus uploaded documents
- *  (pdf / txt / md / html; originals kept in the project, text extracted). All of it is given to the Agent whenever it
- *  splits the roster or drafts a character design, so every asset fits the same world. */
+/** Design level 2 (handbook §25): the world-building material. Only uploaded documents (pdf / txt / md / html; originals kept in
+ *  the project, text extracted for the Agent) — each one previewed as itself: pdf paged, html as a page, md rendered, txt paged. */
 export function WorldPage({ pid }: { pid: string }) {
   const { data } = useWorld(pid)
-  const { save, addDoc, removeDoc } = useWorldMutations(pid)
-  const [text, setText] = useState('')
+  const { addDoc, removeDoc } = useWorldMutations(pid)
   const input = useRef<HTMLInputElement>(null)
-  const saved = data?.text ?? ''
-  useEffect(() => { if (data) setText(data.text) }, [data?.text]) // eslint-disable-line react-hooks/exhaustive-deps
+  const [active, setActive] = useState<string | null>(null)
+  const [drag, setDrag] = useState(false)
+  const docs = data?.docs ?? []
+  useEffect(() => { if (data && !docs.some(d => d.name === active)) setActive(docs[0]?.name ?? null) }, [data]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!data) return <Skeleton className="h-96 w-full" />
-  const dirty = text !== saved
 
-  async function upload(files: FileList | null) {
+  async function upload(files: FileList | File[] | null) {
+    let last: string | null = null
     for (const f of Array.from(files ?? [])) {
-      try { await addDoc.mutateAsync({ name: f.name, data: await toBase64(f) }) } catch { /* toast shown by the mutation */ }
+      try { await addDoc.mutateAsync({ name: f.name, data: await toBase64(f) }); last = f.name } catch { /* toast shown by the mutation */ }
     }
+    if (last) setActive(last)
     if (input.current) input.current.value = ''
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto">
-      <Card>
-        <CardHeader>
-          <CardTitle>世界观文档</CardTitle>
-          <CardDescription>上传已有的世界观资料，支持 PDF、TXT、Markdown、HTML。原文件保存在项目的 world/ 目录，提取出的文字交给 Agent。</CardDescription>
-          <CardAction>
-            <Button variant="outline" onClick={() => input.current?.click()} disabled={addDoc.isPending}>
-              {addDoc.isPending ? <Spinner data-icon="inline-start" /> : <UploadIcon data-icon="inline-start" />}上传文档
-            </Button>
-            <input ref={input} type="file" multiple accept={ACCEPT} className="hidden" aria-label="上传世界观文档"
-              onChange={e => { void upload(e.target.files) }} />
-          </CardAction>
-        </CardHeader>
-        <CardContent>
-          {data.docs.length === 0
-            ? <p className="text-sm text-muted-foreground">还没有上传文档。也可以直接在下面写。</p>
-            : (
-              <ul className="flex flex-col gap-1.5" data-testid="world-docs">
-                {data.docs.map(d => (
-                  <li key={d.name} className="flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-sm" data-testid="world-doc">
-                    <FileTextIcon className="size-4 text-muted-foreground" />
-                    <span className="flex-1 truncate" title={d.name}>{d.name}</span>
-                    <Badge variant="outline">{kb(d.size)}</Badge>
-                    <Badge variant="secondary">{d.chars} 字</Badge>
-                    <Button size="icon" variant="ghost" aria-label={`删除 ${d.name}`}
+    <div className="flex min-h-0 flex-1 flex-col gap-3" onDragOver={e => { e.preventDefault(); setDrag(true) }} onDragLeave={() => setDrag(false)}
+      onDrop={e => { e.preventDefault(); setDrag(false); void upload(e.dataTransfer.files) }}>
+      <div className="flex items-center gap-3">
+        <div className="flex-1">
+          <h1 className="text-lg font-semibold">世界观文档</h1>
+          <p className="text-xs text-muted-foreground">上传已有的世界观资料（PDF、TXT、Markdown、HTML，可拖进来）。原文件存在项目的 world/ 目录，提取出的文字交给 Agent。</p>
+        </div>
+        <Button onClick={() => input.current?.click()} disabled={addDoc.isPending}>
+          {addDoc.isPending ? <Spinner data-icon="inline-start" /> : <UploadIcon data-icon="inline-start" />}上传文档
+        </Button>
+        <input ref={input} type="file" multiple accept={ACCEPT} className="hidden" aria-label="上传世界观文档" onChange={e => { void upload(e.target.files) }} />
+      </div>
+
+      {docs.length === 0
+        ? (
+          <button type="button" onClick={() => input.current?.click()}
+            className={cn('grid min-h-60 flex-1 place-items-center rounded-xl border-2 border-dashed text-sm text-muted-foreground hover:bg-accent/40', drag && 'border-primary bg-accent/40')}>
+            <span className="flex flex-col items-center gap-2"><UploadIcon className="size-6" />还没有文档，点这里或把文件拖进来</span>
+          </button>
+        )
+        : (
+          <div className={cn('flex h-[calc(100svh-10rem)] min-h-[480px] gap-3 rounded-xl', drag && 'ring-2 ring-primary')}>
+            <ul className="flex w-64 shrink-0 flex-col gap-1.5 overflow-y-auto" data-testid="world-docs">
+              {docs.map(d => {
+                const k = docKind(d.name)
+                const Icon = KIND_ICON[k]
+                return (
+                  <li key={d.name} data-testid="world-doc" data-active={d.name === active}
+                    className={cn('group flex items-center gap-2 rounded-lg border p-2 text-sm', d.name === active ? 'border-primary bg-accent' : 'hover:bg-accent/50')}>
+                    <button type="button" className="flex min-w-0 flex-1 items-center gap-2 text-left" onClick={() => setActive(d.name)}>
+                      <Icon className="size-4 shrink-0 text-muted-foreground" />
+                      <span className="flex min-w-0 flex-col">
+                        <span className="truncate font-medium" title={d.name}>{d.name}</span>
+                        <span className="flex gap-1 text-[11px] text-muted-foreground"><Badge variant="outline">{KIND_LABEL[k]}</Badge>{kb(d.size)} · {d.chars} 字</span>
+                      </span>
+                    </button>
+                    <Button size="icon" variant="ghost" aria-label={`删除 ${d.name}`} className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
                       onClick={() => { if (window.confirm(`删除 ${d.name}？原文件会一起删除。`)) removeDoc.mutate(d.name, { onSuccess: () => toast.add({ title: '已删除', type: 'success' }) }) }}>
                       <Trash2Icon />
                     </Button>
                   </li>
-                ))}
-              </ul>
-            )}
-        </CardContent>
-      </Card>
-
-      <Card className="min-h-0 flex-1">
-        <CardHeader>
-          <CardTitle>世界观笔记</CardTitle>
-          <CardDescription>世界背景、地区、种族、色彩方向、禁忌。和上传的文档一起作为上下文（合计取前 12000 字）。</CardDescription>
-          <CardAction className="flex items-center gap-2">
-            {dirty && <Badge variant="outline" className="text-warn">未保存</Badge>}
-            <Button onClick={() => save.mutate(text)} disabled={!dirty || save.isPending}>
-              {save.isPending ? <Spinner data-icon="inline-start" /> : <SaveIcon data-icon="inline-start" />}保存
-            </Button>
-          </CardAction>
-        </CardHeader>
-        <CardContent className="flex min-h-0 flex-1 flex-col gap-2">
-          <Textarea aria-label="世界观" value={text} onChange={e => setText(e.target.value)} className="min-h-60 flex-1 font-mono text-sm"
-            placeholder={'# 世界名\n\n背景：……\n地区：……\n色彩方向：……\n禁忌：……'} />
-          <p className="text-xs text-muted-foreground">{text.length} 字 · 保存到项目目录的 WORLD.md，可以随项目一起进版本管理。</p>
-        </CardContent>
-      </Card>
+                )
+              })}
+            </ul>
+            {active && <DocPreview pid={pid} name={active} />}
+          </div>
+        )}
     </div>
   )
 }
