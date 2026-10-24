@@ -6,13 +6,14 @@ the workbench shows it as a diff and only a user approval writes it (with a back
 from __future__ import annotations
 
 import os
+import re
 
 from .agent import _fake_split, _world_block
 from .agentrun import run_json
 from .config import Project
 
 CATALOG_START, CATALOG_END = "<!-- asset-catalog:start -->", "<!-- asset-catalog:end -->"
-CATEGORY_LABEL = {"character": "人物", "creature": "生物", "building": "建筑", "plant": "植物", "prop": "场景道具", "decal": "墙面装饰"}
+CATEGORY_LABEL = {"character": "人物", "creature": "生物", "building": "建筑", "plant": "植物", "prop": "场景道具", "decal": "贴花与天空"}
 
 
 def _schema(templates: list[str], categories: list[str]) -> dict:
@@ -93,6 +94,14 @@ def fake_catalog(entries: list[dict]) -> str:
     return "\n".join(out)
 
 
+def _fake_tags(name: str) -> dict:
+    """Offline runs pin an entry's id and shelf in its name, "芽芽（sprout/creature）", so tests can address what they add."""
+    m = re.fullmatch(r"(.+?)[（(]([a-z0-9_]+)(?:/([a-z]+))?[)）]", name)
+    if not m:
+        return {}
+    return {"name": m.group(1).strip(), "id": m.group(2), **({"category": m.group(3)} if m.group(3) in CATEGORY_LABEL else {})}
+
+
 def plan(project: Project, mode: str, request: str, roster: list[dict], catalog: str, templates: dict[str, dict], categories: list[str],
          world: str = "", remove_ids: list[str] | None = None, limit: int = 20, timeout: int = 900) -> dict:
     if os.environ.get("PIXELPIPE_FAKE_AGENT"):
@@ -100,7 +109,8 @@ def plan(project: Project, mode: str, request: str, roster: list[dict], catalog:
         if mode in ("analyze", "add"):
             text = world if mode == "analyze" else request
             have = {r["name"] for r in roster}
-            add = [{**{k: c[k] for k in ("id", "name", "template", "idea", "source")}, "category": "character", "race": "人类" if mode == "analyze" else ""}
+            add = [{**{k: c[k] for k in ("id", "name", "template", "idea", "source")}, "category": "character", "race": "人类" if mode == "analyze" else "",
+                    **_fake_tags(c["name"])}
                    for c in _fake_split(text, list(templates)) if c["name"] not in have][: 6 if mode == "analyze" else limit]
         remove = [{"id": i, "reason": request or "removed by the user"} for i in (remove_ids or [])] if mode == "remove" else []
         update = [{"id": r["id"], "category": "character", "race": "人类"} for r in roster if mode == "analyze" and not r.get("category")]

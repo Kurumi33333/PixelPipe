@@ -106,7 +106,7 @@ class NewCharacter(BaseModel):
 
 @app.post("/api/projects/{pid}/characters")
 def create_character(pid: str, body: NewCharacter):
-    return _call(wb(pid).create_character, body.id, body.name, body.template, body.idea)
+    return _call(wb(pid).build_reserved, body.id, body.name, body.template, body.idea)
 
 
 class WorldBody(BaseModel):
@@ -165,7 +165,7 @@ def get_roster(pid: str):
 
 
 class RosterPlan(BaseModel):
-    mode: str            # analyze / add / remove
+    mode: str            # analyze / add / remove / adopt
     request: str = ""
     ids: list[str] = []
 
@@ -177,6 +177,12 @@ def plan_roster(pid: str, body: RosterPlan):
         return _call(wb(pid).roster_plan, body.mode, body.request, body.ids)
     except RuntimeError as e:
         raise HTTPException(502, f"agent failed: {e}") from e
+
+
+@app.get("/api/projects/{pid}/roster/orphans", response_model=list[schemas.Orphan])
+def roster_orphans(pid: str):
+    """Built assets missing from the roster; a plan with mode "adopt" brings them in (reviewed like any proposal)."""
+    return wb(pid).roster_orphans()
 
 
 @app.get("/api/projects/{pid}/roster/proposals", response_model=list[schemas.RosterProposal])

@@ -305,6 +305,37 @@
         "title": "Order",
         "type": "object"
       },
+      "Orphan": {
+        "properties": {
+          "category": {
+            "enum": [
+              "character",
+              "creature",
+              "building",
+              "plant",
+              "prop",
+              "decal"
+            ],
+            "title": "Category",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "category"
+        ],
+        "title": "Orphan",
+        "type": "object"
+      },
       "ProposalAdd": {
         "properties": {
           "category": {
@@ -318,6 +349,17 @@
             ],
             "title": "Category",
             "type": "string"
+          },
+          "character_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Character Id"
           },
           "id": {
             "title": "Id",
@@ -354,6 +396,24 @@
           "source"
         ],
         "title": "ProposalAdd",
+        "type": "object"
+      },
+      "ProposalLink": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "ProposalLink",
         "type": "object"
       },
       "ProposalRemove": {
@@ -700,10 +760,18 @@
             "enum": [
               "analyze",
               "add",
-              "remove"
+              "remove",
+              "adopt"
             ],
             "title": "Kind",
             "type": "string"
+          },
+          "link": {
+            "items": {
+              "$ref": "#/components/schemas/ProposalLink"
+            },
+            "title": "Link",
+            "type": "array"
           },
           "remove": {
             "items": {
@@ -754,6 +822,7 @@
           "add",
           "remove",
           "update",
+          "link",
           "diff",
           "stale",
           "can_rollback"
@@ -2485,6 +2554,50 @@
           }
         },
         "summary": "Roster Catalog"
+      }
+    },
+    "/api/projects/{pid}/roster/orphans": {
+      "get": {
+        "description": "Built assets missing from the roster; a plan with mode \"adopt\" brings them in (reviewed like any proposal).",
+        "operationId": "roster_orphans_api_projects__pid__roster_orphans_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Orphan"
+                  },
+                  "title": "Response Roster Orphans Api Projects  Pid  Roster Orphans Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Roster Orphans"
       }
     },
     "/api/projects/{pid}/roster/plan": {

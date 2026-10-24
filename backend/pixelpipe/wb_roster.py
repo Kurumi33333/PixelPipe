@@ -12,6 +12,18 @@ from .store import now
 CATEGORIES = ("character", "creature", "building", "plant", "prop", "decal")
 
 
+def asset_category(asset_class: str, bible: dict) -> str:
+    """Library shelf for the sidebar / overview: the bible's `category` wins, else it follows the asset class
+    (env_prop has no finer class, so buildings and plants are tagged in their characters/*.json)."""
+    if bible.get("category") in CATEGORIES:
+        return bible["category"]
+    if asset_class.startswith("humanoid"):
+        return "character"
+    if asset_class == "flying" or asset_class.startswith("creature"):
+        return "creature"
+    return "decal" if asset_class == "env_decal" else "prop"
+
+
 class RosterMixin:
     # --- world (§25 ②) ---------------------------------------------------------------------------
     def get_world(self) -> dict:
@@ -66,11 +78,13 @@ class RosterMixin:
 
     # --- asset roster (§25 ③) --------------------------------------------------------------------
     def _roster_view(self, r: dict) -> dict:
-        ch = self.db.one("SELECT bible_status, sheet_id FROM characters WHERE id = ?", r["character_id"]) if r["character_id"] else None
+        ch = self.db.one("SELECT bible_status, sheet_id, asset_class, bible FROM characters WHERE id = ?", r["character_id"]) if r["character_id"] else None
         stage = "new" if not ch else "designed" if ch["sheet_id"] else "confirmed" if ch["bible_status"] == "confirmed" else "draft"
+        # a built entry sits on the same shelf as its asset in the sidebar, whatever the roster row says
+        category = asset_category(ch["asset_class"], ch["bible"] or {}) if ch else r.get("category")
         sheets = [{"id": s["id"], "status": s["status"], "pick": s["pick"]}
                   for s in self.db.all("SELECT id, status, pick FROM sheets WHERE character_id = ? AND pick != 'rejected' ORDER BY id", r["character_id"])] if ch else []
-        return {**r, "spec": r["spec"] or {}, "stage": stage, "sheet_id": ch["sheet_id"] if ch else None, "sheets": sheets}
+        return {**r, "category": category, "spec": r["spec"] or {}, "stage": stage, "sheet_id": ch["sheet_id"] if ch else None, "sheets": sheets}
 
     def roster(self) -> list[dict]:
         return [self._roster_view(r) for r in self.db.all("SELECT * FROM roster ORDER BY created_at, rowid")]
@@ -91,6 +105,24 @@ class RosterMixin:
         if upd:
             self.db.update("roster", rid, **upd)
         return self.roster()
+
+    def reserved(self, cid: str) -> dict:
+        """The unbuilt roster entry an asset is built from. Assets only come out of the roster: what it lacks is added there first."""
+        r = self.db.one("SELECT * FROM roster WHERE id = ?", cid)
+        if not r:
+            raise ValueError(f"{cid!r} is not in the asset roster; add it there first (an Agent proposal reserves its place)")
+        if r["character_id"]:
+            raise ValueError(f"roster entry {cid!r} is already built")
+        return r
+
+    def build_reserved(self, cid: str, name: str = "", template: str = "", idea: str = "") -> dict:
+        """One asset from its roster entry; the fields given override the entry's."""
+        r = self.reserved(cid)
+        self.create_character(cid, name or r["name"], template or r["template"], idea or r["idea"])
+        if r.get("category") in CATEGORIES:
+            self.update_bible(cid, {"category": r["category"]})
+        self.db.update("roster", cid, character_id=cid)
+        return self.character_detail(cid)
 
     def roster_build(self, ids: list[str], confirm: bool = False) -> dict:
         """Turn roster entries into characters and link them. An entry without a design spec gets one drafted by the Agent first."""
@@ -128,8 +160,10 @@ class RosterMixin:
         """Ask the Agent for a change (analyze the world / add what the user describes / remove entries) and store it as a pending proposal."""
         import re
 
-        if mode not in ("analyze", "add", "remove"):
+        if mode not in ("analyze", "add", "remove", "adopt"):
             raise ValueError(f"unknown mode {mode!r}")
+        if mode == "adopt":
+            return self._plan_adopt()
         request = request.strip()
         if mode == "add" and not request:
             raise ValueError("describe what to add")
@@ -184,6 +218,49 @@ class RosterMixin:
                                       "world_after": rosterplan.splice_catalog(world_before, catalog), "base": self._roster_state()})
         return self.roster_proposal(pid)
 
+    def roster_orphans(self) -> list[dict]:
+        """Built assets that have no roster entry (made before the roster existed, or synced from characters/*.json)."""
+        linked = {r["character_id"] for r in self.db.all("SELECT character_id FROM roster WHERE character_id IS NOT NULL")}
+        return [{**c, "category": asset_category(c["asset_class"], c["bible"] or {})}
+                for c in self.db.all("SELECT id, name, template, asset_class, bible FROM characters ORDER BY created_at, id") if c["id"] not in linked]
+
+    def _plan_adopt(self) -> dict:
+        """No Agent needed: every orphan asset gets a roster entry (linked to it) and a catalogue line, reviewed like any proposal."""
+        from .rosterplan import CATEGORY_LABEL
+
+        roster = {r["id"]: r for r in self.db.all("SELECT * FROM roster")}
+        add, link = [], []
+        for c in self.roster_orphans():
+            r = roster.get(c["id"])
+            if r and not r["character_id"]:
+                link.append({"id": r["id"], "name": r["name"]})  # its unbuilt entry is already there: just connect the two
+            elif not r:
+                b = c["bible"] or {}
+                add.append({"id": c["id"], "name": c["name"], "template": c["template"] or "", "category": c["category"], "race": b.get("race") or "",
+                            "idea": b.get("idea") or b.get("description") or "", "source": "", "character_id": c["id"]})
+        if not (add or link):
+            raise ValueError("every built asset is already in the roster")
+        world_before = self.p.world_path.read_text(encoding="utf-8") if self.p.world_path.exists() else ""
+        world_after = world_before
+        if add:
+            lines = ["## 收编的已有资产"]
+            for cat, label in CATEGORY_LABEL.items():
+                items = [a for a in add if a["category"] == cat]
+                if items:
+                    lines += ["", f"### {label}", *[f"- {a['name']}（{a['id']}）" + (f"：{a['idea']}" if a["idea"] else "") for a in items]]
+            world_after = rosterplan.splice_catalog(world_before, (self._catalog() + "\n\n" + "\n".join(lines)).strip())
+        summary = f"收编 {len(add)} 个已建成、但不在设定集里的资产" + (f"；{len(link)} 个同 ID 的未建条目直接关联到已有资产" if link else "")
+        pid = self.db.insert("roster_proposals", kind="adopt", request="", status="pending", summary=summary,
+                             changes={"add": add, "remove": [], "update": [], "link": link, "world_before": world_before,
+                                      "world_after": world_after, "base": self._roster_state()})
+        return self.roster_proposal(pid)
+
+    def _sync_category(self, rid: str, category: str | None) -> None:
+        """A built entry's re-classification moves its asset to the same sidebar shelf."""
+        r = self.db.one("SELECT character_id FROM roster WHERE id = ?", rid)
+        if r and r["character_id"]:
+            self.update_bible(r["character_id"], {"category": category})
+
     def roster_proposal(self, pid: int) -> dict:
         import difflib
 
@@ -193,10 +270,12 @@ class RosterMixin:
         ch = row["changes"] or {}
         diff = list(difflib.unified_diff((ch.get("world_before") or "").splitlines(), (ch.get("world_after") or "").splitlines(), "WORLD.md（现在）", "WORLD.md（采用后）", n=2, lineterm=""))
         applied = self.db.all("SELECT id FROM roster_proposals WHERE status = 'applied' ORDER BY id DESC LIMIT 1")
-        built = any((self.db.one("SELECT character_id FROM roster WHERE id = ?", a["id"]) or {}).get("character_id") for a in ch.get("add", []))
+        # entries built after the proposal pin it (adopted ones arrived built): rolling back would orphan that work
+        built = any((self.db.one("SELECT character_id FROM roster WHERE id = ?", a["id"]) or {}).get("character_id")
+                    for a in ch.get("add", []) if not a.get("character_id"))
         return {"id": row["id"], "kind": row["kind"], "request": row["request"], "status": row["status"], "summary": row["summary"],
                 "created_at": row["created_at"], "decided_at": row["decided_at"], "backup": bool(row["backup_path"]),
-                "add": ch.get("add", []), "remove": ch.get("remove", []), "update": ch.get("update", []), "diff": diff,
+                "add": ch.get("add", []), "remove": ch.get("remove", []), "update": ch.get("update", []), "link": ch.get("link", []), "diff": diff,
                 "stale": row["status"] == "pending" and ch.get("base") != self._roster_state(),
                 "can_rollback": row["status"] == "applied" and bool(applied) and applied[0]["id"] == row["id"] and not built}
 
@@ -223,12 +302,16 @@ class RosterMixin:
         backup = bdir / f"{stamp}_proposal{pid}.json"
         backup.write_text(json.dumps({"proposal": pid, "roster": list(old.values()), "world": ch["world_before"]}, ensure_ascii=False, indent=1), encoding="utf-8")
         for a in ch["add"]:
-            self.db.insert("roster", id=a["id"], name=a["name"], template=a["template"], idea=a["idea"], source=a["source"], category=a["category"], race=a["race"])
+            self.db.insert("roster", id=a["id"], name=a["name"], template=a["template"], idea=a["idea"], source=a["source"], category=a["category"], race=a["race"],
+                           **({"character_id": a["character_id"]} if a.get("character_id") else {}))
+        for lk in ch.get("link", []):
+            self.db.update("roster", lk["id"], character_id=lk["id"])
         with self.db.conn() as c:
             for r in ch["remove"]:
                 c.execute("DELETE FROM roster WHERE id = ?", (r["id"],))
         for u in ch["update"]:
             self.db.update("roster", u["id"], category=u["category"], race=u["race"])
+            self._sync_category(u["id"], u["category"])
         self.p.world_path.write_text(ch["world_after"], encoding="utf-8")
         self.db.update("roster_proposals", pid, status="applied", backup_path=str(backup), decided_at=now(),
                        changes={**ch, "applied": {"removed_rows": [old[r["id"]] for r in ch["remove"]],
@@ -256,6 +339,9 @@ class RosterMixin:
             self.db.insert("roster", **{k: v for k, v in r.items() if k != "character_id" or v})
         for u in ap["updated_rows"]:
             self.db.update("roster", u["id"], category=u["category"], race=u["race"])
+            self._sync_category(u["id"], u["category"])
+        for lk in ch.get("link", []):
+            self.db.update("roster", lk["id"], character_id=None)
         self.p.world_path.write_text(ch["world_before"], encoding="utf-8")
         self.db.update("roster_proposals", pid, status="rolled_back", decided_at=now())
         return self.roster_proposal(pid)

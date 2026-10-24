@@ -31,6 +31,12 @@ class SheetRef(Out):
     pick: Literal["pending", "approved", "rejected"]
 
 
+class Orphan(Out):
+    id: str
+    name: str
+    category: AssetCategory
+
+
 class RosterEntry(Out):
     id: str
     name: str
@@ -54,6 +60,12 @@ class ProposalAdd(Out):
     race: str
     idea: str
     source: str
+    character_id: str | None = None  # set when an existing asset is adopted into the roster
+
+
+class ProposalLink(Out):
+    id: str
+    name: str
 
 
 class ProposalRemove(Out):
@@ -77,7 +89,7 @@ class ProposalUpdate(Out):
 
 class RosterProposal(Out):
     id: int
-    kind: Literal["analyze", "add", "remove"]
+    kind: Literal["analyze", "add", "remove", "adopt"]
     request: str
     summary: str
     status: Literal["pending", "applied", "rejected", "rolled_back"]
@@ -87,6 +99,7 @@ class RosterProposal(Out):
     add: list[ProposalAdd]
     remove: list[ProposalRemove]
     update: list[ProposalUpdate]
+    link: list[ProposalLink]
     diff: list[str]
     stale: bool
     can_rollback: bool

@@ -6,7 +6,6 @@ import { Fragment, useState, type ReactNode } from 'react'
 import { AppSidebar } from '@/components/app-sidebar'
 import { CommandMenu } from '@/components/command-menu'
 import { NewProjectDialog } from '@/components/new-project-dialog'
-import { NewCharacterDialog } from '@/components/new-character-dialog'
 import { ThemeToggle } from '@/components/theme-toggle'
 import {
   Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator,
@@ -23,14 +22,13 @@ export function AppShell({ pid, children }: { pid: string; children?: ReactNode 
   const navigate = useNavigate()
   const [cmdOpen, setCmdOpen] = useState(false)
   const [newProject, setNewProject] = useState(false)
-  const [newChar, setNewChar] = useState(false)
   // Pages that lay themselves out to exactly one screen (and scroll inside their own panels) vs pages that scroll as a whole.
   const fit = useRouterState({ select: st => /\/c\/[^/]+\/?$|\/review\/?$/.test(st.location.pathname) })
 
   return (
     // The window never scrolls: pages either fit one screen (`fit`) or scroll inside an overlay ScrollArea.
     <SidebarProvider className="h-svh overflow-hidden">
-      <AppSidebar pid={pid} onNewProject={() => setNewProject(true)} onNewCharacter={() => setNewChar(true)} />
+      <AppSidebar pid={pid} onNewProject={() => setNewProject(true)} />
       <SidebarInset className="min-h-0 min-w-0 overflow-hidden">
         <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-2 border-b bg-background/80 px-4 backdrop-blur">
           <SidebarTrigger className="-ml-1" />
@@ -49,9 +47,7 @@ export function AppShell({ pid, children }: { pid: string; children?: ReactNode 
           : <ScrollArea className="min-h-0 flex-1"><div className="p-6">{children}</div></ScrollArea>}
       </SidebarInset>
 
-      <CommandMenu pid={pid} open={cmdOpen} onOpenChange={setCmdOpen}
-        onNewCharacter={() => setNewChar(true)} onNewProject={() => setNewProject(true)} />
-      {pid && <NewCharacterDialog pid={pid} open={newChar} onOpenChange={setNewChar} />}
+      <CommandMenu pid={pid} open={cmdOpen} onOpenChange={setCmdOpen} onNewProject={() => setNewProject(true)} />
       <NewProjectDialog open={newProject} onOpenChange={setNewProject}
         onCreated={id => { setNewProject(false); navigate({ to: '/p/$pid', params: { pid: id } }) }} />
     </SidebarProvider>

@@ -494,6 +494,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{pid}/roster/orphans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Roster Orphans
+         * @description Built assets missing from the roster; a plan with mode "adopt" brings them in (reviewed like any proposal).
+         */
+        get: operations["roster_orphans_api_projects__pid__roster_orphans_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{pid}/roster/plan": {
         parameters: {
             query?: never;
@@ -1082,6 +1102,18 @@ export interface components {
             /** Order */
             order: number[];
         };
+        /** Orphan */
+        Orphan: {
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "character" | "creature" | "building" | "plant" | "prop" | "decal";
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+        };
         /** ProposalAdd */
         ProposalAdd: {
             /**
@@ -1089,6 +1121,8 @@ export interface components {
              * @enum {string}
              */
             category: "character" | "creature" | "building" | "plant" | "prop" | "decal";
+            /** Character Id */
+            character_id?: string | null;
             /** Id */
             id: string;
             /** Idea */
@@ -1101,6 +1135,13 @@ export interface components {
             source: string;
             /** Template */
             template: string;
+        };
+        /** ProposalLink */
+        ProposalLink: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
         };
         /** ProposalRemove */
         ProposalRemove: {
@@ -1230,7 +1271,9 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "analyze" | "add" | "remove";
+            kind: "analyze" | "add" | "remove" | "adopt";
+            /** Link */
+            link: components["schemas"]["ProposalLink"][];
             /** Remove */
             remove: components["schemas"]["ProposalRemove"][];
             /** Request */
@@ -2353,6 +2396,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Catalog"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    roster_orphans_api_projects__pid__roster_orphans_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Orphan"][];
                 };
             };
             /** @description Validation Error */

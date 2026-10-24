@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { BookOpenTextIcon, CheckIcon, ChevronDownIcon, DicesIcon, HistoryIcon, ImagesIcon, PlusIcon, ScanSearchIcon, Trash2Icon, Undo2Icon, XIcon } from 'lucide-react'
+import { BookOpenTextIcon, CheckIcon, ChevronDownIcon, DicesIcon, HistoryIcon, ImagesIcon, LinkIcon, PlusIcon, RefreshCwIcon, ScanSearchIcon, Trash2Icon, Undo2Icon, XIcon } from 'lucide-react'
 import { useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -15,7 +15,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
 import { api, CATEGORY_LABEL, type AssetCategory, type RosterEntry, type RosterProposal } from './api'
-import { useCharacterMutations, useRoster, useRosterCatalog, useRosterMutations, useRosterProposals, useTemplates } from './queries'
+import { useCharacterMutations, useProjectMutations, useRoster, useRosterCatalog, useRosterMutations, useRosterOrphans, useRosterProposals, useTemplates } from './queries'
 
 const STAGE: Record<RosterEntry['stage'], { label: string; cls?: string }> = {
   new: { label: '未建' },
@@ -32,22 +32,28 @@ const FILTERS: [Filter, string][] = [['all', '全部'], ['new', '未建'], ['rev
 const inFilter = (e: RosterEntry, f: Filter) =>
   f === 'all' || (f === 'new' ? e.stage === 'new' : f === 'designed' ? e.stage === 'designed' : e.stage !== 'new' && e.stage !== 'designed')
 
-const KIND: Record<RosterProposal['kind'], string> = { analyze: '分析世界观', add: '追加', remove: '删除' }
+const KIND: Record<RosterProposal['kind'], string> = { analyze: '分析世界观', add: '追加', remove: '删除', adopt: '收编已有资产' }
+/** Category tabs, in the sidebar's shelf order; entries the Agent has not classified yet get their own tab instead of a guess. */
+type CatTab = AssetCategory | 'none' | 'all'
+const catOf = (e: RosterEntry): CatTab => e.category ?? 'none'
 const STATUS: Record<RosterProposal['status'], { label: string; cls?: string }> = {
   pending: { label: '待审核' }, applied: { label: '已落库', cls: 'bg-pass/15 text-pass' }, rejected: { label: '已放弃' }, rolled_back: { label: '已回滚' },
 }
 
-/** Design level 3 (handbook §25, §39): the persistent asset roster. Every change (analyse the world, add, remove) is planned by the
- *  Agent, shown as a diff, and only written - roster and the catalogue in WORLD.md together, with a backup - once the user approves. */
+/** Design level 3 (handbook §25, §39, §41): the persistent asset roster, and the only way in for a new asset - it is reserved here
+ *  first, then built. Every change (analyse the world, add, remove, adopt) is shown as a diff and only written - roster and the
+ *  catalogue in WORLD.md together, with a backup - once the user approves. */
 export function RosterPage({ pid }: { pid: string }) {
   const { data: roster = [] } = useRoster(pid)
   const { data: templates = {} } = useTemplates(pid)
   const { data: proposals = [] } = useRosterProposals(pid)
+  const { data: orphans = [] } = useRosterOrphans(pid)
+  const { syncCharacters } = useProjectMutations(pid)
   const m = useRosterMutations(pid)
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [confirm, setConfirm] = useState(true)
   const [filter, setFilter] = useState<Filter>('all')
-  const [cat, setCat] = useState<AssetCategory | 'all'>('all')
+  const [cat, setCat] = useState<CatTab>('all')
   const [zoom, setZoom] = useState<{ title: string; src: string } | null>(null)
   const [adding, setAdding] = useState(false)
   const [request, setRequest] = useState('')
@@ -56,10 +62,11 @@ export function RosterPage({ pid }: { pid: string }) {
 
   const unbuilt = roster.filter(e => e.stage === 'new')
   const sel = unbuilt.filter(e => picked.has(e.id)).map(e => e.id)
-  const cats = (Object.keys(CATEGORY) as AssetCategory[]).map(c => [c, roster.filter(e => (e.category ?? 'character') === c).length] as const).filter(([, n]) => n > 0)
-  const shown = roster.filter(e => inFilter(e, filter) && (cat === 'all' || (e.category ?? 'character') === cat))
+  const cats = ([...Object.keys(CATEGORY), 'none'] as CatTab[]).map(c => [c, roster.filter(e => catOf(e) === c).length] as const).filter(([, n]) => n > 0)
+  const shown = roster.filter(e => inFilter(e, filter) && (cat === 'all' || catOf(e) === cat))
   const races = [...new Set(roster.map(e => e.race).filter(Boolean))]
   const pending = proposals.filter(p => p.status === 'pending')
+  const pendingAdopt = pending.find(p => p.kind === 'adopt')
   const toggle = (id: string, on: boolean) => setPicked(p => { const n = new Set(p); if (on) n.add(id); else n.delete(id); return n })
   const planning = m.plan.isPending
 
@@ -72,13 +79,18 @@ export function RosterPage({ pid }: { pid: string }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto">
       <Card>
-        <CardHeader>
+        {/* on a phone the actions drop below the description instead of squeezing the title into a narrow column */}
+        <CardHeader className="max-sm:grid-cols-1!">
           <CardTitle>资产设定集 <span className="text-sm font-normal text-muted-foreground">{roster.length} 项 · 未建 {unbuilt.length}{races.length > 0 && ` · ${races.length} 个种族/势力`}</span></CardTitle>
           <CardDescription>
-            先让 Agent 通读世界观，列出种族、人物、生物、建筑、植物、道具等全部资产类型。之后的追加、删除也由 Agent 完成：它同时改资产清单和世界观里的「资产档案」，先给你看差异，同意后才落库，并留备份可回滚。
+            所有资产都从这里来：先让 Agent 通读世界观，列出人物、生物、建筑、植物、道具等全部资产并预留位置，再从这里创建、出设计稿。设定集里没有的东西不能直接建；要加就在这里追加，Agent 同时改资产清单和世界观里的「资产档案」，先给你看差异，同意后才落库，并留备份可回滚。分类和左侧侧边栏的资产架一一对应。
           </CardDescription>
-          <CardAction className="flex items-center gap-2">
+          <CardAction className="flex flex-wrap items-center gap-2 max-sm:col-start-1 max-sm:row-span-1 max-sm:row-start-3 max-sm:justify-self-start max-sm:pt-2">
             <Button variant="outline" onClick={() => setCatalogOpen(true)}><BookOpenTextIcon data-icon="inline-start" />资产档案</Button>
+            <Button variant="ghost" size="icon" onClick={() => syncCharacters.mutate()} disabled={syncCharacters.isPending} aria-label="从文件同步"
+              title="从 characters/*.json 读入已有资产；不在设定集里的会出现在「收编」提示里">
+              <RefreshCwIcon />
+            </Button>
             <Button variant="outline" onClick={() => m.sheets.mutate(2)} disabled={m.sheets.isPending}
               title="为所有「设定已确认」且还没有设计稿的角色各抽 2 张设计稿">
               <ImagesIcon data-icon="inline-start" />批量抽设计稿
@@ -103,6 +115,19 @@ export function RosterPage({ pid }: { pid: string }) {
               <Button size="sm" variant="outline" onClick={() => setAdding(a => !a)}><PlusIcon data-icon="inline-start" />追加资产</Button>
             </Step>
           </ol>
+          {orphans.length > 0 && (
+            <Alert data-testid="orphans">
+              <AlertDescription className="flex flex-wrap items-center gap-2">
+                <span className="min-w-0 flex-1 basis-64">
+                  有 <b>{orphans.length}</b> 个资产已经建好、在侧边栏里，但设定集里没有它们的条目（例如 {orphans.slice(0, 3).map(o => o.name).join('、')}）。
+                  收编后两边一致，原有进度不受影响。
+                </span>
+                {pendingAdopt
+                  ? <Button size="sm" onClick={() => setReviewId(pendingAdopt.id)}><LinkIcon data-icon="inline-start" />审核收编方案 #{pendingAdopt.id}</Button>
+                  : <Button size="sm" onClick={() => plan('adopt')} disabled={planning}><LinkIcon data-icon="inline-start" />起草收编方案</Button>}
+              </AlertDescription>
+            </Alert>
+          )}
           {planning && <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status"><Spinner />Agent 正在处理「{KIND[m.plan.variables!.mode]}」，读完整个世界观可能要几分钟…</p>}
           {adding && (
             <div className="flex flex-col gap-2 rounded-lg border bg-muted/30 p-3">
@@ -122,7 +147,10 @@ export function RosterPage({ pid }: { pid: string }) {
       <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="类别">
         <Button size="sm" variant={cat === 'all' ? 'secondary' : 'ghost'} onClick={() => setCat('all')}>全部类别 <span className="tabular-nums text-muted-foreground">{roster.length}</span></Button>
         {cats.map(([c, n]) => (
-          <Button key={c} size="sm" variant={cat === c ? 'secondary' : 'ghost'} onClick={() => setCat(c)}>{CATEGORY[c]} <span className="tabular-nums text-muted-foreground">{n}</span></Button>
+          <Button key={c} size="sm" variant={cat === c ? 'secondary' : 'ghost'} onClick={() => setCat(c)}
+            title={c === 'none' ? '还没分类：「分析世界观」会补上' : undefined}>
+            {c === 'none' ? '未分类' : CATEGORY[c as AssetCategory]} <span className="tabular-nums text-muted-foreground">{n}</span>
+          </Button>
         ))}
         <span className="mx-1 h-4 w-px bg-border" />
         {FILTERS.map(([k, label]) => (
@@ -198,14 +226,21 @@ function ProposalDialog({ proposal: p, onClose, m }: { proposal: RosterProposal 
           <>
             <DialogHeader>
               <DialogTitle>{KIND[p.kind]}方案 #{p.id} <Badge variant="secondary" className={cn('ml-1 align-middle', STATUS[p.status].cls)}>{STATUS[p.status].label}</Badge></DialogTitle>
-              <DialogDescription>{p.request ? `你的要求：${p.request}` : '由 Agent 根据世界观起草。'}</DialogDescription>
+              <DialogDescription>
+                {p.request ? `你的要求：${p.request}` : p.kind === 'adopt' ? '不经 Agent：把已经建成、但设定集里没有的资产补进清单和资产档案，资产本身和进度都不动。' : '由 Agent 根据世界观起草。'}
+              </DialogDescription>
             </DialogHeader>
             <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
               {p.summary && <Alert><AlertDescription className="whitespace-pre-wrap">{p.summary}</AlertDescription></Alert>}
               {p.stale && <Alert variant="destructive"><AlertDescription>资产清单或世界观在起草之后变过了，这个方案不能再采用，请放弃后重新起草。</AlertDescription></Alert>}
+              {p.link.length > 0 && (
+                <ChangeList title={`关联 ${p.link.length}`} tone="update" empty="">
+                  {p.link.map(l => <li key={l.id}><b>{l.name}</b> <span className="text-xs text-muted-foreground">设定集里的未建条目与同 ID 的已有资产接上</span></li>)}
+                </ChangeList>
+              )}
               <div className="grid gap-3 md:grid-cols-3">
                 <ChangeList title={`新增 ${p.add.length}`} tone="add" empty="没有新增">
-                  {p.add.map(a => <li key={a.id}><b>{a.name}</b> <span className="text-muted-foreground">{catLabel(a.category)}{a.race && ` · ${a.race}`}</span><br /><span className="text-xs text-muted-foreground">{a.idea}</span></li>)}
+                  {p.add.map(a => <li key={a.id}><b>{a.name}</b> <span className="text-muted-foreground">{catLabel(a.category)}{a.race && ` · ${a.race}`}{a.character_id && ' · 已建成'}</span><br /><span className="text-xs text-muted-foreground">{a.idea}</span></li>)}
                 </ChangeList>
                 <ChangeList title={`删除 ${p.remove.length}`} tone="remove" empty="没有删除">
                   {p.remove.map(r => <li key={r.id}><b>{r.name}</b>{r.reason && <><br /><span className="text-xs text-muted-foreground">{r.reason}</span></>}</li>)}

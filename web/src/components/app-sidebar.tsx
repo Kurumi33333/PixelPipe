@@ -11,10 +11,9 @@ import {
 } from '@/components/ui/sidebar'
 import { useReview, useRoster } from '@/queries'
 
-export function AppSidebar({ pid, onNewProject, onNewCharacter, ...props }: React.ComponentProps<typeof Sidebar> & {
+export function AppSidebar({ pid, onNewProject, ...props }: React.ComponentProps<typeof Sidebar> & {
   pid: string
   onNewProject: () => void
-  onNewCharacter: () => void
 }) {
   const match = useMatchRoute()
   const { data: review = [] } = useReview(pid)
@@ -70,7 +69,7 @@ export function AppSidebar({ pid, onNewProject, onNewCharacter, ...props }: Reac
             </SidebarMenu>
           </SidebarGroup>
         )}
-        {pid && <NavCharacters pid={pid} onNewCharacter={onNewCharacter} />}
+        {pid && <NavCharacters pid={pid} />}
       </SidebarContent>
       <SidebarFooter>
         <NavStatus />
