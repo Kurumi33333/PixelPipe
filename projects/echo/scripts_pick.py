@@ -1,5 +1,6 @@
 """Approve the best pending walk / idle candidate per direction for the given characters, then export to Unity.
-Best = no failed gate other than size first, then the drawn height closest to the plaza NPCs' (~80 px, the child ~68 px), then frame steadiness.
+Best = no failed gate other than size first, then the drawn height closest to the anchor clip's (without an anchor: the plaza NPCs' ~80 px, the child ~68 px),
+then frame steadiness.
 
     cd backend && .venv/Scripts/python ../projects/echo/scripts_pick.py beastfolk_fox villager_baker ... [--dry] [--min-id=N]
 """
@@ -38,7 +39,8 @@ if __name__ == "__main__":
         # one drawn height for the whole character (clips are scaled to one world height, so this keeps one pixel density):
         # the height every direction can get closest to, pulled towards the plaza NPCs' size
         base = TARGET.get(cid, 80)
-        target = min(range(base - 12, base + 25), key=lambda t: sum(min((abs(hs[c["id"]] - t) for c in cs), default=0) for cs in pool.values()) + abs(t - base) * 0.5)
+        # with an anchor the anchor's height is the character's height (G7 checks the same ratio)
+        target = hs.get(anchor) or min(range(base - 12, base + 25), key=lambda t: sum(min((abs(hs[c["id"]] - t) for c in cs), default=0) for cs in pool.values()) + abs(t - base) * 0.5)
         print("TARGET", cid, target)
         for s in specs:
             cands = pool[s["id"]]
@@ -48,14 +50,15 @@ if __name__ == "__main__":
             for c in cands:
                 h = hs[c["id"]]
                 step = (c["report"].get("order") or {}).get("mean_step", 99)
-                # size is normalised in Unity (EchoKeepHeight), so only the other gates' worst verdict ranks first
-                other = max((RANK.get(g["verdict"], 0) for k, g in c["report"]["gates"].items() if k != "G6_size"), default=0)
-                scored.append((other == 2, abs(h - target) // 8, other, step, c["id"], h, c["report"]["overall"], c["status"]))
+                # size is normalised in Unity (EchoKeepHeight), so the other gates' hard fails rank first, then likeness to the anchor
+                other = max((RANK.get(g["verdict"], 0) for k, g in c["report"]["gates"].items() if k not in ("G6_size", "G7_identity")), default=0)
+                same = RANK.get(c["report"]["gates"].get("G7_identity", {}).get("verdict"), 0)   # closest to the anchor first
+                scored.append((other == 2, same, abs(h - target) // 8, other, step, c["id"], h, c["report"]["overall"], c["status"]))
             scored.sort()
             best = scored[0]
-            print("PICK", cid, s["clip"], s["direction"], "cand", best[4], "h", best[5], best[6], "| all:", [(x[4], x[5], x[6]) for x in scored], flush=True)
-            if not dry and best[7] != "approved":
-                wb.approve(best[4], approved_by="claude")
+            print("PICK", cid, s["clip"], s["direction"], "cand", best[5], "h", best[6], best[7], "| all:", [(x[5], x[6], x[7]) for x in scored], flush=True)
+            if not dry and best[8] != "approved":
+                wb.approve(best[5], approved_by="claude")
     if not dry:
         r = wb.export_unity(Path("../game/EchoDemo/Assets/Echo/Characters"))
         print("exported", len(r["written"]), "skipped", len(r["skipped"]))
