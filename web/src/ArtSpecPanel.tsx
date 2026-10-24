@@ -25,8 +25,17 @@ export function ArtSpecPanel({ pid }: { pid: string }) {
   const { art, generation: gen } = cfg
   const [cols, rows] = gen.sheet_layout
   const tile = art.tile_px
-  const sized = Object.entries(cfg.classes).filter(([, c]) => c.native_height_px)
-  const top = Math.max(1, ...sized.map(([, c]) => c.native_height_px![1]))
+  // classes with the same frame cell and height share one bar (all people are locked to the same size)
+  const groups = new Map<string, { names: string[]; range: [number, number] }>()
+  for (const [name, c] of Object.entries(cfg.classes)) {
+    if (!c.native_height_px) continue
+    const key = `${c.cell?.join('x')}:${c.native_height_px.join('-')}`
+    const g = groups.get(key) ?? { names: [], range: c.native_height_px }
+    g.names.push(CLASS_NAME[name] ?? name)
+    groups.set(key, g)
+  }
+  const sized = [...groups.values()]
+  const top = Math.max(1, ...sized.map(g => g.range[1]))
   const k = CHART_H / top
   const styleList = art.style_tags.split(',').map(t => t.trim()).filter(Boolean)
   return (
@@ -53,15 +62,15 @@ export function ArtSpecPanel({ pid }: { pid: string }) {
                 <span className="absolute left-0 -translate-y-full text-[9px] tabular-nums text-muted-foreground">{i + 1} 格</span>
               </span>
             ))}
-            {sized.map(([name, c]) => {
-              const [lo, hi] = c.native_height_px!
+            {sized.map(({ names, range: [lo, hi] }) => {
+              const label = names.length > 2 ? '人形角色' : names.join('、')
               return (
-                <div key={name} className={cn(stack('xs', 'center'), 'relative z-10 w-[4.5rem] justify-end')} title={`${CLASS_NAME[name] ?? name}：${lo}–${hi} 像素`}>
+                <div key={names.join()} className={cn(stack('xs', 'center'), 'relative z-10 w-[4.5rem] justify-end')} title={`${names.join('、')}：${lo}–${hi} 像素`}>
                   <div className="relative w-8 overflow-hidden rounded-t-[3px] bg-primary/20" style={{ height: hi * k }}>
                     <span className="absolute inset-x-0 bottom-0 bg-primary/70" style={{ height: lo * k }} />
                   </div>
                   <div className="flex h-12 flex-col items-center text-center">
-                    <span className="text-xs leading-tight">{CLASS_NAME[name] ?? name}</span>
+                    <span className="text-xs leading-tight">{label}</span>
                     <span className="text-[10px] tabular-nums leading-tight text-muted-foreground">{lo}–{hi} px</span>
                     <span className="text-[10px] tabular-nums leading-tight text-muted-foreground">{+(lo / tile).toFixed(1)}–{+(hi / tile).toFixed(1)} 格</span>
                   </div>
@@ -72,7 +81,9 @@ export function ArtSpecPanel({ pid }: { pid: string }) {
         </div>
       </section>
 
-      <section className={stack('sm')}>
+            <Muted>人形角色（成人、儿童、老人）统一锁定 64×64 的帧格、52–58 像素高，不做高度差异；人物之间靠造型、服饰和胖瘦来区分。</Muted>
+
+<section className={stack('sm')}>
         <h3 className="text-sm font-medium">出图的规则</h3>
         <ul className={cn(stack('sm'), 'text-sm')}>
           <Rule label="动画表">一张图 {cols * rows} 帧，{cols} 列 × {rows} 行，按从左到右、从上到下的顺序排列。
