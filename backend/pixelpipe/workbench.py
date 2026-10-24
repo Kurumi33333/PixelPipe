@@ -303,7 +303,8 @@ class Workbench:
         cands = self.db.all("SELECT id, status, report, play_order FROM candidates WHERE spec_id = ? ORDER BY id", sid)
         gens = self.db.one("SELECT COUNT(*) n FROM generations WHERE spec_id = ? AND status IN ('queued','running')", sid)["n"]
         approved = next((c for c in cands if c["status"] == "approved"), None)
-        reviewable = [c for c in cands if c["status"] == "pending" and c["report"] and "overall" in c["report"]]
+        # once a cell has its pick, the other pending draws are spares (still listed on the spec page), not review work
+        reviewable = [] if approved else [c for c in cands if c["status"] == "pending" and c["report"] and "overall" in c["report"]]
         rank = {"pass": 0, "warn": 1, "fail": 2}
         reviewable.sort(key=lambda c: (rank.get(c["report"]["overall"], 3), c["report"]["order"]["mean_step"]))
         if approved:
@@ -490,11 +491,13 @@ class Workbench:
         return Path(raw) if raw and Path(raw).is_file() else None
 
     def review_queue(self) -> list[dict]:
-        """Every converted, pending candidate across characters, best first per cell."""
+        """Every converted, pending candidate of a cell that has no approved pick yet, across characters, best first per cell."""
         rows = self.db.all(
             "SELECT c.id, c.spec_id, c.report, c.play_order, c.play_ms, c.edits, c.created_at, s.character_id, s.clip, s.direction, ch.name AS character_name "
             "FROM candidates c JOIN specs s ON s.id = c.spec_id JOIN characters ch ON ch.id = s.character_id "
-            "WHERE c.status = 'pending' AND c.report IS NOT NULL ORDER BY s.character_id, s.id, c.id")
+            "WHERE c.status = 'pending' AND c.report IS NOT NULL "
+            "AND NOT EXISTS (SELECT 1 FROM candidates a WHERE a.spec_id = c.spec_id AND a.status = 'approved') "
+            "ORDER BY s.character_id, s.id, c.id")
         rows = [r for r in rows if "overall" in (r["report"] or {})]
         labels: dict[str, dict] = {}
         for r in rows:

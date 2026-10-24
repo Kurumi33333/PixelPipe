@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useProject, useProjectMutations } from './queries'
 
-const DEFAULT_UNITY = 'D:\\Code_project\\PixelPipe\\spikes\\04-unity\\UnityTest\\Assets\\PixelPipe'
+const DEFAULT_UNITY = 'D:\\Code_project\\PixelPipe\\game\\EchoDemo\\Assets\\Echo\\Characters'
 
 /** Project landing page: art spec summary and Unity export. */
 export function Overview({ pid }: { pid: string }) {
