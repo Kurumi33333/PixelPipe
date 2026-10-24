@@ -5,7 +5,7 @@ namespace EchoDemo
     /// <summary>Creatures wander around their spawn point; they only have east clips, west is the same clip flipped.</summary>
     public class EchoWander : MonoBehaviour
     {
-        public float radius = 3f, speed = 1.1f;
+        public bool hold; public float radius = 3f, speed = 1.1f;
         Vector3 home, goal; float wait; Animator anim; SpriteRenderer sr; string current = "";
 
         void Start()
@@ -16,6 +16,7 @@ namespace EchoDemo
 
         void Update()
         {
+            if (hold) { Play("idle_e"); return; }
             var to = goal - transform.position; to.y = 0; goal.y = transform.position.y;
             if (to.magnitude > 0.08f)
             {

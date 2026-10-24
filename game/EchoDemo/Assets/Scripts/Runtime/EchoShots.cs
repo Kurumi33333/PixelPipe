@@ -42,6 +42,39 @@ namespace EchoDemo
                 }
                 tod.Set(false);
             }
+            // dialogue: stand next to the baker and talk; then the altar (inspect prompt) with quest progress
+            var baker = EchoInteractable.Find("baker");
+            if (baker)
+            {
+                player.autoWalk = false;
+                var bp = baker.transform.position + new Vector3(1.4f, 0, -0.6f); bp.y = EchoTerrain.Height(bp.x, bp.z); player.transform.position = bp; cam.follow = 100;
+                yield return new WaitForSeconds(0.9f); yield return new WaitForEndOfFrame();
+                ScreenCapture.CaptureScreenshot(Path.Combine(dir, "prompt_0.png"));
+                EchoHud.Interact();
+                yield return new WaitForSeconds(2.2f); yield return new WaitForEndOfFrame();
+                ScreenCapture.CaptureScreenshot(Path.Combine(dir, "dialogue_0.png"));
+                EchoHud.Close();
+                // quest progress: herbs glow in the ruins; walking onto one picks it up (toast + counter in the tracker)
+                EchoStory.Fire("talk_baker"); EchoStory.Fire("talk_farmer");
+                EchoInteractable herb = null; foreach (var it in EchoInteractable.All) if (it.Pickup) { herb = it; break; }
+                if (herb)
+                {
+                    var hp = herb.transform.position + new Vector3(-3.2f, 0, -1.2f); hp.y = EchoTerrain.Height(hp.x, hp.z); player.transform.position = hp; cam.follow = 100;
+                    yield return new WaitForSeconds(0.9f); yield return new WaitForEndOfFrame();
+                    ScreenCapture.CaptureScreenshot(Path.Combine(dir, "herb_0.png"));
+                    hp = herb.transform.position; player.transform.position = hp;
+                    yield return new WaitForSeconds(0.7f); yield return new WaitForEndOfFrame();
+                    ScreenCapture.CaptureScreenshot(Path.Combine(dir, "herb_1.png"));
+                }
+                var alt = EchoInteractable.Find("altar");
+                if (alt)
+                {
+                    var ap = alt.transform.position + new Vector3(-2.2f, 0, -1.4f); ap.y = EchoTerrain.Height(ap.x, ap.z); player.transform.position = ap; cam.follow = 100;
+                    yield return new WaitForSeconds(0.9f); yield return new WaitForEndOfFrame();
+                    ScreenCapture.CaptureScreenshot(Path.Combine(dir, "altar_0.png"));
+                }
+                player.autoWalk = true;
+            }
             // vista: a lower camera pitch from the west terrace, so the far layers (ridges, clouds) are in frame
             if (EchoTerrain.Active)
             {

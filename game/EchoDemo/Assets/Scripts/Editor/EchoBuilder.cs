@@ -313,9 +313,48 @@ namespace EchoDemo.Editor
             foreach (var (id, x, z, lift) in new[] { ("tai_rong_tuan", -12f, -2f, 0f), ("ling_wei_tu", 10f, 6f, 0f), ("yan_ke_gui", 14f, -6f, 0f), ("qing_jiao_lu", -17f, 8f, 0f), ("xing_hen_hu", 18f, 9f, 0f), ("zhi_yi_e", -4f, 5f, 1.5f), ("fu_hai_ling", 6f, 3f, 1.8f), ("jing_ming_niao", -10f, 11f, 2.4f) })
                 AddCharacter(chars, id, x, z, false, spriteMat, shadowSprite, true, lift);
             AddParticles();
+            if (Town3D) AddInteraction(chars, player, swayMat, spriteMat);
             new GameObject("Shots").AddComponent<EchoShots>();
             AddCamera(player);
             AddVolume();
+        }
+
+        /// <summary>Talk / inspect points, the echo-herb pickups, the HUD, and layer 8 (the minimap camera's world) on the 3D town.</summary>
+        static void AddInteraction(Transform chars, Transform player, Material swayMat, Material spriteMat)
+        {
+            foreach (var (npc, id, title) in new[] { ("human_mage", "mage", "见习法师"), ("human_knight", "knight", "骑士"), ("beastfolk_cat", "cat", "猫耳族少女"), ("beastfolk_fox", "fox", "狐耳族少女"),
+                ("oni_warrior", "oni_warrior", "鬼人族战士"), ("oni_sorceress", "oni_sorceress", "鬼人族术士"), ("demon_king", "demon_king", "魔王"),
+                ("villager_baker", "baker", "莉娜"), ("villager_farmer", "farmer", "霍克"), ("villager_child", "child", "小豆") })
+            {
+                var t = chars.Find(npc); if (!t) continue;
+                var it = t.gameObject.AddComponent<EchoInteractable>(); it.id = id; it.title = title; it.promptHeight = 3.1f;
+            }
+            var spots = new GameObject("Inspect").transform;
+            foreach (var (id, title, x, z, r) in new[] { ("fountain", "喷泉", 0f, 1.5f, 3.4f), ("well", "古井", -10f, 4f, 2.6f), ("statue", "骑士雕像", 9.5f, 6.5f, 2.6f), ("altar", "回响祭坛", 20.5f, 3f, 3.2f) })
+            {
+                var g = new GameObject("inspect_" + id); g.transform.SetParent(spots); g.transform.position = new Vector3(x, EchoTerrain.Height(x, z), z);
+                var it = g.AddComponent<EchoInteractable>(); it.id = id; it.title = title; it.verb = "调查"; it.radius = r; it.promptHeight = 2.2f;
+            }
+            var herbs = new GameObject("EchoHerbs").transform;
+            foreach (var (x, z) in new[] { (17.5f, -2f), (32.5f, -7.5f), (26f, 6f) })
+            {
+                var g = new GameObject("echo_herb"); g.transform.SetParent(herbs); g.transform.position = new Vector3(x, EchoTerrain.Height(x, z), z);
+                var vis = AddProp(g.transform, "flower_3", x, z, 1.15f, swayMat, null);
+                if (vis) foreach (var sr in vis.GetComponentsInChildren<SpriteRenderer>()) sr.color = new Color(0.55f, 1f, 0.95f);
+                var l = new GameObject("herb_glow").AddComponent<Light>(); l.transform.SetParent(g.transform, false); l.transform.localPosition = Vector3.up * 0.8f;
+                l.type = LightType.Point; l.color = new Color(0.4f, 1f, 0.9f); l.range = 4f; l.intensity = 2.6f; l.shadows = LightShadows.None;
+                var it = g.AddComponent<EchoInteractable>(); it.id = "herb"; it.pickupCounter = "herb"; it.pickupFlag = "herbs_done"; it.pickupName = "回响草"; it.pickupGoal = 3; it.promptHeight = 1.6f;
+            }
+            // layer 8 = what the minimap camera sees: terrain, houses, castle, landmarks; not the sky layers or village life
+            var town = GameObject.Find("Town3D");
+            if (town) SetLayer(town.transform, 8, "Backdrop3D", "Clouds", "Atmosphere", "VillageLife");
+            var hud = new GameObject("Hud").AddComponent<EchoHud>();
+            hud.player = player; hud.timeOfDay = Object.FindFirstObjectByType<EchoTimeOfDay>();
+            var psr = player ? player.GetComponentInChildren<SpriteRenderer>() : null; if (psr) hud.portrait = psr.sprite;
+        }
+        static void SetLayer(Transform t, int layer, params string[] skip)
+        {
+            foreach (Transform c in t) { if (System.Array.IndexOf(skip, c.name) >= 0) continue; c.gameObject.layer = layer; SetLayer(c, layer, skip); }
         }
 
         static Material ShadowMat;

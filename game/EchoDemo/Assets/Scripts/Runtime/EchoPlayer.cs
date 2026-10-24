@@ -7,6 +7,7 @@ namespace EchoDemo
     public class EchoPlayer : MonoBehaviour
     {
         public float walkSpeed = 3.2f, runSpeed = 5.6f;
+        public static bool Locked;                 // a conversation or menu holds the player still
         public bool autoWalk;                       // scripted demo path (used by the capture run)
         public Vector2 bounds = new Vector2(30, 20);
         Animator anim; string facing = "s", current = "";
@@ -16,8 +17,8 @@ namespace EchoDemo
 
         void Update()
         {
-            Vector2 d = autoWalk ? AutoPath() : new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical"));
-            bool run = Input.GetKey(KeyCode.LeftShift);
+            Vector2 d = Locked ? Vector2.zero : autoWalk ? AutoPath() : new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical"));
+            bool run = !Locked && Input.GetKey(KeyCode.LeftShift);
             if (d.sqrMagnitude > 0.01f)
             {
                 d.Normalize();
@@ -27,6 +28,14 @@ namespace EchoDemo
                 if (EchoTerrain.CanStep(transform.position, p)) { p.y = EchoTerrain.Height(p.x, p.z); transform.position = p; }
             }
             Play((d.sqrMagnitude > 0.01f ? (run ? "run_" : "walk_") : "idle_") + facing);
+        }
+
+        /// <summary>Turn towards a world point (talking to somebody).</summary>
+        public void Face(Vector3 p)
+        {
+            var d = p - transform.position;
+            facing = Mathf.Abs(d.x) > Mathf.Abs(d.z) ? (d.x > 0 ? "e" : "w") : (d.z > 0 ? "n" : "s");
+            Play("idle_" + facing);
         }
 
         Vector2 AutoPath()

@@ -7,7 +7,7 @@ namespace EchoDemo
     /// just idles in place.</summary>
     public class EchoStroll : MonoBehaviour
     {
-        public Vector3[] route; public float speed = 1.6f, pauseMin = 1.5f, pauseMax = 4.5f;
+        public bool hold; public Vector3[] route; public float speed = 1.6f, pauseMin = 1.5f, pauseMax = 4.5f;
         Animator anim; int next; float wait; string current = "", facing = "s";
 
         void Start()
@@ -17,8 +17,17 @@ namespace EchoDemo
             Play("idle_s");
         }
 
+        /// <summary>Turn to look at a world point (a conversation partner).</summary>
+        public void Face(Vector3 p)
+        {
+            var d = p - transform.position;
+            facing = Mathf.Abs(d.x) > Mathf.Abs(d.z) ? (d.x > 0 ? "e" : "w") : (d.z > 0 ? "n" : "s");
+            Play(Has("idle_" + facing) ? "idle_" + facing : "idle_s");
+        }
+
         void Update()
         {
+            if (hold) return;
             if (route == null || route.Length == 0 || !Has("walk_s")) return;
             if (wait > 0) { wait -= Time.deltaTime; Play(Has("idle_" + facing) ? "idle_" + facing : "idle_s"); return; }   // never walk in place
             var to = route[next] - transform.position; to.y = 0;
