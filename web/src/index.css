@@ -152,6 +152,19 @@
   }
 }
 
+/* Scrollbars everywhere: 6px, no arrows, no track, a faint rounded thumb that darkens under the pointer.
+   (Revealing it only on hover of the scroll area does not work: Chrome does not repaint the thumb for a parent's :hover.) */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-button { display: none; }
+::-webkit-scrollbar-thumb { background: color-mix(in oklch, var(--muted-foreground) 28%, transparent); border-radius: 9999px; }
+::-webkit-scrollbar-thumb:hover { background: color-mix(in oklch, var(--muted-foreground) 60%, transparent); }
+/* Firefox has no ::-webkit-scrollbar: the standard properties get close enough. */
+@supports not selector(::-webkit-scrollbar) {
+  * { scrollbar-width: thin; scrollbar-color: color-mix(in oklch, var(--muted-foreground) 28%, transparent) transparent; }
+}
+
 /* Pixel art must never be smoothed. */
 canvas.pixel,
 img.pixel {
