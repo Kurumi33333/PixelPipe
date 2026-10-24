@@ -1,6 +1,7 @@
 // Code-based TanStack Router: every project / spec / open editor has its own URL.
 //   /                        -> first project
-//   /p/$pid                  -> project overview (spec, export)
+//   /p/$pid                  -> project overview (characters, art spec)
+//   /p/$pid/export           -> export to Unity
 //   /p/$pid/workflow         -> pipeline overview graph (流程总览)
 //   /p/$pid/world           -> world-building document (design level 2)
 //   /p/$pid/roster           -> asset roster (design level 3)
@@ -10,6 +11,7 @@
 import { createRootRoute, createRoute, createRouter, Navigate, Outlet } from '@tanstack/react-router'
 import { AppShell } from './AppShell'
 import { CharacterPage } from './CharacterPage'
+import { ExportPage } from './ExportPage'
 import { Overview } from './Overview'
 import { RosterPage } from './RosterPage'
 import { WorldPage } from './WorldPage'
@@ -97,6 +99,15 @@ const reviewRoute = createRoute({
   },
 })
 
+const exportRoute = createRoute({
+  getParentRoute: () => projectRoute,
+  path: 'export',
+  component: function ExportRoute() {
+    const { pid } = exportRoute.useParams()
+    return <ExportPage key={pid} pid={pid} />
+  },
+})
+
 export const specRoute = createRoute({
   getParentRoute: () => projectRoute,
   path: 'spec/$sid',
@@ -109,7 +120,7 @@ export const specRoute = createRoute({
   },
 })
 
-const routeTree = rootRoute.addChildren([indexRoute, projectRoute.addChildren([overviewRoute, workflowRoute, worldRoute, rosterRoute, characterRoute, reviewRoute, specRoute])])
+const routeTree = rootRoute.addChildren([indexRoute, projectRoute.addChildren([overviewRoute, workflowRoute, worldRoute, rosterRoute, characterRoute, reviewRoute, exportRoute, specRoute])])
 
 export const router = createRouter({ routeTree, defaultPreload: 'intent' })
 

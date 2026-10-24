@@ -1,20 +1,14 @@
 import { Link } from '@tanstack/react-router'
-import { CheckIcon, ChevronDownIcon, InboxIcon, MinusIcon, UploadIcon } from 'lucide-react'
-import { useState } from 'react'
+import { ChevronDownIcon, InboxIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
-import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import { useShelves } from '@/components/nav-characters'
 import { api, CATEGORY_LABEL, type AssetCategory, type CharacterSummary } from './api'
-import { useCharacters, useProject, useProjectMutations } from './queries'
+import { useCharacters, useProject } from './queries'
 
-const DEFAULT_UNITY = 'D:\\Code_project\\PixelPipe\\game\\EchoDemo\\Assets\\Echo\\Characters'
-
-/** Project landing page: every character as a card (thumbnail, progress, to review), then Unity export and the art spec. */
+/** Project landing page: every character as a card (thumbnail, progress, to review), then the art spec (export has its own page). */
 export function Overview({ pid }: { pid: string }) {
   const { data: cfg } = useProject(pid)
   const { data: chars } = useCharacters(pid)
@@ -33,20 +27,14 @@ export function Overview({ pid }: { pid: string }) {
             {chars.length} 个资产 · 已采用 {approved}/{total} 格{review > 0 && <> · <span className="text-warn">待审 {review}</span></>}
           </p>
         </div>
-        <div className="flex gap-2">
-          {review > 0 && (
-            <Button variant="secondary" render={<Link to="/p/$pid/review" params={{ pid }} />} nativeButton={false}>
-              <InboxIcon data-icon="inline-start" />去审核（{review}）
-            </Button>
-          )}
-          <Button variant="secondary" render={<a href="#export" />} nativeButton={false}>
-            <UploadIcon data-icon="inline-start" />导出到 Unity
+        {review > 0 && (
+          <Button variant="secondary" render={<Link to="/p/$pid/review" params={{ pid }} />} nativeButton={false}>
+            <InboxIcon data-icon="inline-start" />去审核（{review}）
           </Button>
-        </div>
+        )}
       </div>
 
       <CharacterGrid pid={pid} chars={chars} />
-      <ExportCard pid={pid} />
       <SpecCard pid={pid} />
     </div>
   )
@@ -106,50 +94,6 @@ function CharacterCard({ pid, c }: { pid: string; c: CharacterSummary }) {
         </div>
       </Link>
     </li>
-  )
-}
-
-// --- export --------------------------------------------------------------------------------------
-function ExportCard({ pid }: { pid: string }) {
-  const { exportUnity } = useProjectMutations(pid)
-  const key = `pp.unityDir.${pid}`
-  const [dir, setDir] = useState(() => {
-    try { return localStorage.getItem(key) || DEFAULT_UNITY } catch { return DEFAULT_UNITY }
-  })
-  const doExport = () => {
-    try { localStorage.setItem(key, dir) } catch { /* private mode */ }
-    exportUnity.mutate(dir)
-  }
-  return (
-    <Card id="export" className="max-w-3xl scroll-mt-20">
-      <CardHeader>
-        <CardTitle>导出到 Unity</CardTitle>
-        <CardDescription>把已采用的资产写成 PNG + .pixelpipe.json，由 com.pixelpipe.importer 自动切片并生成动画</CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-3">
-        <Field>
-          <FieldLabel htmlFor="unity-dir">Unity 项目里的 Assets 目录</FieldLabel>
-          <div className="flex gap-2">
-            <Input id="unity-dir" value={dir} onChange={e => setDir(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && dir && !exportUnity.isPending) doExport() }} />
-            <Button onClick={doExport} disabled={!dir || exportUnity.isPending}>
-              <UploadIcon data-icon="inline-start" />导出
-            </Button>
-          </div>
-          <FieldDescription>每个角色一个子目录，已有的同名片段会被覆盖。路径会记在这台浏览器里。</FieldDescription>
-        </Field>
-        {exportUnity.data && (
-          <ul className="flex max-h-48 flex-col gap-1 overflow-y-auto text-xs">
-            {exportUnity.data.written.length === 0 && <li className="text-muted-foreground">还没有已采用的资产。</li>}
-            {exportUnity.data.written.map(w => (
-              <li key={w} className="flex items-center gap-1.5 text-pass"><CheckIcon className="size-3.5" />{w}</li>
-            ))}
-            {exportUnity.data.skipped.map(s => (
-              <li key={s} className="flex items-center gap-1.5 text-muted-foreground"><MinusIcon className="size-3.5" />跳过（不是工作台格式）：{s}</li>
-            ))}
-          </ul>
-        )}
-      </CardContent>
-    </Card>
   )
 }
 

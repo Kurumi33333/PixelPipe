@@ -62,7 +62,8 @@ export function AppSidebar({ pid, onNewProject, ...props }: React.ComponentProps
                 {review.length > 0 && <SidebarMenuBadge className="tabular-nums">{review.length}</SidebarMenuBadge>}
               </SidebarMenuItem>
               <SidebarMenuItem>
-                <SidebarMenuButton tooltip="导出到 Unity" render={<Link to="/p/$pid" params={{ pid }} hash="export" />}>
+                <SidebarMenuButton tooltip="导出到 Unity" isActive={!!match({ to: '/p/$pid/export', params: { pid } })}
+                  render={<Link to="/p/$pid/export" params={{ pid }} />}>
                   <UploadIcon /><span>导出到 Unity</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>

@@ -81,7 +81,7 @@ export function WorkflowPage({ pid }: { pid: string }) {
     if (!wf || !width) return { nodes: [] as FlowNode[], edges: [] as Edge[], height: 0 }
     const pos = layout(wf, cols)
     const open = (page: string) => () => {
-      if (page === 'export') navigate({ to: '/p/$pid', params: { pid }, hash: 'export' })
+      if (page === 'export') navigate({ to: '/p/$pid/export', params: { pid } })
       else if (page === '') navigate({ to: '/p/$pid', params: { pid } })
       else navigate({ to: `/p/${pid}/${page}` as '/' })
     }

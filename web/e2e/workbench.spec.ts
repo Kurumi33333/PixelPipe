@@ -207,10 +207,13 @@ test('character flow: template → bible → matrix cell → import → order ed
   const spec = await (await request.get(`http://127.0.0.1:8010/api/projects/e2e/specs/${sid}`)).json()
   expect(spec.prompt).toContain('Fix from the last review')
 
-  // export from the project overview
+  // export from its own page (the overview has none)
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'pixelpipe-e2e-unity-'))
   await page.getByRole('link', { name: '概览' }).click()
   await expect(page).toHaveURL(/\/p\/e2e$/)
+  await expect(page.getByLabel('Unity 项目里的 Assets 目录')).toHaveCount(0)
+  await page.getByRole('link', { name: '导出到 Unity' }).click()
+  await expect(page).toHaveURL(/\/p\/e2e\/export$/)
   await page.getByLabel('Unity 项目里的 Assets 目录').fill(out)
   await page.getByRole('button', { name: '导出', exact: true }).click()
   await expect(page.getByText(path.join(out, 'mage', 'walk_s.png'))).toBeVisible()
@@ -297,7 +300,7 @@ test('closed loop with simulated generation: fill → queue → review inbox →
 
   // ⑤ export
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'pixelpipe-e2e-loop-'))
-  await page.getByRole('link', { name: '概览' }).click()
+  await page.getByRole('link', { name: '导出到 Unity' }).click()
   await page.getByLabel('Unity 项目里的 Assets 目录').fill(out)
   await page.getByRole('button', { name: '导出', exact: true }).click()
   await expect(page.getByText(path.join(out, 'sprout', 'move_e.png'))).toBeVisible()
