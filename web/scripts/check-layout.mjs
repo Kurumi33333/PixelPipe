@@ -8,7 +8,7 @@ const SRC = new URL('../src', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/
 const SKIP = ['components/ui/', 'components/layout.tsx', 'api.gen.ts']
 const ALLOW = [
   // [file, text of the string, why]
-  ['ArtSpecPanel.tsx', 'inline-flex items-center gap-1', 'inline swatch next to text, not a layout row'],
+  ['FormatSpec.tsx', 'inline-flex items-center gap-1', 'inline swatch next to text, not a layout row'],
 ]
 
 const RULES = [

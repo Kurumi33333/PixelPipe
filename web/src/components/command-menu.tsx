@@ -1,6 +1,6 @@
 // Ctrl/Cmd+K command palette: jump to characters, cells and projects, run common actions.
 import { useNavigate } from '@tanstack/react-router'
-import { BoxesIcon, FilmIcon, InboxIcon, LayoutDashboardIcon, ListChecksIcon, MonitorIcon, MoonIcon, PlusIcon, RefreshCwIcon, SunIcon, UploadIcon, UserRoundIcon } from 'lucide-react'
+import { BoxesIcon, FilmIcon, InboxIcon, LayoutDashboardIcon, ListChecksIcon, MonitorIcon, MoonIcon, PlusIcon, RefreshCwIcon, RulerIcon, SunIcon, UploadIcon, UserRoundIcon } from 'lucide-react'
 import { useEffect } from 'react'
 import {
   Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator, CommandShortcut,
@@ -65,6 +65,7 @@ export function CommandMenu({ pid, open, onOpenChange, onNewProject }: {
               <CommandItem value="review inbox 审核收件箱" onSelect={run(() => navigate({ to: '/p/$pid/review', params: { pid } }))}><InboxIcon />审核收件箱</CommandItem>
               <CommandItem value="sync characters 同步角色" onSelect={run(() => syncCharacters.mutate())}><RefreshCwIcon />同步角色</CommandItem>
               <CommandItem value="overview 概览" onSelect={run(() => navigate({ to: '/p/$pid', params: { pid } }))}><LayoutDashboardIcon />项目概览</CommandItem>
+              <CommandItem value="format spec 制作规格 尺寸" onSelect={run(() => navigate({ to: '/p/$pid/format', params: { pid } }))}><RulerIcon />制作规格</CommandItem>
               <CommandItem value="export unity 导出" onSelect={run(() => navigate({ to: '/p/$pid/export', params: { pid } }))}><UploadIcon />导出到 Unity</CommandItem>
             </CommandGroup>
           )}

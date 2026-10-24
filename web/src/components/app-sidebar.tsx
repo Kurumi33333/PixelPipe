@@ -1,6 +1,6 @@
 // shadcn sidebar-07 shell ("collapses to icons"), wired to PixelPipe data.
 import { Link, useMatchRoute } from '@tanstack/react-router'
-import { GlobeIcon, InboxIcon, LayoutDashboardIcon, ListChecksIcon, UploadIcon, WorkflowIcon } from 'lucide-react'
+import { GlobeIcon, InboxIcon, LayoutDashboardIcon, ListChecksIcon, RulerIcon, UploadIcon, WorkflowIcon } from 'lucide-react'
 import type * as React from 'react'
 import { NavCharacters } from '@/components/nav-characters'
 import { NavStatus } from '@/components/nav-status'
@@ -60,6 +60,12 @@ export function AppSidebar({ pid, onNewProject, ...props }: React.ComponentProps
                   <InboxIcon /><span>审核收件箱</span>
                 </SidebarMenuButton>
                 {review.length > 0 && <SidebarMenuBadge className="tabular-nums">{review.length}</SidebarMenuBadge>}
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton tooltip="制作规格：尺寸、帧格、动画表" isActive={!!match({ to: '/p/$pid/format', params: { pid } })}
+                  render={<Link to="/p/$pid/format" params={{ pid }} />}>
+                  <RulerIcon /><span>制作规格</span>
+                </SidebarMenuButton>
               </SidebarMenuItem>
               <SidebarMenuItem>
                 <SidebarMenuButton tooltip="导出到 Unity" isActive={!!match({ to: '/p/$pid/export', params: { pid } })}

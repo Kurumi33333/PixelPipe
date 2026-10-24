@@ -60,6 +60,7 @@ export function RosterPage({ pid }: { pid: string }) {
   const [catalogOpen, setCatalogOpen] = useState(false)
   const artKey = `pp.artOk.${pid}`
   const [artOk, setArtOk] = useState(() => { try { return localStorage.getItem(artKey) === '1' } catch { return false } })
+  const [styleReady, setStyleReady] = useState(false)
   const [userStep, setUserStep] = useState<number | null>(null)
 
   const unbuilt = roster.filter(e => e.stage === 'new')
@@ -122,9 +123,9 @@ export function RosterPage({ pid }: { pid: string }) {
           </ol>
           {step === 1 && (
             <Panel>
-              <Muted size="sm">第一步：先确认美术规范。之后所有资产都按它来画，世界观里的角色、生物、建筑都要符合这些尺寸和风格。</Muted>
-              <ArtSpecPanel pid={pid} />
-              <div><Button onClick={() => { try { localStorage.setItem(artKey, '1') } catch { /* private mode */ } setArtOk(true); setUserStep(2) }}>
+              <Muted size="sm">第一步：让 agent 读世界观，定下整体画风。画风是分析出来的，不是预设的；之后所有资产都按它来画。尺寸和动画表这类技术规格在左侧「制作规格」页。</Muted>
+              <ArtSpecPanel pid={pid} onReady={setStyleReady} />
+              <div><Button disabled={!styleReady && !artDone} onClick={() => { try { localStorage.setItem(artKey, '1') } catch { /* private mode */ } setArtOk(true); setUserStep(2) }}>
                 {artDone ? '已确认，下一步' : '规范没问题，下一步'}
               </Button></div>
             </Panel>

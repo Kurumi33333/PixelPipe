@@ -532,6 +532,20 @@ def candidate_file(pid: str, cid: int, name: str):
     return FileResponse(target, headers={"Cache-Control": "no-store"})
 
 
+# --- art style (analysed from the world, handbook §58) ---------------------------------------
+@app.get("/api/projects/{pid}/art-style")
+def get_art_style(pid: str):
+    return wb(pid).art_style()
+
+
+@app.post("/api/projects/{pid}/art-style/analyze")
+def analyze_art_style(pid: str):
+    try:
+        return _call(wb(pid).art_style_analyze)
+    except RuntimeError as e:
+        raise HTTPException(502, f"agent failed: {e}") from e
+
+
 # --- export ----------------------------------------------------------------------------------
 class Export(BaseModel):
     assets_dir: str

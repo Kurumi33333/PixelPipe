@@ -29,6 +29,9 @@ def main() -> None:
         for clip in clips:
             clip.pop("pose_guide", None)
             clip.pop("mirror_half", None)
+    # The fixtures are 68-81px figures; echo's humanoids are now locked to a 64x64 cell, so the clone keeps the roomier test class.
+    for k in ("humanoid_adult", "humanoid_child", "humanoid_elder"):
+        cfg["classes"][k].update(native_height_px=[60, 72], cell=[64, 96])
     (root / "project.json").write_text(json.dumps(cfg, ensure_ascii=False), encoding="utf-8")
     for f in (REPO / "backend" / "tests" / "fixtures").glob("*.json"):
         shutil.copy(f, root / "characters" / f.name)
