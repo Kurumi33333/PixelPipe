@@ -128,6 +128,12 @@ POSE_LINE = ("\n- Pose guide: the LAST attached image is a pose guide laid out l
              "(same cell, same order). Draw the character in each cell with that cell's pose: the same leg positions (which foot is forward, which is "
              "lifted), the same arm swing, the same height and facing direction. Keep the guide's small amplitude; do not exaggerate. Draw the character exactly as tall as the mannequin (about half of the cell height, wide empty space around it), with large, clearly visible pixel blocks (a low-resolution look), the same size in every cell. The mannequin is "
              "ONLY a pose reference: do not draw it, its grey colour, outline or proportions; replace it completely with the character.")
+POSE_LEGS_LINE = ("\n- Leg guide: the LAST attached image is a guide laid out like the output grid. It shows ONLY the two legs and feet (dark and light grey) "
+                  "of every frame (same cell, same order). Draw the character's legs and feet exactly like that in each cell: same stride, same foot "
+                  "positions, small amplitude. EVERYTHING ABOVE THE HIPS (head, face, hair, beard, shirt, apron, arms) must be the very same drawing in "
+                  "every cell, copied from the character reference, facing the same way, with the same width and the same shapes; the arms only swing "
+                  "slightly with the steps and the body moves up and down by a pixel. Draw the character about half of the cell height, with large, clearly "
+                  "visible pixel blocks, the same size in every cell. The grey legs are ONLY a reference: do not draw them or their grey colour.")
 ANCHOR_LINE = ("\n- Pixel reference: the second attached image is an approved animation of this same character, enlarged. Draw the character "
                "at that same size, with the same face, hair, outfit details, palette, outline and shading; only the pose and facing change. "
                "Do not copy its pose or layout.")
@@ -135,7 +141,7 @@ ANCHOR_LINE = ("\n- Pixel reference: the second attached image is an approved an
 
 def compile_prompt(project: Project, character: dict, clip: dict, direction: str, avoid: list[str] | None = None,
                    reference: bool = False, static: bool = False, block_px: int = 6, view: str | None = None,
-                   anchor: bool = False, pose_guide: bool = False, pose_steps: list[str] | None = None) -> str:
+                   anchor: bool = False, pose_guide: bool = False, pose_steps: list[str] | None = None, pose_legs: bool = False) -> str:
     cols, rows = project.sheet_layout(clip["frames"])
     w, h = project.gen["canvas"]
     if static:  # one environment prop, no animation (asset class with "static": true)
@@ -160,7 +166,7 @@ def compile_prompt(project: Project, character: dict, clip: dict, direction: str
         header=HEADER,
         character=character_text(character),
         view=(("\n- Camera: " + project.art["view"]) if project.art.get("view") else "") + (REFERENCE_LINE if reference else "")
-        + (ANCHOR_LINE if anchor and reference else "") + (POSE_LINE if pose_guide else "")
+        + (ANCHOR_LINE if anchor and reference else "") + ((POSE_LEGS_LINE if pose_legs else POSE_LINE) if pose_guide else "")
         + (("\n- Pose of each frame (the character's own left and right): " + " ".join(f"Frame {i + 1}: {t}." for i, t in enumerate(pose_steps))) if pose_guide and pose_steps else ""),
         avoid=("\n- Fix from the last review: " + "; ".join(avoid) + ".") if avoid else "",
         style_tags=project.art["style_tags"],
