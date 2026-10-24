@@ -7,6 +7,8 @@ import remarkGfm from 'remark-gfm'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { api } from './api'
+import { row, stack } from '@/components/layout'
+import { cn } from '@/lib/utils'
 
 /** The formats a world document may have: roster changes are written back into it, so it must be editable text. */
 export const EDITABLE = ['md', 'markdown', 'txt', 'html', 'htm']
@@ -22,7 +24,7 @@ function Pager({ page, total, onPage, children }: { page: number; total: number;
   const dir = useRef(1)
   const go = (p: number) => { if (p >= 0 && p < total) { dir.current = p > page ? 1 : -1; onPage(p) } }
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-2 outline-none" tabIndex={0}
+    <div className={cn(stack('sm'), 'min-h-0 flex-1 outline-none')} tabIndex={0}
       onKeyDown={e => { if (e.key === 'ArrowRight' || e.key === 'PageDown') go(page + 1); if (e.key === 'ArrowLeft' || e.key === 'PageUp') go(page - 1) }}>
       <div className="relative min-h-0 flex-1 overflow-y-auto rounded-lg bg-stage/60 p-3">
         <AnimatePresence mode="wait" initial={false}>
@@ -32,7 +34,7 @@ function Pager({ page, total, onPage, children }: { page: number; total: number;
           </motion.div>
         </AnimatePresence>
       </div>
-      <div className="flex items-center justify-center gap-3 text-sm">
+      <div className={cn(row('md', { align: 'center' }), 'justify-center text-sm')}>
         <Button size="icon" variant="outline" aria-label="上一页" onClick={() => go(page - 1)} disabled={page <= 0}><ChevronLeftIcon /></Button>
         <span className="tabular-nums text-muted-foreground" data-testid="doc-page">第 {page + 1} / {total} 页</span>
         <Button size="icon" variant="outline" aria-label="下一页" onClick={() => go(page + 1)} disabled={page >= total - 1}><ChevronRightIcon /></Button>

@@ -5,6 +5,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { useProjectMutations } from './queries'
+import { Page, PageTitle, row, stack } from '@/components/layout'
+import { cn } from '@/lib/utils'
 
 const DEFAULT_UNITY = 'D:\\Code_project\\PixelPipe\\game\\EchoDemo\\Assets\\Echo\\Characters'
 
@@ -20,17 +22,17 @@ export function ExportPage({ pid }: { pid: string }) {
     exportUnity.mutate(dir)
   }
   return (
-    <div className="flex max-w-3xl flex-col gap-6">
-      <h1 className="text-xl font-semibold">导出到 Unity</h1>
+    <Page width="narrow">
+      <PageTitle>导出到 Unity</PageTitle>
       <Card>
         <CardHeader>
           <CardTitle>Unity 项目</CardTitle>
           <CardDescription>把已采用的资产写成 PNG + .pixelpipe.json，由 com.pixelpipe.importer 自动切片并生成动画</CardDescription>
         </CardHeader>
-        <CardContent className="flex flex-col gap-3">
+        <CardContent className={stack('md')}>
           <Field>
             <FieldLabel htmlFor="unity-dir">Unity 项目里的 Assets 目录</FieldLabel>
-            <div className="flex gap-2">
+            <div className={row('sm')}>
               <Input id="unity-dir" value={dir} onChange={e => setDir(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && dir && !exportUnity.isPending) doExport() }} />
               <Button onClick={doExport} disabled={!dir || exportUnity.isPending}>
                 <UploadIcon data-icon="inline-start" />导出
@@ -39,18 +41,18 @@ export function ExportPage({ pid }: { pid: string }) {
             <FieldDescription>每个角色一个子目录，已有的同名片段会被覆盖。路径会记在这台浏览器里。</FieldDescription>
           </Field>
           {exportUnity.data && (
-            <ul className="flex max-h-96 flex-col gap-1 overflow-y-auto text-xs">
+            <ul className={cn(stack('xs'), 'max-h-96 overflow-y-auto text-xs')}>
               {exportUnity.data.written.length === 0 && <li className="text-muted-foreground">还没有已采用的资产。</li>}
               {exportUnity.data.written.map(w => (
-                <li key={w} className="flex items-center gap-1.5 text-pass"><CheckIcon className="size-3.5" />{w}</li>
+                <li key={w} className={cn(row('xs', { align: 'center' }), 'text-pass')}><CheckIcon className="size-3.5" />{w}</li>
               ))}
               {exportUnity.data.skipped.map(s => (
-                <li key={s} className="flex items-center gap-1.5 text-muted-foreground"><MinusIcon className="size-3.5" />跳过（不是工作台格式）：{s}</li>
+                <li key={s} className={cn(row('xs', { align: 'center' }), 'text-muted-foreground')}><MinusIcon className="size-3.5" />跳过（不是工作台格式）：{s}</li>
               ))}
             </ul>
           )}
         </CardContent>
       </Card>
-    </div>
+    </Page>
   )
 }

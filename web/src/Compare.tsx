@@ -4,6 +4,8 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { type Candidate, type Verdict } from './api'
 import { GateIssues, VERDICT_TEXT, VerdictBadge } from './common'
 import { PixelPlayer, frameBust, useFrames } from './pixel'
+import { row, stack } from '@/components/layout'
+import { cn } from '@/lib/utils'
 
 /** Selected candidates of one cell side by side; they start together so the loops stay in step. */
 export function CompareDialog({ pid, cands, ms, open, onOpenChange, onApprove }: {
@@ -16,7 +18,7 @@ export function CompareDialog({ pid, cands, ms, open, onOpenChange, onApprove }:
           <DialogTitle>并排对比（{cands.length} 张）</DialogTitle>
           <DialogDescription>同一个动作循环播放，挑最稳、最像的一张采用。</DialogDescription>
         </DialogHeader>
-        <div className="flex gap-4 overflow-x-auto pb-1">
+        <div className={cn(row('lg'), 'overflow-x-auto pb-1')}>
           {cands.map(c => <CompareCell key={c.id} pid={pid} cand={c} ms={ms} onApprove={() => { onApprove(c.id); onOpenChange(false) }} />)}
         </div>
       </DialogContent>
@@ -28,7 +30,7 @@ function CompareCell({ pid, cand, ms, onApprove }: { pid: string; cand: Candidat
   const frames = useFrames(pid, cand, frameBust(cand))
   const r = cand.report
   return (
-    <div className="flex w-[260px] shrink-0 flex-col gap-2" data-testid="compare-cell">
+    <div className={cn(stack('sm'), 'w-[260px] shrink-0')} data-testid="compare-cell">
       <div className="flex items-center justify-between text-sm">
         <span className="font-medium">#{cand.id}</span>
         {r?.overall && <VerdictBadge v={r.overall as Verdict}>{VERDICT_TEXT[r.overall]}</VerdictBadge>}

@@ -18,6 +18,7 @@ import { api, CATEGORY_LABEL, type AssetCategory, type RosterEntry, type RosterP
 import { ArtSpecPanel } from './ArtSpecPanel'
 import { KIND, ProposalDialog, STATUS } from './ProposalDialog'
 import { useCharacterMutations, useProjectMutations, useRoster, useRosterCatalog, useRosterMutations, useRosterOrphans, useRosterProposals, useTemplates } from './queries'
+import { Muted, Panel, row, stack } from '@/components/layout'
 
 const STAGE: Record<RosterEntry['stage'], { label: string; cls?: string }> = {
   new: { label: '未建' },
@@ -85,7 +86,8 @@ export function RosterPage({ pid }: { pid: string }) {
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-0.5">   {/* room for the cards' 1px ring, which a scroll container would clip */}
+    // px-0.5: room for the cards' 1px ring, which the scroll container would otherwise clip
+    <div className={cn(stack('lg'), 'min-h-0 flex-1 overflow-y-auto px-0.5')}>
       <Card>
         {/* on a phone the actions drop below the description instead of squeezing the title into a narrow column */}
         <CardHeader className="max-sm:grid-cols-1!">
@@ -93,7 +95,7 @@ export function RosterPage({ pid }: { pid: string }) {
           <CardDescription>
             所有资产都从这里来：先让 Agent 通读世界观，列出人物、生物、建筑、植物、道具等全部资产并预留位置，再从这里创建、出设计稿。设定集里没有的东西不能直接建；要加就在这里追加：Agent 同时改资产清单和世界观文档本身（在合适的位置写入或删改设定，并更新文末的「资产档案」），先给你看差异，同意后才写入，并留备份可回滚。分类和左侧侧边栏的资产架一一对应。
           </CardDescription>
-          <CardAction className="flex flex-wrap items-center gap-2 max-sm:col-start-1 max-sm:row-span-1 max-sm:row-start-3 max-sm:justify-self-start max-sm:pt-2">
+          <CardAction className={cn(row('sm', { align: 'center', wrap: true }), 'max-sm:col-start-1 max-sm:row-span-1 max-sm:row-start-3 max-sm:justify-self-start max-sm:pt-2')}>
             <Button variant="outline" onClick={() => setCatalogOpen(true)}><BookOpenTextIcon data-icon="inline-start" />资产档案</Button>
             <Button variant="ghost" size="icon" onClick={() => syncCharacters.mutate()} disabled={syncCharacters.isPending} aria-label="从文件同步"
               title="从 characters/*.json 读入已有资产；不在设定集里的会出现在「收编」提示里">
@@ -105,7 +107,7 @@ export function RosterPage({ pid }: { pid: string }) {
             </Button>
           </CardAction>
         </CardHeader>
-        <CardContent className="flex flex-col gap-3">
+        <CardContent className={stack('md')}>
           <ol className="grid gap-2 sm:grid-cols-4" aria-label="步骤">
             {STEPS.map(([n, title, done]) => (
               <li key={n}>
@@ -120,41 +122,41 @@ export function RosterPage({ pid }: { pid: string }) {
             ))}
           </ol>
           {step === 1 && (
-            <div className="flex flex-col gap-3 rounded-lg border bg-card p-4">
-              <p className="text-sm text-muted-foreground">第一步：先确认美术规范。之后所有资产都按它来画，世界观里的角色、生物、建筑都要符合这些尺寸和风格。</p>
+            <Panel>
+              <Muted size="sm">第一步：先确认美术规范。之后所有资产都按它来画，世界观里的角色、生物、建筑都要符合这些尺寸和风格。</Muted>
               <ArtSpecPanel pid={pid} />
               <div><Button onClick={() => { try { localStorage.setItem(artKey, '1') } catch { /* private mode */ } setArtOk(true); setUserStep(2) }}>
                 {artDone ? '已确认，下一步' : '规范没问题，下一步'}
               </Button></div>
-            </div>
+            </Panel>
           )}
           {step === 2 && (
-            <div className="flex flex-col gap-3 rounded-lg border bg-card p-4">
-              <p className="text-sm text-muted-foreground">第二步：让 Agent 通读世界观文档，列出人物、生物、建筑、植物、道具等全部资产，并标注类别和种族。它只是起草，不会直接写入。</p>
+            <Panel>
+              <Muted size="sm">第二步：让 Agent 通读世界观文档，列出人物、生物、建筑、植物、道具等全部资产，并标注类别和种族。它只是起草，不会直接写入。</Muted>
               <div><Button onClick={() => plan('analyze')} disabled={planning}>
                 {planning && m.plan.variables?.mode === 'analyze' ? <Spinner data-icon="inline-start" /> : <ScanSearchIcon data-icon="inline-start" />}
                 {roster.some(e => e.category) ? '重新分析' : '分析世界观'}
               </Button></div>
-              {planning && <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status"><Spinner />Agent 正在处理「{KIND[m.plan.variables!.mode]}」，读完整个世界观可能要几分钟…</p>}
-            </div>
+              {planning && <p className={cn(row('sm', { align: 'center' }), 'text-sm text-muted-foreground')} role="status"><Spinner />Agent 正在处理「{KIND[m.plan.variables!.mode]}」，读完整个世界观可能要几分钟…</p>}
+            </Panel>
           )}
           {step === 3 && (
-            <div className="flex flex-col gap-3 rounded-lg border bg-card p-4">
-              <p className="text-sm text-muted-foreground">第三步：先看差异再决定。提案会同时改资产清单和世界观文档，同意后才写入，并留备份可回滚。</p>
+            <Panel>
+              <Muted size="sm">第三步：先看差异再决定。提案会同时改资产清单和世界观文档，同意后才写入，并留备份可回滚。</Muted>
               {pending.length > 0
-                ? <div className="flex flex-wrap gap-2">{pending.map(pr => <Button key={pr.id} onClick={() => setReviewId(pr.id)}>审核提案 #{pr.id}（{KIND[pr.kind]}）</Button>)}</div>
+                ? <div className={row('sm', { wrap: true })}>{pending.map(pr => <Button key={pr.id} onClick={() => setReviewId(pr.id)}>审核提案 #{pr.id}（{KIND[pr.kind]}）</Button>)}</div>
                 : <p className="text-sm">现在没有待审提案。{roster.length === 0 && '回到第二步分析世界观。'}</p>}
-              {planning && <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status"><Spinner />Agent 正在处理「{KIND[m.plan.variables!.mode]}」，读完整个世界观可能要几分钟…</p>}
+              {planning && <p className={cn(row('sm', { align: 'center' }), 'text-sm text-muted-foreground')} role="status"><Spinner />Agent 正在处理「{KIND[m.plan.variables!.mode]}」，读完整个世界观可能要几分钟…</p>}
               {proposals.length > 0 && <History proposals={proposals} onOpen={setReviewId} m={m} />}
-            </div>
+            </Panel>
           )}
           {step === 4 && (
-            <div className="flex flex-col gap-3 rounded-lg border bg-card p-4">
-              <p className="text-sm text-muted-foreground">第四步：在下面的清单里挑要做的资产创建。清单里没有的东西，用「追加资产」让 Agent 起草；勾选条目可以删除。</p>
+            <Panel>
+              <Muted size="sm">第四步：在下面的清单里挑要做的资产创建。清单里没有的东西，用「追加资产」让 Agent 起草；勾选条目可以删除。</Muted>
               <div><Button variant="outline" onClick={() => setAdding(a => !a)}><PlusIcon data-icon="inline-start" />追加资产</Button></div>
               {orphans.length > 0 && (
             <Alert data-testid="orphans">
-              <AlertDescription className="flex flex-wrap items-center gap-2">
+              <AlertDescription className={row('sm', { align: 'center', wrap: true })}>
                 <span className="min-w-0 flex-1 basis-64">
                   有 <b>{orphans.length}</b> 个资产已经建好、在侧边栏里，但设定集里没有它们的条目（例如 {orphans.slice(0, 3).map(o => o.name).join('、')}）。
                   收编后两边一致，原有进度不受影响。
@@ -166,25 +168,25 @@ export function RosterPage({ pid }: { pid: string }) {
             </Alert>
           )}
               {adding && (
-            <div className="flex flex-col gap-2 rounded-lg border bg-muted/30 p-3">
+            <div className={cn(stack('sm'), 'rounded-lg border bg-muted/30 p-3')}>
               <Textarea aria-label="追加什么" rows={4} value={request} onChange={e => setRequest(e.target.value)}
                 placeholder={'描述要追加的资产，可以一次写多个：\n例如「再加一个北方雪原的猎人部族：猎人、萨满、雪狼，以及他们的兽皮帐篷」。'} />
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-xs text-muted-foreground">Agent 会补全类别、种族和设定，并更新世界观文档里的资产档案；已有的条目不会被覆盖。</p>
+              <div className={cn(row('sm', { align: 'center' }), 'justify-between')}>
+                <Muted>Agent 会补全类别、种族和设定，并更新世界观文档里的资产档案；已有的条目不会被覆盖。</Muted>
                 <Button onClick={async () => { await plan('add', request); setRequest(''); setAdding(false) }} disabled={!request.trim() || planning}>
                   {planning && m.plan.variables?.mode === 'add' ? <Spinner data-icon="inline-start" /> : null}让 Agent 起草追加方案
                 </Button>
               </div>
             </div>
           )}
-            </div>
+            </Panel>
           )}
         </CardContent>
       </Card>
 
       {step === 4 && (
       <>
-      <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="类别">
+      <div className={row('xs', { align: 'center', wrap: true })} role="tablist" aria-label="类别">
         <Button size="sm" variant={cat === 'all' ? 'secondary' : 'ghost'} onClick={() => setCat('all')}>全部类别 <span className="tabular-nums text-muted-foreground">{roster.length}</span></Button>
         {cats.map(([c, n]) => (
           <Button key={c} size="sm" variant={cat === c ? 'secondary' : 'ghost'} onClick={() => setCat(c)}
@@ -209,11 +211,11 @@ export function RosterPage({ pid }: { pid: string }) {
       </ul>
 
       {unbuilt.length > 0 && (
-        <div className="sticky bottom-0 flex items-center justify-between gap-3 rounded-lg border bg-background p-2.5">
-          <label className="flex items-center gap-2 text-sm">
+        <div className={cn(row('md', { align: 'center' }), 'sticky bottom-0 justify-between rounded-lg border bg-background p-2.5')}>
+          <label className={cn(row('sm', { align: 'center' }), 'text-sm')}>
             <Checkbox checked={confirm} onCheckedChange={v => setConfirm(!!v)} />直接确认设定
           </label>
-          <div className="flex gap-2">
+          <div className={row('sm')}>
             <Button variant="ghost" onClick={() => setPicked(new Set(unbuilt.map(e => e.id)))}>全选未建</Button>
             <Button variant="outline" className="text-fail" onClick={async () => { await plan('remove', '', sel); setPicked(new Set()) }} disabled={!sel.length || planning}>
               <Trash2Icon data-icon="inline-start" />删除 {sel.length} 个（Agent 起草）
@@ -244,13 +246,13 @@ export function RosterPage({ pid }: { pid: string }) {
 function History({ proposals, onOpen, m }: { proposals: RosterProposal[]; onOpen: (id: number) => void; m: ReturnType<typeof useRosterMutations> }) {
   return (
     <Collapsible>
-      <CollapsibleTrigger className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
+      <CollapsibleTrigger className={cn(row('xs', { align: 'center' }), 'text-sm text-muted-foreground hover:text-foreground')}>
         <HistoryIcon className="size-4" />修改记录 {proposals.length}<ChevronDownIcon className="size-3" />
       </CollapsibleTrigger>
       <CollapsibleContent>
-        <ul className="mt-2 flex flex-col gap-1.5" data-testid="proposal-history">
+        <ul className={cn(stack('xs'), 'mt-2')} data-testid="proposal-history">
           {proposals.map(p => (
-            <li key={p.id} className="flex items-center gap-2 rounded-md border bg-card px-2.5 py-1.5 text-sm">
+            <li key={p.id} className={cn(row('sm', { align: 'center' }), 'rounded-md border bg-card px-2.5 py-1.5 text-sm')}>
               <Badge variant="secondary" className={STATUS[p.status].cls}>{STATUS[p.status].label}</Badge>
               <span className="font-medium">{KIND[p.kind]}</span>
               <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={p.summary}>
@@ -283,7 +285,7 @@ function CatalogDialog({ pid, open, onClose }: { pid: string; open: boolean; onC
         </DialogHeader>
         {isLoading ? <Spinner /> : data?.text
           ? <article className="md-body" data-testid="catalog-md"><ReactMarkdown remarkPlugins={[remarkGfm]}>{data.text}</ReactMarkdown></article>
-          : <p className="text-sm text-muted-foreground">还没有资产档案。先「分析世界观」或追加资产。</p>}
+          : <Muted size="sm">还没有资产档案。先「分析世界观」或追加资产。</Muted>}
       </DialogContent>
     </Dialog>
   )
@@ -297,11 +299,11 @@ function Entry({ pid, e, templates, on, onPick, m, onRemove, onZoom }: {
   const st = STAGE[e.stage]
   const [name, setName] = useState(e.name)
   return (
-    <li className="flex flex-col gap-2 rounded-lg border bg-card p-2" data-testid="roster-entry" data-stage={e.stage} data-category={e.category ?? ''}>
+    <li className={cn(stack('sm'), 'rounded-lg border bg-card p-2')} data-testid="roster-entry" data-stage={e.stage} data-category={e.category ?? ''}>
       {built ? <SheetPreview pid={pid} e={e} onZoom={onZoom} /> : (
         <div className="grid aspect-[3/2] place-items-center rounded-md bg-muted text-xs text-muted-foreground">还没建成资产，没有设计稿</div>
       )}
-      <div className="flex items-center gap-2">
+      <div className={row('sm', { align: 'center' })}>
         {!built && <Checkbox checked={on} onCheckedChange={v => onPick(!!v)} aria-label={`选择 ${e.name}`} />}
         {built
           ? <Link to="/p/$pid/c/$cid" params={{ pid, cid: e.character_id! }} className="flex-1 truncate text-sm font-medium hover:underline">{e.name}</Link>
@@ -312,7 +314,7 @@ function Entry({ pid, e, templates, on, onPick, m, onRemove, onZoom }: {
           <Button size="icon" variant="ghost" aria-label={`删除 ${e.name}`} title="由 Agent 起草删除方案，审核后才会删除" onClick={onRemove} disabled={m.plan.isPending}><Trash2Icon /></Button>
         )}
       </div>
-      <div className="flex flex-wrap items-center gap-1.5">
+      <div className={row('xs', { align: 'center', wrap: true })}>
         <Badge variant="outline">{catLabel(e.category)}</Badge>
         {e.race && <Badge variant="outline">{e.race}</Badge>}
         {built
@@ -325,7 +327,7 @@ function Entry({ pid, e, templates, on, onPick, m, onRemove, onZoom }: {
       <p className="line-clamp-2 text-xs text-muted-foreground" title={e.idea}>{e.idea}</p>
       {e.source && (
         <Collapsible>
-          <CollapsibleTrigger className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
+          <CollapsibleTrigger className={cn(row('xs', { align: 'center' }), 'text-xs text-muted-foreground hover:text-foreground')}>
             <ChevronDownIcon className="size-3" />设定原文
           </CollapsibleTrigger>
           <CollapsibleContent><p className="mt-1 whitespace-pre-wrap rounded-md bg-muted p-2 text-xs">{e.source}</p></CollapsibleContent>
@@ -345,7 +347,7 @@ function SheetPreview({ pid, e, onZoom }: { pid: string; e: RosterEntry; onZoom:
   const current = done.find(s => s.id === pickedId) ?? done.find(s => s.id === e.sheet_id) ?? done[done.length - 1]
   const approved = !!current && current.id === e.sheet_id
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className={stack('xs')}>
       <div className={cn('relative aspect-[3/2] overflow-hidden rounded-md bg-stage', approved && 'ring-2 ring-pass/60')}>
         {current
           ? <button type="button" className="absolute inset-0 block cursor-zoom-in" onClick={() => onZoom(api.sheetImage(pid, current.id), `${e.name} · 设计稿 #${current.id}`)} aria-label={`放大 ${e.name} 设计稿`}>
@@ -353,11 +355,11 @@ function SheetPreview({ pid, e, onZoom }: { pid: string; e: RosterEntry; onZoom:
             </button>
           : <div className="grid size-full place-items-center text-xs text-white/60">{busy ? <Spinner className="text-white/70" /> : '还没有设计稿'}</div>}
         {approved && <Badge className="absolute left-1.5 top-1.5 bg-pass text-background">已定稿</Badge>}
-        {busy > 0 && current && <span className="absolute right-1.5 top-1.5 flex items-center gap-1 rounded bg-black/60 px-1.5 py-0.5 text-[11px] text-white"><Spinner className="size-3" />生成中 {busy}</span>}
+        {busy > 0 && current && <span className={cn(row('xs', { align: 'center' }), 'absolute right-1.5 top-1.5 rounded bg-black/60 px-1.5 py-0.5 text-[11px] text-white')}><Spinner className="size-3" />生成中 {busy}</span>}
       </div>
-      <div className="flex items-center gap-1.5">
+      <div className={row('xs', { align: 'center' })}>
         {done.length > 1 && (
-          <div className="flex gap-1">
+          <div className={row('xs')}>
             {done.map(s => (
               <button key={s.id} type="button" onClick={() => setPickedId(s.id)} aria-label={`看设计稿 #${s.id}`}
                 className={cn('h-9 w-14 overflow-hidden rounded border bg-stage', s.id === current?.id && 'ring-2 ring-primary', s.id === e.sheet_id && 'border-pass')}>
@@ -366,7 +368,7 @@ function SheetPreview({ pid, e, onZoom }: { pid: string; e: RosterEntry; onZoom:
             ))}
           </div>
         )}
-        <div className="ml-auto flex items-center gap-1">
+        <div className={cn(row('xs', { align: 'center' }), 'ml-auto')}>
           {current && !approved && (
             <Button size="sm" onClick={() => cm.approveSheet.mutate(current.id)} disabled={cm.approveSheet.isPending}><CheckIcon data-icon="inline-start" />定稿</Button>
           )}

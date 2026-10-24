@@ -8,6 +8,7 @@ import { toast } from '@/components/ui/toast'
 import { cn } from '@/lib/utils'
 import { DocPreview, docKind, EDITABLE } from './DocPreview'
 import { useWorld, useWorldMutations } from './queries'
+import { Muted, row, stack } from '@/components/layout'
 
 const ACCEPT = EDITABLE.map(e => '.' + e).join(',')
 
@@ -51,12 +52,12 @@ export function WorldPage({ pid }: { pid: string }) {
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3" onDragOver={e => { e.preventDefault(); setDrag(true) }} onDragLeave={() => setDrag(false)}
+    <div className={cn(stack('md'), 'min-h-0 flex-1')} onDragOver={e => { e.preventDefault(); setDrag(true) }} onDragLeave={() => setDrag(false)}
       onDrop={e => { e.preventDefault(); setDrag(false); void upload(e.dataTransfer.files) }}>
-      <div className="flex items-center gap-3">
+      <div className={row('md', { align: 'center' })}>
         <div className="flex-1">
           <h1 className="text-lg font-semibold">世界观文档</h1>
-          <p className="text-xs text-muted-foreground">上传已有的世界观资料（Markdown、TXT、HTML，可拖进来）。原文件存在项目的 world/ 目录，提取出的文字交给 Agent；在资产设定集里追加或删除资产时，Agent 会改写这些文档，审核差异后才写入，可以回滚。</p>
+          <Muted>上传已有的世界观资料（Markdown、TXT、HTML，可拖进来）。原文件存在项目的 world/ 目录，提取出的文字交给 Agent；在资产设定集里追加或删除资产时，Agent 会改写这些文档，审核差异后才写入，可以回滚。</Muted>
         </div>
         <Button onClick={() => input.current?.click()} disabled={addDoc.isPending}>
           {addDoc.isPending ? <Spinner data-icon="inline-start" /> : <UploadIcon data-icon="inline-start" />}上传文档
@@ -68,23 +69,23 @@ export function WorldPage({ pid }: { pid: string }) {
         ? (
           <button type="button" onClick={() => input.current?.click()}
             className={cn('grid min-h-60 flex-1 place-items-center rounded-xl border-2 border-dashed text-sm text-muted-foreground hover:bg-accent/40', drag && 'border-primary bg-accent/40')}>
-            <span className="flex flex-col items-center gap-2"><UploadIcon className="size-6" />还没有文档，点这里或把文件拖进来</span>
+            <span className={stack('sm', 'center')}><UploadIcon className="size-6" />还没有文档，点这里或把文件拖进来</span>
           </button>
         )
         : (
           <div className={cn('flex h-[calc(100svh-10rem)] min-h-[480px] gap-3 rounded-xl', drag && 'ring-2 ring-primary')}>
-            <ul className="flex w-64 shrink-0 flex-col gap-1.5 overflow-y-auto" data-testid="world-docs">
+            <ul className={cn(stack('xs'), 'w-64 shrink-0 overflow-y-auto')} data-testid="world-docs">
               {docs.map(d => {
                 const k = docKind(d.name)
                 const Icon = KIND_ICON[k]
                 return (
                   <li key={d.name} data-testid="world-doc" data-active={d.name === active}
                     className={cn('group flex items-center gap-2 rounded-lg border p-2 text-sm', d.name === active ? 'border-primary bg-accent' : 'hover:bg-accent/50')}>
-                    <button type="button" className="flex min-w-0 flex-1 items-center gap-2 text-left" onClick={() => setActive(d.name)}>
+                    <button type="button" className={cn(row('sm', { align: 'center' }), 'min-w-0 flex-1 text-left')} onClick={() => setActive(d.name)}>
                       <Icon className="size-4 shrink-0 text-muted-foreground" />
                       <span className="flex min-w-0 flex-col">
                         <span className="truncate font-medium" title={d.name}>{d.name}</span>
-                        <span className="flex gap-1 text-[11px] text-muted-foreground"><Badge variant="outline">{KIND_LABEL[k]}</Badge>{kb(d.size)} · {d.chars} 字</span>
+                        <span className={cn(row('xs'), 'text-[11px] text-muted-foreground')}><Badge variant="outline">{KIND_LABEL[k]}</Badge>{kb(d.size)} · {d.chars} 字</span>
                       </span>
                     </button>
                     <Button size="icon" variant="ghost" aria-label={`删除 ${d.name}`} className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"

@@ -1,4 +1,6 @@
 import { useProject } from './queries'
+import { Muted, row, stack } from '@/components/layout'
+import { cn } from '@/lib/utils'
 
 /** Chinese names for the asset classes and style words in project.json (shown as-is when not listed). */
 const CLASS_NAME: Record<string, string> = {
@@ -28,23 +30,23 @@ export function ArtSpecPanel({ pid }: { pid: string }) {
   const k = CHART_H / top
   const styleList = art.style_tags.split(',').map(t => t.trim()).filter(Boolean)
   return (
-    <div className="flex flex-col gap-5" data-testid="art-spec">
-      <section className="flex flex-col gap-2">
+    <div className={stack('lg')} data-testid="art-spec">
+      <section className={stack('sm')}>
         <h3 className="text-sm font-medium">这套资产长什么样</h3>
-        <ul className="flex flex-col gap-1 text-sm">
-          {styleList.map(t => <li key={t} className="flex gap-2"><span className="text-muted-foreground">·</span>{STYLE_WORD[t] ?? t}</li>)}
-          {art.view && <li className="flex gap-2"><span className="text-muted-foreground">·</span><span><b className="font-medium">视角：</b>{viewText(art.view)}</span></li>}
+        <ul className={cn(stack('xs'), 'text-sm')}>
+          {styleList.map(t => <li key={t} className={row('sm')}><span className="text-muted-foreground">·</span>{STYLE_WORD[t] ?? t}</li>)}
+          {art.view && <li className={row('sm')}><span className="text-muted-foreground">·</span><span><b className="font-medium">视角：</b>{viewText(art.view)}</span></li>}
         </ul>
       </section>
 
-      <section className="flex flex-col gap-2">
+      <section className={stack('sm')}>
         <h3 className="text-sm font-medium">一个资产有多大</h3>
-        <p className="text-xs text-muted-foreground">
+        <Muted>
           下图把各类资产的身高范围摆在一起比较；横线是格子线，相邻两条之间是 1 格（{tile} 像素）。柱子亮的部分是这一类最矮的身高，暗的部分延伸到最高，也就是身高的范围。
           在 Unity 里 {art.ppu} 像素 = 1 个单位，所以 1 格 = 1 个单位。
-        </p>
+        </Muted>
         <div className="overflow-x-auto pb-1">
-          <div className="relative flex min-w-max items-end gap-3 border-b px-2 pt-2" style={{ height: CHART_H + 56 }}>
+          <div className={cn(row('md', { align: 'end' }), 'relative min-w-max border-b px-2 pt-2')} style={{ height: CHART_H + 56 }}>
             {Array.from({ length: Math.floor(top / tile) }, (_, i) => (
               <span key={i} className="pointer-events-none absolute inset-x-0 border-t border-dashed border-foreground/10"
                 style={{ bottom: 56 + (i + 1) * tile * k }}>
@@ -54,7 +56,7 @@ export function ArtSpecPanel({ pid }: { pid: string }) {
             {sized.map(([name, c]) => {
               const [lo, hi] = c.native_height_px!
               return (
-                <div key={name} className="relative z-10 flex w-[4.5rem] flex-col items-center justify-end gap-1" title={`${CLASS_NAME[name] ?? name}：${lo}–${hi} 像素`}>
+                <div key={name} className={cn(stack('xs', 'center'), 'relative z-10 w-[4.5rem] justify-end')} title={`${CLASS_NAME[name] ?? name}：${lo}–${hi} 像素`}>
                   <div className="relative w-8 overflow-hidden rounded-t-[3px] bg-primary/20" style={{ height: hi * k }}>
                     <span className="absolute inset-x-0 bottom-0 bg-primary/70" style={{ height: lo * k }} />
                   </div>
@@ -70,9 +72,9 @@ export function ArtSpecPanel({ pid }: { pid: string }) {
         </div>
       </section>
 
-      <section className="flex flex-col gap-2">
+      <section className={stack('sm')}>
         <h3 className="text-sm font-medium">出图的规则</h3>
-        <ul className="flex flex-col gap-2 text-sm">
+        <ul className={cn(stack('sm'), 'text-sm')}>
           <Rule label="动画表">一张图 {cols * rows} 帧，{cols} 列 × {rows} 行，按从左到右、从上到下的顺序排列。
             <span className="ml-2 inline-grid align-middle" style={{ gridTemplateColumns: `repeat(${cols}, 1.1rem)`, gap: 2 }} aria-hidden>
               {Array.from({ length: cols * rows }, (_, i) => <span key={i} className="grid h-4 place-items-center rounded-[2px] bg-muted text-[9px] tabular-nums text-muted-foreground">{i + 1}</span>)}
@@ -87,14 +89,14 @@ export function ArtSpecPanel({ pid }: { pid: string }) {
           <Rule label="像素格">{tile} 像素为一格，画面里的最小单位是一个像素，不能有半个像素的模糊边缘。</Rule>
         </ul>
       </section>
-      <p className="text-xs text-muted-foreground">以上都来自 projects/{pid}/project.json，在这里只读。</p>
+      <Muted>以上都来自 projects/{pid}/project.json，在这里只读。</Muted>
     </div>
   )
 }
 
 function Rule({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <li className="flex gap-3">
+    <li className={row('md')}>
       <span className="w-14 shrink-0 text-xs font-medium text-muted-foreground">{label}</span>
       <span className="min-w-0">{children}</span>
     </li>

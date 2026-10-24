@@ -8,6 +8,8 @@ import { Spinner } from '@/components/ui/spinner'
 import { Textarea } from '@/components/ui/textarea'
 import { toast } from '@/components/ui/toast'
 import { useFlow, useSpecMutations } from './queries'
+import { Muted, Page, row, stack } from '@/components/layout'
+import { cn } from '@/lib/utils'
 
 /** Copy text to the clipboard; falls back to a hidden textarea when the async API is unavailable (plain http, old browsers). */
 async function copyText(text: string) {
@@ -67,7 +69,7 @@ export function FlowVideoTab({ pid, sid }: { pid: string; sid: number }) {
   if (!flow) return <Skeleton className="h-48 w-full max-w-3xl" />
 
   return (
-    <div className="flex max-w-4xl flex-col gap-4" data-testid="flow-tab">
+    <Page width="medium" gap="lg" data-testid="flow-tab">
       <ol className="list-decimal pl-5 text-xs text-muted-foreground">
         <li>复制参考图和提示词，粘贴到 Google Flow（首帧用这张图）。</li>
         <li>生成后下载视频。</li>
@@ -75,11 +77,11 @@ export function FlowVideoTab({ pid, sid }: { pid: string; sid: number }) {
         <li>回到「抽卡」，之后每次抽卡都会用这段视频的 8 帧当动作参考。</li>
       </ol>
 
-      <div className="flex flex-wrap items-start gap-4">
-        <div className="flex w-56 flex-col gap-2">
+      <div className={row('lg', { align: 'start', wrap: true })}>
+        <div className={cn(stack('sm'), 'w-56')}>
           <img src={flow.ref_image} alt="Flow 首帧参考图" data-testid="flow-ref-image"
             className="w-full rounded-md border bg-card object-contain [image-rendering:pixelated]" />
-          <div className="flex flex-wrap gap-2">
+          <div className={row('sm', { wrap: true })}>
             <Button size="sm" variant="secondary" onClick={doCopyImage} data-testid="flow-copy-image">
               {imageCopied ? <CheckIcon data-icon="inline-start" /> : <ImageIcon data-icon="inline-start" />}{imageCopied ? '已复制' : '复制参考图'}
             </Button>
@@ -92,7 +94,7 @@ export function FlowVideoTab({ pid, sid }: { pid: string; sid: number }) {
           </div>
         </div>
 
-        <div className="flex min-w-[320px] flex-1 flex-col gap-2">
+        <div className={cn(stack('sm'), 'min-w-[320px] flex-1')}>
           <Field>
             <FieldLabel htmlFor="flow-prompt">Flow 提示词</FieldLabel>
             <Textarea id="flow-prompt" readOnly value={flow.prompt} rows={10} className="font-mono text-xs"
@@ -106,8 +108,8 @@ export function FlowVideoTab({ pid, sid }: { pid: string; sid: number }) {
         </div>
       </div>
 
-      <div className="flex flex-col gap-2">
-        <div className="flex flex-wrap items-end gap-2">
+      <div className={stack('sm')}>
+        <div className={row('sm', { align: 'end', wrap: true })}>
           <Field className="w-[480px]">
             <FieldLabel htmlFor="video-path">本机视频路径</FieldLabel>
             <Input id="video-path" placeholder="D:\下载\xxx.mp4" value={path} onChange={e => setPath(e.target.value)}
@@ -120,11 +122,11 @@ export function FlowVideoTab({ pid, sid }: { pid: string; sid: number }) {
             导入并直接出候选
           </Button>
         </div>
-        <p className="text-xs text-muted-foreground">不消耗额度。「直接出候选」把视频帧原样转成候选，不经过 Codex 重绘；效果取决于视频里的角色像不像设计稿。</p>
+        <Muted>不消耗额度。「直接出候选」把视频帧原样转成候选，不经过 Codex 重绘；效果取决于视频里的角色像不像设计稿。</Muted>
       </div>
 
       {(flow.video_ref || m.importVideo.data) && (
-        <div className="flex flex-col gap-1" data-testid="video-ref">
+        <div className={stack('xs')} data-testid="video-ref">
           <span className="text-xs text-muted-foreground">
             已导入视频参考{m.importVideo.data ? `（周期 ${m.importVideo.data.period} 帧）` : ''}：抽卡现在会用这 8 帧当动作参考
           </span>
@@ -132,6 +134,6 @@ export function FlowVideoTab({ pid, sid }: { pid: string; sid: number }) {
             className="max-h-64 w-fit rounded-md border bg-card object-contain" />
         </div>
       )}
-    </div>
+    </Page>
   )
 }

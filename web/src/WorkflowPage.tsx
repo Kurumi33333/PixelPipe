@@ -9,6 +9,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import { columnsFor, layout, NODE_H, NODE_W, sides, useWorkflow, type WorkflowNode } from './workflow'
+import { Muted, Page, PageTitle, row } from '@/components/layout'
 
 // What a card says about itself. `todo` with some progress is work under way, not "not started".
 type Look = 'todo' | 'progress' | 'active' | 'done' | 'blocked'
@@ -41,13 +42,13 @@ function StepNode({ data }: NodeProps<FlowNode>) {
       className={cn('flex cursor-pointer flex-col gap-2 overflow-hidden rounded-xl bg-card p-3.5 text-left text-sm text-card-foreground ring-1 outline-none transition-shadow hover:shadow-lg focus-visible:ring-2 focus-visible:ring-ring', s.card)}>
       {HANDLES.map(([id, p]) => <Handle key={`t${id}`} id={id} type="target" position={p} isConnectable={false} className={hidden} />)}
       {HANDLES.map(([id, p]) => <Handle key={`s${id}`} id={id} type="source" position={p} isConnectable={false} className={hidden} />)}
-      <div className="flex items-center gap-2">
+      <div className={row('sm', { align: 'center' })}>
         <span className={cn('size-2 shrink-0 rounded-full', s.dot)} />
         <span className="min-w-0 flex-1 truncate font-medium">{node.label}</span>
         <span className={cn('shrink-0 text-xs', look === 'active' ? 'font-medium text-primary' : 'text-muted-foreground')}>{LOOK_LABEL[look]}</span>
       </div>
       {pct != null ? (
-        <div className="flex items-center gap-2">
+        <div className={row('sm', { align: 'center' })}>
           <div role="progressbar" aria-valuenow={node.count ?? 0} aria-valuemax={node.total ?? 0} className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
             <div className={cn('h-full rounded-full', s.bar)} style={{ width: `${pct}%` }} />
           </div>
@@ -118,12 +119,12 @@ export function WorkflowPage({ pid }: { pid: string }) {
   }
   const waiting = wf.nodes.filter(n => n.state === 'active')
   return (
-    <div className="flex max-w-6xl flex-col gap-3">
+    <Page width="wide" gap="md">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <h1 className="text-xl font-semibold">流程总览</h1>
-        <p className="text-sm text-muted-foreground">
+        <PageTitle>流程总览</PageTitle>
+        <Muted size="sm">
           {waiting.length ? `现在需要你：${waiting.map(n => n.label).join('、')}` : '没有待处理的步骤'}
-        </p>
+        </Muted>
       </div>
       <div ref={box} data-testid="workflow-canvas" style={{ height: height || 320 }}
         className="overflow-hidden rounded-xl border bg-card/40 [--xy-background-color:transparent] [&_.react-flow__edge-path]:stroke-muted-foreground/60 [&_.react-flow__attribution]:bg-transparent [&_.react-flow__attribution_a]:text-muted-foreground/60">
@@ -137,6 +138,6 @@ export function WorkflowPage({ pid }: { pid: string }) {
           </ReactFlow>
         )}
       </div>
-    </div>
+    </Page>
   )
 }

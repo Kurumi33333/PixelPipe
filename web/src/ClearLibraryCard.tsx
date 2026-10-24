@@ -7,6 +7,8 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { api } from './api'
 import { useProjectMutations } from './queries'
+import { row } from '@/components/layout'
+import { cn } from '@/lib/utils'
 
 /** Danger zone of the overview: delete all characters, drawings and approved assets (zipped first), optionally the roster too. */
 export function ClearLibraryCard({ pid }: { pid: string }) {
@@ -35,7 +37,7 @@ export function ClearLibraryCard({ pid }: { pid: string }) {
               设定集条目会保留，回到「未制作」。
             </DialogDescription>
           </DialogHeader>
-          <label className="flex items-start gap-2 text-sm">
+          <label className={cn(row('sm', { align: 'start' }), 'text-sm')}>
             <Checkbox checked={roster} onCheckedChange={v => setRoster(v === true)} className="mt-0.5" />
             <span>同时清空资产设定集{n ? `（${n.roster} 条）和 ${n.roster_proposals} 个提案` : ''}<br />
               <span className="text-xs text-muted-foreground">设定集由世界观文档生成；清空后可让 Agent 重新分析。</span></span>

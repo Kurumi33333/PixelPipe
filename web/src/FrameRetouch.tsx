@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils'
 import type { Edits, FrameEdit } from './api'
 import { EMPTY_EDIT, frameH, frameW, isEmptyEdit, type Frame } from './frameEdit'
 import { FrameThumb } from './pixel'
+import { row, stack } from '@/components/layout'
 
 const ZOOM = 6
 const key = (f: number) => String(f)
@@ -76,8 +77,8 @@ export function FrameRetouch({ frames, total, edits, frame, onFrame, onStroke, o
   const allFlipped = total > 0 && Array.from({ length: total }, (_, i) => edits[key(i + 1)]?.flip).every(Boolean)
 
   return (
-    <div className="flex flex-col gap-3" data-testid="retouch">
-      <div className="flex flex-wrap gap-1.5" role="group" aria-label="选择要修正的帧">
+    <div className={stack('md')} data-testid="retouch">
+      <div className={row('xs', { wrap: true })} role="group" aria-label="选择要修正的帧">
         {Array.from({ length: total }, (_, i) => (
           <div key={i} className={cn('relative', !isEmptyEdit(edits[key(i + 1)]) && 'after:absolute after:top-0.5 after:right-0.5 after:size-2 after:rounded-full after:bg-primary')}>
             <FrameThumb img={frames[i]} label={String(i + 1)} active={i + 1 === frame} zoom={0.75} onClick={() => onFrame(i + 1)} />
@@ -85,26 +86,26 @@ export function FrameRetouch({ frames, total, edits, frame, onFrame, onStroke, o
         ))}
       </div>
 
-      <div className="flex gap-4">
+      <div className={row('lg')}>
         <canvas ref={ref} width={w * ZOOM} height={h * ZOOM} style={{ width: w * ZOOM, height: h * ZOOM }}
           className="pixel max-w-none shrink-0 cursor-crosshair touch-none rounded-md" data-testid="retouch-canvas"
           onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); painting.current = true; onStroke(); paint(e) }}
           onPointerMove={e => painting.current && paint(e)}
           onPointerUp={() => { painting.current = false }} onPointerCancel={() => { painting.current = false }} />
 
-        <div className="flex min-w-0 flex-col gap-3 text-sm">
-          <div className="flex flex-col gap-1.5">
+        <div className={cn(stack('md'), 'min-w-0 text-sm')}>
+          <div className={stack('xs')}>
             <span className="text-xs text-muted-foreground">画笔（在左边的大图上按住拖动）</span>
             <ToggleGroup variant="outline" size="sm" value={[tool]} onValueChange={v => v[0] && setTool(v[0] as 'erase' | 'restore')} aria-label="画笔">
               <ToggleGroupItem value="erase"><EraserIcon />擦除</ToggleGroupItem>
               <ToggleGroupItem value="restore"><Undo2Icon />还原</ToggleGroupItem>
             </ToggleGroup>
-            <label className="flex items-center gap-2 text-xs text-muted-foreground">
+            <label className={cn(row('sm', { align: 'center' }), 'text-xs text-muted-foreground')}>
               <input type="checkbox" checked={grid} onChange={e => setGrid(e.target.checked)} />像素网格
             </label>
           </div>
 
-          <div className="flex flex-col gap-1.5">
+          <div className={stack('xs')}>
             <span className="text-xs text-muted-foreground">平移整帧（每次 1 像素，当前 {edit.dx}, {edit.dy}）</span>
             <div className="grid w-fit grid-cols-3 gap-1">
               <span /><Button size="icon-sm" variant="secondary" aria-label="上移 1 像素" onClick={() => shift(0, -1)}><ArrowUpIcon /></Button><span />
@@ -115,7 +116,7 @@ export function FrameRetouch({ frames, total, edits, frame, onFrame, onStroke, o
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-1.5">
+          <div className={row('xs', { wrap: true })}>
             <Button size="sm" variant={edit.flip ? 'default' : 'secondary'} onClick={() => onCommit(change(ed => ({ ...ed, flip: !ed.flip })))}>
               <FlipHorizontal2Icon data-icon="inline-start" />水平翻转此帧
             </Button>
