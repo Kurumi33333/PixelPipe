@@ -74,7 +74,7 @@ class Project:
 
     @property
     def world_dir(self) -> Path:
-        """Uploaded world documents (pdf / txt / md / html) kept as originals; extracted text in world/.text/."""
+        """Uploaded world documents (md / txt / html: editable, roster changes are written back, §43) kept as originals; extracted text in world/.text/."""
         return self.root / "world"
 
     @property

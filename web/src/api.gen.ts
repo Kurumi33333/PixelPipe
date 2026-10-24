@@ -1265,6 +1265,8 @@ export interface components {
             decided_at: string | null;
             /** Diff */
             diff: string[];
+            /** Docs */
+            docs: string[];
             /** Id */
             id: number;
             /**
@@ -1289,6 +1291,8 @@ export interface components {
             summary: string;
             /** Update */
             update: components["schemas"]["ProposalUpdate"][];
+            /** Warnings */
+            warnings: string[];
         };
         /** SheetBatch */
         SheetBatch: {
@@ -1394,6 +1398,10 @@ export interface components {
         WorldDoc: {
             /** Chars */
             chars: number;
+            /** Editable */
+            editable: boolean;
+            /** Mtime */
+            mtime: number;
             /** Name */
             name: string;
             /** Size */

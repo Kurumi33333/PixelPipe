@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
-import { FileCodeIcon, FileTextIcon, FileTypeIcon, Trash2Icon, UploadIcon } from 'lucide-react'
+import { FileCodeIcon, FileLockIcon, FileTextIcon, Trash2Icon, UploadIcon } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Spinner } from '@/components/ui/spinner'
 import { toast } from '@/components/ui/toast'
 import { cn } from '@/lib/utils'
-import { DocPreview, docKind } from './DocPreview'
+import { DocPreview, docKind, EDITABLE } from './DocPreview'
 import { useWorld, useWorldMutations } from './queries'
 
-const ACCEPT = '.pdf,.txt,.md,.markdown,.html,.htm'
+const ACCEPT = EDITABLE.map(e => '.' + e).join(',')
 
 function toBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -21,11 +21,12 @@ function toBase64(file: File): Promise<string> {
 }
 
 const kb = (n: number) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`)
-const KIND_ICON = { pdf: FileTypeIcon, html: FileCodeIcon, md: FileTextIcon, txt: FileTextIcon }
-const KIND_LABEL = { pdf: 'PDF', html: 'HTML', md: 'Markdown', txt: '文本' }
+const KIND_ICON = { html: FileCodeIcon, md: FileTextIcon, txt: FileTextIcon, other: FileLockIcon }
+const KIND_LABEL = { html: 'HTML', md: 'Markdown', txt: '文本', other: '只读' }
 
-/** Design level 2 (handbook §25): the world-building material. Only uploaded documents (pdf / txt / md / html; originals kept in
- *  the project, text extracted for the Agent) — each one previewed as itself: pdf paged, html as a page, md rendered, txt paged. */
+/** Design level 2 (handbook §25): the world-building material. Only uploaded documents in editable formats (md / txt / html:
+ *  roster changes are written back into them, §43; originals kept in the project, text extracted for the Agent) — each one
+ *  previewed as itself: html as a page, md rendered, txt paged. */
 export function WorldPage({ pid }: { pid: string }) {
   const { data } = useWorld(pid)
   const { addDoc, removeDoc } = useWorldMutations(pid)
@@ -39,6 +40,10 @@ export function WorldPage({ pid }: { pid: string }) {
   async function upload(files: FileList | File[] | null) {
     let last: string | null = null
     for (const f of Array.from(files ?? [])) {
+      if (docKind(f.name) === 'other') {
+        toast.add({ title: `没有上传 ${f.name}`, description: '只接受可编辑的文档（Markdown、TXT、HTML）：资产设定集的改动会写回文档里。PDF、Word 请先转换。', type: 'error' })
+        continue
+      }
       try { await addDoc.mutateAsync({ name: f.name, data: await toBase64(f) }); last = f.name } catch { /* toast shown by the mutation */ }
     }
     if (last) setActive(last)
@@ -51,7 +56,7 @@ export function WorldPage({ pid }: { pid: string }) {
       <div className="flex items-center gap-3">
         <div className="flex-1">
           <h1 className="text-lg font-semibold">世界观文档</h1>
-          <p className="text-xs text-muted-foreground">上传已有的世界观资料（PDF、TXT、Markdown、HTML，可拖进来）。原文件存在项目的 world/ 目录，提取出的文字交给 Agent。</p>
+          <p className="text-xs text-muted-foreground">上传已有的世界观资料（Markdown、TXT、HTML，可拖进来）。原文件存在项目的 world/ 目录，提取出的文字交给 Agent；在资产设定集里追加或删除资产时，Agent 会改写这些文档，审核差异后才写入，可以回滚。</p>
         </div>
         <Button onClick={() => input.current?.click()} disabled={addDoc.isPending}>
           {addDoc.isPending ? <Spinner data-icon="inline-start" /> : <UploadIcon data-icon="inline-start" />}上传文档
@@ -90,7 +95,7 @@ export function WorldPage({ pid }: { pid: string }) {
                 )
               })}
             </ul>
-            {active && <DocPreview pid={pid} name={active} />}
+            {active && <DocPreview pid={pid} name={active} version={docs.find(d => d.name === active)?.mtime} />}
           </div>
         )}
     </div>

@@ -17,6 +17,8 @@ class WorldDoc(Out):
     name: str
     size: int
     chars: int
+    editable: bool
+    mtime: float
 
 
 class World(Out):
@@ -101,6 +103,8 @@ class RosterProposal(Out):
     update: list[ProposalUpdate]
     link: list[ProposalLink]
     diff: list[str]
+    docs: list[str]
+    warnings: list[str]
     stale: bool
     can_rollback: bool
 

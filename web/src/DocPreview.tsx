@@ -1,4 +1,4 @@
-// Preview of an uploaded world document: pdf → real pages (pdf.js), html → sandboxed page, md → rendered, txt → paged text.
+// Preview of an uploaded world document: html → sandboxed page, md → rendered, txt → paged text (only editable formats are taken, §43).
 import { ChevronLeftIcon, ChevronRightIcon } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
@@ -8,12 +8,16 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { api } from './api'
 
-export const docKind = (name: string): 'pdf' | 'html' | 'md' | 'txt' => {
+/** The formats a world document may have: roster changes are written back into it, so it must be editable text. */
+export const EDITABLE = ['md', 'markdown', 'txt', 'html', 'htm']
+
+/** 'other' is a file kept from before uploads were limited to editable formats (a pdf, say): read-only, not previewed. */
+export const docKind = (name: string): 'html' | 'md' | 'txt' | 'other' => {
   const ext = name.toLowerCase().split('.').pop() ?? ''
-  return ext === 'pdf' ? 'pdf' : ext === 'html' || ext === 'htm' ? 'html' : ext === 'md' || ext === 'markdown' ? 'md' : 'txt'
+  return ext === 'html' || ext === 'htm' ? 'html' : ext === 'md' || ext === 'markdown' ? 'md' : ext === 'txt' ? 'txt' : 'other'
 }
 
-/** Page turner shared by pdf and text: arrows, ← → keys, a page counter, and a slide so a turn is visible. */
+/** Page turner for text: arrows, ← → keys, a page counter, and a slide so a turn is visible. */
 function Pager({ page, total, onPage, children }: { page: number; total: number; onPage: (p: number) => void; children: React.ReactNode }) {
   const dir = useRef(1)
   const go = (p: number) => { if (p >= 0 && p < total) { dir.current = p > page ? 1 : -1; onPage(p) } }
@@ -88,65 +92,19 @@ function MarkdownPreview({ url }: { url: string }) {
   )
 }
 
-function PdfPreview({ url }: { url: string }) {
-  const canvas = useRef<HTMLCanvasElement>(null)
-  const doc = useRef<import('pdfjs-dist').PDFDocumentProxy | null>(null)
-  const [total, setTotal] = useState(0)
-  const [page, setPage] = useState(0)
-  const [err, setErr] = useState<string | null>(null)
-
-  useEffect(() => {
-    let live = true
-    let task: import("pdfjs-dist").PDFDocumentLoadingTask | null = null
-    setTotal(0); setPage(0); setErr(null)
-    ;(async () => {
-      const pdfjs = await import('pdfjs-dist')
-      pdfjs.GlobalWorkerOptions.workerSrc = (await import('pdfjs-dist/build/pdf.worker.min.mjs?url')).default
-      task = pdfjs.getDocument({ url }); const d = await task.promise
-      if (!live) return
-      doc.current = d
-      setTotal(d.numPages)
-    })().catch(e => { if (live) setErr(String(e?.message ?? e)) })
-    return () => { live = false; void task?.destroy(); doc.current = null }
-  }, [url])
-
-  useEffect(() => {
-    const d = doc.current
-    if (!d || !total || !canvas.current) return
-    let task: { cancel: () => void } | null = null
-    let live = true
-    d.getPage(page + 1).then(p => {
-      if (!live || !canvas.current) return
-      const scale = Math.min(1.6, 900 / p.getViewport({ scale: 1 }).width) * (window.devicePixelRatio || 1)
-      const vp = p.getViewport({ scale })
-      const c = canvas.current
-      c.width = vp.width; c.height = vp.height
-      const t = p.render({ canvasContext: c.getContext('2d')!, viewport: vp, canvas: c })
-      task = t
-      return t.promise
-    }).catch(() => { /* a cancelled render when turning pages quickly */ })
-    return () => { live = false; task?.cancel() }
-  }, [page, total])
-
-  if (err) return <p className="text-sm text-fail">PDF 预览失败：{err}</p>
-  if (!total) return <Skeleton className="h-full w-full" />
-  return (
-    <Pager page={page} total={total} onPage={setPage}>
-      <canvas ref={canvas} className="w-full rounded-md bg-white shadow-lg" data-testid="doc-pdf" />
-    </Pager>
-  )
-}
-
 /** Documents may use localStorage etc., so they run with their own origin: the same server addressed as 127.0.0.1 instead of localhost. */
 const isolated = (url: string) => (location.hostname === 'localhost' ? `${location.protocol}//127.0.0.1${location.port ? ':' + location.port : ''}${url}` : url)
 
-export function DocPreview({ pid, name }: { pid: string; name: string }) {
-  const url = api.worldDocFile(pid, name)
+/** `version` (the file's mtime) is part of the url, so a document rewritten by an approved roster change is fetched again. */
+export function DocPreview({ pid, name, version }: { pid: string; name: string; version?: number }) {
+  const url = api.worldDocFile(pid, name) + (version ? `?v=${version}` : '')
   const kind = docKind(name)
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="doc-preview" data-kind={kind}>
       {kind === 'html' && <iframe key={url} src={isolated(url)} title={name} sandbox="allow-scripts allow-same-origin" className="min-h-0 flex-1 rounded-lg border bg-white" />}
-      {kind === 'pdf' && <PdfPreview key={url} url={url} />}
+      {kind === 'other' && (
+        <p className="m-auto max-w-sm text-center text-sm text-muted-foreground">这个文件不是可编辑的格式，资产设定集的改动写不回去。请转成 Markdown、TXT 或 HTML 后重新上传，再删掉它。</p>
+      )}
       {kind === 'md' && <MarkdownPreview key={url} url={url} />}
       {kind === 'txt' && <TextPreview key={url} url={url} />}
     </div>
