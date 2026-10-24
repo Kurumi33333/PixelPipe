@@ -208,7 +208,9 @@ class Workbench:
     def _roster_view(self, r: dict) -> dict:
         ch = self.db.one("SELECT bible_status, sheet_id FROM characters WHERE id = ?", r["character_id"]) if r["character_id"] else None
         stage = "new" if not ch else "designed" if ch["sheet_id"] else "confirmed" if ch["bible_status"] == "confirmed" else "draft"
-        return {**r, "spec": r["spec"] or {}, "stage": stage}
+        sheets = [{"id": s["id"], "status": s["status"], "pick": s["pick"]}
+                  for s in self.db.all("SELECT id, status, pick FROM sheets WHERE character_id = ? AND pick != 'rejected' ORDER BY id", r["character_id"])] if ch else []
+        return {**r, "spec": r["spec"] or {}, "stage": stage, "sheet_id": ch["sheet_id"] if ch else None, "sheets": sheets}
 
     def roster(self) -> list[dict]:
         return [self._roster_view(r) for r in self.db.all("SELECT * FROM roster ORDER BY created_at, rowid")]

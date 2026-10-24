@@ -86,7 +86,8 @@ export function useCharacterMutations(pid: string, cid: string) {
 
 export const useWorld = (pid: string) => useQuery({ queryKey: ['project', pid, 'world'], queryFn: () => api.world(pid) })
 /** The asset roster; polled while the Agent is splitting is not needed (the import call blocks). */
-export const useRoster = (pid: string) => useQuery({ queryKey: ['project', pid, 'roster'], queryFn: () => api.roster(pid) })
+export const useRoster = (pid: string) => useQuery({ queryKey: ['project', pid, 'roster'], queryFn: () => api.roster(pid),
+  refetchInterval: q => (q.state.data?.some(e => e.sheets.some(s => s.status === 'queued' || s.status === 'running')) ? 3000 : false) })
 
 export function useWorldMutations(pid: string) {
   const qc = useQueryClient()

@@ -83,7 +83,7 @@ export function FlowVideoTab({ pid, sid }: { pid: string; sid: number }) {
             <Button size="sm" variant="secondary" onClick={doCopyImage} data-testid="flow-copy-image">
               {imageCopied ? <CheckIcon data-icon="inline-start" /> : <ImageIcon data-icon="inline-start" />}{imageCopied ? '已复制' : '复制参考图'}
             </Button>
-            <Button size="sm" variant={imageFailed ? 'default' : 'ghost'} render={<a href={flow.ref_image} download={`flow_ref_spec${sid}.png`} />}>
+            <Button size="sm" variant={imageFailed ? 'default' : 'ghost'} nativeButton={false} render={<a href={flow.ref_image} download={`flow_ref_spec${sid}.png`} />}>
               <DownloadIcon data-icon="inline-start" />下载
             </Button>
             <Button size="sm" variant="ghost" onClick={doCopySheet} data-testid="flow-copy-sheet" title="首帧裁得不对时，复制整张设定图">
