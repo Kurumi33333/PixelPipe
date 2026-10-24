@@ -2,7 +2,7 @@
 
     python scripts/make_splat.py <out.png> [w_tiles=100 h_tiles=64 px_per_tile=8]
 
-Same layout as compose_ground.py (grass field, winding dirt road, flagstone plaza, pond with a sand shore), but drawn as
+Same layout as compose_ground.py (grass field, winding dirt road, flagstone plaza) plus the canal level (towpath, canal), but drawn as
 one organic map: each pixel stores a layer index in R (0 grass, 1 dry grass, 2 dirt, 3 flagstone, 4 sand, 5 water,
 times 40) and a wear/shade value in G. Borders are warped by noise and left hard (no blending), so the shader can break
 them into pixel steps. One tile = one world unit; image row 0 = +z edge.
@@ -44,10 +44,15 @@ def main(out: str, w: int = 100, h: int = 64, k: int = 8) -> None:
     # plaza ellipse of flagstones around the fountain
     plaza = ((wx - cx) ** 2 / 49 + (wy - cy) ** 2 / 30) <= 1.0
     layer[plaza] = 3
-    # pond with a sand shore
-    pd = (wx - cx - 12) ** 2 / 20 + (wy - cy - 14) ** 2 / 9
-    layer[(pd <= 1.9) & (pd > 1.0)] = 4
-    layer[pd <= 1.0] = 5
+    # canal level (EchoTerrain): below the plaza level's jogging front edge a flagstone towpath, then the canal channel
+    # (straight stone banks, so its water edge is not warped)
+    wz, wxw = cy - ys, xs - cx                                   # world z / x of each pixel
+    cut = np.where(wxw < -10.8, -11.4, np.where(wxw < 5.4, -12.5, -11.0))
+    low = wz < cut
+    layer[low & (layer == 2)] = 0                                # the roads end at the edge (the south road takes the stairs)
+    layer[low & (wz > -14.6)] = 3
+    layer[low & (wz > -14.6) & (wz < -14.0) & (noise(H, W, k, 8) > 0.55)] = 2   # worn strip along the bank
+    layer[(wz > -18.2) & (wz < -14.6)] = 5
     shade = (noise(H, W, 6 * k, 4) * 0.6 + noise(H, W, k, 6) * 0.4)
     img = np.dstack([layer * 40, (shade * 255).astype(np.uint8), np.zeros_like(layer), np.full_like(layer, 255)]).astype(np.uint8)
     Image.fromarray(img, "RGBA").save(out)
