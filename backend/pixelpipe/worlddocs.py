@@ -71,6 +71,11 @@ def unslim(text: str, keep: list[str]) -> str:
     return _TOKEN.sub(lambda m: keep[int(m.group(1))], text)
 
 
+def fill(text: str, keep: list[str]) -> str:
+    """Like `unslim`, but for showing only: a token whose resource is gone (the file was replaced since) becomes empty."""
+    return _TOKEN.sub(lambda m: keep[int(m.group(1))] if int(m.group(1)) < len(keep) else "", text)
+
+
 def strip_catalog(text: str) -> str:
     """The document as the Agent reads and edits it: the generated catalogue is emptied (it is the roster again, and its names
     would make anchors ambiguous); the empty markers keep its place for `splice_catalog`."""

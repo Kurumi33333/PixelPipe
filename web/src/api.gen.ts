@@ -568,6 +568,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{pid}/roster/proposals/{prid}/docs/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Roster Proposal Doc
+         * @description A document the proposal rewrites, before or after the change, for the review preview. An html page gets the web app's
+         *     /doc-marks.js, which marks the changed parts when the review dialog asks (the page is served on the isolated preview origin).
+         */
+        get: operations["roster_proposal_doc_api_projects__pid__roster_proposals__prid__docs__name__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{pid}/roster/proposals/{prid}/reject": {
         parameters: {
             query?: never;
@@ -2533,6 +2554,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RosterProposal"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    roster_proposal_doc_api_projects__pid__roster_proposals__prid__docs__name__get: {
+        parameters: {
+            query?: {
+                side?: string;
+            };
+            header?: never;
+            path: {
+                pid: string;
+                prid: number;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */
