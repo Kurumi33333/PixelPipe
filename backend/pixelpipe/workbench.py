@@ -22,7 +22,7 @@ from .imaging.edit import apply_edit, clean_edits
 from .imaging.convert import mirror_half
 from .imaging.gates import LOCOMOTION, gate_profile, identity_from_frames, run_all, run_static
 from . import agent
-from .prompts import compile_prompt, compile_sheet_prompt, rework_hints
+from .prompts import FLOW_NEGATIVE, compile_prompt, compile_sheet_prompt, flow_prompt, rework_hints
 from .store import Store, now
 
 BIBLE_FIELDS = ("name", "description", "key_features", "forbidden", "idea", "proportions", "outfit", "accessories", "palette")
@@ -434,6 +434,8 @@ class Workbench:
         a = self._anchor(spec["character_id"])
         if refs and a and a["spec_id"] != spec["id"]:   # the prompt calls it the second image
             refs.append(self._anchor_ref(spec["character_id"]))
+        if self.video_ref_path(spec["id"]).is_file():   # the motion reference video's frames are the last image (the prompt says so)
+            refs.append(self.video_ref_path(spec["id"]))
         if spec["clip_def"].get("pose_guide"):   # the pose guide is always the last image (the prompt says so)
             from .imaging.poseguide import guide_path
 
@@ -441,6 +443,48 @@ class Workbench:
             refs.append(guide_path(self.p.root, spec["clip_def"]["pose_guide"], spec["direction"], tuple(self.p.gen["canvas"]), cols, rows,
                                    spec["clip_def"]["frames"]))
         return refs
+
+    # --- motion reference video (Google Flow) -------------------------------------------------------------
+    def video_ref_path(self, spec_id: int) -> Path:
+        return self.p.root / "videos" / f"spec_{spec_id}_ref.png"
+
+    def flow_info(self, spec_id: int) -> dict:
+        s = self.spec(spec_id)
+        ch = self.character(s["character_id"])
+        base = f"/api/projects/{self.p.id}/specs/{spec_id}"
+        return {"prompt": flow_prompt(self.p, ch, s["clip_def"], s["direction"]), "negative": FLOW_NEGATIVE,
+                "ref_image": f"{base}/flow_ref.png", "sheet_image": f"{base}/flow_sheet.png",
+                "video_ref": f"{base}/video_ref.png" if s["video_ref"] else None}
+
+    def flow_first_frame(self, spec_id: int) -> Image.Image:
+        from .imaging.videoref import character_first_frame
+
+        s = self.spec(spec_id)
+        ref = self._sheet_ref(s["character_id"])
+        if ref is None:
+            raise ValueError("the character has no approved design sheet yet")
+        return character_first_frame(ref, s["direction"], self.p.chroma_rgb())
+
+    def import_video(self, spec_id: int, video: Path, direct: bool = False) -> dict:
+        """Cut the walk cycle out of a generated video into a reference grid for this spec; optionally also make a candidate straight from it."""
+        from .imaging.videoref import extract_reference
+
+        s = self.spec(spec_id)
+        cols, rows = self.p.sheet_layout(s["clip_def"]["frames"])
+        grid, info = extract_reference(video, s["clip_def"]["frames"], tuple(self.p.gen["canvas"]), cols, rows)
+        if s["direction"] == "w":   # reference videos are made facing right: mirror every cell
+            cw, chh = grid.width // cols, grid.height // rows
+            out = grid.copy()
+            for r in range(rows):
+                for c in range(cols):
+                    box = (c * cw, r * chh, (c + 1) * cw, (r + 1) * chh)
+                    out.paste(grid.crop(box).transpose(Image.FLIP_LEFT_RIGHT), box)
+            grid = out
+        dst = self.video_ref_path(spec_id)
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        grid.save(dst)
+        cand = self.import_raw(spec_id, dst) if direct else None
+        return {"video_ref": f"/api/projects/{self.p.id}/specs/{spec_id}/video_ref.png", "candidate": cand, **info}
 
     # --- character design sheets (§23) -----------------------------------------------------------
     def draw_sheets(self, cid: str, n: int) -> list[int]:
@@ -560,11 +604,12 @@ class Workbench:
                    for r in (row["reject_reasons"] or [])]
         s["rework_hints"] = rework_hints(reasons)
         cls = self.p.cls(self.character(s["character_id"])["asset_class"])
+        s["video_ref"] = self.video_ref_path(sid).is_file()
         s["prompt"] = compile_prompt(self.p, self.character(s["character_id"]), s["clip_def"], s["direction"], s["rework_hints"],
                                      reference=self._sheet_ref(s["character_id"]) is not None,
                                      anchor=bool((a := self._anchor(s["character_id"])) and a["spec_id"] != sid),
                                      static=bool(cls.get("static")), block_px=cls.get("block_hint_px", 6), view=cls.get("view"),
-                                     pose_guide=bool(s["clip_def"].get("pose_guide")),
+                                     pose_guide=bool(s["clip_def"].get("pose_guide")), video_ref=s["video_ref"],
                                      pose_legs=str(s["clip_def"].get("pose_guide") or "").endswith("_legs"),
                                      pose_steps=self._pose_steps(s["clip_def"]))
         return s
