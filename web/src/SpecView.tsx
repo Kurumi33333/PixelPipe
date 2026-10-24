@@ -1,5 +1,5 @@
 import { Link, useNavigate } from '@tanstack/react-router'
-import { ChevronLeftIcon, ColumnsIcon, DicesIcon, FileInputIcon, ImagesIcon, XIcon } from 'lucide-react'
+import { ChevronLeftIcon, ColumnsIcon, DicesIcon, FileInputIcon, FilmIcon, ImagesIcon, XIcon } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useState } from 'react'
 import { Badge } from '@/components/ui/badge'
@@ -16,6 +16,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { DIR_LABEL, ENGINE_LABEL, type Candidate, type Engine } from './api'
 import { CandidateCard } from './CandidateCard'
 import { CompareDialog } from './Compare'
+import { FlowVideoTab } from './FlowVideoTab'
 import { OrderEditor } from './OrderEditor'
 import { useCandidates, useCharacter, useCharacters, useGenerations, useSpec, useSpecMutations, useStatus } from './queries'
 import { specRoute } from './router'
@@ -109,6 +110,7 @@ export function SpecView({ pid, sid }: { pid: string; sid: number }) {
         <TabsList>
           <TabsTrigger value="draw"><DicesIcon data-icon="inline-start" />抽卡</TabsTrigger>
           <TabsTrigger value="import"><FileInputIcon data-icon="inline-start" />导入已有的图</TabsTrigger>
+          <TabsTrigger value="flow"><FilmIcon data-icon="inline-start" />Flow 视频</TabsTrigger>
           <TabsTrigger value="prompt">Prompt</TabsTrigger>
         </TabsList>
         <TabsContent value="draw">
@@ -144,6 +146,9 @@ export function SpecView({ pid, sid }: { pid: string; sid: number }) {
               {m.importRaw.isPending && <Spinner data-icon="inline-start" />}导入
             </Button>
           </div>
+        </TabsContent>
+        <TabsContent value="flow">
+          <FlowVideoTab pid={pid} sid={sid} />
         </TabsContent>
         <TabsContent value="prompt">
           <pre className="max-h-72 overflow-auto rounded-md bg-card p-3 text-xs whitespace-pre-wrap text-muted-foreground">{spec?.prompt}</pre>

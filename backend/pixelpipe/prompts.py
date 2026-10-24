@@ -134,6 +134,10 @@ POSE_LEGS_LINE = ("\n- Leg guide: the LAST attached image is a guide laid out li
                   "every cell, copied from the character reference, facing the same way, with the same width and the same shapes; the arms only swing "
                   "slightly with the steps and the body moves up and down by a pixel. Draw the character about half of the cell height, with large, clearly "
                   "visible pixel blocks, the same size in every cell. The grey legs are ONLY a reference: do not draw them or their grey colour.")
+VIDEO_REF_LINE = ("\n- Motion reference: the LAST attached image is a grid of 8 frames cut from a reference video of this character walking (same cells, same order). "
+                  "In each cell copy exactly the pose: which leg is forward (the near leg and the far leg), foot positions, how far each arm swings, torso lean. "
+                  "The video frames are only a pose reference: they are blurry and their drawing drifts, so for the face, hair, outfit, carried items, proportions, size and the pixel-art "
+                  "style always follow the character design sheet, and draw the same character with the same design in every cell. Do not copy the video's rendering.")
 ANCHOR_LINE = ("\n- Pixel reference: the second attached image is an approved animation of this same character, enlarged. Draw the character "
                "at that same size, with the same face, hair, outfit details, palette, outline and shading; only the pose and facing change. "
                "Do not copy its pose or layout.")
@@ -141,7 +145,7 @@ ANCHOR_LINE = ("\n- Pixel reference: the second attached image is an approved an
 
 def compile_prompt(project: Project, character: dict, clip: dict, direction: str, avoid: list[str] | None = None,
                    reference: bool = False, static: bool = False, block_px: int = 6, view: str | None = None,
-                   anchor: bool = False, pose_guide: bool = False, pose_steps: list[str] | None = None, pose_legs: bool = False) -> str:
+                   anchor: bool = False, pose_guide: bool = False, video_ref: bool = False, pose_steps: list[str] | None = None, pose_legs: bool = False) -> str:
     cols, rows = project.sheet_layout(clip["frames"])
     w, h = project.gen["canvas"]
     if static:  # one environment prop, no animation (asset class with "static": true)
@@ -166,7 +170,7 @@ def compile_prompt(project: Project, character: dict, clip: dict, direction: str
         header=HEADER,
         character=character_text(character),
         view=(("\n- Camera: " + project.art["view"]) if project.art.get("view") else "") + (REFERENCE_LINE if reference else "")
-        + (ANCHOR_LINE if anchor and reference else "") + ((POSE_LEGS_LINE if pose_legs else POSE_LINE) if pose_guide else "")
+        + (ANCHOR_LINE if anchor and reference else "") + (VIDEO_REF_LINE if video_ref else "") + ((POSE_LEGS_LINE if pose_legs else POSE_LINE) if pose_guide else "")
         + (("\n- Pose of each frame (the character's own left and right): " + " ".join(f"Frame {i + 1}: {t}." for i, t in enumerate(pose_steps))) if pose_guide and pose_steps else ""),
         avoid=("\n- Fix from the last review: " + "; ".join(avoid) + ".") if avoid else "",
         style_tags=project.art["style_tags"],
@@ -188,3 +192,37 @@ def load_character_file(path: Path) -> dict:
     import json
 
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+FLOW_FACING = {
+    "e": "in pure side profile, facing right (90 degrees to the camera), walking in place",
+    "w": "in pure side profile, facing left (90 degrees to the camera), walking in place",
+    "s": "facing the camera (front view), walking in place as if walking towards the camera without getting closer",
+    "n": "facing away from the camera (back view), walking in place",
+}
+
+
+def flow_prompt(project: Project, character: dict, clip: dict, direction: str) -> str:
+    """Prompt for the video model (Google Flow): the character of the reference image, walking in place on a flat background."""
+    bible = character["bible"]
+    feats = bible.get("key_features") or []
+    carried = bible.get("accessories") or []
+    motion = clip.get("prompt") or CLIP_PROMPTS.get(clip["clip"], clip["clip"])
+    parts = [
+        f"{character['name']}: the character in the reference image, {FLOW_FACING[direction]}. Motion: {motion}.",
+        "Keep the character's design identical to the reference image in every frame: same face, hair, clothes, colours, proportions"
+        + (f", and {', '.join(feats)}" if feats else "")
+        + (f"; carried items stay where they are: {'; '.join(carried)}" if carried else "") + ".",
+    ]
+    if clip["clip"] in ("walk", "run"):
+        parts.append("A natural, even, continuous loop with full steps: the legs swing alternately and cross correctly, the arms swing alternately in opposition to the legs "
+                     "(an arm that holds an item still swings with the steps), the body bobs slightly. The torso keeps the same width and shape in every frame and "
+                     "never turns away from the chosen view.")
+    parts.append("The character stays in the same place in the frame, the full body from head to feet always inside the frame with empty space around it. "
+                 "Fixed static camera, no zoom, no pan, no cut, no camera shake. Background: perfectly flat solid pink (the same pink as the reference image), "
+                 "no ground, no floor line, no shadow, no gradient, no text. Crisp hard-edged flat shading like pixel art, no motion blur.")
+    return " ".join(parts)
+
+
+FLOW_NEGATIVE = ("camera movement, zoom, turning around, three-quarter view, different view, motion blur, shadow, ground, floor, background scenery, "
+                 "extra characters, text, changing clothes, changing face, changing proportions")
