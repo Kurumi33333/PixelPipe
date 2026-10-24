@@ -196,7 +196,7 @@ def g6_size(conv: Conversion, cls: dict, own_height: float | None = None) -> tup
     drawn at another pixel density jump in size when the game switches between them. Otherwise the class band decides
     (pixel art is never rescaled)."""
     heights = [h for _, h in conv.native_sizes]
-    med = int(np.median(heights))
+    med = int(conv.raw_height if getattr(conv, "raw_height", None) else np.median(heights))   # as drawn, before it was evened out
     band = cls.get("native_height_px")
     if own_height:
         dev = med / own_height - 1

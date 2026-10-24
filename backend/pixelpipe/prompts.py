@@ -135,7 +135,7 @@ ANCHOR_LINE = ("\n- Pixel reference: the second attached image is an approved an
 
 def compile_prompt(project: Project, character: dict, clip: dict, direction: str, avoid: list[str] | None = None,
                    reference: bool = False, static: bool = False, block_px: int = 6, view: str | None = None,
-                   anchor: bool = False, pose_guide: bool = False) -> str:
+                   anchor: bool = False, pose_guide: bool = False, pose_steps: list[str] | None = None) -> str:
     cols, rows = project.sheet_layout(clip["frames"])
     w, h = project.gen["canvas"]
     if static:  # one environment prop, no animation (asset class with "static": true)
@@ -160,7 +160,8 @@ def compile_prompt(project: Project, character: dict, clip: dict, direction: str
         header=HEADER,
         character=character_text(character),
         view=(("\n- Camera: " + project.art["view"]) if project.art.get("view") else "") + (REFERENCE_LINE if reference else "")
-        + (ANCHOR_LINE if anchor and reference else "") + (POSE_LINE if pose_guide else ""),
+        + (ANCHOR_LINE if anchor and reference else "") + (POSE_LINE if pose_guide else "")
+        + (("\n- Pose of each frame (the character's own left and right): " + " ".join(f"Frame {i + 1}: {t}." for i, t in enumerate(pose_steps))) if pose_guide and pose_steps else ""),
         avoid=("\n- Fix from the last review: " + "; ".join(avoid) + ".") if avoid else "",
         style_tags=project.art["style_tags"],
         forbidden=", ".join(bible.get("forbidden", [])) or "extra props, extra characters",
