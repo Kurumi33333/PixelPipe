@@ -53,9 +53,9 @@ export function Overview({ pid }: { pid: string }) {
 }
 
 // --- character cards -----------------------------------------------------------------------------
-// in Unity, buildings and terrain are 3D kit models; these pixel versions only stand in the far backdrop or 2D builds
+// in Unity's 3D scene, buildings and terrain are 3D kit models; the pixel buildings are for the 2D scene only
 const SHELF_NOTE: Partial<Record<AssetCategory, string>> = {
-  building: 'Unity 3D 场景里房屋和城堡用 3D 模型；像素版只剩风车、瞭望塔、遗迹还摆在场景里',
+  building: 'Unity 3D 场景里所有建筑都用 3D 模型；这些像素建筑只用于 2D 场景',
 }
 
 function CharacterGrid({ pid, chars }: { pid: string; chars: CharacterSummary[] }) {
