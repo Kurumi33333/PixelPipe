@@ -177,29 +177,61 @@ def test_roster_split_and_batch_create(client, monkeypatch):
 
 
 def test_world_and_persistent_roster(client, monkeypatch):
-    """World document round-trips; roster import persists entries, build links them to characters, batch sheets."""
+    """World notes round-trip; roster changes go through agent proposals (diff, approve, backup, rollback); build links entries to characters."""
     monkeypatch.setenv("PIXELPIPE_FAKE_AGENT", "1")
     assert client.get(f"{P}/world").json()["text"] == ""
     assert client.put(f"{P}/world", json={"text": "# 异界\n回响之地"}).json()["text"].startswith("# 异界")
+
+    # add: the agent proposes, nothing is written until it is applied
+    assert client.post(f"{P}/roster/plan", json={"mode": "add", "request": " "}).status_code == 400
+    n0 = len(client.get(f"{P}/roster").json())
+    pr = client.post(f"{P}/roster/plan", json={"mode": "add", "request": "甲：第一个\n\n乙：第二个"}).json()
+    assert pr["status"] == "pending" and [e["name"] for e in pr["add"]] == ["甲", "乙"] and not pr["stale"]
+    assert len(client.get(f"{P}/roster").json()) == n0
+    assert any(l.startswith("+") and "甲" in l for l in pr["diff"])
     assert client.get(f"{P}/world").json()["text"] == "# 异界\n回响之地"
 
-    r = client.post(f"{P}/roster/import", json={"text": "甲：第一个\n\n乙：第二个"}).json()
-    new = [e for e in r if e["name"] in ("甲", "乙")]
-    assert len(new) == 2 and all(e["stage"] == "new" and e["spec"]["palette"] and e["source"] for e in new)
+    ap = client.post(f"{P}/roster/proposals/{pr['id']}/apply").json()
+    assert ap["status"] == "applied" and ap["backup"] and ap["can_rollback"]
+    world = client.get(f"{P}/world").json()["text"]
+    assert world.startswith("# 异界\n回响之地") and "甲" in world and "asset-catalog:start" in world   # the user's notes stay, the catalogue is spliced in
+    assert client.get(f"{P}/roster/catalog").json()["text"].count("甲") == 1
+    new = [e for e in client.get(f"{P}/roster").json() if e["name"] in ("甲", "乙")]
+    assert len(new) == 2 and all(e["stage"] == "new" and e["category"] == "character" and e["source"] for e in new)
     a, b = new
-    assert client.post(f"{P}/roster/import", json={"text": " "}).status_code == 400
+    assert client.post(f"{P}/roster/proposals/{pr['id']}/apply").status_code == 400   # already applied
+
+    # a proposal made on an older state cannot be applied
+    p1 = client.post(f"{P}/roster/plan", json={"mode": "add", "request": "丙：第三个"}).json()
+    p2 = client.post(f"{P}/roster/plan", json={"mode": "add", "request": "丁：第四个"}).json()
+    assert client.post(f"{P}/roster/proposals/{p1['id']}/apply").status_code == 200
+    assert client.get(f"{P}/roster/proposals").json()[0]["id"] == p2["id"] and client.get(f"{P}/roster/proposals").json()[0]["stale"]
+    assert client.post(f"{P}/roster/proposals/{p2['id']}/apply").status_code == 400
+    assert client.post(f"{P}/roster/proposals/{p2['id']}/reject").json()["status"] == "rejected"
+
+    # remove goes through the agent too; rolling back brings the entry and the catalogue line back
+    pm = client.post(f"{P}/roster/plan", json={"mode": "remove", "ids": [b["id"]], "request": "不需要了"}).json()
+    assert [r["id"] for r in pm["remove"]] == [b["id"]] and any(l.startswith("-") and "乙" in l for l in pm["diff"])
+    assert client.post(f"{P}/roster/proposals/{pm['id']}/apply").json()["status"] == "applied"
+    assert all(e["id"] != b["id"] for e in client.get(f"{P}/roster").json()) and "乙" not in client.get(f"{P}/roster/catalog").json()["text"]
+    assert not client.get(f"{P}/roster/proposals").json()[1]["can_rollback"]   # only the latest can be undone
+    rb = client.post(f"{P}/roster/proposals/{pm['id']}/rollback").json()
+    assert rb["status"] == "rolled_back" and any(e["id"] == b["id"] for e in client.get(f"{P}/roster").json())
+    assert "乙" in client.get(f"{P}/roster/catalog").json()["text"]
+    assert client.post(f"{P}/roster/plan", json={"mode": "remove", "ids": ["nope"]}).status_code == 400
 
     r = client.patch(f"{P}/roster/{a['id']}", json={"fields": {"name": "甲改"}}).json()
     assert next(e for e in r if e["id"] == a["id"])["name"] == "甲改"
     assert client.patch(f"{P}/roster/{a['id']}", json={"fields": {"template": "nope"}}).status_code == 400
-    assert all(e["id"] != b["id"] for e in client.delete(f"{P}/roster/{b['id']}").json())
 
+    # an entry without a design spec gets one drafted when it is built; built entries cannot be removed or edited
     built = client.post(f"{P}/roster/build", json={"ids": [a["id"]], "confirm": True}).json()
     assert built["created"] == [a["id"]]
     e = next(e for e in client.get(f"{P}/roster").json() if e["id"] == a["id"])
     assert e["stage"] == "confirmed" and e["character_id"] == a["id"]
+    assert client.get(f"{P}/characters/{a['id']}").json()["bible"]["palette"]
     assert client.patch(f"{P}/roster/{a['id']}", json={"fields": {"name": "x"}}).status_code == 400
-    assert client.delete(f"{P}/roster/{a['id']}").status_code == 400
+    assert client.post(f"{P}/roster/plan", json={"mode": "remove", "ids": [a["id"]]}).status_code == 400
     assert client.get(f"{P}/characters/{a['id']}").json()["roster_source"]["idea"] == a["idea"]
 
     # batch design sheets: the confirmed character without a sheet gets queued once

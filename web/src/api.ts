@@ -91,9 +91,21 @@ export interface CharacterBible {
 /** The project's world: written text plus uploaded documents (pdf / txt / md / html). */
 export interface World { text: string; docs: { name: string; size: number; chars: number }[] }
 
+/** A roster change the Agent proposed: nothing is stored until it is applied (handbook §39). */
+export interface RosterProposal {
+  id: number; kind: 'analyze' | 'add' | 'remove'; request: string; summary: string
+  status: 'pending' | 'applied' | 'rejected' | 'rolled_back'
+  created_at: string; decided_at: string | null; backup: boolean
+  add: { id: string; name: string; template: string; category: AssetCategory; race: string; idea: string; source: string }[]
+  remove: { id: string; name: string; reason: string }[]
+  update: { id: string; name: string; category: AssetCategory; race: string; was: { category: string | null; race: string | null } }[]
+  diff: string[]; stale: boolean; can_rollback: boolean
+}
+
 /** One entry of the asset roster (handbook §25): an asset found in the setting document, not yet / already built. */
 export interface RosterEntry {
   id: string; name: string; template: string; idea: string; source: string
+  category: AssetCategory | null; race: string | null
   spec: Partial<CharacterBible>
   character_id: string | null
   stage: 'new' | 'draft' | 'confirmed' | 'designed'
@@ -231,10 +243,14 @@ export const api = {
   worldDocFile: (pid: string, name: string) => `${P(pid)}/world/docs/${encodeURIComponent(name)}/file`,
   deleteWorldDoc: (pid: string, name: string) => req<World>('DELETE', `${P(pid)}/world/docs/${encodeURIComponent(name)}`),
   roster: (pid: string) => req<RosterEntry[]>('GET', `${P(pid)}/roster`),
-  importRoster: (pid: string, text: string) => req<RosterEntry[]>('POST', `${P(pid)}/roster/import`, { text }),
+  planRoster: (pid: string, mode: RosterProposal['kind'], request = '', ids: string[] = []) =>
+    req<RosterProposal>('POST', `${P(pid)}/roster/plan`, { mode, request, ids }),
+  rosterProposals: (pid: string) => req<RosterProposal[]>('GET', `${P(pid)}/roster/proposals`),
+  decideProposal: (pid: string, id: number, action: 'apply' | 'reject' | 'rollback') =>
+    req<RosterProposal>('POST', `${P(pid)}/roster/proposals/${id}/${action}`),
+  rosterCatalog: (pid: string) => req<{ text: string }>('GET', `${P(pid)}/roster/catalog`),
   patchRoster: (pid: string, id: string, fields: Partial<Pick<RosterEntry, 'name' | 'template' | 'idea'>>) =>
     req<RosterEntry[]>('PATCH', `${P(pid)}/roster/${id}`, { fields }),
-  deleteRoster: (pid: string, id: string) => req<RosterEntry[]>('DELETE', `${P(pid)}/roster/${id}`),
   buildRoster: (pid: string, ids: string[], confirm: boolean) =>
     req<{ created: string[]; errors: { id: string; error: string }[] }>('POST', `${P(pid)}/roster/build`, { ids, confirm }),
   rosterSheets: (pid: string, n: number) => req<{ characters: string[] }>('POST', `${P(pid)}/roster/sheets`, { n }),

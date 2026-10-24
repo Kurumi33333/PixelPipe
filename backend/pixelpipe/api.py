@@ -158,13 +158,44 @@ def get_roster(pid: str):
     return wb(pid).roster()
 
 
-@app.post("/api/projects/{pid}/roster/import")
-def import_roster(pid: str, body: WorldBody):
-    """Agent splits a pasted setting document and appends the entries to the roster."""
+class RosterPlan(BaseModel):
+    mode: str            # analyze / add / remove
+    request: str = ""
+    ids: list[str] = []
+
+
+@app.post("/api/projects/{pid}/roster/plan")
+def plan_roster(pid: str, body: RosterPlan):
+    """Agent proposes a roster change plus the matching update of the world's asset catalogue; nothing is written until it is applied."""
     try:
-        return _call(wb(pid).roster_import, body.text)
+        return _call(wb(pid).roster_plan, body.mode, body.request, body.ids)
     except RuntimeError as e:
         raise HTTPException(502, f"agent failed: {e}") from e
+
+
+@app.get("/api/projects/{pid}/roster/proposals")
+def roster_proposals(pid: str):
+    return wb(pid).roster_proposals()
+
+
+@app.post("/api/projects/{pid}/roster/proposals/{prid}/apply")
+def apply_roster_proposal(pid: str, prid: int):
+    return _call(wb(pid).roster_apply, prid)
+
+
+@app.post("/api/projects/{pid}/roster/proposals/{prid}/reject")
+def reject_roster_proposal(pid: str, prid: int):
+    return _call(wb(pid).roster_reject, prid)
+
+
+@app.post("/api/projects/{pid}/roster/proposals/{prid}/rollback")
+def rollback_roster_proposal(pid: str, prid: int):
+    return _call(wb(pid).roster_rollback, prid)
+
+
+@app.get("/api/projects/{pid}/roster/catalog")
+def roster_catalog(pid: str):
+    return {"text": wb(pid)._catalog()}
 
 
 class RosterEdit(BaseModel):
@@ -174,11 +205,6 @@ class RosterEdit(BaseModel):
 @app.patch("/api/projects/{pid}/roster/{rid}")
 def patch_roster(pid: str, rid: str, body: RosterEdit):
     return _call(wb(pid).roster_update, rid, body.fields)
-
-
-@app.delete("/api/projects/{pid}/roster/{rid}")
-def delete_roster(pid: str, rid: str):
-    return _call(wb(pid).roster_delete, rid)
 
 
 class RosterBuild(BaseModel):
