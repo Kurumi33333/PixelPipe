@@ -58,3 +58,18 @@ def test_frozen_legs_fail():
 def test_idle_profile_ignores_leg_amplitude():
     v, d = g8_gait([walker(0.0)] * 6, list(range(1, 7)), True, CFG, locomotion=False)
     assert "leg_amp" not in d["fails"], d
+
+
+def test_nanobanana_usage_counts_windows(tmp_path, monkeypatch):
+    import json
+    from datetime import datetime, timedelta, timezone
+    from pixelpipe import nanobanana
+
+    log = tmp_path / "u.jsonl"
+    now = datetime.now(timezone.utc)
+    rows = [{"at": (now - timedelta(hours=1)).isoformat(), "images": 1, "elapsed_s": 100, "tokens": 5},
+            {"at": (now - timedelta(days=2)).isoformat(), "images": 2, "elapsed_s": 200, "tokens": 7}]
+    log.write_text("\n".join(json.dumps(r) for r in rows), encoding="utf-8")
+    monkeypatch.setattr(nanobanana, "USAGE_LOG", log)
+    u = nanobanana.usage()
+    assert u["five_hour"]["images"] == 1 and u["weekly"]["images"] == 3 and u["avg_s"] == 150

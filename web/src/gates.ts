@@ -57,6 +57,11 @@ function explain(key: string, g: GateResult): string {
       }
       return bad.map(k => why[k] ?? k).join('；') || '步态不连贯'
     }
+    case 'G9_pose': {
+      const r = num(g, 'r'), shift = num(g, 'best_shift'), best = num(g, 'best_r')
+      if (shift && best != null && r != null && best - r > 0.2) return `姿势对得上引导，但帧序错位了 ${shift} 格（对齐后 ${best}）`
+      return `腿的动作和引导图对不上（相关 ${r ?? '—'}，至少 0.6）`
+    }
     default:
       return JSON.stringify(g)
   }

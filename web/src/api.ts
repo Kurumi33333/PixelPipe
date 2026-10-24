@@ -170,7 +170,20 @@ export interface Candidate {
   /** manual touch-ups keyed by frame number; null = untouched */
   edits: Edits | null
   reject_reasons: string[] | null
+  /** which image backend drew it */
+  engine?: Engine
   created_at: string
+}
+
+export type Engine = 'codex' | 'nanobanana'
+export const ENGINE_LABEL: Record<Engine, string> = { codex: 'Codex', nanobanana: 'Nano Banana' }
+
+/** What this tool spent through Antigravity (its own quota is server-side and not readable headless). */
+export interface NanoUsage {
+  five_hour: { calls: number; images: number; tokens: number }
+  weekly: { calls: number; images: number; tokens: number }
+  avg_s: number | null
+  available: boolean
 }
 
 export interface Status {
@@ -179,9 +192,10 @@ export interface Status {
   reject_tags: string[]
   /** image source behind the draw button: real Codex, offline simulator, or switched off */
   generation: 'codex' | 'fake' | 'disabled'
+  nanobanana?: NanoUsage
 }
 
-export interface Generation { id: number; spec_id: number; status: string; error: string | null; created_at: string }
+export interface Generation { id: number; spec_id: number; status: string; error: string | null; engine?: Engine; created_at: string }
 
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
   const r = await fetch(url, {
@@ -236,7 +250,7 @@ export const api = {
   spec: (pid: string, sid: number) => req<Spec>('GET', `${P(pid)}/specs/${sid}`),
   createSpec: (pid: string, character_id: string, clip: string, direction: string) =>
     req<Spec>('POST', `${P(pid)}/specs`, { character_id, clip, direction }),
-  draw: (pid: string, sid: number, n: number) => req<{ generations: number[] }>('POST', `${P(pid)}/specs/${sid}/draw`, { n }),
+  draw: (pid: string, sid: number, n: number, engine: Engine = 'codex') => req<{ generations: number[] }>('POST', `${P(pid)}/specs/${sid}/draw`, { n, engine }),
   importRaw: (pid: string, sid: number, path: string) => req<{ candidate: number }>('POST', `${P(pid)}/specs/${sid}/import`, { path }),
   candidates: (pid: string, sid: number) => req<Candidate[]>('GET', `${P(pid)}/specs/${sid}/candidates`),
   generations: (pid: string) => req<Generation[]>('GET', `${P(pid)}/generations`),
@@ -255,5 +269,5 @@ export const DIR_SHORT: Record<string, string> = { s: '正面', n: '背面', e: 
 export const CELL_LABEL: Record<CellStatus, string> = { empty: '未开始', drawing: '抽卡中', review: '待审', rework: '需返工', approved: '已采用' }
 export const GATE_LABEL: Record<string, string> = {
   G1_background: '背景', G2_layout: '布局', G3_grid: '网格', G4_baseline: '脚底',
-  G5_motion: '流畅', G5b_cycle: '左右完整', G6_size: '身高', G7_identity: '同一人', G8_gait: '步态',
+  G5_motion: '流畅', G5b_cycle: '左右完整', G6_size: '身高', G7_identity: '同一人', G8_gait: '步态', G9_pose: '姿势',
 }

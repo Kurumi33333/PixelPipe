@@ -1,0 +1,9 @@
+RES 267 511 pending fail {'G1_background': 'warn', 'G2_layout': 'pass', 'G3_grid': 'warn', 'G4_baseline': 'pass', 'G5_motion': 'warn', 'G5b_cycle': 'pass', 'G6_size': 'fail', 'G7_identity': 'skip', 'G9_pose': 'pass', 'G8_gait': 'warn'}
+RES 267 512 pending fail {'G1_background': 'pass', 'G2_layout': 'pass', 'G3_grid': 'warn', 'G4_baseline': 'pass', 'G5_motion': 'warn', 'G5b_cycle': 'warn', 'G6_size': 'fail', 'G7_identity': 'skip', 'G9_pose': 'pass', 'G8_gait': 'pass'}
+RES 267 513 pending fail {'G1_background': 'warn', 'G2_layout': 'pass', 'G3_grid': 'pass', 'G4_baseline': 'pass', 'G5_motion': 'warn', 'G5b_cycle': 'warn', 'G6_size': 'fail', 'G7_identity': 'skip', 'G9_pose': 'warn', 'G8_gait': 'warn'}
+RES 269 514 pending fail {'G1_background': 'warn', 'G2_layout': 'pass', 'G3_grid': 'pass', 'G4_baseline': 'pass', 'G5_motion': 'warn', 'G5b_cycle': 'skip', 'G6_size': 'fail', 'G7_identity': 'skip', 'G9_pose': 'pass', 'G8_gait': 'warn'}
+RES 269 515 pending fail {'G1_background': 'pass', 'G2_layout': 'pass', 'G3_grid': 'pass', 'G4_baseline': 'pass', 'G5_motion': 'warn', 'G5b_cycle': 'skip', 'G6_size': 'fail', 'G7_identity': 'skip', 'G9_pose': 'pass', 'G8_gait': 'warn'}
+RES 269 516 error None {}
+RES 269 517 pending fail {'G1_background': 'pass', 'G2_layout': 'pass', 'G3_grid': 'pass', 'G4_baseline': 'pass', 'G5_motion': 'warn', 'G5b_cycle': 'skip', 'G6_size': 'fail', 'G7_identity': 'skip', 'G9_pose': 'fail', 'G8_gait': 'fail'}
+RES 269 518 pending None {}
+done

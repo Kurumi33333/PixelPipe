@@ -1,7 +1,7 @@
 // Server state via TanStack Query. Query keys are always scoped by project id.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from '@/components/ui/toast'
-import { api, type AnimationPayload, type Candidate, type RosterEntry } from './api'
+import { api, ENGINE_LABEL, type AnimationPayload, type Candidate, type Engine, type RosterEntry } from './api'
 import { setUndo } from './undo'
 
 export const qk = {
@@ -174,8 +174,8 @@ export function useSpecMutations(pid: string, sid: number) {
     qc.setQueryData<Candidate[]>(qk.candidates(pid, sid), old => old?.map(c => (c.id === cid ? fn(c) : c)))
 
   const draw = useMutation({
-    mutationFn: (n: number) => api.draw(pid, sid, n),
-    onSuccess: r => { refresh(); toast.add({ title: `已加入队列：${r.generations.length} 张`, description: '每张约 1 分钟，完成后会出现在候选墙上', type: 'success' }) },
+    mutationFn: ({ n, engine }: { n: number; engine: Engine }) => api.draw(pid, sid, n, engine),
+    onSuccess: (r, v) => { refresh(); toast.add({ title: `已加入队列：${r.generations.length} 张（${ENGINE_LABEL[v.engine]}）`, description: v.engine === 'nanobanana' ? '每张约 2–3 分钟，完成后会出现在候选墙上' : '每张约 1 分钟，完成后会出现在候选墙上', type: 'success' }) },
     onError,
   })
   const importRaw = useMutation({ mutationFn: (path: string) => api.importRaw(pid, sid, path), onSuccess: refresh, onError })

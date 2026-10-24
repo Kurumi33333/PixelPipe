@@ -5,8 +5,8 @@
   $CODEX_HOME/generated_images/<thread_id>/ are copied into the run folder
 - 5h / weekly quota snapshots before and after (§5.2)
 
-Swap this module to use another image backend; the rest of the pipeline only needs
-`generate(prompt, images, run_dir, timeout) -> dict(meta with 'images')`.
+Other backends plug in through `engine` (nanobanana.py: Nano Banana via the Antigravity CLI); the rest of the pipeline only
+needs `generate(prompt, images, run_dir, timeout, workdir, engine) -> dict(meta with 'images')`.
 """
 from __future__ import annotations
 
@@ -50,7 +50,15 @@ def _kill_tree(pid: int) -> None:
         os.kill(pid, 9)
 
 
-def generate(prompt: str, images: list[Path], run_dir: Path, timeout: int, workdir: Path) -> dict:
+ENGINES = ("codex", "nanobanana")
+
+
+def generate(prompt: str, images: list[Path], run_dir: Path, timeout: int, workdir: Path, engine: str = "codex") -> dict:
+    if engine == "nanobanana":
+        from . import nanobanana
+        return nanobanana.generate(prompt, images, run_dir, timeout, workdir)
+    if engine != "codex":
+        raise ValueError(f"unknown engine {engine}")
     if os.environ.get("PIXELPIPE_DISABLE_GENERATION"):
         # Safety net for tests / e2e: never spend real quota unless generation is stubbed.
         raise RuntimeError("real image generation is disabled (PIXELPIPE_DISABLE_GENERATION)")
@@ -98,6 +106,7 @@ def generate(prompt: str, images: list[Path], run_dir: Path, timeout: int, workd
             out.append(str(dst))
     session = next((CODEX_HOME / "sessions").rglob(f"*{thread_id}*.jsonl"), None) if thread_id else None
     meta = {
+        "engine": "codex",
         "status": status if out or status != "done" else "no_image",
         "returncode": proc.returncode,
         "elapsed_s": round(time.time() - t0, 1),

@@ -81,7 +81,7 @@ def test_review_approve_anchor_and_rework(client):
 def test_fill_queues_open_cells(client, monkeypatch):
     from pixelpipe import generation
 
-    def fake_generate(prompt, images, run_dir, timeout, workdir):
+    def fake_generate(prompt, images, run_dir, timeout, workdir, engine="codex"):
         run_dir.mkdir(parents=True, exist_ok=True)
         shutil.copy(BENCH_RAW, run_dir / "raw_1.png")  # 8 frames: wrong for 4/6-frame creature clips
         return {"status": "done", "images": [str(run_dir / "raw_1.png")], "elapsed_s": 0.0}

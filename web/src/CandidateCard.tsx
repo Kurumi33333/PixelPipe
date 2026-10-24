@@ -39,6 +39,7 @@ export function CandidateCard({ pid, cand, ms, tags, mutations: m, onEdit, selec
         <CardTitle className="flex items-center gap-2">
           {onSelect && <Checkbox checked={selected} onCheckedChange={v => onSelect(v === true)} aria-label={`选择 #${cand.id}`} />}
           #{cand.id}
+          {cand.engine === 'nanobanana' && <Badge variant="outline" className="text-[10px] font-normal" data-testid="engine-badge">Nano Banana</Badge>}
         </CardTitle>
         <CardAction className="flex gap-1">
           {r?.overall && <VerdictBadge v={r.overall}>{VERDICT_TEXT[r.overall]}</VerdictBadge>}

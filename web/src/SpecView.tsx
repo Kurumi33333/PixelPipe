@@ -12,7 +12,8 @@ import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Spinner } from '@/components/ui/spinner'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { DIR_LABEL, type Candidate } from './api'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { DIR_LABEL, ENGINE_LABEL, type Candidate, type Engine } from './api'
 import { CandidateCard } from './CandidateCard'
 import { CompareDialog } from './Compare'
 import { OrderEditor } from './OrderEditor'
@@ -38,6 +39,16 @@ export function SpecView({ pid, sid }: { pid: string; sid: number }) {
     setN(v)
     try { localStorage.setItem('pp.drawN', String(v)) } catch { /* private mode */ }
   }
+  const [engine, setEngine] = useState<Engine>(() => {
+    try { return localStorage.getItem('pp.engine') === 'nanobanana' ? 'nanobanana' : 'codex' } catch { return 'codex' }
+  })
+  const changeEngine = (v: Engine) => {
+    setEngine(v)
+    try { localStorage.setItem('pp.engine', v) } catch { /* private mode */ }
+  }
+  // Wall filter by image backend, for side-by-side comparisons of the two engines.
+  const [show, setShow] = useState<'all' | Engine>('all')
+  const drawNow = () => m.draw.mutate({ n, engine })
   const [path, setPath] = useState('')
   const [hideRejected, setHideRejected] = useState(false)
   const [sel, setSel] = useState<number[]>([])
@@ -53,7 +64,9 @@ export function SpecView({ pid, sid }: { pid: string; sid: number }) {
   const ch = chars.find(c => c.id === spec?.character_id)
   const { data: chDetail } = useCharacter(pid, spec?.character_id ?? '')
   const clipLabel = chDetail?.clip_labels[spec?.clip ?? ''] ?? spec?.clip
-  const list = (cands ?? []).filter(c => !hideRejected || c.status !== 'rejected')
+  const engineOf = (c: Candidate): Engine => c.engine ?? 'codex'
+  const count = (e: Engine) => (cands ?? []).filter(c => engineOf(c) === e).length
+  const list = (cands ?? []).filter(c => (!hideRejected || c.status !== 'rejected') && (show === 'all' || engineOf(c) === show))
   const sorted = [...list].sort((a, b) => rank(a) - rank(b) || b.id - a.id)
   const toggle = (id: number, on: boolean) => setSel(s => (on ? [...s, id] : s.filter(x => x !== id)))
   const picked = sorted.filter(c => sel.includes(c.id))
@@ -99,16 +112,25 @@ export function SpecView({ pid, sid }: { pid: string; sid: number }) {
           <TabsTrigger value="prompt">Prompt</TabsTrigger>
         </TabsList>
         <TabsContent value="draw">
-          <div className="flex items-end gap-2">
+          <div className="flex flex-wrap items-end gap-2">
+            <Field className="w-auto">
+              <FieldLabel>生图引擎</FieldLabel>
+              <ToggleGroup variant="outline" size="sm" value={[engine]} onValueChange={v => v[0] && changeEngine(v[0] as Engine)} aria-label="生图引擎" data-testid="engine-pick">
+                <ToggleGroupItem value="codex">Codex</ToggleGroupItem>
+                <ToggleGroupItem value="nanobanana" disabled={status?.nanobanana?.available === false}>Nano Banana</ToggleGroupItem>
+              </ToggleGroup>
+            </Field>
             <Field className="w-24">
               <FieldLabel htmlFor="draw-n">抽几张</FieldLabel>
               <Input id="draw-n" type="number" min={1} max={16} value={n} onChange={e => changeN(Math.max(1, Math.min(16, +e.target.value || 1)))}
-                onKeyDown={e => { if (e.key === 'Enter' && !m.draw.isPending) m.draw.mutate(n) }} />
+                onKeyDown={e => { if (e.key === 'Enter' && !m.draw.isPending) drawNow() }} />
             </Field>
-            <Button onClick={() => m.draw.mutate(n)} disabled={m.draw.isPending}>
+            <Button onClick={drawNow} disabled={m.draw.isPending}>
               {m.draw.isPending ? <Spinner data-icon="inline-start" /> : <DicesIcon data-icon="inline-start" />}抽卡（消耗额度）
             </Button>
-            <span className="pb-2 text-xs text-muted-foreground">每张约 1 分钟，所有项目共用一个队列</span>
+            <span className="pb-2 text-xs text-muted-foreground">
+              {engine === 'nanobanana' ? '每张约 2–3 分钟，用 Antigravity 订阅额度' : '每张约 1 分钟，用 Codex 额度'}，所有项目共用一个队列
+            </span>
           </div>
         </TabsContent>
         <TabsContent value="import">
@@ -128,9 +150,15 @@ export function SpecView({ pid, sid }: { pid: string; sid: number }) {
         </TabsContent>
       </Tabs>
 
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-4">
+        <ToggleGroup variant="outline" size="sm" value={[show]} onValueChange={v => v[0] && setShow(v[0] as 'all' | Engine)} aria-label="按引擎筛选" data-testid="engine-filter">
+          <ToggleGroupItem value="all">全部 {cands?.length ?? 0}</ToggleGroupItem>
+          {(['codex', 'nanobanana'] as Engine[]).map(e => <ToggleGroupItem key={e} value={e}>{ENGINE_LABEL[e]} {count(e)}</ToggleGroupItem>)}
+        </ToggleGroup>
+        <div className="flex items-center gap-2">
         <Checkbox id="hide-rejected" checked={hideRejected} onCheckedChange={v => setHideRejected(v === true)} />
         <Label htmlFor="hide-rejected" className="text-xs text-muted-foreground">隐藏已淘汰</Label>
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-2 text-sm" data-testid="batch-bar">
@@ -162,7 +190,7 @@ export function SpecView({ pid, sid }: { pid: string; sid: number }) {
           {pending.map(g => (
             <motion.div key={`g${g.id}`} layout initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.96 }}>
               <Skeleton className="grid h-[420px] w-[260px] place-items-center text-xs text-muted-foreground">
-                <span className="flex items-center gap-2"><Spinner />生成 #{g.id} · {g.status === 'running' ? '进行中' : '排队中'}</span>
+                <span className="flex items-center gap-2"><Spinner />生成 #{g.id} · {ENGINE_LABEL[g.engine ?? 'codex']} · {g.status === 'running' ? '进行中' : '排队中'}</span>
               </Skeleton>
             </motion.div>
           ))}
