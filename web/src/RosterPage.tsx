@@ -15,6 +15,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
 import { api, CATEGORY_LABEL, type AssetCategory, type RosterEntry, type RosterProposal } from './api'
+import { ArtSpecPanel } from './ArtSpecPanel'
 import { KIND, ProposalDialog, STATUS } from './ProposalDialog'
 import { useCharacterMutations, useProjectMutations, useRoster, useRosterCatalog, useRosterMutations, useRosterOrphans, useRosterProposals, useTemplates } from './queries'
 
@@ -95,6 +96,7 @@ export function RosterPage({ pid }: { pid: string }) {
           </CardAction>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
+          <ArtSpecPanel pid={pid} />
           <ol className="grid gap-2 sm:grid-cols-3" aria-label="流程">
             <Step n={1} title="分析世界观" done={roster.some(e => e.category)} hint="Agent 通读世界观文档，补齐各类资产并标注类别、种族">
               <Button size="sm" onClick={() => plan('analyze')} disabled={planning}>

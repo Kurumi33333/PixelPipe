@@ -1,7 +1,6 @@
 import { Link } from '@tanstack/react-router'
-import { ChevronDownIcon, InboxIcon } from 'lucide-react'
+import { InboxIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import { useShelves } from '@/components/nav-characters'
@@ -9,7 +8,7 @@ import { api, CATEGORY_LABEL, type AssetCategory, type CharacterSummary } from '
 import { ClearLibraryCard } from './ClearLibraryCard'
 import { useCharacters, useProject } from './queries'
 
-/** Project landing page: every character as a card (thumbnail, progress, to review), then the art spec (export has its own page). */
+/** Project landing page: every character as a card (thumbnail, progress, to review), (the art spec lives on the roster page, export has its own page). */
 export function Overview({ pid }: { pid: string }) {
   const { data: cfg } = useProject(pid)
   const { data: chars } = useCharacters(pid)
@@ -36,7 +35,6 @@ export function Overview({ pid }: { pid: string }) {
       </div>
 
       <CharacterGrid pid={pid} chars={chars} />
-      <SpecCard pid={pid} />
       <ClearLibraryCard pid={pid} />
     </div>
   )
@@ -96,40 +94,5 @@ function CharacterCard({ pid, c }: { pid: string; c: CharacterSummary }) {
         </div>
       </Link>
     </li>
-  )
-}
-
-// --- art spec (collapsed) ------------------------------------------------------------------------
-function SpecCard({ pid }: { pid: string }) {
-  const { data: cfg } = useProject(pid)
-  if (!cfg) return null
-  const rows: [string, string][] = [
-    ['风格词', cfg.art.style_tags],
-    ['格子 / PPU', `${cfg.art.tile_px}px / ${cfg.art.ppu}`],
-    ['调色板', `${cfg.art.palette_colors} 色`],
-    ['背景色 / 默认布局', `${cfg.generation.chroma_key} / ${cfg.generation.sheet_layout.join('×')}`],
-    ...Object.entries(cfg.classes).map(([k, c]): [string, string] => [
-      k,
-      [c.cell && `帧格 ${c.cell.join('×')}`, c.native_height_px && `身高 ${c.native_height_px.join('–')}px`, c.pivot].filter(Boolean).join(' · '),
-    ]),
-  ]
-  return (
-    <Collapsible className="max-w-3xl rounded-lg border">
-      <CollapsibleTrigger className="group flex w-full items-center gap-2 px-4 py-3 text-left text-sm font-medium hover:bg-accent/50">
-        <ChevronDownIcon className="size-4 -rotate-90 text-muted-foreground transition-transform group-data-[panel-open]:rotate-0" />
-        美术规格
-        <span className="text-xs font-normal text-muted-foreground">来自 projects/{pid}/project.json</span>
-      </CollapsibleTrigger>
-      <CollapsibleContent>
-        <dl className="grid grid-cols-[10rem_1fr] gap-x-4 gap-y-1.5 px-4 pb-4 text-xs">
-          {rows.map(([k, v]) => (
-            <div key={k} className="contents">
-              <dt className="text-muted-foreground">{k}</dt>
-              <dd>{v || '—'}</dd>
-            </div>
-          ))}
-        </dl>
-      </CollapsibleContent>
-    </Collapsible>
   )
 }
