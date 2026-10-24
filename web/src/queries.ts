@@ -85,9 +85,12 @@ export function useCharacterMutations(pid: string, cid: string) {
 }
 
 export const useWorld = (pid: string) => useQuery({ queryKey: ['project', pid, 'world'], queryFn: () => api.world(pid) })
-/** The asset roster; polled while the Agent is splitting is not needed (the import call blocks). */
+/** The asset roster; polled while design sheets are being drawn. */
 export const useRoster = (pid: string) => useQuery({ queryKey: ['project', pid, 'roster'], queryFn: () => api.roster(pid),
   refetchInterval: q => (q.state.data?.some(e => e.sheets.some(s => s.status === 'queued' || s.status === 'running')) ? 3000 : false) })
+
+export const useRosterProposals = (pid: string) => useQuery({ queryKey: ['project', pid, 'roster-proposals'], queryFn: () => api.rosterProposals(pid) })
+export const useRosterCatalog = (pid: string, on: boolean) => useQuery({ queryKey: ['project', pid, 'roster-catalog'], queryFn: () => api.rosterCatalog(pid), enabled: on })
 
 export function useWorldMutations(pid: string) {
   const qc = useQueryClient()
@@ -107,9 +110,11 @@ export function useRosterMutations(pid: string) {
     qc.invalidateQueries({ queryKey: qk.characters(pid) })
   }
   return {
-    importDoc: useMutation({ mutationFn: (text: string) => api.importRoster(pid, text), onSuccess: setRoster, onError }),
+    plan: useMutation({ mutationFn: (v: { mode: 'analyze' | 'add' | 'remove'; request?: string; ids?: string[] }) => api.planRoster(pid, v.mode, v.request, v.ids),
+      onSuccess: () => qc.invalidateQueries({ queryKey: ['project', pid, 'roster-proposals'] }), onError }),
+    decide: useMutation({ mutationFn: (v: { id: number; action: 'apply' | 'reject' | 'rollback' }) => api.decideProposal(pid, v.id, v.action),
+      onSuccess: () => { refresh(); for (const k of ['roster-proposals', 'roster-catalog', 'world']) qc.invalidateQueries({ queryKey: ['project', pid, k] }) }, onError }),
     patch: useMutation({ mutationFn: (v: { id: string; fields: Parameters<typeof api.patchRoster>[2] }) => api.patchRoster(pid, v.id, v.fields), onSuccess: setRoster, onError }),
-    remove: useMutation({ mutationFn: (id: string) => api.deleteRoster(pid, id), onSuccess: setRoster, onError }),
     build: useMutation({ mutationFn: (v: { ids: string[]; confirm: boolean }) => api.buildRoster(pid, v.ids, v.confirm), onSuccess: refresh, onError }),
     sheets: useMutation({ mutationFn: (n: number) => api.rosterSheets(pid, n), onSuccess: refresh, onError }),
   }

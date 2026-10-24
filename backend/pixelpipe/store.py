@@ -67,6 +67,17 @@ CREATE TABLE IF NOT EXISTS roster (             -- asset roster (handbook §25):
     character_id TEXT,                     -- set once the entry is built into a character
     created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS roster_proposals (   -- agent-planned roster changes, written only after the user approves the diff
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL,                    -- analyze / add / remove
+    request TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL,                  -- pending / applied / rejected / rolled_back
+    summary TEXT NOT NULL DEFAULT '',
+    changes TEXT,                          -- JSON: add / remove / update / world_before / world_after / base, plus `applied` once written
+    backup_path TEXT,
+    created_at TEXT NOT NULL,
+    decided_at TEXT
+);
 CREATE TABLE IF NOT EXISTS assets (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     candidate_id INTEGER NOT NULL REFERENCES candidates(id),
@@ -76,7 +87,7 @@ CREATE TABLE IF NOT EXISTS assets (
 );
 """
 
-JSON_COLS = {"bible", "spec", "meta", "report", "reject_reasons", "play_order", "play_ms", "edits"}
+JSON_COLS = {"bible", "spec", "meta", "report", "reject_reasons", "play_order", "play_ms", "edits", "changes"}
 
 # Columns added after the first release: (table, column, declaration). Applied on open.
 MIGRATIONS = [
@@ -87,6 +98,8 @@ MIGRATIONS = [
     ("specs", "from_template", "INTEGER NOT NULL DEFAULT 0"),
     ("candidates", "play_ms", "TEXT"),   # JSON: per-frame ms aligned with play_order, null = clip default
     ("candidates", "edits", "TEXT"),     # JSON: {frame: {flip, dx, dy, erase}} manual touch-ups
+    ("roster", "category", "TEXT"),   # library shelf (character / creature / building ...)
+    ("roster", "race", "TEXT"),       # race / species / faction
     ("generations", "engine", "TEXT NOT NULL DEFAULT 'codex'"),   # codex / nanobanana (which image backend drew it)
 ]
 
