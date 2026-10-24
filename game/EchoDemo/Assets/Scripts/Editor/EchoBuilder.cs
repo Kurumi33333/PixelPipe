@@ -300,7 +300,7 @@ namespace EchoDemo.Editor
             // characters
             var chars = new GameObject("Characters").transform;
             Transform player = null;
-            foreach (var (id, x, z, isPlayer) in new[] { ("human_adventurer", 0f, -4f, true), ("human_mage", -3f, -1f, false), ("human_knight", 3.2f, -1.5f, false), ("beastfolk_cat", -7f, -7.5f, false), ("beastfolk_fox", 7.5f, -7f, false), ("oni_warrior", 21.5f, -9f, false), ("oni_sorceress", 24.5f, -9.5f, false), ("demon_king", 27.5f, -8f, false), ("villager_baker", -20f, 9.6f, false), ("villager_farmer", -12f, -12.4f, false), ("villager_child", -8f, 1f, false) })
+            foreach (var (id, x, z, isPlayer) in new[] { ("human_adventurer", 0f, -4f, true), ("human_mage", -3f, -1f, false), ("human_knight", 3.2f, -1.5f, false), ("beastfolk_cat", -7f, -7.5f, false), ("beastfolk_fox", 7.5f, -7f, false), ("oni_warrior", 21.5f, -9f, false), ("oni_sorceress", 24.5f, -9.5f, false), ("demon_king", 27.5f, -8f, false), ("villager_baker", -20f, 9.6f, false), ("villager_farmer", -12f, -12.4f, false), ("villager_child", -8f, 1f, false), ("villager_smith", 9f, -3f, false), ("villager_gran", -5f, -6.5f, false) })
             {
                 var g = AddCharacter(chars, id, x, z, isPlayer, spriteMat, shadowSprite);
                 if (g && isPlayer) player = g.transform;
@@ -324,7 +324,7 @@ namespace EchoDemo.Editor
         {
             foreach (var (npc, id, title) in new[] { ("human_mage", "mage", "见习法师"), ("human_knight", "knight", "骑士"), ("beastfolk_cat", "cat", "猫耳族少女"), ("beastfolk_fox", "fox", "狐耳族少女"),
                 ("oni_warrior", "oni_warrior", "鬼人族战士"), ("oni_sorceress", "oni_sorceress", "鬼人族术士"), ("demon_king", "demon_king", "魔王"),
-                ("villager_baker", "baker", "莉娜"), ("villager_farmer", "farmer", "霍克"), ("villager_child", "child", "小豆") })
+                ("villager_baker", "baker", "莉娜"), ("villager_farmer", "farmer", "霍克"), ("villager_child", "child", "小豆"), ("villager_smith", "smith", "布兰"), ("villager_gran", "gran", "艾玛奶奶") })
             {
                 var t = chars.Find(npc); if (!t) continue;
                 var it = t.gameObject.AddComponent<EchoInteractable>(); it.id = id; it.title = title; it.promptHeight = 3.1f;
@@ -353,7 +353,8 @@ namespace EchoDemo.Editor
             // layer 8 = what the minimap camera sees: terrain, houses, castle, landmarks; not the sky layers or village life
             var town = GameObject.Find("Town3D");
             if (town) SetLayer(town.transform, 8, "Backdrop3D", "Clouds", "Atmosphere", "VillageLife");
-            if (player) player.gameObject.AddComponent<EchoDust>().mat = AssetDatabase.LoadAssetAtPath<Material>($"{Root}/MoteMat.mat");
+            if (player) { var dm = new Material(Shader.Find("Sprites/Default")); dm.mainTexture = AssetDatabase.LoadAssetAtPath<Texture2D>($"{Root}/glow.png"); AssetDatabase.CreateAsset(dm, $"{Root}/DustMat.mat");
+              player.gameObject.AddComponent<EchoDust>().mat = dm; }
             var hud = new GameObject("Hud").AddComponent<EchoHud>();
             hud.player = player; hud.timeOfDay = Object.FindFirstObjectByType<EchoTimeOfDay>();
             var psr = player ? player.GetComponentInChildren<SpriteRenderer>() : null; if (psr) hud.portrait = psr.sprite;
@@ -472,9 +473,11 @@ namespace EchoDemo.Editor
             // villagers: the baker along the village terrace, the farmer down on the canal towpath, the child round the fountain
             ["villager_baker"] = new[] { new Vector2(-20, 9.6f), new Vector2(-12, 9.4f), new Vector2(-20, 9.6f), new Vector2(-30, 9.8f) },
             ["villager_farmer"] = new[] { new Vector2(-12, -12.4f), new Vector2(-22, -12.3f), new Vector2(-12, -12.4f), new Vector2(-4, -13.6f) },
+            ["villager_smith"] = new[] { new Vector2(9, -3), new Vector2(12, -6.5f), new Vector2(7, -6.5f), new Vector2(9, -3) },
+            ["villager_gran"] = new[] { new Vector2(-5, -6.5f), new Vector2(1, -6.7f), new Vector2(-5, -6.5f), new Vector2(-12, -6.8f) },
             ["villager_child"] = new[] { new Vector2(-8, 1), new Vector2(-6, -3), new Vector2(-11, -4), new Vector2(-12, 0) },
         };
-        static readonly System.Collections.Generic.Dictionary<string, float> Targets = new() { ["human_adventurer"] = 2.3f, ["human_mage"] = 2.3f, ["human_knight"] = 2.5f, ["beastfolk_cat"] = 2.1f, ["beastfolk_fox"] = 2.1f, ["oni_warrior"] = 2.7f, ["oni_sorceress"] = 2.4f, ["demon_king"] = 3.4f, ["villager_baker"] = 2.3f, ["villager_farmer"] = 2.25f, ["villager_child"] = 1.75f,["tai_rong_tuan"] = 1.0f, ["village_chicken"] = 0.75f, ["ling_wei_tu"] = 1.1f, ["yan_ke_gui"] = 1.2f, ["qing_jiao_lu"] = 2.3f, ["xing_hen_hu"] = 1.8f, ["zhi_yi_e"] = 1.0f, ["fu_hai_ling"] = 1.0f, ["jing_ming_niao"] = 1.2f };
+        static readonly System.Collections.Generic.Dictionary<string, float> Targets = new() { ["human_adventurer"] = 2.3f, ["human_mage"] = 2.3f, ["human_knight"] = 2.5f, ["beastfolk_cat"] = 2.1f, ["beastfolk_fox"] = 2.1f, ["oni_warrior"] = 2.7f, ["oni_sorceress"] = 2.4f, ["demon_king"] = 3.4f, ["villager_baker"] = 2.3f, ["villager_farmer"] = 2.25f, ["villager_child"] = 1.75f, ["villager_smith"] = 2.45f, ["villager_gran"] = 2.0f,["tai_rong_tuan"] = 1.0f, ["village_chicken"] = 0.75f, ["ling_wei_tu"] = 1.1f, ["yan_ke_gui"] = 1.2f, ["qing_jiao_lu"] = 2.3f, ["xing_hen_hu"] = 1.8f, ["zhi_yi_e"] = 1.0f, ["fu_hai_ling"] = 1.0f, ["jing_ming_niao"] = 1.2f };
 
         static void AddParticles()
         {

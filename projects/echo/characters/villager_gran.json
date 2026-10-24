@@ -1,0 +1,20 @@
+{
+  "id": "villager_gran",
+  "name": "老奶奶",
+  "template": "main_character",
+  "asset_class": "humanoid_adult",
+  "animation_set": "humanoid_main",
+  "idea": "a kindly grandmother",
+  "description": "a small kindly grandmother with white hair in a low bun, round glasses, a lavender shawl over a plain grey dress, a woven basket hanging on her arm and sturdy brown shoes",
+  "key_features": [
+    "white hair bun",
+    "round glasses",
+    "lavender shawl"
+  ],
+  "forbidden": [
+    "weapons",
+    "armor",
+    "hat"
+  ],
+  "proportions": "About four heads tall, with a slightly oversized head, compact torso, short limbs, small hands and feet (same chibi build as the other townsfolk)."
+}

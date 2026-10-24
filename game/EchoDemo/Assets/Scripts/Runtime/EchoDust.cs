@@ -5,12 +5,15 @@ namespace EchoDemo
     /// <summary>Little dust puffs kicked up at the player's feet while running. Uses the soft mote material, tinted earth-brown.</summary>
     public class EchoDust : MonoBehaviour
     {
-        public Material mat; ParticleSystem ps; EchoPlayer pl;
+        public Material mat; public int Count => ps ? ps.particleCount : -1; ParticleSystem ps; EchoPlayer pl;
 
         void Start()
         {
             pl = GetComponent<EchoPlayer>();
-            var o = new GameObject("dust"); o.transform.SetParent(transform, false); o.transform.localPosition = new Vector3(0, 0.08f, 0);
+            var tex = new Texture2D(32, 32, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+            for (int y = 0; y < 32; y++) for (int x = 0; x < 32; x++) { float d = Vector2.Distance(new Vector2(x, y), new Vector2(15.5f, 15.5f)) / 15.5f; tex.SetPixel(x, y, new Color(1, 1, 1, Mathf.Clamp01(1 - d) * Mathf.Clamp01(1 - d) * 1.6f)); }
+            tex.Apply(); mat = new Material(mat) { mainTexture = tex };
+            var o = new GameObject("dust"); o.transform.SetParent(transform, false); o.transform.localPosition = new Vector3(0, 0.3f, 0);
             ps = o.AddComponent<ParticleSystem>(); ps.Stop();
             var m = ps.main; m.loop = true; m.startLifetime = new ParticleSystem.MinMaxCurve(0.35f, 0.65f); m.startSpeed = 0.5f; m.startSize = new ParticleSystem.MinMaxCurve(0.45f, 0.75f);
             m.startColor = new Color(0.7f, 0.55f, 0.38f, 0.85f); m.simulationSpace = ParticleSystemSimulationSpace.World; m.gravityModifier = -0.15f; m.maxParticles = 60;

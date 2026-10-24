@@ -45,7 +45,7 @@ namespace EchoDemo
             // running: dust at the heels
             { var rp = new Vector3(-3, 0, -3); rp.y = EchoTerrain.Height(rp.x, rp.z); player.transform.position = rp; cam.follow = 100; player.autoRun = true; player.autoWalk = true;
               yield return new WaitForSeconds(1.4f); yield return new WaitForEndOfFrame();
-              ScreenCapture.CaptureScreenshot(Path.Combine(dir, "run_0.png")); player.autoRun = false; }
+              Debug.Log($"[Shots] dust particles {player.GetComponent<EchoDust>()?.Count} running {player.Running}"); ScreenCapture.CaptureScreenshot(Path.Combine(dir, "run_0.png")); player.autoRun = false; }
             // dialogue: stand next to the baker and talk; then the altar (inspect prompt) with quest progress
             var baker = EchoInteractable.Find("baker");
             if (baker)
@@ -78,6 +78,14 @@ namespace EchoDemo
                     ScreenCapture.CaptureScreenshot(Path.Combine(dir, "altar_0.png"));
                 }
                 player.autoWalk = true;
+            }
+            // the second batch of townsfolk
+            foreach (var who in new[] { "smith", "gran" })
+            {
+                var npc = EchoInteractable.Find(who); if (!npc) continue;
+                player.autoWalk = false; Debug.Log($"[Shots] {who} at {npc.transform.position}"); cam.zoom = 0.7f; var np = npc.transform.position + new Vector3(0.9f, 0, -2.6f); np.y = EchoTerrain.Height(np.x, np.z); player.transform.position = np; cam.follow = 100;
+                yield return new WaitForSeconds(1.0f); yield return new WaitForEndOfFrame();
+                ScreenCapture.CaptureScreenshot(Path.Combine(dir, $"npc_{who}.png")); cam.zoom = 1f;
             }
             // vista: a lower camera pitch from the west terrace, so the far layers (ridges, clouds) are in frame
             if (EchoTerrain.Active)
