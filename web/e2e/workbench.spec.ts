@@ -359,11 +359,15 @@ test('world + roster: write the world → paste a setting document → entries p
   await page.getByRole('button', { name: '让 Agent 起草追加方案' }).click()
   const dialog = page.getByTestId('proposal-dialog')
   await expect(dialog.getByText('待审核')).toBeVisible()
-  // the change is written into the world document itself (the biggest one carries the catalogue), shown per file
+  // left the roster changes, right the world document they rewrite (the biggest one carries the catalogue)
+  await expect(dialog.getByTestId('stat-add')).toContainText('2')
   const file = dialog.getByTestId('proposal-diff-file')
   await expect(file).toHaveCount(1)
-  await expect(file.locator('header')).toContainText('long.txt')
-  await expect(file.getByText('+阿澈：戴护目镜的年轻机械师')).toBeVisible()
+  await expect(file).toContainText('long.txt')
+  await expect(file.locator('tr[data-sign=add]', { hasText: '阿澈：戴护目镜的年轻机械师' })).toBeVisible()
+  // picking an asset finds it in the diff
+  await dialog.getByTestId('proposal-item').filter({ hasText: '小团子' }).getByRole('button').click()
+  await expect(dialog.getByTestId('diff-focus')).toContainText('1 / 2 处')
   // earlier tests reserved their own assets here; look only at this test's two
   const entries = page.getByTestId('roster-entry').filter({
     has: page.getByRole('checkbox', { name: /^选择 (阿澈|小团子)$/ }).or(page.getByRole('link', { name: /^(阿澈|小团子)$/ })),
@@ -380,7 +384,7 @@ test('world + roster: write the world → paste a setting document → entries p
 
   // deleting also goes through the Agent: the proposal can be rolled back from the history
   await entries.nth(1).getByRole('button', { name: /^删除/ }).click()
-  await expect(dialog.getByText('删除 1')).toBeVisible()
+  await expect(dialog.getByTestId('stat-remove')).toContainText('1')
   await dialog.getByRole('button', { name: '采用并落库' }).click()
   await dialog.getByRole('button', { name: '关闭' }).click()
   await expect(entries).toHaveCount(1)

@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { BookOpenTextIcon, CheckIcon, ChevronDownIcon, DicesIcon, FileDiffIcon, HistoryIcon, ImagesIcon, LinkIcon, PlusIcon, RefreshCwIcon, ScanSearchIcon, Trash2Icon, Undo2Icon, XIcon } from 'lucide-react'
+import { BookOpenTextIcon, CheckIcon, ChevronDownIcon, DicesIcon, HistoryIcon, ImagesIcon, LinkIcon, PlusIcon, RefreshCwIcon, ScanSearchIcon, Trash2Icon, Undo2Icon, XIcon } from 'lucide-react'
 import { useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -9,12 +9,13 @@ import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/ui/spinner'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
 import { api, CATEGORY_LABEL, type AssetCategory, type RosterEntry, type RosterProposal } from './api'
+import { KIND, ProposalDialog, STATUS } from './ProposalDialog'
 import { useCharacterMutations, useProjectMutations, useRoster, useRosterCatalog, useRosterMutations, useRosterOrphans, useRosterProposals, useTemplates } from './queries'
 
 const STAGE: Record<RosterEntry['stage'], { label: string; cls?: string }> = {
@@ -32,13 +33,9 @@ const FILTERS: [Filter, string][] = [['all', '全部'], ['new', '未建'], ['rev
 const inFilter = (e: RosterEntry, f: Filter) =>
   f === 'all' || (f === 'new' ? e.stage === 'new' : f === 'designed' ? e.stage === 'designed' : e.stage !== 'new' && e.stage !== 'designed')
 
-const KIND: Record<RosterProposal['kind'], string> = { analyze: '分析世界观', add: '追加', remove: '删除', adopt: '收编已有资产' }
 /** Category tabs, in the sidebar's shelf order; entries the Agent has not classified yet get their own tab instead of a guess. */
 type CatTab = AssetCategory | 'none' | 'all'
 const catOf = (e: RosterEntry): CatTab => e.category ?? 'none'
-const STATUS: Record<RosterProposal['status'], { label: string; cls?: string }> = {
-  pending: { label: '待审核' }, applied: { label: '已落库', cls: 'bg-pass/15 text-pass' }, rejected: { label: '已放弃' }, rolled_back: { label: '已回滚' },
-}
 
 /** Design level 3 (handbook §25, §39, §41): the persistent asset roster, and the only way in for a new asset - it is reserved here
  *  first, then built. Every change (analyse the world, add, remove, adopt) is shown as a diff and only written - roster and the
@@ -212,111 +209,6 @@ function Step({ n, title, hint, done, children }: { n: number; title: string; hi
       <p className="flex-1 text-xs text-muted-foreground">{hint}</p>
       <div>{children}</div>
     </li>
-  )
-}
-
-/** The review dialog: what the Agent wants to change, as entry lists plus a unified diff per world document. Nothing is written before "采用". */
-function ProposalDialog({ proposal: p, onClose, m }: { proposal: RosterProposal | null; onClose: () => void; m: ReturnType<typeof useRosterMutations> }) {
-  const busy = m.decide.isPending
-  const decide = async (action: 'apply' | 'reject' | 'rollback') => { await m.decide.mutateAsync({ id: p!.id, action }); if (action !== 'apply') onClose() }
-  return (
-    <Dialog open={!!p} onOpenChange={o => { if (!o) onClose() }}>
-      <DialogContent className="flex max-h-[90vh] max-w-4xl flex-col gap-3 sm:max-w-4xl" data-testid="proposal-dialog">
-        {p && (
-          <>
-            <DialogHeader>
-              <DialogTitle>{KIND[p.kind]}方案 #{p.id} <Badge variant="secondary" className={cn('ml-1 align-middle', STATUS[p.status].cls)}>{STATUS[p.status].label}</Badge></DialogTitle>
-              <DialogDescription>
-                {p.request ? `你的要求：${p.request}` : p.kind === 'adopt' ? '不经 Agent：把已经建成、但设定集里没有的资产补进清单和资产档案，资产本身和进度都不动。' : '由 Agent 根据世界观起草。'}
-              </DialogDescription>
-            </DialogHeader>
-            <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
-              {p.summary && <Alert><AlertDescription className="whitespace-pre-wrap">{p.summary}</AlertDescription></Alert>}
-              {p.stale && <Alert variant="destructive"><AlertDescription>资产清单或世界观在起草之后变过了，这个方案不能再采用，请放弃后重新起草。</AlertDescription></Alert>}
-              {p.link.length > 0 && (
-                <ChangeList title={`关联 ${p.link.length}`} tone="update" empty="">
-                  {p.link.map(l => <li key={l.id}><b>{l.name}</b> <span className="text-xs text-muted-foreground">设定集里的未建条目与同 ID 的已有资产接上</span></li>)}
-                </ChangeList>
-              )}
-              <div className="grid gap-3 md:grid-cols-3">
-                <ChangeList title={`新增 ${p.add.length}`} tone="add" empty="没有新增">
-                  {p.add.map(a => <li key={a.id}><b>{a.name}</b> <span className="text-muted-foreground">{catLabel(a.category)}{a.race && ` · ${a.race}`}{a.character_id && ' · 已建成'}</span><br /><span className="text-xs text-muted-foreground">{a.idea}</span></li>)}
-                </ChangeList>
-                <ChangeList title={`删除 ${p.remove.length}`} tone="remove" empty="没有删除">
-                  {p.remove.map(r => <li key={r.id}><b>{r.name}</b>{r.reason && <><br /><span className="text-xs text-muted-foreground">{r.reason}</span></>}</li>)}
-                </ChangeList>
-                <ChangeList title={`改分类 ${p.update.length}`} tone="update" empty="没有改动">
-                  {p.update.map(u => (
-                    <li key={u.id}><b>{u.name}</b><br /><span className="text-xs text-muted-foreground">
-                      {catLabel(u.was.category)}{u.was.race && ` · ${u.was.race}`} → {catLabel(u.category)}{u.race && ` · ${u.race}`}</span></li>
-                  ))}
-                </ChangeList>
-              </div>
-              {p.warnings.length > 0 && (
-                <Alert className="border-warn/50" data-testid="proposal-warnings">
-                  <AlertDescription>
-                    <ul className="flex list-disc flex-col gap-0.5 pl-4 text-warn">{p.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul>
-                  </AlertDescription>
-                </Alert>
-              )}
-              <DocDiffs diff={p.diff} />
-              {p.status === 'applied' && <p className="text-xs text-muted-foreground">已落库{p.backup && '，落库前的资产清单和被改的世界观文档已备份'}。{p.can_rollback ? '这是最近一次落库，可以回滚。' : '只有最近一次落库、新增条目还没建成角色、且被改的文档之后没被替换时才能回滚。'}</p>}
-            </div>
-            <DialogFooter>
-              {p.status === 'pending' && (
-                <>
-                  <Button variant="outline" onClick={() => decide('reject')} disabled={busy}>放弃</Button>
-                  <Button onClick={() => decide('apply')} disabled={busy || p.stale}>{busy && <Spinner data-icon="inline-start" />}采用并落库</Button>
-                </>
-              )}
-              {p.status === 'applied' && p.can_rollback && (
-                <Button variant="outline" onClick={() => decide('rollback')} disabled={busy}><Undo2Icon data-icon="inline-start" />回滚到落库前</Button>
-              )}
-              {p.status !== 'pending' && <Button onClick={onClose}>关闭</Button>}
-            </DialogFooter>
-          </>
-        )}
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-/** The diff split per document ("--- name（现在）" / "+++ name（采用后）" open each one). */
-function DocDiffs({ diff }: { diff: string[] }) {
-  const files: { name: string; lines: string[] }[] = []
-  for (let i = 0; i < diff.length; i++) {
-    if (diff[i].startsWith('--- ') && diff[i + 1]?.startsWith('+++ ')) { files.push({ name: diff[i].slice(4).replace(/（现在）$/, ''), lines: [] }); i++ }
-    else if (files.length) files[files.length - 1].lines.push(diff[i])
-  }
-  if (!files.length) return <p className="text-xs text-muted-foreground">世界观文档没有变化。</p>
-  return (
-    <div className="flex flex-col gap-2" data-testid="proposal-diff">
-      <h4 className="text-sm font-medium">世界观文档的改动（采用后写入原文件）</h4>
-      {files.map(f => (
-        <section key={f.name} className="overflow-hidden rounded-md border" data-testid="proposal-diff-file">
-          <header className="flex items-center gap-2 border-b bg-muted/50 px-2 py-1 text-xs">
-            <FileDiffIcon className="size-3.5 text-muted-foreground" /><span className="truncate font-medium" title={f.name}>{f.name}</span>
-            <span className="ml-auto shrink-0 tabular-nums"><span className="text-pass">+{f.lines.filter(l => l.startsWith('+')).length}</span> <span className="text-fail">−{f.lines.filter(l => l.startsWith('-')).length}</span></span>
-          </header>
-          <pre className="max-h-80 overflow-auto bg-muted/20 p-2 text-xs leading-5">
-            {f.lines.map((l, i) => (
-              <div key={i} className={cn('whitespace-pre-wrap break-all px-1', l.startsWith('+') && 'bg-pass/15 text-pass', l.startsWith('-') && 'bg-fail/15 text-fail',
-                l.startsWith('@@') && 'text-muted-foreground')}>{l || ' '}</div>
-            ))}
-          </pre>
-        </section>
-      ))}
-    </div>
-  )
-}
-
-function ChangeList({ title, tone, empty, children }: { title: string; tone: 'add' | 'remove' | 'update'; empty: string; children: React.ReactNode[] }) {
-  const cls = { add: 'border-pass/40', remove: 'border-fail/40', update: 'border-primary/40' }[tone]
-  return (
-    <section className={cn('rounded-md border p-2', cls)}>
-      <h4 className="mb-1 text-sm font-medium">{title}</h4>
-      {children.length ? <ul className="flex max-h-56 flex-col gap-1.5 overflow-y-auto text-sm">{children}</ul> : <p className="text-xs text-muted-foreground">{empty}</p>}
-    </section>
   )
 }
 
