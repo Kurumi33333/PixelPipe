@@ -170,7 +170,7 @@ function BibleCard({ pid, ch }: { pid: string; ch: CharacterDetail }) {
           {confirmed ? <Badge variant="secondary" className="bg-pass/15 text-pass">已确认</Badge> : <Badge variant="outline">草稿</Badge>}
         </CardAction>
       </CardHeader>
-      <CardContent className="flex flex-col gap-3 min-h-0 flex-1 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <CardContent className="flex flex-col gap-3 min-h-0 flex-1 overflow-y-auto">
         {b.idea && <p className="truncate rounded-md bg-muted px-2 py-1.5 text-xs text-muted-foreground" title={b.idea}>想法：{b.idea}</p>}
         {ch.roster_source?.source && (
           <details className="rounded-md border px-2 py-1.5 text-xs text-muted-foreground">
@@ -240,7 +240,7 @@ function SheetCard({ pid, ch }: { pid: string; ch: CharacterDetail }) {
         <CardDescription>按设定生成三视图 + 3/4 视角 + 调色板的设定稿，选定一张后，所有动作都以它为参考。</CardDescription>
         <CardAction>{ch.sheet_id ? <Badge variant="secondary" className="bg-pass/15 text-pass">已定稿</Badge> : null}</CardAction>
       </CardHeader>
-      <CardContent className="flex flex-col gap-3 min-h-0 flex-1 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <CardContent className="flex flex-col gap-3 min-h-0 flex-1 overflow-y-auto">
         <div className="flex items-end gap-2">
           <Field className="w-24">
             <FieldLabel htmlFor="sheet-n">抽几张</FieldLabel>
@@ -289,7 +289,7 @@ function FillCard({ pid, ch }: { pid: string; ch: CharacterDetail }) {
         <CardTitle>一键填满</CardTitle>
         <CardDescription>Agent 按模板逐格抽卡，Gate 自动筛掉不合格的，结果进入审核收件箱。已采用、待审或生成中的格子会跳过。</CardDescription>
       </CardHeader>
-      <CardContent className="flex flex-col gap-3 min-h-0 flex-1 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <CardContent className="flex flex-col gap-3 min-h-0 flex-1 overflow-y-auto">
         {complete && <p className="flex items-center gap-1.5 text-sm text-pass"><CheckIcon className="size-4" />所有格子都已采用，可以导出。</p>}
         {!complete && open === 0 && <p className="text-sm text-muted-foreground">没有需要抽卡的格子：剩下的在待审或生成中。</p>}
         {open > 0 && <>
