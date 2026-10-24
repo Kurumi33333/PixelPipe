@@ -41,6 +41,29 @@ async function dragToEnd(page: Page, from: Locator, dialog: Locator) {
 const orderOf = (page: Page) =>
   page.getByTestId('order-slot').evaluateAll(els => els.map(e => (e as HTMLElement).dataset.frame).join(','))
 
+/** Assets only come out of the roster: reserve one there (fake Agent reads `名称（id/category）：idea`), approve, then build it as a draft. */
+async function fromRoster(page: Page, line: string, name: string, template: string) {
+  await page.goto('/p/e2e/roster')
+  await page.getByRole('button', { name: '追加资产' }).click()
+  await page.getByRole('textbox', { name: '追加什么' }).fill(line)
+  await page.getByRole('button', { name: '让 Agent 起草追加方案' }).click()
+  const dialog = page.getByTestId('proposal-dialog')
+  await dialog.getByRole('button', { name: '采用并落库' }).click()
+  await expect(dialog.getByText('已落库', { exact: true })).toBeVisible()
+  await dialog.getByRole('button', { name: '关闭' }).click()
+  const pick = page.getByRole('checkbox', { name: `选择 ${name}` })
+  const entry = page.getByTestId('roster-entry').filter({ has: pick })
+  await entry.getByLabel('资产模板').selectOption({ label: template })
+  await expect(entry.getByLabel('资产模板')).toHaveValue(/.+/)
+  await page.getByRole('checkbox', { name: '直接确认设定' }).or(page.getByText('直接确认设定')).first().click()
+  await pick.click()
+  await page.getByRole('button', { name: '创建 1 个资产' }).click()
+  // built: the name turns into a link to the asset (and the checkbox goes away)
+  const built = page.getByTestId('roster-entry').filter({ has: page.getByRole('link', { name, exact: true }) })
+  await expect(built).toHaveAttribute('data-stage', 'draft')
+  await built.getByRole('link', { name, exact: true }).click()
+}
+
 const card = (page: Page, id: number) => page.locator('[data-slot=card]').filter({ has: page.getByText(`#${id}`, { exact: true }) })
 
 test('character flow: template → bible → matrix cell → import → order editor (dnd) → review inbox → export', async ({ page, request }) => {
@@ -48,15 +71,11 @@ test('character flow: template → bible → matrix cell → import → order ed
   await expect(page).toHaveURL(/\/p\/e2e$/)
   await expect(page.getByRole('heading', { name: 'E2E 测试项目' })).toBeVisible()
 
-  // new character from the "主要角色" template expands into a 16-cell matrix
-  await page.getByRole('button', { name: '新建资产' }).first().click()
-  const nc = page.getByRole('dialog')
-  await nc.getByRole('radio', { name: /主要角色/ }).click() // the default template is no longer the first-listed 主要角色
-  await expect(nc.getByRole('radio', { name: /主要角色/ })).toHaveAttribute('aria-checked', 'true')
-  await nc.getByLabel('ID').fill('mage')
-  await nc.getByLabel('名称').fill('法师')
-  await nc.getByLabel(/一句话描述/).fill('young academy mage in a blue robe')
-  await nc.getByRole('button', { name: '创建角色' }).click()
+  // no direct creation: the sidebar only points at the roster
+  await expect(page.getByRole('button', { name: '新建资产' })).toHaveCount(0)
+  await expect(page.getByTestId('sidebar-roster-link')).toBeVisible()
+  // a new character reserved in the roster from the "主要角色" template expands into a 16-cell matrix
+  await fromRoster(page, '法师（mage）：young academy mage in a blue robe', '法师', '主要角色')
   await expect(page).toHaveURL(/\/p\/e2e\/c\/mage$/)
   await expect(page.getByRole('heading', { name: /法师/ })).toBeVisible()
   await expect(page.getByTestId('matrix-cell')).toHaveCount(16)
@@ -205,13 +224,7 @@ test('closed loop with simulated generation: fill → queue → review inbox →
   await page.goto('/p/e2e')
   await expect(page.getByTestId('generation-mode')).toContainText('模拟生图')
 
-  await page.getByRole('button', { name: '新建资产' }).first().click()
-  const nc = page.getByRole('dialog')
-  await nc.getByRole('radio', { name: /小型生物/ }).click()
-  await nc.getByLabel('ID').fill('sprout')
-  await nc.getByLabel('名称').fill('芽芽')
-  await nc.getByLabel(/一句话描述/).fill('a tiny sprout creature with two leaves')
-  await nc.getByRole('button', { name: '创建角色' }).click()
+  await fromRoster(page, '芽芽（sprout/creature）：a tiny sprout creature with two leaves', '芽芽', '小型生物')
   await expect(page).toHaveURL(/\/p\/e2e\/c\/sprout$/)
   await expect(page.getByTestId('matrix-cell')).toHaveCount(2)
 
@@ -347,7 +360,10 @@ test('world + roster: write the world → paste a setting document → entries p
   const dialog = page.getByTestId('proposal-dialog')
   await expect(dialog.getByText('待审核')).toBeVisible()
   await expect(dialog.getByTestId('proposal-diff')).toContainText('阿澈')
-  const entries = page.getByTestId('roster-entry')
+  // earlier tests reserved their own assets here; look only at this test's two
+  const entries = page.getByTestId('roster-entry').filter({
+    has: page.getByRole('checkbox', { name: /^选择 (阿澈|小团子)$/ }).or(page.getByRole('link', { name: /^(阿澈|小团子)$/ })),
+  })
   await expect(entries).toHaveCount(0)
   await dialog.getByRole('button', { name: '采用并落库' }).click()
   await expect(dialog.getByText('已落库', { exact: true })).toBeVisible()

@@ -90,10 +90,11 @@ def test_record_copies_real_runs(tmp_path, monkeypatch):
     assert (tmp_path / "fixtures" / "gen_00007" / "raw_1.png").exists()
 
 
-def test_full_loop_without_codex(client, monkeypatch, tmp_path):
+def test_full_loop_without_codex(client, monkeypatch, tmp_path, reserve):
     """Create -> fill (queue) -> convert + gates -> review -> approve every cell -> Unity export."""
     monkeypatch.setenv("PIXELPIPE_FAKE_GENERATION", "synthetic")
     monkeypatch.setenv("PIXELPIPE_FAKE_PROFILE", "good,merged")  # one keeper and one reject per cell
+    reserve("t_echo", "sprout", "芽芽", "small_creature")
     assert client.post(f"{P}/characters", json={"id": "sprout", "name": "芽芽", "template": "small_creature"}).status_code == 200
     r = client.post(f"{P}/characters/sprout/fill", json={"per_cell": 2}).json()
     assert r["cells"] == 2 and r["draws"] == 4
@@ -123,9 +124,10 @@ def test_full_loop_without_codex(client, monkeypatch, tmp_path):
     assert len(manifest["frames"]) == 6 and manifest["cell"] == [64, 64] and manifest["loop"] is True
 
 
-def test_design_sheet_flow(client, monkeypatch):
+def test_design_sheet_flow(client, monkeypatch, reserve):
     """Structured bible -> design sheet draws -> approve one -> animation prompts carry the design + reference."""
     monkeypatch.setenv("PIXELPIPE_FAKE_GENERATION", "synthetic")
+    reserve("t_echo", "lio", "Lio", "small_creature")
     assert client.post(f"{P}/characters", json={"id": "lio", "name": "Lio", "template": "small_creature"}).status_code == 200
     design = {"proportions": "3 heads tall", "outfit": ["indigo cloak #2B3A67"], "accessories": ["brass bell in the right hand"],
               "palette": [{"name": "teal", "hex": "#2F7F86"}]}
@@ -157,7 +159,7 @@ def test_design_sheet_flow(client, monkeypatch):
     assert "approved design sheet" not in client.get(f"{P}/specs/{spec}").json()["prompt"]
 
 
-def test_roster_split_and_batch_create(client, monkeypatch):
+def test_roster_split_and_batch_create(client, monkeypatch, reserve):
     """One setting document -> proposals (unique ids, valid templates) -> draft characters with full design specs."""
     monkeypatch.setenv("PIXELPIPE_FAKE_AGENT", "1")
     doc = "# 莉奥：见习回响聆听者，青绿色乱发，拿着黄铜铃铛\n\n芽芽：会发光的小芽精灵\n\n莉奥：同名的第二个角色"
@@ -168,12 +170,16 @@ def test_roster_split_and_batch_create(client, monkeypatch):
     assert all(p["palette"] and p["proportions"] for p in props)
     assert client.post(f"{P}/characters/split", json={"text": "  "}).status_code == 400
 
+    unreserved = client.post(f"{P}/characters/batch", json={"characters": props}).json()
+    assert unreserved["created"] == [] and all("asset roster" in e["error"] for e in unreserved["errors"])
+    for p in props:
+        reserve("t_echo", p["id"], p["name"], p["template"])
     r = client.post(f"{P}/characters/batch", json={"characters": props}).json()
     assert r["created"] == ids and r["errors"] == []
     d = client.get(f"{P}/characters/{ids[1]}").json()
     assert d["bible_status"] == "draft" and d["bible"]["palette"] and d["bible"]["idea"] == "会发光的小芽精灵" and d["cells"]
     again = client.post(f"{P}/characters/batch", json={"characters": props[:1]}).json()
-    assert again["created"] == [] and "already exists" in again["errors"][0]["error"]
+    assert again["created"] == [] and "already built" in again["errors"][0]["error"]
 
 
 def test_world_and_persistent_roster(client, monkeypatch):
@@ -311,3 +317,24 @@ def test_env_prop_static_asset_converts_and_passes():
     rep = run_static(sheet, conv, p, cls)
     assert rep["overall"] == "pass", rep["gates"]
     assert len(conv.frames) == 1 and abs(conv.block_px[0] - 6.0) < 0.15
+
+
+def test_roster_adopts_existing_assets(client):
+    """Assets built outside the roster (synced from characters/*.json) join it only through a reviewed "adopt" proposal; shelves then agree."""
+    client.post(f"{P}/characters/sync")  # loads characters/adventurer.json, which no roster entry knows about
+    ids = {o["id"] for o in client.get(f"{P}/roster/orphans").json()}
+    assert "adventurer" in ids
+    p = client.post(f"{P}/roster/plan", json={"mode": "adopt"}).json()
+    assert p["kind"] == "adopt" and p["status"] == "pending"
+    assert {a["id"] for a in p["add"]} | {lk["id"] for lk in p["link"]} == ids
+    assert any("收编的已有资产" in line for line in p["diff"])
+    assert {o["id"] for o in client.get(f"{P}/roster/orphans").json()} == ids  # nothing written before approval
+    assert client.post(f"{P}/roster/proposals/{p['id']}/apply").json()["status"] == "applied"
+    assert client.get(f"{P}/roster/orphans").json() == []
+    roster = {e["id"]: e for e in client.get(f"{P}/roster").json()}
+    chars = {c["id"]: c for c in client.get(f"{P}/characters").json()}
+    assert all(roster[i]["character_id"] == i and roster[i]["category"] == chars[i]["category"] for i in ids)
+    assert client.post(f"{P}/roster/plan", json={"mode": "adopt"}).status_code == 400  # nothing left to adopt
+    # adopted entries arrived built, so they do not pin the proposal: it can still be rolled back
+    assert client.post(f"{P}/roster/proposals/{p['id']}/rollback").json()["status"] == "rolled_back"
+    assert {o["id"] for o in client.get(f"{P}/roster/orphans").json()} == ids

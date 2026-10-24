@@ -1,6 +1,6 @@
 // Ctrl/Cmd+K command palette: jump to characters, cells and projects, run common actions.
 import { useNavigate } from '@tanstack/react-router'
-import { BoxesIcon, FilmIcon, InboxIcon, LayoutDashboardIcon, MonitorIcon, MoonIcon, PlusIcon, RefreshCwIcon, SunIcon, UploadIcon, UserRoundIcon } from 'lucide-react'
+import { BoxesIcon, FilmIcon, InboxIcon, LayoutDashboardIcon, ListChecksIcon, MonitorIcon, MoonIcon, PlusIcon, RefreshCwIcon, SunIcon, UploadIcon, UserRoundIcon } from 'lucide-react'
 import { useEffect } from 'react'
 import {
   Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator, CommandShortcut,
@@ -9,11 +9,10 @@ import { DIR_LABEL } from '@/api'
 import { useCharacters, useProjectMutations, useProjects, useSpecs } from '@/queries'
 import { useTheme } from '@/theme'
 
-export function CommandMenu({ pid, open, onOpenChange, onNewCharacter, onNewProject }: {
+export function CommandMenu({ pid, open, onOpenChange, onNewProject }: {
   pid: string
   open: boolean
   onOpenChange: (o: boolean) => void
-  onNewCharacter: () => void
   onNewProject: () => void
 }) {
   const navigate = useNavigate()
@@ -62,7 +61,7 @@ export function CommandMenu({ pid, open, onOpenChange, onNewCharacter, onNewProj
           )}
           {pid && (
             <CommandGroup heading="操作">
-              <CommandItem value="new character 新建角色" onSelect={run(onNewCharacter)}><PlusIcon />新建角色</CommandItem>
+              <CommandItem value="roster add asset 资产设定集 新建资产" onSelect={run(() => navigate({ to: '/p/$pid/roster', params: { pid } }))}><ListChecksIcon />资产设定集（新资产从这里加）</CommandItem>
               <CommandItem value="review inbox 审核收件箱" onSelect={run(() => navigate({ to: '/p/$pid/review', params: { pid } }))}><InboxIcon />审核收件箱</CommandItem>
               <CommandItem value="sync characters 同步角色" onSelect={run(() => syncCharacters.mutate())}><RefreshCwIcon />同步角色</CommandItem>
               <CommandItem value="overview 概览" onSelect={run(() => navigate({ to: '/p/$pid', params: { pid } }))}><LayoutDashboardIcon />项目概览</CommandItem>

@@ -61,7 +61,7 @@ const SHELF_NOTE: Partial<Record<AssetCategory, string>> = {
 function CharacterGrid({ pid, chars }: { pid: string; chars: CharacterSummary[] }) {
   // one section per shelf (人物, 生物, 建筑, 植物, 场景道具, 贴花)
   const shelves = useShelves(chars)
-  if (!chars.length) return <p className="text-sm text-muted-foreground">还没有资产。从左侧「新建资产」或「资产设定集」开始。</p>
+  if (!chars.length) return <p className="text-sm text-muted-foreground">还没有资产。先到「资产设定集」里让 Agent 列出资产、审核后落库，再从设定集创建。</p>
   return (
     <div className="flex flex-col gap-5">
       {shelves.map(([cat, list]) => (

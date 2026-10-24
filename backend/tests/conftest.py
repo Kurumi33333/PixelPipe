@@ -45,6 +45,17 @@ def client():
 
 
 @pytest.fixture(scope="session")
+def reserve():
+    """Assets are only built from the roster; tests that need one directly reserve its entry here (the app does it via a reviewed proposal)."""
+    from pixelpipe.workbench import get_workbench
+
+    def go(pid: str, rid: str, name: str = "", template: str = "main_character", category: str | None = None) -> None:
+        get_workbench(pid).db.insert("roster", id=rid, name=name or rid, template=template, category=category)
+
+    return go
+
+
+@pytest.fixture(scope="session")
 def tmp_projects() -> Path:
     return _TMP
 

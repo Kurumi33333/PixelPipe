@@ -23,23 +23,11 @@ from .imaging.gates import LOCOMOTION, gate_profile, identity_from_frames, run_a
 from .prompts import compile_prompt, compile_sheet_prompt, rework_hints
 from .store import Store, now
 from .wb_flow import FlowMixin
-from .wb_roster import CATEGORIES, RosterMixin
+from .wb_roster import RosterMixin, asset_category
 from .wb_workflow import WorkflowMixin
 
 BIBLE_FIELDS = ("name", "description", "key_features", "forbidden", "idea", "proportions", "outfit", "accessories", "palette", "category")
 REJECT_TAGS = ["不顺", "像踏步", "半步/单侧", "换人了", "比例不对", "画大了", "道具错", "有残留", "其他"]
-
-
-def asset_category(asset_class: str, bible: dict) -> str:
-    """Library shelf for the sidebar / overview: the bible's `category` wins, else it follows the asset class
-    (env_prop has no finer class, so buildings and plants are tagged in their characters/*.json)."""
-    if bible.get("category") in CATEGORIES:
-        return bible["category"]
-    if asset_class.startswith("humanoid"):
-        return "character"
-    if asset_class == "flying" or asset_class.startswith("creature"):
-        return "creature"
-    return "decal" if asset_class == "env_decal" else "prop"
 
 
 # --- global generation queue ----------------------------------------------------------
@@ -181,11 +169,13 @@ class Workbench(RosterMixin, FlowMixin, WorkflowMixin):
         return out
 
     def create_characters(self, items: list[dict], confirm: bool = False) -> dict:
-        """Create the proposals as characters with their full design spec (draft unless `confirm`)."""
+        """Create roster entries as characters with their full design spec (draft unless `confirm`)."""
         created, errors = [], []
         for it in items:
             try:
+                self.reserved(it["id"])  # only what the roster has reserved can be built
                 self.create_character(it["id"], it["name"], it["template"], it.get("idea", ""))
+                self.db.update("roster", it["id"], character_id=it["id"])
                 self.update_bible(it["id"], {k: v for k, v in it.items() if k in BIBLE_FIELDS and k not in ("name", "idea")}, confirm)
                 created.append(it["id"])
             except (ValueError, KeyError) as e:

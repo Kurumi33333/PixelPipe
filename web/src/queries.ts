@@ -1,7 +1,7 @@
 // Server state via TanStack Query. Query keys are always scoped by project id.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from '@/components/ui/toast'
-import { api, ENGINE_LABEL, type AnimationPayload, type Candidate, type Engine, type RosterEntry } from './api'
+import { api, ENGINE_LABEL, type AnimationPayload, type Candidate, type Engine, type RosterEntry, type RosterProposal } from './api'
 import { setUndo } from './undo'
 
 export const qk = {
@@ -89,6 +89,7 @@ export const useWorld = (pid: string) => useQuery({ queryKey: ['project', pid, '
 export const useRoster = (pid: string) => useQuery({ queryKey: ['project', pid, 'roster'], queryFn: () => api.roster(pid),
   refetchInterval: q => (q.state.data?.some(e => e.sheets.some(s => s.status === 'queued' || s.status === 'running')) ? 3000 : false) })
 
+export const useRosterOrphans = (pid: string) => useQuery({ queryKey: ['project', pid, 'roster-orphans'], queryFn: () => api.rosterOrphans(pid) })
 export const useRosterProposals = (pid: string) => useQuery({ queryKey: ['project', pid, 'roster-proposals'], queryFn: () => api.rosterProposals(pid) })
 export const useRosterCatalog = (pid: string, on: boolean) => useQuery({ queryKey: ['project', pid, 'roster-catalog'], queryFn: () => api.rosterCatalog(pid), enabled: on })
 
@@ -107,10 +108,11 @@ export function useRosterMutations(pid: string) {
   const setRoster = (d: RosterEntry[]) => qc.setQueryData(['project', pid, 'roster'], d)
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ['project', pid, 'roster'] })
+    qc.invalidateQueries({ queryKey: ['project', pid, 'roster-orphans'] })
     qc.invalidateQueries({ queryKey: qk.characters(pid) })
   }
   return {
-    plan: useMutation({ mutationFn: (v: { mode: 'analyze' | 'add' | 'remove'; request?: string; ids?: string[] }) => api.planRoster(pid, v.mode, v.request, v.ids),
+    plan: useMutation({ mutationFn: (v: { mode: RosterProposal['kind']; request?: string; ids?: string[] }) => api.planRoster(pid, v.mode, v.request, v.ids),
       onSuccess: () => qc.invalidateQueries({ queryKey: ['project', pid, 'roster-proposals'] }), onError }),
     decide: useMutation({ mutationFn: (v: { id: number; action: 'apply' | 'reject' | 'rollback' }) => api.decideProposal(pid, v.id, v.action),
       onSuccess: () => { refresh(); for (const k of ['roster-proposals', 'roster-catalog', 'world']) qc.invalidateQueries({ queryKey: ['project', pid, k] }) }, onError }),
@@ -120,14 +122,6 @@ export function useRosterMutations(pid: string) {
   }
 }
 
-export function useCreateCharacter(pid: string) {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: (v: { id: string; name: string; template: string; idea: string }) => api.createCharacter(pid, v),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['project', pid] }),
-    onError,
-  })
-}
 export const useSpecs = (pid: string) => useQuery({ queryKey: qk.specs(pid), queryFn: () => api.specs(pid) })
 export const useSpec = (pid: string, sid: number) => useQuery({ queryKey: qk.spec(pid, sid), queryFn: () => api.spec(pid, sid) })
 export const useFlow = (pid: string, sid: number) => useQuery({ queryKey: [...qk.spec(pid, sid), 'flow'] as const, queryFn: () => api.flow(pid, sid) })

@@ -101,6 +101,9 @@ export type RosterProposal = Schemas['RosterProposal']
 /** One entry of the asset roster (handbook §25): an asset found in the setting document, not yet / already built. */
 export type RosterEntry = Schemas['RosterEntry']
 
+/** A built asset with no roster entry (made before the roster, or synced from files); an "adopt" proposal brings it in. */
+export type Orphan = Schemas['Orphan']
+
 /** The pipeline as a graph for the workflow overview page. */
 export type Workflow = Schemas['Workflow']
 
@@ -226,8 +229,7 @@ export const api = {
   syncCharacters: (pid: string) => req<Character[]>('POST', `${P(pid)}/characters/sync`),
   characters: (pid: string) => req<CharacterSummary[]>('GET', `${P(pid)}/characters`),
   templates: (pid: string) => req<Record<string, AssetTemplate>>('GET', `${P(pid)}/templates`),
-  createCharacter: (pid: string, v: { id: string; name: string; template: string; idea: string }) =>
-    req<CharacterDetail>('POST', `${P(pid)}/characters`, v),
+  rosterOrphans: (pid: string) => req<Orphan[]>('GET', `${P(pid)}/roster/orphans`),
   world: (pid: string) => req<World>('GET', `${P(pid)}/world`),
   saveWorld: (pid: string, text: string) => req<World>('PUT', `${P(pid)}/world`, { text }),
   addWorldDoc: (pid: string, name: string, data: string) => req<World>('POST', `${P(pid)}/world/docs`, { name, data }),

@@ -20,7 +20,11 @@ def test_templates_expand_to_slots(client):
     assert len(t["env_prop"]["slots"]) == 1
 
 
-def test_create_character_builds_matrix(client, tmp_projects):
+def test_create_character_builds_matrix(client, tmp_projects, reserve):
+    # nothing is built without a roster entry: the roster reserves the place first
+    nope = client.post(f"{P}/characters", json={"id": "hero", "name": "勇者", "template": "main_character"})
+    assert nope.status_code == 400 and "asset roster" in nope.json()["detail"]
+    reserve("t_echo", "hero", "勇者")
     r = client.post(f"{P}/characters", json={"id": "hero", "name": "勇者", "template": "main_character", "idea": "a cheerful swordsman"})
     assert r.status_code == 200, r.text
     d = r.json()
@@ -78,7 +82,7 @@ def test_review_approve_anchor_and_rework(client):
     assert "Fix from the last review" in prompt and "no marching" in prompt
 
 
-def test_fill_queues_open_cells(client, monkeypatch):
+def test_fill_queues_open_cells(client, monkeypatch, reserve):
     from pixelpipe import generation
 
     def fake_generate(prompt, images, run_dir, timeout, workdir, engine="codex"):
@@ -87,6 +91,7 @@ def test_fill_queues_open_cells(client, monkeypatch):
         return {"status": "done", "images": [str(run_dir / "raw_1.png")], "elapsed_s": 0.0}
 
     monkeypatch.setattr(generation, "generate", fake_generate)
+    reserve("t_echo", "moss", "苔绒团", "small_creature")
     client.post(f"{P}/characters", json={"id": "moss", "name": "苔绒团", "template": "small_creature"})
     r = client.post(f"{P}/characters/moss/fill", json={"per_cell": 1}).json()
     assert r == {"cells": 2, "draws": 2, "generations": r["generations"]}
