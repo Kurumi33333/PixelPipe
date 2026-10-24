@@ -12,6 +12,7 @@ import { createRootRoute, createRoute, createRouter, Navigate, Outlet } from '@t
 import { AppShell } from './AppShell'
 import { CharacterPage } from './CharacterPage'
 import { ExportPage } from './ExportPage'
+import { FormatPage } from './FormatSpec'
 import { Overview } from './Overview'
 import { RosterPage } from './RosterPage'
 import { WorldPage } from './WorldPage'
@@ -99,6 +100,15 @@ const reviewRoute = createRoute({
   },
 })
 
+const formatRoute = createRoute({
+  getParentRoute: () => projectRoute,
+  path: 'format',
+  component: function FormatRoute() {
+    const { pid } = formatRoute.useParams()
+    return <FormatPage key={pid} pid={pid} />
+  },
+})
+
 const exportRoute = createRoute({
   getParentRoute: () => projectRoute,
   path: 'export',
@@ -120,7 +130,7 @@ export const specRoute = createRoute({
   },
 })
 
-const routeTree = rootRoute.addChildren([indexRoute, projectRoute.addChildren([overviewRoute, workflowRoute, worldRoute, rosterRoute, characterRoute, reviewRoute, exportRoute, specRoute])])
+const routeTree = rootRoute.addChildren([indexRoute, projectRoute.addChildren([overviewRoute, workflowRoute, worldRoute, rosterRoute, characterRoute, reviewRoute, formatRoute, exportRoute, specRoute])])
 
 export const router = createRouter({ routeTree, defaultPreload: 'intent' })
 

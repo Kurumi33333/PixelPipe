@@ -7,10 +7,19 @@ export interface ProjectSummary { id: string; name: string; description: string 
 
 export interface ClipDef { clip: string; frames: number; ms: number; loop: boolean; directions: string[]; mirror?: string[] }
 
+/** The project's overall look, written by the art-style agent from the world text (handbook §58). */
+export interface ArtStyle {
+  summary: string; style_words: string[]; view: string; palette: string
+  reserved_colors: { name: string; look: string; only_for: string }[]; avoid: string[]; made_at?: string
+}
+
 export interface ProjectConfig {
   id: string
   name: string
-  art: { view?: string; style_tags: string; tile_px: number; ppu: number; palette_colors: number }
+  art: {
+    view?: string; style_tags: string; tile_px: number; ppu: number; palette_colors: number; outline?: string
+    reserved_colors?: Record<string, { hint: string; only_for: string }>
+  }
   generation: { chroma_key: string; sheet_layout: [number, number] }
   classes: Record<string, { cell?: [number, number]; native_height_px?: [number, number]; pivot?: string }>
   animation_sets: Record<string, ClipDef[]>
@@ -278,6 +287,8 @@ export const api = {
   unapprove: (pid: string, cid: number, restore?: number) => req<Candidate>('POST', `${P(pid)}/candidates/${cid}/unapprove`, { restore: restore ?? null }),
   unreject: (pid: string, cid: number) => req<Candidate>('POST', `${P(pid)}/candidates/${cid}/unreject`),
   exportUnity: (pid: string, assets_dir: string) => req<{ written: string[]; skipped: string[] }>('POST', `${P(pid)}/export/unity`, { assets_dir }),
+  artStyle: (pid: string) => req<ArtStyle | null>('GET', `${P(pid)}/art-style`),
+  analyzeArtStyle: (pid: string) => req<ArtStyle>('POST', `${P(pid)}/art-style/analyze`),
   libraryCounts: (pid: string) => req<Record<string, number>>('GET', `${P(pid)}/library`),
   clearLibrary: (pid: string, roster: boolean) =>
     req<{ backup: string; files: number; removed: Record<string, number> }>('POST', `${P(pid)}/library/clear`, { roster }),

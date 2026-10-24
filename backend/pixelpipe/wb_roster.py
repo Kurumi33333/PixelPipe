@@ -7,7 +7,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from . import rosterplan, worlddocs
+from . import artstyle, rosterplan, worlddocs
 from .store import now
 
 CATEGORIES = ("character", "creature", "building", "plant", "prop", "decal")
@@ -193,6 +193,21 @@ class RosterMixin:
         docs, warnings = worlddocs.rewrite(texts, edits, self._rows_after(add, remove, update),
                                            [a["name"] for a in add] if check_prose else (), [r["name"] for r in remove])
         return {"docs": [{**d, "sha_before": worlddocs.sha(files[d["name"]])} for d in docs], "warnings": warnings, "base": self._roster_state()}
+
+    # --- art style (§58): analysed from the world, stored beside the database ---------------------
+    def art_style(self) -> dict | None:
+        f = self.p.local / "art_style.json"
+        return json.loads(f.read_text(encoding="utf-8")) if f.exists() else None
+
+    def art_style_analyze(self) -> dict:
+        world = self._world()
+        if not world.strip():
+            raise ValueError("the world has no documents yet; upload one first")
+        res = artstyle.analyze(self.p, world)
+        res["made_at"] = now()
+        self.p.local.mkdir(parents=True, exist_ok=True)
+        (self.p.local / "art_style.json").write_text(json.dumps(res, ensure_ascii=False, indent=2), encoding="utf-8")
+        return res
 
     def roster_plan(self, mode: str, request: str = "", remove_ids: list[str] | None = None) -> dict:
         """Ask the Agent for a change (analyze the world / add what the user describes / remove entries) and store it as a pending proposal."""

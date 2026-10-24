@@ -26,6 +26,13 @@ function onError(e: unknown) {
 // --- queries ------------------------------------------------------------------------
 export const useStatus = () => useQuery({ queryKey: qk.status, queryFn: api.status, refetchInterval: 5000 })
 export const useProjects = () => useQuery({ queryKey: qk.projects, queryFn: api.projects })
+export function useArtStyle(pid: string) {
+  const qc = useQueryClient()
+  const style = useQuery({ queryKey: ['project', pid, 'art-style'], queryFn: () => api.artStyle(pid) })
+  const analyze = useMutation({ mutationFn: () => api.analyzeArtStyle(pid), onSuccess: d => qc.setQueryData(['project', pid, 'art-style'], d), onError })
+  return { style: style.data, loading: style.isLoading, analyze }
+}
+
 export const useProject = (pid: string) => useQuery({ queryKey: qk.project(pid), queryFn: () => api.project(pid) })
 /** Characters with matrix progress; polled while any of them has draws in flight. */
 export const useCharacters = (pid: string) =>
