@@ -1,6 +1,6 @@
 // shadcn sidebar-07 shell ("collapses to icons"), wired to PixelPipe data.
 import { Link, useMatchRoute } from '@tanstack/react-router'
-import { GlobeIcon, InboxIcon, LayoutDashboardIcon, ListChecksIcon, UploadIcon } from 'lucide-react'
+import { GlobeIcon, InboxIcon, LayoutDashboardIcon, ListChecksIcon, UploadIcon, WorkflowIcon } from 'lucide-react'
 import type * as React from 'react'
 import { NavCharacters } from '@/components/nav-characters'
 import { NavStatus } from '@/components/nav-status'
@@ -30,6 +30,12 @@ export function AppSidebar({ pid, onNewProject, onNewCharacter, ...props }: Reac
           <SidebarGroup>
             <SidebarGroupLabel>项目</SidebarGroupLabel>
             <SidebarMenu>
+              <SidebarMenuItem>
+                <SidebarMenuButton tooltip="流程总览" isActive={!!match({ to: '/p/$pid/workflow', params: { pid } })}
+                  render={<Link to="/p/$pid/workflow" params={{ pid }} />}>
+                  <WorkflowIcon /><span>流程总览</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
               <SidebarMenuItem>
                 <SidebarMenuButton tooltip="概览" isActive={!!match({ to: '/p/$pid', params: { pid } })}
                   render={<Link to="/p/$pid" params={{ pid }} />}>

@@ -135,7 +135,7 @@ def test_draw_uses_queue(client, monkeypatch):
 
 def test_undo_approve_and_reject(client, tmp_projects):
     s = _spec(client)
-    base = f"/api/projects/t_echo/candidates"
+    base = "/api/projects/t_echo/candidates"
     c1 = client.post(f"/api/projects/t_echo/specs/{s['id']}/import", json={"path": str(BENCH_RAW)}).json()["candidate"]
     c2 = client.post(f"/api/projects/t_echo/specs/{s['id']}/import", json={"path": str(BENCH_RAW)}).json()["candidate"]
     dst = tmp_projects / "t_echo" / "assets" / "approved" / "adventurer" / "walk_s"

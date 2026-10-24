@@ -3,7 +3,7 @@
 > 通用的 AI 像素资产生产工作台，支持多个项目互相隔离。第一个项目：《异界回响》（[projects/echo](../projects/echo/PROJECT.md)）
 >
 > 状态：**规划 / 验证阶段**（Spike 1–1e'、2、3 已完成；端到端链路"生图 → 转换 → Gate → 挑选 → Unity"已经打通）
-> 版本：v0.72 · 最后更新：2026-10-25
+> 版本：v0.73 · 最后更新：2026-10-25
 
 本手册是项目的**唯一事实来源**。每次讨论有了新结论，就同步更新对应章节，并在[附录 C 变更记录](#附录-c变更记录)追加一条。最终目标是形成一份可以直接交付开发的完整手册。
 
@@ -1312,6 +1312,41 @@ Spike 阶段的脚本为了快，把异界回响的参数直接写在了代码�
 - Agent 调用固定 `gpt-6-luna` xhigh，输出走 JSON Schema；测试里用 `PIXELPIPE_FAKE_AGENT=1` 的确定性替身。
 - e2e 里另有 3 个旧用例（角色流程、模拟生图闭环、命令面板）因侧栏按钮早已改名为「新建资产」而失败，与本次改动无关，尚未修。
 
+## 40. 工程化：类型生成、模块拆分、Agent 调用层、迁移、CI 与流程总览（v0.73）
+
+项目体量变大后，一次性补齐五项工程基础，并加一张流程总览页。
+
+**① API 类型生成**
+- 后端响应模型集中在 `backend/pixelpipe/schemas.py`（pydantic），路由用 `response_model`，FastAPI 生成 OpenAPI。
+- `backend/scripts/export_openapi.py` 导出到 `web/openapi.json`（`--check` 只校验不写）；前端 `npm run gen:api` 用 `openapi-typescript` 生成 `web/src/api.gen.ts`，`web/src/api.ts` 从中取 `World`、`RosterProposal`、`RosterEntry`、`Workflow` 等类型。
+- `tests/test_api_schema.py` 是过期闸门：模型改了而 `openapi.json` 没重新导出，测试直接失败。后端改字段 → 前端 tsc 报错，不再静默错位。
+- `web/.npmrc` 设 `legacy-peer-deps=true`（openapi-typescript 的 peer 要求 TS 5，项目用 TS 6）。
+
+**② Workbench 拆分**
+- `workbench.py`（约 750 行）保留核心；资产设定集拆到 `wb_roster.py`（RosterMixin），Flow 视频流程拆到 `wb_flow.py`（FlowMixin），流程总览数据在 `wb_workflow.py`（WorkflowMixin）；`class Workbench(RosterMixin, FlowMixin, WorkflowMixin)`。对外接口不变。
+
+**③ 统一 Agent 调用层**
+- `backend/pixelpipe/agentrun.py::run_json(prompt, schema, timeout=600, image=None)`：唯一的 `codex exec` 入口，固定 `-s read-only`、`--output-schema`、`-m gpt-6-luna`、`model_reasoning_effort="xhigh"`，在临时目录运行并返回解析后的 JSON；失败抛 `AgentError`。`agent.py`、`rosterplan.py` 只负责拼 prompt。假 Agent 模式（`PIXELPIPE_FAKE_AGENT=1`）仍由调用方处理。
+
+**④ 版本化迁移**
+- `store.py` 用 `PRAGMA user_version` 记录库版本，`MIGRATIONS` 列表按序执行（v1 = 补齐首发以来新增的列，幂等）。
+- 已有库需要升级时，先复制到 `<项目>/backups/db/<时间>_v<旧版本>.sqlite` 再迁移；新库不备份。`tests/test_store.py` 覆盖新库、旧库升级、备份、幂等。
+
+**⑤ ruff / pre-commit / CI**
+- `pyproject.toml` 配置 ruff（E、F、I、B、UP）；`.pre-commit-config.yaml`；`.github/workflows/ci.yml` 跑 ruff、pytest、前端 tsc/build 与 e2e；`.gitignore` 补齐生成物。
+
+**流程总览页**
+- 路由 `/p/:pid/workflow`（侧栏「流程总览」），用 `@xyflow/react` 画 world → roster → bible → sheets → cells → review → export 七个阶段。
+- 后端 `GET /api/projects/{pid}/workflow` → `{nodes:[{id,label,page,state: todo|active|done|blocked,count,total,hint}], edges:[[a,b]]}`；节点点击跳到对应页面。
+- 状态规则：`active` = 现在需要你（有提案待审、有设定待确认、有候选待审）；`blocked` 只在本阶段为 0 且上游也为 0 时出现；审核数与收件箱同口径（已采用格子的备选不计）。前端显示：需要你 / 进行中（todo 但已有进度）/ 未开始 / 已完成 / 等上游（虚线灰卡）。
+- 布局：按画布宽度决定每行放几个阶段，蛇形换行（奇数行从右往左），1:1 不缩放；桌面一屏两行，手机竖排。
+- CI 额外校验生成类型是最新的（`export_openapi.py` → `npm run gen:api` → `git diff --exit-code`）；`.gitignore` 忽略 `projects/*/backups/`。
+
+**e2e 与缺陷修复**
+- 已采用的格子会整格退出收件箱，所以审核用例改为先淘汰备选 #2、再采用 #1；已采用计数格式为 `已采用 1/16`；echo 人形格尺寸为 64×96。
+- e2e 服务器克隆配置时去掉 `pose_guide`、`mirror_half`（老夹具早于这两项），并让离线合成图不受 `G8_gait` 阻断（步态闸门按真实片段标定）。
+- 修复 `convert._head_cx`：顶部 30% 没有像素时回退到全身列均值，避免 NaN 崩溃。
+
 ## 附录 A：Spike 实验记录
 
 ### Spike 1：Codex 生图（2026-10-22）
@@ -1531,6 +1566,7 @@ PixelPipe/
 | 2026-10-25 | v0.69 | Flow 视频工作流自动化：规格页新增「Flow 视频」页签（提示词/首帧图一键复制）；导入视频路径后自动找步态周期、抽 8 帧参考图并用于抽卡，或直接出候选；端到端抽卡 #539/#540 |
 | 2026-10-25 | v0.70 | 资产设定集页改为设计稿预览网格：大图预览、缩略图切换、单卡定稿/淘汰/重抽，文字与色块去掉，输入框折叠 |
 | 2026-10-25 | v0.71 | 世界观页去掉笔记，只留上传 + 预览：PDF 翻页、HTML 内置页面、Markdown 渲染、TXT 分页 |
+| 2026-10-25 | v0.73 | 工程化五件套：API 类型生成（pydantic → OpenAPI → api.gen.ts，过期由测试拦截）、Workbench 拆成 roster/flow/workflow 三个 mixin、统一 Agent 调用层 `agentrun.run_json`、SQLite 版本化迁移（升级前自动备份）、ruff + pre-commit + GitHub Actions CI；新增流程总览页（React Flow）；修复过期 e2e 与 `_head_cx` NaN |
 | 2026-10-25 | v0.72 | 资产设定集改为分步流程：Agent 分析世界观补全种族与全部资产类型；追加/删除也由 Agent 起草，展示条目与 WORLD.md 差异，同意后才落库并同步资产档案；落库前备份，最近一次可回滚 |
 | 2026-10-24 | v0.64 | 引导图改用 Quaternius 真人动捕 Walk_Loop；新增 Nano Banana（Antigravity `agy`）生图引擎，抽卡页可选、候选墙可按引擎筛选、侧栏显示已用量；铁匠 walk_s/e 横向对比 |
 | 2026-10-24 | v0.63 | 动作引导图试点：自建运动学人偶渲染器（正确的腿摆动、手臂、游戏相机俯角，四向一致）+ G9 姿势对照 Gate；铁匠 walk_s/e 各出 3 张试画；§6.4 更正：Spike 1b 的火柴人引导本身画错了（手臂分离、脚是 2D 抬起、只有正面） |

@@ -6,14 +6,11 @@ few key features, never pixel numbers. Set PIXELPIPE_FAKE_AGENT=1 for tests / of
 """
 from __future__ import annotations
 
-import json
 import os
-import shutil
-import subprocess
-import tempfile
 from pathlib import Path
 
-from .config import REPO_ROOT, Project
+from .agentrun import run_json
+from .config import Project
 
 BIBLE_SCHEMA = {
     "type": "object",
@@ -76,31 +73,16 @@ def draft_bible(project: Project, char: dict, template: dict, idea: str, timeout
                 image: Path | None = None) -> dict:
     if os.environ.get("PIXELPIPE_FAKE_AGENT"):
         return _fake(char, idea)
-    codex = shutil.which("codex") or shutil.which("codex.cmd")
-    if not codex:
-        raise RuntimeError("codex CLI not found on PATH")
-    with tempfile.TemporaryDirectory(prefix="pixelpipe-agent-") as tmp:
-        schema = Path(tmp) / "schema.json"
-        out = Path(tmp) / "out.json"
-        schema.write_text(json.dumps(BIBLE_SCHEMA), encoding="utf-8")
-        prompt = PROMPT.format(
-            project_name=project.cfg.get("name", project.id), project_desc=project.cfg.get("description", ""),
-            style=project.art["style_tags"], template_label=template.get("label", ""), template_desc=template.get("description", ""),
-            name=char["name"], idea=idea or "(none)", world=_world_block(world),
-        )
-        if image:
-            prompt += ("\nAn approved design picture of this character is attached. The bible MUST describe exactly what it shows: "
-                       "outfit, accessories, hair, proportions, and every colour (estimate each hex from the picture). "
-                       "Do not invent items that are not in the picture.\n")
-        cmd = [codex, "exec", "-C", str(REPO_ROOT), "-s", "read-only", "--skip-git-repo-check", "--ephemeral",
-               "--output-schema", str(schema), "-o", str(out)] + (["-i", str(Path(image).resolve())] if image else []) + ["-"]
-        try:
-            subprocess.run(cmd, input=prompt, text=True, encoding="utf-8", capture_output=True, timeout=timeout, check=False)
-        except subprocess.TimeoutExpired as e:
-            raise RuntimeError("agent timed out") from e
-        if not out.exists():
-            raise RuntimeError("agent produced no answer")
-        data = json.loads(out.read_text(encoding="utf-8"))
+    prompt = PROMPT.format(
+        project_name=project.cfg.get("name", project.id), project_desc=project.cfg.get("description", ""),
+        style=project.art["style_tags"], template_label=template.get("label", ""), template_desc=template.get("description", ""),
+        name=char["name"], idea=idea or "(none)", world=_world_block(world),
+    )
+    if image:
+        prompt += ("\nAn approved design picture of this character is attached. The bible MUST describe exactly what it shows: "
+                   "outfit, accessories, hair, proportions, and every colour (estimate each hex from the picture). "
+                   "Do not invent items that are not in the picture.\n")
+    data = run_json(prompt, BIBLE_SCHEMA, timeout, image)
     return {k: data[k] for k in BIBLE_SCHEMA["required"]}
 
 
@@ -157,23 +139,9 @@ def _fake_split(text: str, templates: list[str]) -> list[dict]:
 def split_roster(project: Project, text: str, templates: dict[str, dict], limit: int = 12, timeout: int = 600, world: str = "") -> list[dict]:
     if os.environ.get("PIXELPIPE_FAKE_AGENT"):
         return _fake_split(text, list(templates))[:limit]
-    codex = shutil.which("codex") or shutil.which("codex.cmd")
-    if not codex:
-        raise RuntimeError("codex CLI not found on PATH")
-    with tempfile.TemporaryDirectory(prefix="pixelpipe-agent-") as tmp:
-        schema, out = Path(tmp) / "schema.json", Path(tmp) / "out.json"
-        schema.write_text(json.dumps(_split_schema(list(templates))), encoding="utf-8")
-        prompt = SPLIT_PROMPT.format(
-            project_name=project.cfg.get("name", project.id), project_desc=project.cfg.get("description", ""),
-            style=project.art["style_tags"], limit=limit, text=text, world=_world_block(world),
-            templates="\n".join(f"- {k}: {t.get('label', '')} ({t.get('description', '')})" for k, t in templates.items()),
-        )
-        cmd = [codex, "exec", "-C", str(REPO_ROOT), "-s", "read-only", "--skip-git-repo-check", "--ephemeral",
-               "--output-schema", str(schema), "-o", str(out), "-"]
-        try:
-            subprocess.run(cmd, input=prompt, text=True, encoding="utf-8", capture_output=True, timeout=timeout, check=False)
-        except subprocess.TimeoutExpired as e:
-            raise RuntimeError("agent timed out") from e
-        if not out.exists():
-            raise RuntimeError("agent produced no answer")
-        return json.loads(out.read_text(encoding="utf-8"))["characters"][:limit]
+    prompt = SPLIT_PROMPT.format(
+        project_name=project.cfg.get("name", project.id), project_desc=project.cfg.get("description", ""),
+        style=project.art["style_tags"], limit=limit, text=text, world=_world_block(world),
+        templates="\n".join(f"- {k}: {t.get('label', '')} ({t.get('description', '')})" for k, t in templates.items()),
+    )
+    return run_json(prompt, _split_schema(list(templates)), timeout)["characters"][:limit]

@@ -28,7 +28,7 @@ def _bbox(m):
 
 def _head(f: np.ndarray, m: np.ndarray, box, H: float):
     """Head crop (top 26% of the body, centred on the head) as RGB-on-black plus its mask, for rigid-part comparison."""
-    top, bot = box[0], box[1]
+    top = box[0]
     hh = max(4, int(H * 0.26)); hw = int(H * 0.6)
     rows = m[top: top + hh]
     cx = int(np.median(np.nonzero(rows)[1]))
@@ -78,7 +78,7 @@ def gait_metrics(frames, order: list[int], front_view: bool) -> dict:
     hm = [h[..., 3] > 127 for h in heads]
     med = np.median(np.stack([h[..., :3] * (h[..., 3:4] > 127) for h in heads]).astype(float), axis=0)
     hd = []
-    for h, k in zip(heads, hm):
+    for h, _k in zip(heads, hm):
         a = h[..., :3].astype(float) * (h[..., 3:4] > 127)
         hd.append(float(np.abs(a - med).mean() / 255 * 10))
     head_diff = max(hd)

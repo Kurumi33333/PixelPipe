@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 import sqlite3
 import threading
 from datetime import datetime, timezone
@@ -89,19 +90,32 @@ CREATE TABLE IF NOT EXISTS assets (
 
 JSON_COLS = {"bible", "spec", "meta", "report", "reject_reasons", "play_order", "play_ms", "edits", "changes"}
 
-# Columns added after the first release: (table, column, declaration). Applied on open.
-MIGRATIONS = [
-    ("characters", "template", "TEXT"),
-    ("characters", "bible_status", "TEXT NOT NULL DEFAULT 'draft'"),   # draft / confirmed
-    ("characters", "anchor_candidate_id", "INTEGER"),
-    ("characters", "sheet_id", "INTEGER"),   # the approved design sheet (§23)
-    ("specs", "from_template", "INTEGER NOT NULL DEFAULT 0"),
-    ("candidates", "play_ms", "TEXT"),   # JSON: per-frame ms aligned with play_order, null = clip default
-    ("candidates", "edits", "TEXT"),     # JSON: {frame: {flip, dx, dy, erase}} manual touch-ups
-    ("roster", "category", "TEXT"),   # library shelf (character / creature / building ...)
-    ("roster", "race", "TEXT"),       # race / species / faction
-    ("generations", "engine", "TEXT NOT NULL DEFAULT 'codex'"),   # codex / nanobanana (which image backend drew it)
-]
+# Versioned migrations, applied in order on open; the version lives in `PRAGMA user_version`. To change the schema, append a step
+# (never edit an old one). Steps must be idempotent for databases that predate versioning (user_version 0).
+def _add_columns(c: sqlite3.Connection, cols: list[tuple[str, str, str]]) -> None:
+    for table, col, decl in cols:
+        have = {r["name"] for r in c.execute(f"PRAGMA table_info({table})")}
+        if col not in have:
+            c.execute(f"ALTER TABLE {table} ADD COLUMN {col} {decl}")
+
+
+def _m1_columns_since_first_release(c: sqlite3.Connection) -> None:
+    _add_columns(c, [
+        ("characters", "template", "TEXT"),
+        ("characters", "bible_status", "TEXT NOT NULL DEFAULT 'draft'"),   # draft / confirmed
+        ("characters", "anchor_candidate_id", "INTEGER"),
+        ("characters", "sheet_id", "INTEGER"),   # the approved design sheet (§23)
+        ("specs", "from_template", "INTEGER NOT NULL DEFAULT 0"),
+        ("candidates", "play_ms", "TEXT"),   # JSON: per-frame ms aligned with play_order, null = clip default
+        ("candidates", "edits", "TEXT"),     # JSON: {frame: {flip, dx, dy, erase}} manual touch-ups
+        ("roster", "category", "TEXT"),   # library shelf (character / creature / building ...)
+        ("roster", "race", "TEXT"),       # race / species / faction
+        ("generations", "engine", "TEXT NOT NULL DEFAULT 'codex'"),   # codex / nanobanana (which image backend drew it)
+    ])
+
+
+MIGRATIONS = [(1, _m1_columns_since_first_release)]
+SCHEMA_VERSION = MIGRATIONS[-1][0]
 
 
 def now() -> str:
@@ -114,12 +128,25 @@ class Store:
     def __init__(self, project: Project):
         self.project = project
         self._local = threading.local()
-        with self.conn() as c:
-            c.executescript(SCHEMA)
-            for table, col, decl in MIGRATIONS:
-                have = {r["name"] for r in c.execute(f"PRAGMA table_info({table})")}
-                if col not in have:
-                    c.execute(f"ALTER TABLE {table} ADD COLUMN {col} {decl}")
+        self._migrate(self.project.db_path.exists() and self.project.db_path.stat().st_size > 0)
+
+    def _migrate(self, existed: bool) -> None:
+        c = self.conn()
+        c.executescript(SCHEMA)
+        have = c.execute("PRAGMA user_version").fetchone()[0]
+        if have >= SCHEMA_VERSION:
+            return
+        if existed:
+            # an existing database is about to change shape: keep a copy first
+            c.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            bdir = self.project.root / "backups" / "db"
+            bdir.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(self.project.db_path, bdir / f"{now().replace(':', '')}_v{have}.sqlite")
+        for ver, step in MIGRATIONS:
+            if ver > have:
+                with c:
+                    step(c)
+                    c.execute(f"PRAGMA user_version = {ver}")
 
     def conn(self) -> sqlite3.Connection:
         c = getattr(self._local, "c", None)

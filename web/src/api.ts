@@ -1,4 +1,5 @@
 // Typed client for backend/pixelpipe/api.py. All project data is scoped by project id.
+import type { components } from './api.gen'
 
 export type Verdict = 'pass' | 'warn' | 'fail' | 'skip'
 
@@ -88,30 +89,20 @@ export interface CharacterBible {
   palette?: { name: string; hex: string }[]
 }
 
+// Response types come from the backend's OpenAPI schema (src/api.gen.ts, regenerate with `npm run gen:api`).
+type Schemas = components['schemas']
+
 /** The project's world: written text plus uploaded documents (pdf / txt / md / html). */
-export interface World { text: string; docs: { name: string; size: number; chars: number }[] }
+export type World = Schemas['World']
 
 /** A roster change the Agent proposed: nothing is stored until it is applied (handbook §39). */
-export interface RosterProposal {
-  id: number; kind: 'analyze' | 'add' | 'remove'; request: string; summary: string
-  status: 'pending' | 'applied' | 'rejected' | 'rolled_back'
-  created_at: string; decided_at: string | null; backup: boolean
-  add: { id: string; name: string; template: string; category: AssetCategory; race: string; idea: string; source: string }[]
-  remove: { id: string; name: string; reason: string }[]
-  update: { id: string; name: string; category: AssetCategory; race: string; was: { category: string | null; race: string | null } }[]
-  diff: string[]; stale: boolean; can_rollback: boolean
-}
+export type RosterProposal = Schemas['RosterProposal']
 
 /** One entry of the asset roster (handbook §25): an asset found in the setting document, not yet / already built. */
-export interface RosterEntry {
-  id: string; name: string; template: string; idea: string; source: string
-  category: AssetCategory | null; race: string | null
-  spec: Partial<CharacterBible>
-  character_id: string | null
-  stage: 'new' | 'draft' | 'confirmed' | 'designed'
-  sheet_id: number | null
-  sheets: { id: number; status: string; pick: SheetRow['pick'] }[]
-}
+export type RosterEntry = Schemas['RosterEntry']
+
+/** The pipeline as a graph for the workflow overview page. */
+export type Workflow = Schemas['Workflow']
 
 /** One character design sheet draw (handbook §23). */
 export interface SheetRow { id: number; status: string; pick: 'pending' | 'approved' | 'rejected'; error: string | null; created_at: string }
