@@ -85,7 +85,7 @@ export function RosterPage({ pid }: { pid: string }) {
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto">
+    <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-0.5">   {/* room for the cards' 1px ring, which a scroll container would clip */}
       <Card>
         {/* on a phone the actions drop below the description instead of squeezing the title into a narrow column */}
         <CardHeader className="max-sm:grid-cols-1!">
