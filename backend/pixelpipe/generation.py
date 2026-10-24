@@ -53,7 +53,8 @@ def _kill_tree(pid: int) -> None:
 ENGINES = ("codex", "nanobanana")
 
 
-def generate(prompt: str, images: list[Path], run_dir: Path, timeout: int, workdir: Path, engine: str = "codex") -> dict:
+def generate(prompt: str, images: list[Path], run_dir: Path, timeout: int, workdir: Path, engine: str = "codex",
+             codex_args: list[str] | None = None) -> dict:
     if engine == "nanobanana":
         from . import nanobanana
         return nanobanana.generate(prompt, images, run_dir, timeout, workdir)
@@ -67,7 +68,7 @@ def generate(prompt: str, images: list[Path], run_dir: Path, timeout: int, workd
     codex = shutil.which("codex") or shutil.which("codex.cmd")
     if not codex:
         raise RuntimeError("codex CLI not found on PATH")
-    cmd = [codex, "exec", "-C", str(workdir), "-s", "read-only", "--json", "--skip-git-repo-check"]
+    cmd = [codex, "exec", "-C", str(workdir), "-s", "read-only", "--json", "--skip-git-repo-check", *(codex_args or [])]
     for img in images:
         cmd += ["-i", str(Path(img).resolve())]
     cmd += ["-"]
