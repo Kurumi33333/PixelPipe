@@ -17,6 +17,8 @@ import { Separator } from '@/components/ui/separator'
 import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar'
 import { DIR_LABEL } from './api'
 import { useCharacters, useProjects, useSpecs } from './queries'
+import { row } from '@/components/layout'
+import { cn } from '@/lib/utils'
 
 export function AppShell({ pid, children }: { pid: string; children?: ReactNode }) {
   const navigate = useNavigate()
@@ -30,11 +32,11 @@ export function AppShell({ pid, children }: { pid: string; children?: ReactNode 
     <SidebarProvider className="h-svh overflow-hidden">
       <AppSidebar pid={pid} onNewProject={() => setNewProject(true)} />
       <SidebarInset className="min-h-0 min-w-0 overflow-hidden">
-        <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-2 border-b bg-background/80 px-4 backdrop-blur">
+        <header className={cn(row('sm', { align: 'center' }), 'sticky top-0 z-10 h-14 shrink-0 border-b bg-background/80 px-4 backdrop-blur')}>
           <SidebarTrigger className="-ml-1" />
           <Separator orientation="vertical" className="mr-2 data-vertical:h-4 data-vertical:self-auto" />
           <Crumbs pid={pid} />
-          <div className="ml-auto flex items-center gap-1">
+          <div className={cn(row('xs', { align: 'center' }), 'ml-auto')}>
             <Button variant="outline" size="sm" className="w-56 justify-start text-muted-foreground" onClick={() => setCmdOpen(true)}>
               <SearchIcon data-icon="inline-start" />搜索或执行…
               <Kbd className="ml-auto">Ctrl K</Kbd>

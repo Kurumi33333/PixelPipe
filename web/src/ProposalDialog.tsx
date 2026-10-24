@@ -15,6 +15,7 @@ import { cn } from '@/lib/utils'
 import { api, CATEGORY_LABEL, type AssetCategory, type RosterProposal } from './api'
 import { docKind, isolated } from './DocPreview'
 import type { useRosterMutations } from './queries'
+import { row, stack } from '@/components/layout'
 
 export const KIND: Record<RosterProposal['kind'], string> = { analyze: '分析世界观', add: '追加', remove: '删除', adopt: '收编已有资产' }
 export const STATUS: Record<RosterProposal['status'], { label: string; cls?: string }> = {
@@ -92,7 +93,7 @@ function Review({ pid, p, onClose, m }: { pid: string; p: RosterProposal; onClos
   return (
     <>
       <DialogHeader className="border-b px-5 py-4 pr-12">
-        <DialogTitle className="flex flex-wrap items-center gap-2">
+        <DialogTitle className={row('sm', { align: 'center', wrap: true })}>
           {KIND[p.kind]}方案 #{p.id}
           <Badge variant="secondary" className={STATUS[p.status].cls}>{STATUS[p.status].label}</Badge>
           <span className="text-xs font-normal text-muted-foreground">{p.created_at.slice(0, 16).replace('T', ' ')}</span>
@@ -107,7 +108,7 @@ function Review({ pid, p, onClose, m }: { pid: string; p: RosterProposal; onClos
         <DocPane pid={pid} prid={p.id} files={files} focus={focus} />
       </div>
 
-      <footer className="flex flex-wrap items-center gap-2 border-t px-5 py-3">
+      <footer className={cn(row('sm', { align: 'center', wrap: true }), 'border-t px-5 py-3')}>
         <p className="mr-auto min-w-0 text-xs text-muted-foreground">
           {p.status === 'pending' && (p.stale ? '' : '采用后：资产清单和左边一致，右边的改动写入世界观原文件，写入前自动备份，可以回滚。')}
           {p.status === 'applied' && <>已落库{p.backup && '，落库前的资产清单和被改的世界观文档已备份'}。{p.can_rollback ? '这是最近一次落库，可以回滚。' : '只有最近一次落库、新增条目还没建成角色、且被改的文档之后没被替换时才能回滚。'}</>}
@@ -144,7 +145,7 @@ function Dashboard({ p, all, hits, focus, onFocus }: {
   const total = all.length || 1
 
   return (
-    <aside className="flex flex-col gap-3 md:min-h-0 border-b p-4 md:border-r md:border-b-0" data-testid="proposal-dashboard">
+    <aside className={cn(stack('md'), 'md:min-h-0 border-b p-4 md:border-r md:border-b-0')} data-testid="proposal-dashboard">
       {p.summary && <p className="line-clamp-4 text-sm leading-6" title={p.summary}>{p.summary}</p>}
       {p.stale && <Alert variant="destructive"><AlertDescription>资产清单或世界观文档在起草之后变过了，这个方案不能再采用，请放弃后重新起草。</AlertDescription></Alert>}
 
@@ -157,7 +158,7 @@ function Dashboard({ p, all, hits, focus, onFocus }: {
               aria-pressed={section === s}
               className={cn('flex flex-col items-start gap-0.5 rounded-lg border bg-card px-2.5 py-2 text-left transition-colors hover:bg-accent disabled:opacity-45 disabled:hover:bg-card',
                 section === s && 'border-primary ring-1 ring-primary')}>
-              <span className="flex items-center gap-1 text-xs text-muted-foreground"><S.icon className={cn('size-3.5', S.tone)} />{S.label}</span>
+              <span className={cn(row('xs', { align: 'center' }), 'text-xs text-muted-foreground')}><S.icon className={cn('size-3.5', S.tone)} />{S.label}</span>
               <span className={cn('text-2xl font-semibold tabular-nums', n ? S.tone : 'text-muted-foreground')}>{n}</span>
             </button>
           )
@@ -169,7 +170,7 @@ function Dashboard({ p, all, hits, focus, onFocus }: {
       </div>
 
       {cats.length > 1 && (
-        <div className="flex flex-wrap gap-1.5" aria-label="新增资产的类别">
+        <div className={row('xs', { wrap: true })} aria-label="新增资产的类别">
           {cats.map(([c, n]) => (
             <button key={c} type="button" onClick={() => { setCat(cat === c ? null : c); setSection('add') }} aria-pressed={cat === c}
               className={cn('rounded-full border px-2 py-0.5 text-xs transition-colors hover:bg-accent', cat === c && 'border-primary bg-accent')}>
@@ -183,7 +184,7 @@ function Dashboard({ p, all, hits, focus, onFocus }: {
         <Alert className="border-warn/50 bg-warn/5" data-testid="proposal-warnings">
           <TriangleAlertIcon className="text-warn" />
           <AlertDescription>
-            <ul className="flex flex-col gap-0.5 text-foreground">{p.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul>
+            <ul className={cn(stack('xs'), 'text-foreground')}>{p.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul>
           </AlertDescription>
         </Alert>
       )}
@@ -193,7 +194,7 @@ function Dashboard({ p, all, hits, focus, onFocus }: {
         <Input value={q} onChange={e => setQ(e.target.value)} placeholder="按名称、ID 或描述筛选" className="h-8 pl-8 text-sm" aria-label="筛选改动" />
       </div>
 
-      <ul className="-mx-1 flex max-h-[45svh] min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-1 md:max-h-none" data-testid="proposal-items">
+      <ul className={cn(stack('xs'), '-mx-1 max-h-[45svh] min-h-0 flex-1 overflow-y-auto px-1 md:max-h-none')} data-testid="proposal-items">
         {shown.length === 0 && <li className="py-6 text-center text-xs text-muted-foreground">没有符合条件的改动</li>}
         {shown.map(it => {
           const S = SECTION[it.section]
@@ -206,7 +207,7 @@ function Dashboard({ p, all, hits, focus, onFocus }: {
                   on && 'border-primary/50 bg-accent')}>
                 <span className={cn('mt-0.5 grid size-5 shrink-0 place-items-center rounded', S.tone, 'bg-current/10')}><S.icon className="size-3.5" /></span>
                 <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="flex items-baseline gap-2">
+                  <span className={row('sm', { align: 'baseline' })}>
                     <b className="truncate font-medium">{it.name}</b>
                     <span className="truncate text-xs text-muted-foreground">{it.meta}</span>
                   </span>
@@ -244,13 +245,13 @@ function DocPane({ pid, prid, files, focus }: { pid: string; prid: number; files
   if (!file) {
     return (
       <section className="grid place-items-center p-6 text-center text-sm text-muted-foreground" data-testid="proposal-diff">
-        <span className="flex flex-col items-center gap-2"><FileDiffIcon className="size-8 opacity-40" />世界观文档没有变化</span>
+        <span className={stack('sm', 'center')}><FileDiffIcon className="size-8 opacity-40" />世界观文档没有变化</span>
       </section>
     )
   }
   return (
     <section className="flex min-h-0 flex-col bg-muted/20" data-testid="proposal-diff">
-      <header className="flex flex-wrap items-center gap-2 border-b px-4 py-2">
+      <header className={cn(row('sm', { align: 'center', wrap: true }), 'border-b px-4 py-2')}>
         <h4 className="text-sm font-medium">世界观文档的改动</h4>
         <span className="text-xs text-muted-foreground">采用后写入原文件</span>
         <div className="ml-auto flex rounded-md border bg-background p-0.5 text-xs" role="group" aria-label="显示方式">
@@ -263,7 +264,7 @@ function DocPane({ pid, prid, files, focus }: { pid: string; prid: number; files
         </div>
       </header>
       {files.length > 1 && (
-        <nav className="flex gap-1 overflow-x-auto border-b px-3 py-1.5" aria-label="被改的文档">
+        <nav className={cn(row('xs'), 'overflow-x-auto border-b px-3 py-1.5')} aria-label="被改的文档">
           {files.map((f, i) => (
             <button key={f.name} type="button" onClick={() => setActive(i)} aria-pressed={i === active}
               className={cn('flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-xs hover:bg-accent', i === active && 'bg-background shadow-sm ring-1 ring-border')}>
@@ -281,7 +282,7 @@ function DocPane({ pid, prid, files, focus }: { pid: string; prid: number; files
 /** "「name」 2 / 5 处 ↑ ↓": steps through the places a picked asset (or, in the preview, any change) shows up. */
 function Stepper({ label, n, i, onGo, testid, note }: { label: string; n: number; i: number; onGo: (i: number) => void; testid: string; note: string }) {
   return (
-    <span className="flex shrink-0 items-center gap-1" data-testid={testid}>
+    <span className={cn(row('xs', { align: 'center' }), 'shrink-0')} data-testid={testid}>
       <span className="text-muted-foreground">{label}</span>
       {n ? <span className="tabular-nums">{i + 1} / {n} 处</span> : <span className="text-muted-foreground">{note}</span>}
       <Button size="icon-xs" variant="ghost" aria-label="上一处" disabled={n < 2} onClick={() => onGo((i + n - 1) % n)}><ArrowUpIcon /></Button>
@@ -300,7 +301,7 @@ function DiffView({ file, focus }: { file: FileDiff; focus: Item | null }) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="proposal-diff-file">
-      <div className="flex items-center gap-2 px-4 py-1.5 text-xs">
+      <div className={cn(row('sm', { align: 'center' }), 'px-4 py-1.5 text-xs')}>
         <FileDiffIcon className="size-3.5 shrink-0 text-muted-foreground" />
         <span className="truncate font-medium" title={file.name}>{file.name}</span>
         <span className="shrink-0 tabular-nums"><span className="text-pass">+{file.added}</span> <span className="text-fail">−{file.removed}</span></span>
@@ -403,14 +404,14 @@ function PreviewView({ pid, prid, file, focus }: { pid: string; prid: number; fi
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="proposal-preview" data-side={side}>
-      <div className="flex flex-wrap items-center gap-2 px-4 py-1.5 text-xs">
+      <div className={cn(row('sm', { align: 'center', wrap: true }), 'px-4 py-1.5 text-xs')}>
         <div className="flex rounded-md border bg-background p-0.5" role="group" aria-label="看哪一版">
           {([['after', '采用后'], ['before', '采用前']] as const).map(([k, label]) => (
             <button key={k} type="button" onClick={() => setSide(k)} aria-pressed={side === k}
               className={cn('rounded px-2 py-0.5', side === k ? 'bg-accent font-medium' : 'text-muted-foreground hover:text-foreground')}>{label}</button>
           ))}
         </div>
-        <span className="flex items-center gap-1 text-muted-foreground">
+        <span className={cn(row('xs', { align: 'center' }), 'text-muted-foreground')}>
           <span className={cn('inline-block size-2.5 rounded-sm', side === 'after' ? 'bg-pass/60' : 'bg-fail/60')} />
           {side === 'after' ? '新增或改写的内容' : '会被删掉或改写的内容'}
         </span>

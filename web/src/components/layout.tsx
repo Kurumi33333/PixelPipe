@@ -1,0 +1,37 @@
+// Layout vocabulary: the only place that spells out gaps and page widths. Pages compose these instead of writing
+// `flex flex-col gap-N` by hand, so spacing stays on one scale (xs 6px, sm 8px, md 12px, lg 16px, xl 24px).
+import type { ReactNode } from 'react'
+import { cn } from '@/lib/utils'
+
+export type Gap = 'xs' | 'sm' | 'md' | 'lg' | 'xl'
+const GAP: Record<Gap, string> = { xs: 'gap-1.5', sm: 'gap-2', md: 'gap-3', lg: 'gap-4', xl: 'gap-6' }
+export type Align = 'start' | 'center' | 'end' | 'baseline'
+const ALIGN: Record<Align, string> = { start: 'items-start', center: 'items-center', end: 'items-end', baseline: 'items-baseline' }
+
+/** Vertical stack (`align` is the horizontal axis here): `className={stack('md')}` works on any element, including shadcn parts (CardContent, TabsContent ...). */
+export const stack = (gap: Gap = 'md', align?: Align) => cn('flex flex-col', align && ALIGN[align], GAP[gap])
+
+/** Horizontal row; `wrap` lets it flow onto more lines, `align` is the cross axis. */
+export const row = (gap: Gap = 'sm', opts: { align?: Align; wrap?: boolean } = {}) =>
+  cn('flex', opts.wrap && 'flex-wrap', opts.align && ALIGN[opts.align], GAP[gap])
+
+const WIDTH = { narrow: 'max-w-3xl', medium: 'max-w-4xl', wide: 'max-w-6xl' } as const
+
+/** A routed page's content column: capped width, sections one `xl` apart (a tab body passes a smaller `gap`). */
+export function Page({ width = 'wide', gap = 'xl', className, children, ...rest }: { width?: keyof typeof WIDTH; gap?: Gap; className?: string; children: ReactNode } & React.ComponentProps<'div'>) {
+  return <div className={cn(stack(gap), WIDTH[width], className)} {...rest}>{children}</div>
+}
+
+export function PageTitle({ className, children }: { className?: string; children: ReactNode }) {
+  return <h1 className={cn('text-xl font-semibold', className)}>{children}</h1>
+}
+
+/** A bordered block inside a page or card (one step of a flow, a group of related controls). */
+export function Panel({ className, children, ...rest }: { className?: string; children: ReactNode } & React.ComponentProps<'div'>) {
+  return <div className={cn(stack('md'), 'rounded-lg border bg-card p-4', className)} {...rest}>{children}</div>
+}
+
+/** Secondary text: `xs` for captions and hints, `sm` for a sentence under a heading. */
+export function Muted({ size = 'xs', className, children, ...rest }: { size?: 'xs' | 'sm'; className?: string; children: ReactNode } & React.ComponentProps<'p'>) {
+  return <p className={cn(size === 'xs' ? 'text-xs' : 'text-sm', 'text-muted-foreground', className)} {...rest}>{children}</p>
+}

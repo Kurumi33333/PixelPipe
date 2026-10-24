@@ -12,6 +12,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { GateIssues, VERDICT_TEXT, VerdictBadge } from './common'
 import { PixelPlayer, frameBust, useFrames } from './pixel'
 import type { useSpecMutations } from './queries'
+import { row, stack } from '@/components/layout'
 
 /** One gacha candidate: looping preview, gates, approve / order / reject / reprocess. */
 export function CandidateCard({ pid, cand, ms, tags, mutations: m, onEdit, selected, onSelect }: {
@@ -36,19 +37,19 @@ export function CandidateCard({ pid, cand, ms, tags, mutations: m, onEdit, selec
   return (
     <Card size="sm" className={cn('w-[260px] transition-opacity', cand.status === 'approved' && 'ring-2 ring-pass', cand.status === 'rejected' && 'opacity-50', selected && 'ring-2 ring-primary')}>
       <CardHeader>
-        <CardTitle className="flex items-center gap-2">
+        <CardTitle className={row('sm', { align: 'center' })}>
           {onSelect && <Checkbox checked={selected} onCheckedChange={v => onSelect(v === true)} aria-label={`选择 #${cand.id}`} />}
           #{cand.id}
           {cand.engine === 'nanobanana' && <Badge variant="outline" className="text-[10px] font-normal" data-testid="engine-badge">Nano Banana</Badge>}
         </CardTitle>
-        <CardAction className="flex gap-1">
+        <CardAction className={row('xs')}>
           {r?.overall && <VerdictBadge v={r.overall}>{VERDICT_TEXT[r.overall]}</VerdictBadge>}
           {cand.status === 'approved' && <Badge variant="secondary" className="bg-pass/20 text-pass">已采用</Badge>}
           {cand.status === 'rejected' && <Badge variant="secondary" className="bg-fail/20 text-fail">已淘汰</Badge>}
         </CardAction>
       </CardHeader>
 
-      <CardContent className="flex flex-col gap-2">
+      <CardContent className={stack('sm')}>
         <div className="grid min-h-[240px] place-items-center rounded-md bg-background">
           {processing && <span className="text-muted-foreground">转换中…</span>}
           {failed && <Alert variant="destructive" className="m-2"><AlertDescription>{r?.error}</AlertDescription></Alert>}
@@ -56,7 +57,7 @@ export function CandidateCard({ pid, cand, ms, tags, mutations: m, onEdit, selec
         </div>
 
         {r?.gates && (
-          <div className="flex flex-wrap gap-1">
+          <div className={row('xs', { wrap: true })}>
             {Object.entries(r.gates).map(([k, g]) => (
               <VerdictBadge key={k} v={g.verdict as Verdict} detail={JSON.stringify(g, null, 1)}>{GATE_LABEL[k] ?? k}</VerdictBadge>
             ))}
@@ -74,12 +75,12 @@ export function CandidateCard({ pid, cand, ms, tags, mutations: m, onEdit, selec
         <AnimatePresence initial={false}>
           {rejecting && (
             <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }}
-              className="flex flex-col gap-2 overflow-hidden">
+              className={cn(stack('sm'), 'overflow-hidden')}>
               <ToggleGroup multiple variant="outline" size="sm" spacing={1} value={reasons} onValueChange={v => setReasons(v as string[])}
                 className="flex-wrap" aria-label="淘汰原因">
                 {tags.map(t => <ToggleGroupItem key={t} value={t}>{t}</ToggleGroupItem>)}
               </ToggleGroup>
-              <div className="flex gap-1.5">
+              <div className={row('xs')}>
                 <Button size="sm" variant="destructive"
                   onClick={() => m.reject.mutate({ cid: cand.id, reasons }, { onSuccess: () => setRejecting(false) })}>确认淘汰</Button>
                 <Button size="sm" variant="ghost" onClick={() => setRejecting(false)}>取消</Button>
@@ -90,7 +91,7 @@ export function CandidateCard({ pid, cand, ms, tags, mutations: m, onEdit, selec
       </CardContent>
 
       {!processing && !rejecting && (
-        <CardFooter className="flex gap-1.5">
+        <CardFooter className={row('xs')}>
           {failed ? (
             <Button size="sm" variant="secondary" onClick={() => m.reprocess.mutate(cand.id)}><RotateCwIcon data-icon="inline-start" />重新转换</Button>
           ) : (

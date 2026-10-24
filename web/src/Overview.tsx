@@ -7,6 +7,7 @@ import { useShelves } from '@/components/nav-characters'
 import { api, CATEGORY_LABEL, type AssetCategory, type CharacterSummary } from './api'
 import { ClearLibraryCard } from './ClearLibraryCard'
 import { useCharacters, useProject } from './queries'
+import { Muted, Page, PageTitle, row, stack } from '@/components/layout'
 
 /** Project landing page: every character as a card (thumbnail, progress, to review), (the art spec lives on the roster page, export has its own page). */
 export function Overview({ pid }: { pid: string }) {
@@ -19,13 +20,13 @@ export function Overview({ pid }: { pid: string }) {
   const review = chars.reduce((n, c) => n + c.progress.review, 0)
 
   return (
-    <div className="flex max-w-6xl flex-col gap-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="flex flex-col gap-1">
-          <h1 className="text-xl font-semibold">{cfg.name}</h1>
-          <p className="text-sm text-muted-foreground">
+    <Page width="wide">
+      <div className={cn(row('lg', { align: 'end', wrap: true }), 'justify-between')}>
+        <div className={stack('xs')}>
+          <PageTitle>{cfg.name}</PageTitle>
+          <Muted size="sm">
             {chars.length} 个资产 · 已采用 {approved}/{total} 格{review > 0 && <> · <span className="text-warn">待审 {review}</span></>}
-          </p>
+          </Muted>
         </div>
         {review > 0 && (
           <Button variant="secondary" render={<Link to="/p/$pid/review" params={{ pid }} />} nativeButton={false}>
@@ -36,7 +37,7 @@ export function Overview({ pid }: { pid: string }) {
 
       <CharacterGrid pid={pid} chars={chars} />
       <ClearLibraryCard pid={pid} />
-    </div>
+    </Page>
   )
 }
 
@@ -49,11 +50,11 @@ const SHELF_NOTE: Partial<Record<AssetCategory, string>> = {
 function CharacterGrid({ pid, chars }: { pid: string; chars: CharacterSummary[] }) {
   // one section per shelf (人物, 生物, 建筑, 植物, 场景道具, 贴花)
   const shelves = useShelves(chars)
-  if (!chars.length) return <p className="text-sm text-muted-foreground">还没有资产。先到「资产设定集」里让 Agent 列出资产、审核后落库，再从设定集创建。</p>
+  if (!chars.length) return <Muted size="sm">还没有资产。先到「资产设定集」里让 Agent 列出资产、审核后落库，再从设定集创建。</Muted>
   return (
-    <div className="flex flex-col gap-5">
+    <div className={stack('lg')}>
       {shelves.map(([cat, list]) => (
-        <section key={cat} className="flex flex-col gap-2" aria-label={CATEGORY_LABEL[cat]}>
+        <section key={cat} className={stack('sm')} aria-label={CATEGORY_LABEL[cat]}>
           <h2 className="text-sm font-medium text-muted-foreground">
             {CATEGORY_LABEL[cat]} <span className="tabular-nums">· {list.filter(c => c.progress.approved === c.progress.total && c.progress.total > 0).length}/{list.length} 完成</span>
             {SHELF_NOTE[cat] && <span className="ml-2 text-xs font-normal">{SHELF_NOTE[cat]}</span>}
@@ -81,12 +82,12 @@ function CharacterCard({ pid, c }: { pid: string; c: CharacterSummary }) {
               ? <img src={api.sheetImage(pid, c.sheet_id)} alt="" loading="lazy" className="pixel absolute inset-0 size-full object-contain" />
               : <span className="text-xs text-white/40">未生成</span>}
         </div>
-        <div className="flex min-w-0 flex-col gap-1.5 px-0.5">
+        <div className={cn(stack('xs'), 'min-w-0 px-0.5')}>
           <span className="truncate text-sm font-medium" title={c.name}>{c.name}</span>
           <div className="h-1 overflow-hidden rounded-full bg-muted" aria-hidden>
             <div className="h-full rounded-full bg-pass" style={{ width: `${total ? (approved / total) * 100 : 0}%` }} />
           </div>
-          <div className="flex items-center gap-2 text-xs text-muted-foreground">
+          <div className={cn(row('sm', { align: 'center' }), 'text-xs text-muted-foreground')}>
             <span className={cn('tabular-nums', done && 'text-pass')}>{approved}/{total}</span>
             {review > 0 && <span className="text-warn">待审 {review}</span>}
             {drawing > 0 && <span className="text-primary">生成中 {drawing}</span>}

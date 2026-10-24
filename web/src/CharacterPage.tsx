@@ -21,6 +21,7 @@ import { cn } from '@/lib/utils'
 import { api, CELL_LABEL, DIR_SHORT, type Cell, type CellStatus, type CharacterDetail } from './api'
 import { PixelPlayer, useFramesById } from './pixel'
 import { useCharacter, useCharacterMutations } from './queries'
+import { Muted, PageTitle, row, stack } from '@/components/layout'
 
 const DIR_ORDER = ['s', 'n', 'e', 'w']
 
@@ -36,15 +37,15 @@ export function CharacterPage({ pid, cid }: { pid: string; cid: string }) {
   const step = !designed ? 1 : approved < total ? (review ? 3 : 2) : 4
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-4">
-      <div className="flex flex-col gap-3">
-        <h1 className="flex items-center gap-2 text-xl font-semibold">
+    <div className={cn(stack('lg'), 'h-full min-h-0')}>
+      <div className={stack('md')}>
+        <PageTitle className={row('sm', { align: 'center' })}>
           {ch.name}
           {ch.template_label && <Badge variant="secondary">{ch.template_label}</Badge>}
-        </h1>
+        </PageTitle>
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
           <Steps step={step} />
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+          <div className={cn(row('sm', { align: 'center' }), 'text-sm text-muted-foreground')}>
             <div className="h-1.5 w-32 overflow-hidden rounded-full bg-muted" role="progressbar" aria-label="资产完成度"
               aria-valuemin={0} aria-valuemax={total} aria-valuenow={approved}>
               <div className="h-full rounded-full bg-pass transition-[width]" style={{ width: `${total ? (approved / total) * 100 : 0}%` }} />
@@ -57,7 +58,7 @@ export function CharacterPage({ pid, cid }: { pid: string; cid: string }) {
       </div>
 
       {isMobile
-        ? <div className="flex flex-col gap-4"><Matrix pid={pid} ch={ch} /><SetupTabs pid={pid} ch={ch} step={step} /></div>
+        ? <div className={stack('lg')}><Matrix pid={pid} ch={ch} /><SetupTabs pid={pid} ch={ch} step={step} /></div>
         : (
           <ResizablePanelGroup orientation="horizontal" defaultLayout={layout.defaultLayout} onLayoutChanged={layout.onLayoutChanged} className="min-h-0 flex-1 gap-0">
             <ResizablePanel id="matrix" minSize="35%" className="flex min-h-0 pr-4"><Matrix pid={pid} ch={ch} /></ResizablePanel>
@@ -97,12 +98,12 @@ const STEPS = ['角色设定', '填满资产', '审核', '导出']
 
 function Steps({ step }: { step: number }) {
   return (
-    <ol className="flex flex-wrap items-center gap-2 text-sm" aria-label="流程">
+    <ol className={cn(row('sm', { align: 'center', wrap: true }), 'text-sm')} aria-label="流程">
       {STEPS.map((s, i) => {
         const n = i + 1
         const state = n < step ? 'done' : n === step ? 'now' : 'todo'
         return (
-          <li key={s} className="flex items-center gap-2" aria-current={state === 'now' ? 'step' : undefined}>
+          <li key={s} className={row('sm', { align: 'center' })} aria-current={state === 'now' ? 'step' : undefined}>
             <span className={cn('flex size-6 items-center justify-center rounded-full border text-xs',
               state === 'done' && 'border-pass bg-pass text-background', state === 'now' && 'border-primary bg-primary text-primary-foreground',
               state === 'todo' && 'text-muted-foreground')}>
@@ -165,12 +166,12 @@ function BibleCard({ pid, ch }: { pid: string; ch: CharacterDetail }) {
     <Card className="min-h-0 flex-1">
       <CardHeader>
         <CardTitle title="设定会写进每次生图的提示词（设定集和所有动作），让设计趋同。只需写想法，其余可由 Agent 补全。">文字设定</CardTitle>
-        <CardAction className="flex items-center gap-1">
+        <CardAction className={row('xs', { align: 'center' })}>
           {dirty && <Badge variant="outline" className="text-warn">未保存</Badge>}
           {confirmed ? <Badge variant="secondary" className="bg-pass/15 text-pass">已确认</Badge> : <Badge variant="outline">草稿</Badge>}
         </CardAction>
       </CardHeader>
-      <CardContent className="flex flex-col gap-3 min-h-0 flex-1 overflow-y-auto">
+      <CardContent className={cn(stack('md'), 'min-h-0 flex-1 overflow-y-auto')}>
         {b.idea && <p className="truncate rounded-md bg-muted px-2 py-1.5 text-xs text-muted-foreground" title={b.idea}>想法：{b.idea}</p>}
         {ch.roster_source?.source && (
           <details className="rounded-md border px-2 py-1.5 text-xs text-muted-foreground">
@@ -203,7 +204,7 @@ function BibleCard({ pid, ch }: { pid: string; ch: CharacterDetail }) {
             <FieldLabel htmlFor="bible-pal">调色板（每行：名称 #RRGGBB）</FieldLabel>
             <Textarea id="bible-pal" rows={4} value={f.pal} onChange={set('pal')} />
             {swatches.length > 0 && (
-              <div className="flex flex-wrap gap-1" aria-hidden>
+              <div className={row('xs', { wrap: true })} aria-hidden>
                 {swatches.map(c => <span key={c.hex + c.name} title={`${c.name} ${c.hex}`} className="size-4 rounded-sm border" style={{ background: c.hex }} />)}
               </div>
             )}
@@ -214,7 +215,7 @@ function BibleCard({ pid, ch }: { pid: string; ch: CharacterDetail }) {
           </Field>
         </FieldGroup>
       </CardContent>
-      <CardFooter className="flex flex-wrap gap-2">
+      <CardFooter className={row('sm', { wrap: true })}>
           <Button variant="secondary" onClick={draft} disabled={m.draftBible.isPending}>
             {m.draftBible.isPending ? <Spinner data-icon="inline-start" /> : <WandSparklesIcon data-icon="inline-start" />}Agent 补全
           </Button>
@@ -240,8 +241,8 @@ function SheetCard({ pid, ch }: { pid: string; ch: CharacterDetail }) {
         <CardDescription>按设定生成三视图 + 3/4 视角 + 调色板的设定稿，选定一张后，所有动作都以它为参考。</CardDescription>
         <CardAction>{ch.sheet_id ? <Badge variant="secondary" className="bg-pass/15 text-pass">已定稿</Badge> : null}</CardAction>
       </CardHeader>
-      <CardContent className="flex flex-col gap-3 min-h-0 flex-1 overflow-y-auto">
-        <div className="flex items-end gap-2">
+      <CardContent className={cn(stack('md'), 'min-h-0 flex-1 overflow-y-auto')}>
+        <div className={row('sm', { align: 'end' })}>
           <Field className="w-24">
             <FieldLabel htmlFor="sheet-n">抽几张</FieldLabel>
             <Input id="sheet-n" type="number" min={1} max={8} value={n} onChange={e => setN(Math.max(1, Math.min(8, +e.target.value || 1)))} />
@@ -250,7 +251,7 @@ function SheetCard({ pid, ch }: { pid: string; ch: CharacterDetail }) {
             <DicesIcon data-icon="inline-start" />抽设定集（{n} 张）
           </Button>
         </div>
-        {!ready && <p className="text-xs text-muted-foreground">先确认角色设定。</p>}
+        {!ready && <Muted>先确认角色设定。</Muted>}
         {shown.map(s => (
           <figure key={s.id} data-testid="sheet-item" data-pick={s.pick}
             className={cn('flex flex-col gap-2 rounded-lg border p-1.5', s.pick === 'approved' && 'border-pass/60')}>
@@ -262,7 +263,7 @@ function SheetCard({ pid, ch }: { pid: string; ch: CharacterDetail }) {
                 ? <div className="grid aspect-[3/2] place-items-center rounded-md bg-stage"><Spinner className="text-white/70" /></div>
                 : <p className="rounded-md bg-fail/10 p-2 text-xs text-fail">生成失败{s.error ? `：${s.error}` : ''}</p>}
             {s.status === 'done' && (
-              <figcaption className="flex items-center gap-2">
+              <figcaption className={row('sm', { align: 'center' })}>
                 {s.pick === 'approved'
                   ? <Badge variant="secondary" className="bg-pass/15 text-pass">已定稿</Badge>
                   : <Button size="sm" onClick={() => m.approveSheet.mutate(s.id)} disabled={m.approveSheet.isPending}><CheckIcon data-icon="inline-start" />定稿</Button>}
@@ -289,11 +290,11 @@ function FillCard({ pid, ch }: { pid: string; ch: CharacterDetail }) {
         <CardTitle>一键填满</CardTitle>
         <CardDescription>Agent 按模板逐格抽卡，Gate 自动筛掉不合格的，结果进入审核收件箱。已采用、待审或生成中的格子会跳过。</CardDescription>
       </CardHeader>
-      <CardContent className="flex flex-col gap-3 min-h-0 flex-1 overflow-y-auto">
-        {complete && <p className="flex items-center gap-1.5 text-sm text-pass"><CheckIcon className="size-4" />所有格子都已采用，可以导出。</p>}
-        {!complete && open === 0 && <p className="text-sm text-muted-foreground">没有需要抽卡的格子：剩下的在待审或生成中。</p>}
+      <CardContent className={cn(stack('md'), 'min-h-0 flex-1 overflow-y-auto')}>
+        {complete && <p className={cn(row('xs', { align: 'center' }), 'text-sm text-pass')}><CheckIcon className="size-4" />所有格子都已采用，可以导出。</p>}
+        {!complete && open === 0 && <Muted size="sm">没有需要抽卡的格子：剩下的在待审或生成中。</Muted>}
         {open > 0 && <>
-        <div className="flex items-end gap-2">
+        <div className={row('sm', { align: 'end' })}>
           <Field className="w-24">
             <FieldLabel htmlFor="per-cell">每格抽</FieldLabel>
             <Input id="per-cell" type="number" min={1} max={8} value={perCell} onChange={e => setPerCell(Math.max(1, Math.min(8, +e.target.value || 1)))} />
@@ -302,10 +303,10 @@ function FillCard({ pid, ch }: { pid: string; ch: CharacterDetail }) {
             <SparklesIcon data-icon="inline-start" />填满 {open} 格（{draws} 张）
           </Button>
         </div>
-        <p className="text-xs text-muted-foreground">
+        <Muted>
           预计约 {draws} 分钟、约 {Math.max(1, Math.round(draws / 20))}% 周额度（按每 1% 约 20 张估算）。
           {!ch.sheet_id && ' 建议先定稿设定集。'}
-        </p>
+        </Muted>
         </>}
         {ch.progress.review > 0 && (
           <Button variant="secondary" render={<Link to="/p/$pid/review" params={{ pid }} />} nativeButton={false}>

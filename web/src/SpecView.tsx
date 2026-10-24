@@ -20,6 +20,8 @@ import { FlowVideoTab } from './FlowVideoTab'
 import { OrderEditor } from './OrderEditor'
 import { useCandidates, useCharacter, useCharacters, useGenerations, useSpec, useSpecMutations, useStatus } from './queries'
 import { specRoute } from './router'
+import { PageTitle, row, stack } from '@/components/layout'
+import { cn } from '@/lib/utils'
 
 /** One spec: gacha controls, candidate wall, order editor (deep-linkable via ?edit=). */
 export function SpecView({ pid, sid }: { pid: string; sid: number }) {
@@ -87,21 +89,21 @@ export function SpecView({ pid, sid }: { pid: string; sid: number }) {
   const setEdit = (cid?: number) => navigate({ to: '/p/$pid/spec/$sid', params: { pid, sid: String(sid) }, search: { edit: cid } })
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-end justify-between gap-4">
+    <div className={stack('lg')}>
+      <div className={cn(row('lg', { align: 'end', wrap: true }), 'justify-between')}>
         <div>
           {spec && (
-            <Link to="/p/$pid/c/$cid" params={{ pid, cid: spec.character_id }} className="mb-1 flex w-fit items-center gap-0.5 text-xs text-muted-foreground hover:text-foreground">
+            <Link to="/p/$pid/c/$cid" params={{ pid, cid: spec.character_id }} className={cn(row('xs', { align: 'center' }), 'mb-1 w-fit text-xs text-muted-foreground hover:text-foreground')}>
               <ChevronLeftIcon className="size-3.5" />返回 {ch?.name ?? spec.character_id} 的资产矩阵
             </Link>
           )}
-          <h1 className="text-xl font-semibold">
+          <PageTitle>
             {ch?.name ?? spec?.character_id} · {clipLabel} · {DIR_LABEL[spec?.direction ?? ''] ?? spec?.direction}
-          </h1>
-          <p className="flex items-center gap-2 text-xs text-muted-foreground">
+          </PageTitle>
+          <p className={cn(row('sm', { align: 'center' }), 'text-xs text-muted-foreground')}>
             {spec?.clip_def?.frames} 帧 · 每帧 {ms}ms · {spec?.clip_def?.loop ? '循环' : '不循环'} · 候选 {cands?.length ?? 0}
             {spec?.status === 'approved' && <Badge variant="secondary" className="bg-pass/15 text-pass">已有采用的资产</Badge>}
-            {pending.length > 0 && <span className="flex items-center gap-1 text-primary"><Spinner />生成中 {pending.length} 张（队列 {status?.queue ?? 0}）</span>}
+            {pending.length > 0 && <span className={cn(row('xs', { align: 'center' }), 'text-primary')}><Spinner />生成中 {pending.length} 张（队列 {status?.queue ?? 0}）</span>}
           </p>
         </div>
       </div>
@@ -114,7 +116,7 @@ export function SpecView({ pid, sid }: { pid: string; sid: number }) {
           <TabsTrigger value="prompt">Prompt</TabsTrigger>
         </TabsList>
         <TabsContent value="draw">
-          <div className="flex flex-wrap items-end gap-2">
+          <div className={row('sm', { align: 'end', wrap: true })}>
             <Field className="w-auto">
               <FieldLabel>生图引擎</FieldLabel>
               <ToggleGroup variant="outline" size="sm" value={[engine]} onValueChange={v => v[0] && changeEngine(v[0] as Engine)} aria-label="生图引擎" data-testid="engine-pick">
@@ -136,7 +138,7 @@ export function SpecView({ pid, sid }: { pid: string; sid: number }) {
           </div>
         </TabsContent>
         <TabsContent value="import">
-          <div className="flex items-end gap-2">
+          <div className={row('sm', { align: 'end' })}>
             <Field className="w-[480px]">
               <FieldLabel htmlFor="import-path">本机图片路径（不消耗额度）</FieldLabel>
               <Input id="import-path" placeholder="D:\...\raw.png" value={path} onChange={e => setPath(e.target.value)}
@@ -155,18 +157,18 @@ export function SpecView({ pid, sid }: { pid: string; sid: number }) {
         </TabsContent>
       </Tabs>
 
-      <div className="flex flex-wrap items-center gap-4">
+      <div className={row('lg', { align: 'center', wrap: true })}>
         <ToggleGroup variant="outline" size="sm" value={[show]} onValueChange={v => v[0] && setShow(v[0] as 'all' | Engine)} aria-label="按引擎筛选" data-testid="engine-filter">
           <ToggleGroupItem value="all">全部 {cands?.length ?? 0}</ToggleGroupItem>
           {(['codex', 'nanobanana'] as Engine[]).map(e => <ToggleGroupItem key={e} value={e}>{ENGINE_LABEL[e]} {count(e)}</ToggleGroupItem>)}
         </ToggleGroup>
-        <div className="flex items-center gap-2">
+        <div className={row('sm', { align: 'center' })}>
         <Checkbox id="hide-rejected" checked={hideRejected} onCheckedChange={v => setHideRejected(v === true)} />
         <Label htmlFor="hide-rejected" className="text-xs text-muted-foreground">隐藏已淘汰</Label>
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 text-sm" data-testid="batch-bar">
+      <div className={cn(row('sm', { align: 'center', wrap: true }), 'text-sm')} data-testid="batch-bar">
         {picked.length > 0 ? (
           <>
             <span className="text-muted-foreground">已选 {picked.length} 张</span>
@@ -179,7 +181,7 @@ export function SpecView({ pid, sid }: { pid: string; sid: number }) {
         ) : null}
       </div>
 
-      {!cands && <div className="flex gap-4">{[0, 1, 2].map(i => <Skeleton key={i} className="h-[420px] w-[260px]" />)}</div>}
+      {!cands && <div className={row('lg')}>{[0, 1, 2].map(i => <Skeleton key={i} className="h-[420px] w-[260px]" />)}</div>}
       {cands && sorted.length === 0 && pending.length === 0 && (
         <Empty className="border">
           <EmptyHeader>
@@ -190,12 +192,12 @@ export function SpecView({ pid, sid }: { pid: string; sid: number }) {
         </Empty>
       )}
 
-      <motion.div layout className="flex flex-wrap gap-4">
+      <motion.div layout className={row('lg', { wrap: true })}>
         <AnimatePresence mode="popLayout">
           {pending.map(g => (
             <motion.div key={`g${g.id}`} layout initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.96 }}>
               <Skeleton className="grid h-[420px] w-[260px] place-items-center text-xs text-muted-foreground">
-                <span className="flex items-center gap-2"><Spinner />生成 #{g.id} · {ENGINE_LABEL[g.engine ?? 'codex']} · {g.status === 'running' ? '进行中' : '排队中'}</span>
+                <span className={row('sm', { align: 'center' })}><Spinner />生成 #{g.id} · {ENGINE_LABEL[g.engine ?? 'codex']} · {g.status === 'running' ? '进行中' : '排队中'}</span>
               </Skeleton>
             </motion.div>
           ))}

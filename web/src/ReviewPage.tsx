@@ -21,6 +21,7 @@ import { frameH, frameW } from './frameEdit'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { PixelPlayer, frameBust, useFramesById } from './pixel'
 import { useCharacter, useReview, useSpecMutations, useStatus } from './queries'
+import { Muted, Page, PageTitle, row, stack } from '@/components/layout'
 
 export function ReviewPage({ pid }: { pid: string }) {
   const { data: all } = useReview(pid)
@@ -45,7 +46,7 @@ export function ReviewPage({ pid }: { pid: string }) {
   }
   const chars = [...new Map(all.map(i => [i.character_id, i.character_name])).entries()]
   const filters = (
-    <div className="flex flex-wrap items-center gap-2" data-testid="review-filters">
+    <div className={row('sm', { align: 'center', wrap: true })} data-testid="review-filters">
       {chars.length > 1 && (
         <Choice className="w-40" ariaLabel="按角色筛选" value={who} onChange={setWho}
           items={[{ value: 'all', label: '全部角色' }, ...chars.map(([id, name]) => ({ value: id, label: name }))]} />
@@ -58,10 +59,10 @@ export function ReviewPage({ pid }: { pid: string }) {
   )
   if (!items.length) {
     return (
-      <div className="flex max-w-6xl flex-col gap-4">
+      <Page width="wide" gap="lg">
         {filters}
         <Empty className="border"><EmptyHeader><EmptyTitle>没有符合筛选的候选</EmptyTitle><EmptyDescription>共有 {all.length} 张待审，放宽筛选条件看看。</EmptyDescription></EmptyHeader></Empty>
-      </div>
+      </Page>
     )
   }
   // Keep the position when the list refetches; fall back to the first item once the current one is handled.
@@ -77,11 +78,11 @@ export function ReviewPage({ pid }: { pid: string }) {
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-3">
+    <div className={cn(stack('md'), 'h-full min-h-0')}>
       <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-2">
         <div>
-          <h1 className="text-xl font-semibold">审核收件箱</h1>
-          <p className="text-sm text-muted-foreground">{items.length}{items.length !== all.length ? ` / ${all.length}` : ''} 张待审 · 按 Gate 结果排序，最好的在前</p>
+          <PageTitle>审核收件箱</PageTitle>
+          <Muted size="sm">{items.length}{items.length !== all.length ? ` / ${all.length}` : ''} 张待审 · 按 Gate 结果排序，最好的在前</Muted>
         </div>
         <div className="order-last w-full">{filters}</div>
         <p className="flex max-w-full flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">
@@ -97,7 +98,7 @@ export function ReviewPage({ pid }: { pid: string }) {
           </AnimatePresence>
         )
         const queue = <QueueList items={items} current={item.id} onPick={setCurrentId} />
-        if (isMobile) return <div className="flex flex-col gap-4">{card}{queue}</div>
+        if (isMobile) return <div className={stack('lg')}>{card}{queue}</div>
         return (
           <ResizablePanelGroup orientation="horizontal" defaultLayout={layout.defaultLayout} onLayoutChanged={layout.onLayoutChanged} className="min-h-0 flex-1 gap-0">
             <ResizablePanel id="card" minSize="40%" className="min-h-0 pr-4">{card}</ResizablePanel>
@@ -115,7 +116,7 @@ function QueueList({ items, current, onPick }: { items: ReviewItem[]; current: n
     <Card size="sm" className="h-full min-h-0">
       <CardHeader><CardTitle>队列</CardTitle></CardHeader>
       <CardContent className="min-h-0 flex-1">
-       <ScrollArea className="h-full"><div className="flex flex-col gap-1">
+       <ScrollArea className="h-full"><div className={stack('xs')}>
         {items.map(i => (
           <button key={i.id} type="button" onClick={() => onPick(i.id)}
             className={cn('flex items-center justify-between rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent', i.id === current && 'bg-accent')}>
@@ -191,23 +192,23 @@ function ReviewCard({ pid, item, siblings, pos, total, onPrev, onNext, onDone }:
   return (
     <Card data-testid="review-card" className="h-full min-h-0">
       <CardHeader>
-        <CardTitle className="flex items-center gap-2">
+        <CardTitle className={row('sm', { align: 'center' })}>
           <Link to="/p/$pid/c/$cid" params={{ pid, cid: item.character_id }} className="hover:underline">{item.character_name}</Link>
           <span className="text-muted-foreground">·</span>{clipLabel} · {DIR_SHORT[item.direction] ?? item.direction}
         </CardTitle>
         <CardDescription>候选 #{item.id} · 第 {pos} / {total} 张</CardDescription>
-        <CardAction className="flex items-center gap-1">
+        <CardAction className={row('xs', { align: 'center' })}>
           {r.overall && <VerdictBadge v={r.overall}>{VERDICT_TEXT[r.overall]}</VerdictBadge>}
           <Button size="icon-sm" variant="ghost" aria-label="上一张" onClick={onPrev}><ChevronLeftIcon /></Button>
           <Button size="icon-sm" variant="ghost" aria-label="下一张" onClick={onNext}><ChevronRightIcon /></Button>
         </CardAction>
       </CardHeader>
-      <CardContent className="flex min-h-0 flex-1 flex-col gap-3">
+      <CardContent className={cn(stack('md'), 'min-h-0 flex-1')}>
         <div ref={stageRef} className="grid min-h-[220px] flex-1 place-items-center overflow-hidden rounded-lg bg-stage py-3">
           {frames.length ? <PixelPlayer frames={frames} order={item.play_order} ms={120} durations={item.play_ms} zoom={zoom} /> : <span className="text-white/50">…</span>}
         </div>
         {r.gates && (
-          <div className="flex flex-wrap gap-1">
+          <div className={row('xs', { wrap: true })}>
             {Object.entries(r.gates).map(([k, g]) => (
               <VerdictBadge key={k} v={g.verdict as Verdict} detail={JSON.stringify(g, null, 1)}>{GATE_LABEL[k] ?? k}</VerdictBadge>
             ))}
@@ -215,21 +216,21 @@ function ReviewCard({ pid, item, siblings, pos, total, onPrev, onNext, onDone }:
         )}
         <GateIssues report={r} className="text-xs" />
         {r.order && (
-          <p className="text-xs text-muted-foreground">
+          <Muted>
             步长 均 {r.order.mean_step} / 最大 {r.order.max_step} · 左右平衡 {r.order.cycle.amp_balance}
             {r.conversion && <> · 帧格 {r.conversion.cell.join('×')}</>}
-          </p>
+          </Muted>
         )}
         <AnimatePresence initial={false}>
           {rejecting && (
             <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }}
-              className="flex flex-col gap-2 overflow-hidden">
+              className={cn(stack('sm'), 'overflow-hidden')}>
               <p className="text-sm">淘汰原因（会作为修正提示带进这一格的下一轮抽卡）：</p>
               <ToggleGroup multiple variant="outline" size="sm" spacing={1} value={reasons} onValueChange={v => setReasons(v as string[])}
                 className="flex-wrap" aria-label="淘汰原因">
                 {(status?.reject_tags ?? []).map(t => <ToggleGroupItem key={t} value={t}>{t}</ToggleGroupItem>)}
               </ToggleGroup>
-              <div className="flex gap-1.5">
+              <div className={row('xs')}>
                 <Button size="sm" variant="destructive" onClick={reject} disabled={busy}>确认淘汰</Button>
                 <Button size="sm" variant="ghost" onClick={() => setRejecting(false)}>取消 <Kbd>Esc</Kbd></Button>
               </div>
@@ -238,7 +239,7 @@ function ReviewCard({ pid, item, siblings, pos, total, onPrev, onNext, onDone }:
         </AnimatePresence>
       </CardContent>
       {!rejecting && (
-        <CardFooter className="flex flex-wrap gap-2">
+        <CardFooter className={row('sm', { wrap: true })}>
           <Button onClick={approve} disabled={busy}><CheckIcon data-icon="inline-start" />采用 <Kbd>A</Kbd></Button>
           {siblings.length > 0 && (
             <Button variant="secondary" onClick={approveClear} disabled={busy}>
