@@ -42,7 +42,7 @@
     ],
     "humanoid_main": [
       {"clip": "idle", "label": "待机", "frames": 6, "ms": 160, "loop": true, "directions": ["s", "n", "e", "w"], "prompt": "idle breathing loop: subtle breathing, a gentle sway of hair and cape, feet stay planted; the last frame flows back into the first. Draw the character SMALL in its cell: about half the cell height, with wide empty space above and around it (same character size as in a walk-cycle sheet)"},
-      {"clip": "walk", "label": "行走", "frames": 8, "ms": 120, "loop": true, "directions": ["s", "n", "e", "w"]},
+      {"clip": "walk", "label": "行走", "frames": 8, "ms": 120, "loop": true, "pose_guide": "walk", "directions": ["s", "n", "e", "w"]},
       {"clip": "run", "label": "跑步", "frames": 8, "ms": 80, "loop": true, "directions": ["s", "n", "e", "w"]},
       {"clip": "battle_idle", "label": "战斗待机", "frames": 6, "ms": 160, "loop": true, "directions": ["e"]},
       {"clip": "attack", "label": "普通攻击", "frames": 8, "ms": 90, "loop": false, "directions": ["e"]},

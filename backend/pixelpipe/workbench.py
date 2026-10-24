@@ -433,6 +433,12 @@ class Workbench:
         a = self._anchor(spec["character_id"])
         if refs and a and a["spec_id"] != spec["id"]:   # the prompt calls it the second image
             refs.append(self._anchor_ref(spec["character_id"]))
+        if spec["clip_def"].get("pose_guide"):   # the pose guide is always the last image (the prompt says so)
+            from .imaging.poseguide import guide_path
+
+            cols, rows = self.p.sheet_layout(spec["clip_def"]["frames"])
+            refs.append(guide_path(self.p.root, spec["clip_def"]["pose_guide"], spec["direction"], tuple(self.p.gen["canvas"]), cols, rows,
+                                   spec["clip_def"]["frames"]))
         return refs
 
     # --- character design sheets (§23) -----------------------------------------------------------
@@ -556,7 +562,8 @@ class Workbench:
         s["prompt"] = compile_prompt(self.p, self.character(s["character_id"]), s["clip_def"], s["direction"], s["rework_hints"],
                                      reference=self._sheet_ref(s["character_id"]) is not None,
                                      anchor=bool((a := self._anchor(s["character_id"])) and a["spec_id"] != sid),
-                                     static=bool(cls.get("static")), block_px=cls.get("block_hint_px", 6), view=cls.get("view"))
+                                     static=bool(cls.get("static")), block_px=cls.get("block_hint_px", 6), view=cls.get("view"),
+                                     pose_guide=bool(s["clip_def"].get("pose_guide")))
         return s
 
     def list_specs(self) -> list[dict]:
@@ -615,6 +622,14 @@ class Workbench:
         return cid
 
     # --- conversion + gates ----------------------------------------------------------------
+    @staticmethod
+    def _pose_expected(cdef: dict, direction: str):
+        if not cdef.get("pose_guide"):
+            return None
+        from .imaging.poseguide import expected_signals
+
+        return direction, expected_signals(direction, cdef["frames"])
+
     def process_candidate(self, cid: int) -> dict:
         cand = self.candidate(cid)
         spec = self.spec(cand["spec_id"])
@@ -632,7 +647,7 @@ class Workbench:
                              tuple(cls["cell"]) if cls.get("cell") else None, single=static, palette=lock)
         report = run_static(sheet, conv, self.p, cls) if static else run_all(
             sheet, conv, self.p, cls, layout, cdef["frames"], front_view=spec["direction"] in ("s", "n"), profile=gate_profile(cdef),
-            identity=identity)
+            identity=identity, pose=self._pose_expected(cdef, spec["direction"]))
         report["conversion"] = {"cell": conv.cell, "block_px": conv.block_px, "native_sizes": conv.native_sizes, "notes": conv.notes}
 
         out = Path(cand["raw_path"]).parent / f"cand_{cid:05d}"

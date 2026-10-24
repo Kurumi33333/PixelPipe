@@ -11,7 +11,7 @@ import numpy as np
 from PIL import Image, ImageFilter
 
 from .convert import Conversion
-from .gait import g8_gait
+from .gait import g8_gait, g9_pose
 
 
 def _v(ok: bool, warn: bool = False) -> str:
@@ -164,6 +164,16 @@ def sequence_order(frames) -> dict:
             "cycle": {"complete": None, "amp_balance": 0.0, "dur_balance": 0.0, "sign_changes": 0}, "original_steps": [round(x, 1) for x in s]}
 
 
+def cyclic_order(frames) -> dict:
+    """Keep generation order; steps are measured around the loop (frame n back to frame 1)."""
+    D = step_matrix(frames)
+    n = len(frames)
+    s = _steps(D, list(range(n)))
+    cyc = cycle_complete([side_signal(f) for f in frames], 0.7, 0.6)
+    return {"order": list(range(1, n + 1)), "steps": [round(x, 1) for x in s], "mean_step": round(float(np.mean(s)), 2),
+            "max_step": round(max(s), 2), "cycle": cyc, "original_steps": [round(x, 1) for x in s]}
+
+
 def g5_motion(order_info: dict, cfg: dict, profile: str = LOCOMOTION) -> tuple[str, dict]:
     s = order_info["steps"]
     if profile == ONESHOT:
@@ -252,7 +262,8 @@ def run_static(sheet: Image.Image, conv: Conversion, project, cls: dict) -> dict
 
 
 def run_all(sheet: Image.Image, conv: Conversion, project, cls: dict, layout, expected: int,
-            front_view: bool = True, profile: str = LOCOMOTION, identity: dict | None = None) -> dict:
+            front_view: bool = True, profile: str = LOCOMOTION, identity: dict | None = None,
+            pose: tuple[str, dict] | None = None) -> dict:
     """All gates for one candidate. Returns {'gates': {...}, 'order': {...}}."""
     from .convert import chroma_mask
 
@@ -262,6 +273,8 @@ def run_all(sheet: Image.Image, conv: Conversion, project, cls: dict, layout, ex
     skip = set(cls.get("skip_gates", []))
     if profile == ONESHOT:
         order = sequence_order(conv.frames)
+    elif pose is not None:   # drawn from a pose guide: the generation order IS the intended order, no re-sorting
+        order = cyclic_order(conv.frames)
     else:
         order = suggest_order(conv.frames, cfg, use_cycle=profile == LOCOMOTION and front_view and "G5b_cycle" not in skip)
     gates = {
@@ -273,6 +286,7 @@ def run_all(sheet: Image.Image, conv: Conversion, project, cls: dict, layout, ex
         "G5b_cycle": g5b_cycle(order),
         "G6_size": g6_size(conv, cls),
         "G7_identity": g7_identity(conv, identity, cfg),
+        "G9_pose": g9_pose(conv.frames, pose[0], pose[1]) if pose is not None else ("skip", {}),
         "G8_gait": g8_gait(conv.frames, order["order"], front_view, cfg, profile == LOCOMOTION) if profile != ONESHOT and cfg.get("gait", True) else ("skip", {}),
     }
     for k in list(gates):
