@@ -130,6 +130,7 @@ namespace EchoDemo.Editor
             public bool stoneBase = true, woodGrid = true, roundDoor = true, chimney = true, balcony;
             public bool eaveFront;   // turned so a long side faces the camera; the door goes on that side
             public bool allStone, tower;   // castle parts: fieldstone on every storey; tower = conical tower roof instead of a gable
+            public bool ruined, sails;     // ruined: no roof, broken top storey, rubble; sails: windmill sails on the front face
             public Color roof = Color.white;   // tile tint: terracotta (white), umber, slate, moss
             public string sign;                // decal hung beside the door (e.g. the inn sign)
         }
@@ -227,9 +228,11 @@ namespace EchoDemo.Editor
                     if (ground) return front && i == h.door ? (h.roundDoor ? "Wall_Plaster_Door_Round" : "Wall_Plaster_Door_Flat") : (i % 2 == 1 ? "Wall_Plaster_Window_Wide_Round" : "Wall_Plaster_Straight");
                     return i % 2 == 0 ? "Wall_Plaster_Window_Thin_Round" : (h.woodGrid ? "Wall_Plaster_WoodGrid" : "Wall_Plaster_Window_Wide_Flat");
                 }
+                bool broken = h.ruined && s == h.storeys - 1;   // ruined: the top storey keeps only its left half
                 for (int i = 0; i < nx; i++)
                 {
                     float cx = -hw + 1 + 2 * i;
+                    if (broken && i >= nx / 2) continue;
                     var fw = WallName(!h.eaveFront, i); var fg = Wall(root, fw, new Vector3(cx, y, -hd), 0);
                     if (!h.eaveFront) front.Add((s, fw, fg));
                     Wall(root, WallName(false, i + 1), new Vector3(cx, y, hd), 180);
@@ -239,10 +242,10 @@ namespace EchoDemo.Editor
                     float cz = -hd + 1 + 2 * j;
                     var sw = WallName(h.eaveFront, j); var sg = Wall(root, sw, new Vector3(-hw, y, cz), 90);   // eave-front: local -x faces the camera
                     if (h.eaveFront) front.Add((s, sw, sg));
-                    Wall(root, WallName(false, j + 1), new Vector3(hw, y, cz), -90);
+                    if (!broken) Wall(root, WallName(false, j + 1), new Vector3(hw, y, cz), -90);
                 }
                 foreach (var (cx, cz) in new[] { (-hw, -hd), (hw, -hd), (-hw, hd), (hw, hd) })
-                    Piece(root, (ground && h.stoneBase) || h.allStone ? "Corner_Exterior_Brick" : "Corner_Exterior_Wood", new Vector3(cx, y, cz), 0);
+                    if (!broken || cx < 0) Piece(root, (ground && h.stoneBase) || h.allStone ? "Corner_Exterior_Brick" : "Corner_Exterior_Wood", new Vector3(cx, y, cz), 0);
                 if (!ground && h.balcony) Piece(root, "Balcony_Simple_Straight", new Vector3(-hw + 1 + 2 * (h.door % nx), y, -hd), 0);
             }
             float top = h.storeys * 3f;
@@ -252,9 +255,20 @@ namespace EchoDemo.Editor
             inside.transform.SetParent(root, false); inside.transform.localPosition = new Vector3(0, top / 2 * M, 0);
             inside.transform.localScale = new Vector3((h.w - 0.6f) * M, (top - 0.1f) * M, (h.d - 0.6f) * M);
             inside.GetComponent<MeshRenderer>().sharedMaterial = Interior;
-            if (h.tower)
+            if (h.ruined)
+            {   // open top: the interior stops a storey lower, fallen stones on the broken wall and at its foot
+                inside.transform.localScale = new Vector3((h.w - 0.6f) * M, (top - 3.1f) * M, (h.d - 0.6f) * M); inside.transform.localPosition = new Vector3(0, (top - 3f) / 2 * M, 0);
+                Rubble(root, new Vector3(hw * 0.3f, top - 3f, -hd + 0.4f), 6, h.name);
+                Rubble(root, new Vector3(hw + 0.8f, 0.1f, -hd - 0.6f), 8, h.name + "_foot");
+            }
+            else if (h.tower)
             {
                 Piece(root, "Roof_Tower_RoundTiles", new Vector3(0, top, 0), 0);
+                TintRoof(root, h.roof);
+                if (h.sails) Sails(root, new Vector3(0, top - 1.1f, -hd - 0.45f));
+            }
+            if (h.ruined || h.tower)
+            {
                 var tc = root.gameObject.AddComponent<BoxCollider>(); tc.center = new Vector3(0, top / 2 * M, 0); tc.size = new Vector3(h.w * M, top * M, h.d * M);
                 return root.gameObject;
             }
@@ -263,9 +277,7 @@ namespace EchoDemo.Editor
             Piece(root, $"Roof_Front_Brick{rw}", new Vector3(0, top, -hd), 0);
             Piece(root, $"Roof_Front_Brick{rw}", new Vector3(0, top, hd), 180);
             if (h.chimney) Piece(root, "Prop_Chimney", new Vector3(hw * 0.45f, top - 1.2f, hd * 0.4f), 0);
-            if (h.roof != Color.white)
-                foreach (var r in root.GetComponentsInChildren<MeshRenderer>())
-                    r.sharedMaterials = r.sharedMaterials.Select(m => m == Mats["MI_RoundTiles"] ? RoofMat(h.roof) : m).ToArray();
+            TintRoof(root, h.roof);
             // dusk: a warm light at the door (enabled by EchoTimeOfDay)
             var dl = new GameObject("door_light").AddComponent<Light>(); dl.transform.SetParent(root, false);
             dl.transform.localPosition = new Vector3((h.eaveFront ? 0 : -hw + 1 + 2 * (h.door % Mathf.Max(1, nx))) * M, 2.4f * M, (-hd - 1.1f) * M);
@@ -274,6 +286,84 @@ namespace EchoDemo.Editor
             // the walls' box collider for walkers
             var col = root.gameObject.AddComponent<BoxCollider>(); col.center = new Vector3(0, top / 2 * M, 0); col.size = new Vector3(h.w * M, top * M, h.d * M);
             return root.gameObject;
+        }
+
+        static void TintRoof(Transform root, Color tint)
+        {
+            if (tint == Color.white) return;
+            foreach (var r in root.GetComponentsInChildren<MeshRenderer>())
+                r.sharedMaterials = r.sharedMaterials.Select(m => m == Mats["MI_RoundTiles"] ? RoofMat(tint) : m).ToArray();
+        }
+
+        /// <summary>A loose heap of kit bricks around a root-local point (metres).</summary>
+        static void Rubble(Transform root, Vector3 at, int n, string seed)
+        {
+            var rng = new System.Random(seed.GetHashCode() & 0xffff);
+            for (int i = 0; i < n; i++)
+            {
+                var p = at + new Vector3((float)rng.NextDouble() * 1.6f - 0.8f, (float)rng.NextDouble() * 0.15f, (float)rng.NextDouble() * 1.0f - 0.5f);
+                var g = Piece(root, "Prop_Brick" + (1 + rng.Next(4)), p, (float)rng.NextDouble() * 360f);
+                if (g) g.transform.localScale *= 1.4f + (float)rng.NextDouble() * 0.8f;
+            }
+        }
+
+        /// <summary>Four windmill sails (timber spar + cloth panel) on a hub at a root-local point (metres), turning slowly.</summary>
+        static void Sails(Transform root, Vector3 hubM)
+        {
+            var hub = new GameObject("sails").transform; hub.SetParent(root, false); hub.localPosition = hubM * M;
+            hub.gameObject.AddComponent<EchoDemo.EchoSpin>();
+            Material wood = Mats["MI_WoodTrim"], cloth = Mats["MI_Plaster"];
+            void Bar(string name, Vector3 c, Vector3 size, Material m, float rotZ)
+            {
+                var g = GameObject.CreatePrimitive(PrimitiveType.Cube); g.name = name; Object.DestroyImmediate(g.GetComponent<Collider>());
+                g.transform.SetParent(hub, false); g.transform.localRotation = Quaternion.Euler(0, 0, rotZ);
+                g.transform.localPosition = Quaternion.Euler(0, 0, rotZ) * c * M; g.transform.localScale = size * M;
+                var r = g.GetComponent<MeshRenderer>(); r.sharedMaterial = m; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+            }
+            Bar("hub", Vector3.zero, new Vector3(0.6f, 0.6f, 0.5f), wood, 45);
+            for (int k = 0; k < 4; k++)
+            {
+                float a = k * 90 + 15;
+                Bar("spar", new Vector3(0, 2.9f, 0), new Vector3(0.22f, 5.8f, 0.18f), wood, a);
+                Bar("cloth", new Vector3(0.75f, 3.4f, 0.05f), new Vector3(1.3f, 4.4f, 0.06f), cloth, a);
+                for (int j = 0; j < 4; j++) Bar("lath", new Vector3(0.75f, 1.6f + j * 1.2f, -0.02f), new Vector3(1.4f, 0.1f, 0.1f), wood, a);
+            }
+        }
+
+        /// <summary>A free-standing run of open fieldstone arches (ruin gate / corridor), x / z = centre of its front in scene
+        /// units; `broken` leaves the last bay as a stump of post and rubble.</summary>
+        static void Arcade(Transform parent, string name, float x, float z, int bays, bool broken)
+        {
+            var root = new GameObject(name).transform; root.SetParent(parent, false);
+            root.position = new Vector3(x, EchoDemo.EchoTerrain.Plateau(x, z), z);
+            float hw = bays;   // 2 m per bay
+            for (int i = 0; i < bays; i++)
+            {
+                float cx = -hw + 1 + 2 * i;
+                if (broken && i == bays - 1) { Rubble(root, new Vector3(cx, 0.1f, -0.3f), 10, name); continue; }
+                Piece(root, "Wall_UnevenBrick_Door_Round", new Vector3(cx, 0, 0), WallFlip);
+                Piece(root, "Prop_ExteriorBorder_Straight1", new Vector3(cx, 3, -0.3f), 0);
+            }
+            for (int i = 0; i <= bays; i++)
+                if (!(broken && i == bays)) Piece(root, "Corner_Exterior_Brick", new Vector3(-hw + 2 * i, 0, 0), 0);
+            Rubble(root, new Vector3(-hw - 0.6f, 0.1f, -0.7f), 5, name + "_l");
+            var col = root.gameObject.AddComponent<BoxCollider>(); col.center = new Vector3(0, 2 * M, 0); col.size = new Vector3(2 * hw * M, 4 * M, 0.8f * M);
+        }
+
+        /// <summary>Landmarks that were pixel sprites in the 2D scene, rebuilt from kit modules: the watchtower and windmill on
+        /// the village flanks, the ruined tower east of the plaza (the ruin gate and corridor come from Arcade).</summary>
+        public static readonly House[] Landmarks =
+        {
+            new House { name = "watchtower", x = -50, z = 14.7f, w = 4, d = 4, storeys = 4, allStone = true, tower = true, door = 0, chimney = false, roof = Slate },
+            new House { name = "windmill", x = 50, z = 14.7f, w = 4, d = 4, storeys = 3, woodGrid = false, tower = true, sails = true, door = 0, chimney = false, roof = Umber },
+            new House { name = "ruined_tower", x = 36, z = 1.0f, w = 4, d = 4, storeys = 2, allStone = true, ruined = true, door = 0, chimney = false },
+        };
+        static readonly (string name, float x, float z, int bays, bool broken)[] Arcades = { ("ruin_gate", 24, -1, 1, false), ("ruin_corridor", 29.5f, 3.2f, 3, true) };
+
+        public static void BuildLandmarks(Transform parent)
+        {
+            foreach (var h in Landmarks) Build(parent, h);
+            foreach (var a in Arcades) Arcade(parent, a.name, a.x, a.z, a.bays, a.broken);
         }
 
         /// <summary>The village on the lower terrace, x / z = footprint centre in scene units (front edge kept where the
@@ -298,11 +388,13 @@ namespace EchoDemo.Editor
         /// <summary>Footprint test for scattering sprites (trees, flora, spawns) around the kit houses.</summary>
         public static bool Occupied(float x, float z, float pad)
         {
-            foreach (var h in Village)
+            foreach (var h in Village.Concat(Landmarks))
             {
                 float ex = (h.eaveFront ? h.d : h.w) * M / 2 + pad, ez = (h.eaveFront ? h.w : h.d) * M / 2 + pad;
                 if (Mathf.Abs(x - h.x) < ex && Mathf.Abs(z - h.z) < ez) return true;
             }
+            foreach (var a in Arcades)
+                if (Mathf.Abs(x - a.x) < a.bays * M + 1 + pad && Mathf.Abs(z - a.z) < 1.2f + pad) return true;
             return false;
         }
 

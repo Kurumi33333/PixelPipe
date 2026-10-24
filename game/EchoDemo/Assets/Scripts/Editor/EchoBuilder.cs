@@ -19,9 +19,12 @@ namespace EchoDemo.Editor
         // Town3D: the comparison variant with 3D houses (EchoTown3D) instead of house sprites; same camera, light, props, characters
         public static bool Town3D;
         static string ScenePath => Town3D ? "Assets/Echo/Echo3D.unity" : "Assets/Echo/Echo.unity";
-        static readonly HashSet<string> ReplacedIn3D = new HashSet<string> { "house_large", "tavern", "farmhouse", "house_small", "academy", "castle_gate", "castle_tower" };
-        // sprite landmarks that would stand inside the 3D village are moved out to its flanks
-        static readonly Dictionary<string, (float x, float z)> Moved3D = new() { ["watchtower"] = (-50f, 12f), ["windmill"] = (50f, 12f) };
+        // every building is a 3D kit model in the 3D scene (EchoKit.Village / Castle / Landmarks); the pixel versions stay for the 2D scene
+        static readonly HashSet<string> ReplacedIn3D = new HashSet<string>
+        {
+            "house_large", "tavern", "farmhouse", "house_small", "academy", "castle_gate", "castle_tower",
+            "watchtower", "windmill", "ruin_gate", "ruin_corridor", "ruined_tower",
+        };
 
         // name, x, z, height in world units (width follows the aspect ratio)
         static readonly (string n, double x, double z, double h)[] Props =
@@ -220,8 +223,7 @@ namespace EchoDemo.Editor
             foreach (var (n, x, z, h) in Props)
             {
                 if (Town3D && ReplacedIn3D.Contains(n)) continue;
-                var (px, pz) = Town3D && Moved3D.TryGetValue(n, out var mv) ? mv : ((float)x, (float)z);
-                AddProp(propsRoot, n, px, pz, (float)h, spriteMat, shadowSprite);
+                AddProp(propsRoot, n, (float)x, (float)z, (float)h, spriteMat, shadowSprite);
             }
             if (Town3D)
             {
@@ -235,6 +237,7 @@ namespace EchoDemo.Editor
                 var tod = new GameObject("TimeOfDay").AddComponent<EchoTimeOfDay>(); tod.sun = sun; tod.glow = new[] { EchoKit.GlassMat, EchoKit.InteriorMat };
                 EchoTown3D.Castle(town);
                 foreach (var hs in EchoKit.Village) EchoKit.Build(town, hs);
+                EchoKit.BuildLandmarks(town);
             }
             // trees and bushes: ring around the village, a few in the foreground
             var rng = new System.Random(11);

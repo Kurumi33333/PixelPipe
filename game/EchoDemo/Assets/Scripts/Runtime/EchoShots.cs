@@ -15,7 +15,7 @@ namespace EchoDemo
             if (i < 0 || i + 1 >= args.Length) yield break;
             var dir = args[i + 1]; Directory.CreateDirectory(dir);
             EchoPlayer player = null; foreach (var pl in FindObjectsByType<EchoPlayer>(FindObjectsSortMode.None)) if (pl.enabled) player = pl; var cam = Camera.main.GetComponent<EchoCamera>();
-            var spots = new (string, Vector3)[] { ("plaza", new Vector3(0, 0, -4)), ("village", new Vector3(-9, 0, 5)), ("ruins", new Vector3(24, 0, -11)), ("canal", new Vector3(-2, 0, -13.4f)), ("meadow", new Vector3(-13, 0, 2)), ("pasture", new Vector3(14, 0, 3)), ("steps", new Vector3(0, 0, 3)), ("castle", new Vector3(0, 0, 12.5f)) };
+            var spots = new (string, Vector3)[] { ("plaza", new Vector3(0, 0, -4)), ("village", new Vector3(-9, 0, 5)), ("ruins", new Vector3(24, 0, -11)), ("canal", new Vector3(-2, 0, -13.4f)), ("meadow", new Vector3(-13, 0, 2)), ("pasture", new Vector3(14, 0, 3)), ("steps", new Vector3(0, 0, 3)), ("castle", new Vector3(0, 0, 12.5f)), ("windmill", new Vector3(46, 0, 9.5f)) };
             player.autoWalk = true;
             foreach (var (name, spot) in spots)
             {
@@ -48,7 +48,7 @@ namespace EchoDemo
                 float pitch = 9f, dist = cam.offset.magnitude;
                 cam.offset = new Vector3(0, dist * Mathf.Sin(pitch * Mathf.Deg2Rad), -dist * Mathf.Cos(pitch * Mathf.Deg2Rad));
                 cam.transform.rotation = Quaternion.Euler(pitch, 0, 0);
-                var v = new Vector3(-52f, 0, 14f); v.y = EchoTerrain.Height(v.x, v.z); player.autoWalk = false; player.transform.position = v; cam.follow = 100;
+                var v = new Vector3(-55f, 0, 10.5f); v.y = EchoTerrain.Height(v.x, v.z); player.autoWalk = false; player.transform.position = v; cam.follow = 100;
                 yield return new WaitForSeconds(0.8f);
                 yield return new WaitForEndOfFrame();
                 ScreenCapture.CaptureScreenshot(Path.Combine(dir, "vista_0.png"));
