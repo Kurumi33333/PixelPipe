@@ -191,11 +191,17 @@ def g5b_cycle(order_info: dict) -> tuple[str, dict]:
     return _v(c["complete"], warn=c["amp_balance"] >= 0.6), c
 
 
-def g6_size(conv: Conversion, cls: dict) -> tuple[str, dict]:
-    """Native height inside the class band (pixel art is never rescaled)."""
+def g6_size(conv: Conversion, cls: dict, own_height: float | None = None) -> tuple[str, dict]:
+    """Native height. With `own_height` (median of the character's approved clips) the yardstick is the character itself: clips
+    drawn at another pixel density jump in size when the game switches between them. Otherwise the class band decides
+    (pixel art is never rescaled)."""
     heights = [h for _, h in conv.native_sizes]
     med = int(np.median(heights))
     band = cls.get("native_height_px")
+    if own_height:
+        dev = med / own_height - 1
+        v = "pass" if abs(dev) <= 0.08 else ("warn" if abs(dev) <= 0.15 else "fail")
+        return v, {"native_height": med, "own_height": round(float(own_height), 1), "dev": round(float(dev), 3), "band": band, "fits_class_cell": conv.fits_class_cell}
     if not band:
         return "pass", {"native_height": med}
     lo, hi = band
@@ -263,7 +269,7 @@ def run_static(sheet: Image.Image, conv: Conversion, project, cls: dict) -> dict
 
 def run_all(sheet: Image.Image, conv: Conversion, project, cls: dict, layout, expected: int,
             front_view: bool = True, profile: str = LOCOMOTION, identity: dict | None = None,
-            pose: tuple[str, dict] | None = None) -> dict:
+            pose: tuple[str, dict] | None = None, own_height: float | None = None) -> dict:
     """All gates for one candidate. Returns {'gates': {...}, 'order': {...}}."""
     from .convert import chroma_mask
 
@@ -284,7 +290,7 @@ def run_all(sheet: Image.Image, conv: Conversion, project, cls: dict, layout, ex
         "G4_baseline": g4_baseline(conv.frames),
         "G5_motion": g5_motion(order, cfg, profile),
         "G5b_cycle": g5b_cycle(order),
-        "G6_size": g6_size(conv, cls),
+        "G6_size": g6_size(conv, cls, own_height),
         "G7_identity": g7_identity(conv, identity, cfg),
         "G9_pose": g9_pose(conv.frames, pose[0], pose[1]) if pose is not None else ("skip", {}),
         "G8_gait": g8_gait(conv.frames, order["order"], front_view, cfg, profile == LOCOMOTION) if profile != ONESHOT and cfg.get("gait", True) else ("skip", {}),
