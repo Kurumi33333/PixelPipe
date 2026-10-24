@@ -182,25 +182,39 @@ def test_roster_split_and_batch_create(client, monkeypatch, reserve):
     assert again["created"] == [] and "already built" in again["errors"][0]["error"]
 
 
-def test_world_and_persistent_roster(client, monkeypatch):
-    """World notes round-trip; roster changes go through agent proposals (diff, approve, backup, rollback); build links entries to characters."""
-    monkeypatch.setenv("PIXELPIPE_FAKE_AGENT", "1")
-    assert client.get(f"{P}/world").json()["text"] == ""
-    assert client.put(f"{P}/world", json={"text": "# 异界\n回响之地"}).json()["text"].startswith("# 异界")
+def _up(client, name, raw):
+    import base64
 
-    # add: the agent proposes, nothing is written until it is applied
+    return client.post(f"{P}/world/docs", json={"name": name, "data": base64.b64encode(raw).decode()})
+
+
+def _doc(client, name) -> bytes:
+    return client.get(f"{P}/world/docs/{name}/file").content
+
+
+def test_world_and_persistent_roster(client, monkeypatch):
+    """Roster changes go through agent proposals that rewrite the world documents themselves (diff, approve, backup, rollback);
+    build links entries to characters."""
+    monkeypatch.setenv("PIXELPIPE_FAKE_AGENT", "1")
+    assert client.put(f"{P}/world", json={"text": "# 笔记"}).json()["text"] == "# 笔记"
+    lore = "# 异界\r\n\r\n回响之地，雾与钟声。\r\n".encode()
+    assert _up(client, "lore.md", lore).status_code == 200
+
+    # add: the agent proposes edits to the document, nothing is written until it is applied
     assert client.post(f"{P}/roster/plan", json={"mode": "add", "request": " "}).status_code == 400
     n0 = len(client.get(f"{P}/roster").json())
     pr = client.post(f"{P}/roster/plan", json={"mode": "add", "request": "甲：第一个\n\n乙：第二个"}).json()
-    assert pr["status"] == "pending" and [e["name"] for e in pr["add"]] == ["甲", "乙"] and not pr["stale"]
-    assert len(client.get(f"{P}/roster").json()) == n0
-    assert any(l.startswith("+") and "甲" in l for l in pr["diff"])
-    assert client.get(f"{P}/world").json()["text"] == "# 异界\n回响之地"
+    assert pr["status"] == "pending" and [e["name"] for e in pr["add"]] == ["甲", "乙"] and not pr["stale"] and pr["docs"] == ["lore.md"]
+    assert len(client.get(f"{P}/roster").json()) == n0 and _doc(client, "lore.md") == lore
+    assert pr["diff"][0] == "--- lore.md（现在）" and any(l.startswith("+甲：第一个") for l in pr["diff"])   # the prose edit
+    assert any(l.startswith("+- 甲（") for l in pr["diff"]) and pr["warnings"] == []                       # and the catalogue
 
     ap = client.post(f"{P}/roster/proposals/{pr['id']}/apply").json()
     assert ap["status"] == "applied" and ap["backup"] and ap["can_rollback"]
-    world = client.get(f"{P}/world").json()["text"]
-    assert world.startswith("# 异界\n回响之地") and "甲" in world and "asset-catalog:start" in world   # the user's notes stay, the catalogue is spliced in
+    after = _doc(client, "lore.md")
+    assert after.startswith("# 异界\r\n\r\n回响之地，雾与钟声。\r\n\r\n甲：第一个\r\n乙：第二个".encode()) and b"asset-catalog:start" in after
+    assert b"\n" not in after.replace(b"\r\n", b"")   # line ends kept as they were
+    assert "甲：第一个" in __import__("pixelpipe.workbench").workbench.get_workbench("t_echo")._world()   # the extracted text follows the document
     assert client.get(f"{P}/roster/catalog").json()["text"].count("甲") == 1
     new = [e for e in client.get(f"{P}/roster").json() if e["name"] in ("甲", "乙")]
     assert len(new) == 2 and all(e["stage"] == "new" and e["category"] == "character" and e["source"] for e in new)
@@ -215,16 +229,25 @@ def test_world_and_persistent_roster(client, monkeypatch):
     assert client.post(f"{P}/roster/proposals/{p2['id']}/apply").status_code == 400
     assert client.post(f"{P}/roster/proposals/{p2['id']}/reject").json()["status"] == "rejected"
 
-    # remove goes through the agent too; rolling back brings the entry and the catalogue line back
+    # remove deletes the passage and the catalogue line; rolling back restores the document byte for byte
+    before_rm = _doc(client, "lore.md")
     pm = client.post(f"{P}/roster/plan", json={"mode": "remove", "ids": [b["id"]], "request": "不需要了"}).json()
-    assert [r["id"] for r in pm["remove"]] == [b["id"]] and any(l.startswith("-") and "乙" in l for l in pm["diff"])
+    assert [r["id"] for r in pm["remove"]] == [b["id"]] and any(l.startswith("-乙：第二个") for l in pm["diff"])
     assert client.post(f"{P}/roster/proposals/{pm['id']}/apply").json()["status"] == "applied"
     assert all(e["id"] != b["id"] for e in client.get(f"{P}/roster").json()) and "乙" not in client.get(f"{P}/roster/catalog").json()["text"]
+    assert "乙".encode() not in _doc(client, "lore.md")
     assert not client.get(f"{P}/roster/proposals").json()[1]["can_rollback"]   # only the latest can be undone
     rb = client.post(f"{P}/roster/proposals/{pm['id']}/rollback").json()
     assert rb["status"] == "rolled_back" and any(e["id"] == b["id"] for e in client.get(f"{P}/roster").json())
-    assert "乙" in client.get(f"{P}/roster/catalog").json()["text"]
+    assert _doc(client, "lore.md") == before_rm and "乙" in client.get(f"{P}/roster/catalog").json()["text"]
     assert client.post(f"{P}/roster/plan", json={"mode": "remove", "ids": ["nope"]}).status_code == 400
+
+    # a document replaced after a proposal was applied pins it: rolling back would throw the new upload away
+    pz = client.post(f"{P}/roster/plan", json={"mode": "add", "request": "戊：第五个"}).json()
+    assert client.post(f"{P}/roster/proposals/{pz['id']}/apply").json()["can_rollback"]
+    assert _up(client, "lore.md", lore).status_code == 200
+    assert not client.get(f"{P}/roster/proposals").json()[0]["can_rollback"]
+    assert client.post(f"{P}/roster/proposals/{pz['id']}/rollback").status_code == 400
 
     r = client.patch(f"{P}/roster/{a['id']}", json={"fields": {"name": "甲改"}}).json()
     assert next(e for e in r if e["id"] == a["id"])["name"] == "甲改"
@@ -247,40 +270,27 @@ def test_world_and_persistent_roster(client, monkeypatch):
     assert a["id"] not in client.post(f"{P}/roster/sheets", json={"n": 1}).json()["characters"]
 
 
-def _mini_pdf(text: str) -> bytes:
-    objs = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 100] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>"]
-    stream = f"BT /F1 18 Tf 10 50 Td ({text}) Tj ET"
-    objs += [f"<< /Length {len(stream)} >>\nstream\n{stream}\nendstream", "<< /Type /Font /Subtype /Font /BaseFont /Helvetica >>"]
-    out, offs = b"%PDF-1.4\n", []
-    for i, o in enumerate(objs, 1):
-        offs.append(len(out))
-        out += f"{i} 0 obj\n{o}\nendobj\n".encode()
-    x = len(out)
-    out += f"xref\n0 {len(objs) + 1}\n0000000000 65535 f \n".encode() + b"".join(f"{o:010d} 00000 n \n".encode() for o in offs)
-    return out + f"trailer\n<< /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{x}\n%%EOF".encode()
-
-
 def test_world_documents(client):
-    """pdf / txt / md / html uploads keep the original, extract text, and feed the Agent's world context."""
-    import base64
-
+    """md / txt / html uploads keep the original, extract text, and feed the Agent's world context; pdf and other
+    non-editable files are refused, since roster changes are written back into the documents."""
     from pixelpipe.workbench import get_workbench
 
     def up(name, raw):
-        return client.post(f"{P}/world/docs", json={"name": name, "data": base64.b64encode(raw).decode()})
+        return _up(client, name, raw)
 
     assert up("lore.md", "# 回响\n冷色调".encode()).json()["docs"][0]["name"] == "lore.md"
     assert up("page.html", "<html><head><style>x{}</style></head><body><h1>北境</h1><p>雪与铁</p><script>var a=1</script></body></html>".encode()).status_code == 200
-    assert up("old.txt", "旧文本".encode("gb18030")).status_code == 200
-    r = up("../evil/book.pdf", _mini_pdf("Hello Echo World"))
-    assert r.status_code == 200 and {d["name"] for d in r.json()["docs"]} == {"lore.md", "page.html", "old.txt", "book.pdf"}
+    r = up("../evil/old.txt", "旧文本".encode("gb18030"))
+    assert r.status_code == 200 and {d["name"] for d in r.json()["docs"]} == {"lore.md", "page.html", "old.txt"}
+    assert all(d["editable"] for d in r.json()["docs"])
 
     world = get_workbench("t_echo")._world()
-    assert "冷色调" in world and "雪与铁" in world and "var a" not in world and "旧文本" in world and "Hello Echo World" in world
+    assert "冷色调" in world and "雪与铁" in world and "var a" not in world and "旧文本" in world
+    pdf = up("book.pdf", b"%PDF-1.4 ...")
+    assert pdf.status_code == 400 and "editable" in pdf.json()["detail"]
     assert up("x.exe", b"MZ").status_code == 400
     assert up("empty.txt", b"  \n").status_code == 400
-    assert up("bad.pdf", b"not a pdf").status_code == 400
+    assert up("bin.md", b"\xff\xfe\x00\xd8\x00\xdc\xff").status_code == 400
     assert client.post(f"{P}/world/docs", json={"name": "a.txt", "data": "***"}).status_code == 400
 
     f = client.get(f"{P}/world/docs/lore.md/file")
@@ -291,6 +301,63 @@ def test_world_documents(client):
 
     r = client.delete(f"{P}/world/docs/lore.md").json()
     assert "lore.md" not in {d["name"] for d in r["docs"]} and "冷色调" not in get_workbench("t_echo")._world()
+
+
+BIBLE = ("<html><head><style>" + "body{color:#123}" * 40 + "</style></head><body><main>"
+         "<section class=\"page\" id=\"page-races\"><h2>种族</h2><img src=\"data:image/png;base64," + "A" * 400 + "\"><p>人类守着钟楼。</p></section>"
+         "<footer class=\"footer\">v0.7</footer></main>"
+         "<script>const DATA = {\"races\": [{\"name\": \"人类\", \"desc\": \"守钟人\"}]};\nrender(DATA);</script></body></html>")
+
+
+def test_world_doc_edits():
+    """The Agent edits a slim view (embedded parts as tokens); edits are checked, the catalogue is generated, tokens go back."""
+    from pixelpipe import worlddocs as wd
+
+    s, keep = wd.slim(BIBLE)
+    assert len(keep) == 2 and "⟦内嵌资源 0⟧" in s and "AAAA" not in s and wd.unslim(s, keep) == BIBLE
+    edits = [
+        {"doc": "b.html", "find": "{\"name\": \"人类\", \"desc\": \"守钟人\"}", "replace": "{\"name\": \"人类\", \"desc\": \"守钟人\"}, {\"name\": \"雾灵\", \"desc\": \"雾里的光\"}", "reason": "加雾灵"},
+        {"doc": "b.html", "find": "</h2>", "replace": "</h2>⟦内嵌资源 0⟧", "reason": "dup"},   # would duplicate an image
+        {"doc": "b.html", "find": "p>", "replace": "x", "reason": "ambiguous"},
+        {"doc": "nope.md", "find": "a", "replace": "b", "reason": ""},
+    ]
+    out, warnings = wd.apply_edits({"b.html": s}, edits)
+    assert "雾灵" in out["b.html"] and len(warnings) == 3 and any("不止一次" in w for w in warnings) and any("内嵌" in w for w in warnings)
+    broken, w2 = wd.apply_edits({"b.html": s}, [{"doc": "b.html", "find": "\"守钟人\"}", "replace": "\"守钟人\"", "reason": "x"}])
+    assert broken["b.html"] == s and "无法解析" in w2[0]   # the page's DATA would no longer parse: all its edits are dropped
+
+    rows = [{"id": "wisp", "name": "雾灵", "category": "creature", "race": "", "idea": "雾里的光"}]
+    docs, warnings = wd.rewrite({"b.html": BIBLE}, edits[:1], rows, ["雾灵"])
+    assert warnings == [] and [d["name"] for d in docs] == ["b.html"]
+    after = wd.unslim(docs[0]["after"], keep)
+    assert after.index(wd.CATALOG_START) < after.index("<footer") and "雾灵（wisp）" in after and "A" * 400 in after
+    assert wd.unslim(wd.splice_catalog("b.html", docs[0]["after"], rows), keep) == after   # regenerating it is stable
+    assert wd.rewrite({"b.html": BIBLE}, [], rows, ["鬼"])[1] == ["「鬼」没有写进世界观正文，只在资产档案里"]
+    assert wd.rewrite({}, [], rows)[1][0].startswith("世界观里没有可编辑的文档")
+
+
+def test_roster_change_rewrites_html_bible(client, monkeypatch):
+    """Applying a change to an HTML world bible keeps its embedded images byte for byte; the catalogue lands inside the page."""
+    monkeypatch.setenv("PIXELPIPE_FAKE_AGENT", "1")
+    raw = BIBLE.encode()
+    assert _up(client, "bible.html", raw).status_code == 200
+    pr = client.post(f"{P}/roster/plan", json={"mode": "add", "request": "雾灵（wisp/creature）：雾里的光"}).json()
+    assert pr["docs"] == ["bible.html"] and not any("AAAA" in l for l in pr["diff"])   # the diff shows tokens, not base64
+    assert client.post(f"{P}/roster/proposals/{pr['id']}/apply").json()["status"] == "applied"
+    after = _doc(client, "bible.html").decode()
+    assert "data:image/png;base64," + "A" * 400 in after and "body{color:#123}" * 40 in after
+    assert after.index("asset-catalog:start") < after.index("<footer") and "雾灵（wisp）" in after
+    assert client.post(f"{P}/roster/proposals/{pr['id']}/rollback").json()["status"] == "rolled_back"
+    assert _doc(client, "bible.html") == raw
+
+
+def test_roster_change_without_documents(client, monkeypatch):
+    monkeypatch.setenv("PIXELPIPE_FAKE_AGENT", "1")
+    for d in client.get(f"{P}/world").json()["docs"]:
+        client.delete(f"{P}/world/docs/{d['name']}")
+    pr = client.post(f"{P}/roster/plan", json={"mode": "add", "request": "甲：第一个"}).json()
+    assert pr["docs"] == [] and pr["diff"] == [] and pr["warnings"][0].startswith("世界观里没有可编辑的文档")
+    assert client.post(f"{P}/roster/proposals/{pr['id']}/apply").json()["can_rollback"]
 
 
 def test_html_script_data_is_extracted():
@@ -322,12 +389,13 @@ def test_env_prop_static_asset_converts_and_passes():
 def test_roster_adopts_existing_assets(client):
     """Assets built outside the roster (synced from characters/*.json) join it only through a reviewed "adopt" proposal; shelves then agree."""
     client.post(f"{P}/characters/sync")  # loads characters/adventurer.json, which no roster entry knows about
+    assert _up(client, "adopt.md", "# 设定\n冒险者的小镇。\n".encode()).status_code == 200
     ids = {o["id"] for o in client.get(f"{P}/roster/orphans").json()}
     assert "adventurer" in ids
     p = client.post(f"{P}/roster/plan", json={"mode": "adopt"}).json()
     assert p["kind"] == "adopt" and p["status"] == "pending"
     assert {a["id"] for a in p["add"]} | {lk["id"] for lk in p["link"]} == ids
-    assert any("收编的已有资产" in line for line in p["diff"])
+    assert any(line.startswith("+") and "（adventurer）" in line for line in p["diff"]) and p["warnings"] == []  # catalogue only, no prose check
     assert {o["id"] for o in client.get(f"{P}/roster/orphans").json()} == ids  # nothing written before approval
     assert client.post(f"{P}/roster/proposals/{p['id']}/apply").json()["status"] == "applied"
     assert client.get(f"{P}/roster/orphans").json() == []

@@ -752,6 +752,13 @@
             "title": "Diff",
             "type": "array"
           },
+          "docs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Docs",
+            "type": "array"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -808,6 +815,13 @@
             },
             "title": "Update",
             "type": "array"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
           }
         },
         "required": [
@@ -824,6 +838,8 @@
           "update",
           "link",
           "diff",
+          "docs",
+          "warnings",
           "stale",
           "can_rollback"
         ],
@@ -1104,6 +1120,14 @@
             "title": "Chars",
             "type": "integer"
           },
+          "editable": {
+            "title": "Editable",
+            "type": "boolean"
+          },
+          "mtime": {
+            "title": "Mtime",
+            "type": "number"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -1116,7 +1140,9 @@
         "required": [
           "name",
           "size",
-          "chars"
+          "chars",
+          "editable",
+          "mtime"
         ],
         "title": "WorldDoc",
         "type": "object"

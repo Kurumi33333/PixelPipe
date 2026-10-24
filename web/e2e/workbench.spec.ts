@@ -344,14 +344,14 @@ test('world + roster: write the world → paste a setting document → entries p
   await expect(page.getByTestId('world-doc')).toHaveCount(1)
   await expect(page.getByTestId('doc-md').getByRole('heading', { name: '异界' })).toBeVisible()
   await expect(page.getByTestId('doc-md').locator('strong')).toHaveText('色调偏冷')
-  // pdf: real pages with a turner; txt: cut into pages
+  // pdf is refused (roster changes are written back into the documents, so only editable formats); txt is cut into pages
   await page.getByLabel('上传世界观文档').setInputFiles('e2e/fixtures/world3.pdf')
-  await expect(page.getByTestId('doc-pdf')).toBeVisible()
-  await expect(page.getByTestId('doc-page')).toHaveText('第 1 / 3 页')
-  await page.getByRole('button', { name: '下一页' }).click()
-  await expect(page.getByTestId('doc-page')).toHaveText('第 2 / 3 页')
+  await expect(page.getByText('没有上传 world3.pdf')).toBeVisible()
+  await expect(page.getByTestId('world-doc')).toHaveCount(1)
   await page.getByLabel('上传世界观文档').setInputFiles({ name: 'long.txt', mimeType: 'text/plain', buffer: Buffer.from(Array.from({ length: 40 }, (_, i) => `第${i}段：${'回响'.repeat(60)}`).join('\n\n')) })
   await expect(page.getByTestId('doc-page')).toHaveText(/第 1 \/ [2-9] 页/)
+  await page.getByRole('button', { name: '下一页' }).click()
+  await expect(page.getByTestId('doc-page')).toHaveText(/第 2 \/ [2-9] 页/)
   // ③ roster: the Agent drafts an add proposal; nothing is stored until the diff is approved
   await page.goto('/p/e2e/roster')
   await page.getByRole('button', { name: '追加资产' }).click()
@@ -359,7 +359,11 @@ test('world + roster: write the world → paste a setting document → entries p
   await page.getByRole('button', { name: '让 Agent 起草追加方案' }).click()
   const dialog = page.getByTestId('proposal-dialog')
   await expect(dialog.getByText('待审核')).toBeVisible()
-  await expect(dialog.getByTestId('proposal-diff')).toContainText('阿澈')
+  // the change is written into the world document itself (the biggest one carries the catalogue), shown per file
+  const file = dialog.getByTestId('proposal-diff-file')
+  await expect(file).toHaveCount(1)
+  await expect(file.locator('header')).toContainText('long.txt')
+  await expect(file.getByText('+阿澈：戴护目镜的年轻机械师')).toBeVisible()
   // earlier tests reserved their own assets here; look only at this test's two
   const entries = page.getByTestId('roster-entry').filter({
     has: page.getByRole('checkbox', { name: /^选择 (阿澈|小团子)$/ }).or(page.getByRole('link', { name: /^(阿澈|小团子)$/ })),
@@ -386,6 +390,14 @@ test('world + roster: write the world → paste a setting document → entries p
   await page.getByRole('button', { name: '资产档案' }).click()
   await expect(page.getByTestId('catalog-md')).toContainText('小团子')
   await page.keyboard.press('Escape')
+  // the document on the world page now carries the new passage (its preview reloads after the change)
+  await page.goto('/p/e2e/world')
+  await page.getByTestId('world-doc').filter({ hasText: 'long.txt' }).getByRole('button').first().click()
+  await expect(page.getByTestId('doc-page')).toHaveText(/第 1 \//)
+  while (await page.getByRole('button', { name: '下一页' }).isEnabled()) await page.getByRole('button', { name: '下一页' }).click()
+  await expect(page.getByTestId('doc-preview')).toContainText('阿澈：戴护目镜的年轻机械师')
+  await expect(page.getByTestId('doc-preview')).toContainText('- 小团子（')
+  await page.goto('/p/e2e/roster')
 
   // entries survive a reload (persisted), then one is built straight into a confirmed character
   await page.reload()

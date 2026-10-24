@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { BookOpenTextIcon, CheckIcon, ChevronDownIcon, DicesIcon, HistoryIcon, ImagesIcon, LinkIcon, PlusIcon, RefreshCwIcon, ScanSearchIcon, Trash2Icon, Undo2Icon, XIcon } from 'lucide-react'
+import { BookOpenTextIcon, CheckIcon, ChevronDownIcon, DicesIcon, FileDiffIcon, HistoryIcon, ImagesIcon, LinkIcon, PlusIcon, RefreshCwIcon, ScanSearchIcon, Trash2Icon, Undo2Icon, XIcon } from 'lucide-react'
 import { useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -42,7 +42,7 @@ const STATUS: Record<RosterProposal['status'], { label: string; cls?: string }> 
 
 /** Design level 3 (handbook §25, §39, §41): the persistent asset roster, and the only way in for a new asset - it is reserved here
  *  first, then built. Every change (analyse the world, add, remove, adopt) is shown as a diff and only written - roster and the
- *  catalogue in WORLD.md together, with a backup - once the user approves. */
+ *  uploaded world documents together (the Agent's prose edits plus the generated catalogue, §43), with a backup - once the user approves. */
 export function RosterPage({ pid }: { pid: string }) {
   const { data: roster = [] } = useRoster(pid)
   const { data: templates = {} } = useTemplates(pid)
@@ -83,7 +83,7 @@ export function RosterPage({ pid }: { pid: string }) {
         <CardHeader className="max-sm:grid-cols-1!">
           <CardTitle>资产设定集 <span className="text-sm font-normal text-muted-foreground">{roster.length} 项 · 未建 {unbuilt.length}{races.length > 0 && ` · ${races.length} 个种族/势力`}</span></CardTitle>
           <CardDescription>
-            所有资产都从这里来：先让 Agent 通读世界观，列出人物、生物、建筑、植物、道具等全部资产并预留位置，再从这里创建、出设计稿。设定集里没有的东西不能直接建；要加就在这里追加，Agent 同时改资产清单和世界观里的「资产档案」，先给你看差异，同意后才落库，并留备份可回滚。分类和左侧侧边栏的资产架一一对应。
+            所有资产都从这里来：先让 Agent 通读世界观，列出人物、生物、建筑、植物、道具等全部资产并预留位置，再从这里创建、出设计稿。设定集里没有的东西不能直接建；要加就在这里追加：Agent 同时改资产清单和世界观文档本身（在合适的位置写入或删改设定，并更新文末的「资产档案」），先给你看差异，同意后才写入，并留备份可回滚。分类和左侧侧边栏的资产架一一对应。
           </CardDescription>
           <CardAction className="flex flex-wrap items-center gap-2 max-sm:col-start-1 max-sm:row-span-1 max-sm:row-start-3 max-sm:justify-self-start max-sm:pt-2">
             <Button variant="outline" onClick={() => setCatalogOpen(true)}><BookOpenTextIcon data-icon="inline-start" />资产档案</Button>
@@ -134,7 +134,7 @@ export function RosterPage({ pid }: { pid: string }) {
               <Textarea aria-label="追加什么" rows={4} value={request} onChange={e => setRequest(e.target.value)}
                 placeholder={'描述要追加的资产，可以一次写多个：\n例如「再加一个北方雪原的猎人部族：猎人、萨满、雪狼，以及他们的兽皮帐篷」。'} />
               <div className="flex items-center justify-between gap-2">
-                <p className="text-xs text-muted-foreground">Agent 会补全类别、种族和设定，并同步世界观里的资产档案；已有的条目不会被覆盖。</p>
+                <p className="text-xs text-muted-foreground">Agent 会补全类别、种族和设定，并更新世界观文档里的资产档案；已有的条目不会被覆盖。</p>
                 <Button onClick={async () => { await plan('add', request); setRequest(''); setAdding(false) }} disabled={!request.trim() || planning}>
                   {planning && m.plan.variables?.mode === 'add' ? <Spinner data-icon="inline-start" /> : null}让 Agent 起草追加方案
                 </Button>
@@ -215,7 +215,7 @@ function Step({ n, title, hint, done, children }: { n: number; title: string; hi
   )
 }
 
-/** The review dialog: what the Agent wants to change, as entry lists plus the unified diff of WORLD.md. Nothing is written before "采用". */
+/** The review dialog: what the Agent wants to change, as entry lists plus a unified diff per world document. Nothing is written before "采用". */
 function ProposalDialog({ proposal: p, onClose, m }: { proposal: RosterProposal | null; onClose: () => void; m: ReturnType<typeof useRosterMutations> }) {
   const busy = m.decide.isPending
   const decide = async (action: 'apply' | 'reject' | 'rollback') => { await m.decide.mutateAsync({ id: p!.id, action }); if (action !== 'apply') onClose() }
@@ -252,19 +252,15 @@ function ProposalDialog({ proposal: p, onClose, m }: { proposal: RosterProposal 
                   ))}
                 </ChangeList>
               </div>
-              <div>
-                <h4 className="mb-1 text-sm font-medium">世界观文档（WORLD.md）差异</h4>
-                {p.diff.length === 0
-                  ? <p className="text-xs text-muted-foreground">世界观文档没有变化。</p>
-                  : <pre className="max-h-72 overflow-auto rounded-md border bg-muted/30 p-2 text-xs leading-5" data-testid="proposal-diff">
-                      {p.diff.map((l, i) => (
-                        <div key={i} className={cn('whitespace-pre-wrap px-1',
-                          l.startsWith('+') && !l.startsWith('+++') && 'bg-pass/15 text-pass', l.startsWith('-') && !l.startsWith('---') && 'bg-fail/15 text-fail',
-                          l.startsWith('@@') && 'text-muted-foreground')}>{l || ' '}</div>
-                      ))}
-                    </pre>}
-              </div>
-              {p.status === 'applied' && <p className="text-xs text-muted-foreground">已落库{p.backup && '，落库前的资产清单与世界观已备份'}。{p.can_rollback ? '这是最近一次落库，可以回滚。' : '只有最近一次落库、且新增条目还没建成角色时才能回滚。'}</p>}
+              {p.warnings.length > 0 && (
+                <Alert className="border-warn/50" data-testid="proposal-warnings">
+                  <AlertDescription>
+                    <ul className="flex list-disc flex-col gap-0.5 pl-4 text-warn">{p.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul>
+                  </AlertDescription>
+                </Alert>
+              )}
+              <DocDiffs diff={p.diff} />
+              {p.status === 'applied' && <p className="text-xs text-muted-foreground">已落库{p.backup && '，落库前的资产清单和被改的世界观文档已备份'}。{p.can_rollback ? '这是最近一次落库，可以回滚。' : '只有最近一次落库、新增条目还没建成角色、且被改的文档之后没被替换时才能回滚。'}</p>}
             </div>
             <DialogFooter>
               {p.status === 'pending' && (
@@ -282,6 +278,35 @@ function ProposalDialog({ proposal: p, onClose, m }: { proposal: RosterProposal 
         )}
       </DialogContent>
     </Dialog>
+  )
+}
+
+/** The diff split per document ("--- name（现在）" / "+++ name（采用后）" open each one). */
+function DocDiffs({ diff }: { diff: string[] }) {
+  const files: { name: string; lines: string[] }[] = []
+  for (let i = 0; i < diff.length; i++) {
+    if (diff[i].startsWith('--- ') && diff[i + 1]?.startsWith('+++ ')) { files.push({ name: diff[i].slice(4).replace(/（现在）$/, ''), lines: [] }); i++ }
+    else if (files.length) files[files.length - 1].lines.push(diff[i])
+  }
+  if (!files.length) return <p className="text-xs text-muted-foreground">世界观文档没有变化。</p>
+  return (
+    <div className="flex flex-col gap-2" data-testid="proposal-diff">
+      <h4 className="text-sm font-medium">世界观文档的改动（采用后写入原文件）</h4>
+      {files.map(f => (
+        <section key={f.name} className="overflow-hidden rounded-md border" data-testid="proposal-diff-file">
+          <header className="flex items-center gap-2 border-b bg-muted/50 px-2 py-1 text-xs">
+            <FileDiffIcon className="size-3.5 text-muted-foreground" /><span className="truncate font-medium" title={f.name}>{f.name}</span>
+            <span className="ml-auto shrink-0 tabular-nums"><span className="text-pass">+{f.lines.filter(l => l.startsWith('+')).length}</span> <span className="text-fail">−{f.lines.filter(l => l.startsWith('-')).length}</span></span>
+          </header>
+          <pre className="max-h-80 overflow-auto bg-muted/20 p-2 text-xs leading-5">
+            {f.lines.map((l, i) => (
+              <div key={i} className={cn('whitespace-pre-wrap break-all px-1', l.startsWith('+') && 'bg-pass/15 text-pass', l.startsWith('-') && 'bg-fail/15 text-fail',
+                l.startsWith('@@') && 'text-muted-foreground')}>{l || ' '}</div>
+            ))}
+          </pre>
+        </section>
+      ))}
+    </div>
   )
 }
 
@@ -325,7 +350,7 @@ function History({ proposals, onOpen, m }: { proposals: RosterProposal[]; onOpen
   )
 }
 
-/** The read-only asset catalogue the Agent keeps in WORLD.md. */
+/** The read-only asset catalogue: generated from the roster and written into the main world document on every approved change. */
 function CatalogDialog({ pid, open, onClose }: { pid: string; open: boolean; onClose: () => void }) {
   const { data, isLoading } = useRosterCatalog(pid, open)
   return (
@@ -333,7 +358,7 @@ function CatalogDialog({ pid, open, onClose }: { pid: string; open: boolean; onC
       <DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>资产档案</DialogTitle>
-          <DialogDescription>世界观文档里由 Agent 维护的资产目录，只读；要改请在下面追加或删除资产，经审核后同步。</DialogDescription>
+          <DialogDescription>按资产设定集生成，写在主世界观文档的末尾，只读；要改请追加或删除资产，审核采用后一起更新。</DialogDescription>
         </DialogHeader>
         {isLoading ? <Spinner /> : data?.text
           ? <article className="md-body" data-testid="catalog-md"><ReactMarkdown remarkPlugins={[remarkGfm]}>{data.text}</ReactMarkdown></article>

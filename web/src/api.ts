@@ -92,7 +92,7 @@ export interface CharacterBible {
 // Response types come from the backend's OpenAPI schema (src/api.gen.ts, regenerate with `npm run gen:api`).
 type Schemas = components['schemas']
 
-/** The project's world: written text plus uploaded documents (pdf / txt / md / html). */
+/** The project's world: written text plus uploaded documents (md / txt / html, which roster changes rewrite). */
 export type World = Schemas['World']
 
 /** A roster change the Agent proposed: nothing is stored until it is applied (handbook §39). */

@@ -1,12 +1,12 @@
-"""Plain text out of the document formats a world-building file may come in: txt / md / html / pdf (handbook §25)."""
+"""Plain text out of the document formats a world-building file may come in: txt / md / html (handbook §25). Only editable
+formats are taken: roster changes are written back into the documents (§43)."""
 from __future__ import annotations
 
-import io
 import json
 import re
 from html.parser import HTMLParser
 
-EXTENSIONS = (".txt", ".md", ".markdown", ".html", ".htm", ".pdf")
+EXTENSIONS = (".txt", ".md", ".markdown", ".html", ".htm")
 
 
 class _Html(HTMLParser):
@@ -110,16 +110,8 @@ def _decode(data: bytes) -> str:
 def extract_text(name: str, data: bytes) -> str:
     ext = "." + name.lower().rsplit(".", 1)[-1] if "." in name else ""
     if ext not in EXTENSIONS:
-        raise ValueError(f"unsupported file type {ext or name!r}; use pdf, txt, md or html")
-    if ext == ".pdf":
-        from pypdf import PdfReader
-        from pypdf.errors import PyPdfError
-
-        try:
-            text = "\n\n".join((p.extract_text() or "").strip() for p in PdfReader(io.BytesIO(data)).pages)
-        except (PyPdfError, ValueError, KeyError) as e:
-            raise ValueError(f"cannot read the pdf: {e}") from e
-    elif ext in (".html", ".htm"):
+        raise ValueError(f"unsupported file type {ext or name!r}; use md, txt or html")
+    if ext in (".html", ".htm"):
         parser = _Html()
         parser.feed(_decode(data))
         text = "".join(parser.parts)
@@ -133,5 +125,5 @@ def extract_text(name: str, data: bytes) -> str:
     while "\n\n\n" in text:
         text = text.replace("\n\n\n", "\n\n")
     if not text:
-        raise ValueError("no text could be extracted (a scanned pdf needs OCR first)")
+        raise ValueError("no text could be extracted")
     return text
