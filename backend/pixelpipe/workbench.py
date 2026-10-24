@@ -19,7 +19,7 @@ from . import fakegen, generation
 from .config import REPO_ROOT, Project, load_project
 from .imaging.convert import convert_sheet, preview_gif, sheet_image
 from .imaging.edit import apply_edit, clean_edits
-from .imaging.gates import gate_profile, identity_from_frames, run_all, run_static
+from .imaging.gates import LOCOMOTION, gate_profile, identity_from_frames, run_all, run_static
 from . import agent
 from .prompts import compile_prompt, compile_sheet_prompt, rework_hints
 from .store import Store, now
@@ -647,10 +647,11 @@ class Workbench:
         identity = self._identity(ch["id"]) if anchor and anchor["id"] != cid and not static else None
         lock = identity["palette"] if identity is not None and self.p.art.get("lock_palette", True) else None
         conv = convert_sheet(sheet, self.p.chroma_rgb(), cdef["frames"], cls.get("palette_colors") or self.p.art["palette_colors"],
-                             tuple(cls["cell"]) if cls.get("cell") else None, single=static, palette=lock)
+                             tuple(cls["cell"]) if cls.get("cell") else None, single=static, palette=lock,
+                             equalize=gate_profile(cdef) == LOCOMOTION)
         report = run_static(sheet, conv, self.p, cls) if static else run_all(
             sheet, conv, self.p, cls, layout, cdef["frames"], front_view=spec["direction"] in ("s", "n"), profile=gate_profile(cdef),
-            identity=identity, pose=self._pose_expected(cdef, spec["direction"]))
+            identity=identity, pose=self._pose_expected(cdef, spec["direction"]), own_height=self._own_height(ch["id"], cid))
         report["conversion"] = {"cell": conv.cell, "block_px": conv.block_px, "native_sizes": conv.native_sizes, "notes": conv.notes}
 
         out = Path(cand["raw_path"]).parent / f"cand_{cid:05d}"
@@ -679,6 +680,14 @@ class Workbench:
         if not c:
             raise KeyError(f"unknown candidate {cid}")
         return c
+
+    def _own_height(self, character_id: str, exclude_cid: int) -> float | None:
+        """Median native height of the character's approved clips: the size every new draw of it should match."""
+        rows = self.db.all("SELECT c.id, c.report FROM candidates c JOIN specs s ON s.id = c.spec_id "
+                           "WHERE s.character_id = ? AND c.status = 'approved' AND c.id != ?", character_id, exclude_cid)
+        hs = [r["report"]["gates"]["G6_size"]["native_height"] for r in rows
+              if r["report"] and "G6_size" in r["report"].get("gates", {}) and "native_height" in r["report"]["gates"]["G6_size"]]
+        return float(np.median(hs)) if len(hs) >= 2 else None
 
     def list_candidates(self, spec_id: int) -> list[dict]:
         return self.db.all("SELECT c.*, g.engine AS engine FROM candidates c JOIN generations g ON g.id = c.generation_id "

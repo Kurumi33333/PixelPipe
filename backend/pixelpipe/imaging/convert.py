@@ -134,6 +134,26 @@ def native_sprite(rgb: np.ndarray, fg: np.ndarray, px: float, py: float, core: f
     return out[crop], alpha[crop]
 
 
+def equalize_heights(natives: list[tuple[np.ndarray, np.ndarray]], dead_zone: float = 0.015):
+    """Every frame is drawn on its own, so the character's size drifts from cell to cell (a few % is common). Resample each native
+    sprite whose height is off the median by more than `dead_zone` to the edge of that band (nearest neighbour: pixels stay hard).
+    A small bob is real motion and stays untouched. Returns the sprites and the scale applied to each."""
+    hs = np.array([a.shape[0] for _, a in natives], float)
+    med = float(np.median(hs))
+    out, scales = [], []
+    for (col, a), h in zip(natives, hs):
+        dev = h / med - 1
+        if abs(dev) <= dead_zone:
+            out.append((col, a)); scales.append(1.0); continue
+        target = med * (1 + np.sign(dev) * dead_zone)
+        f = target / h
+        nh, nw = max(1, int(round(h * f))), max(1, int(round(a.shape[1] * f)))
+        yi = np.minimum((np.arange(nh) / f).astype(int), a.shape[0] - 1)
+        xi = np.minimum((np.arange(nw) / f).astype(int), a.shape[1] - 1)
+        out.append((col[yi][:, xi], a[yi][:, xi])); scales.append(round(float(f), 3))
+    return out, scales
+
+
 # --- palette -------------------------------------------------------------------------
 def build_palette(pixels: np.ndarray, target: int, seed_colors: int = 128) -> np.ndarray:
     """Over-quantize, then merge the closest pair (population-weighted) until `target`
@@ -200,6 +220,7 @@ def convert_sheet(
     class_cell: tuple[int, int] | None = None,
     single: bool = False,
     palette: np.ndarray | None = None,
+    equalize: bool = False,
 ) -> Conversion:
     """`palette` locks the colours: every pixel snaps to the character's identity palette (taken from its anchor clip)
     instead of a palette built from this sheet, so hue drift between draws cannot reach the frames."""
@@ -222,6 +243,11 @@ def convert_sheet(
     px = fit_period([p[0] for p in profs], lo=joint * 0.97, hi=joint * 1.03, step=0.005)
     py = fit_period([p[1] for p in profs], lo=joint * 0.97, hi=joint * 1.03, step=0.005)
     natives = [native_sprite(rgb[s], fg[s], px, py) for s in slices]
+    notes: list[str] = []
+    if equalize and not single:
+        natives, scales = equalize_heights(natives)
+        if any(x != 1.0 for x in scales):
+            notes.append("size drift evened out, per-frame scale " + ", ".join(f"{x:g}" for x in scales))
 
     native_pixels = np.concatenate([c[a] for c, a in natives])
     palette = np.asarray(palette, int) if palette is not None and len(palette) else build_palette(native_pixels, colors)
@@ -236,7 +262,7 @@ def convert_sheet(
     need_w = max(o + a.shape[1] for o, (_, a) in zip(offsets, snapped)) + 1
     need_h = max(a.shape[0] for _, a in snapped) + 1
 
-    notes, fits = [], True
+    fits = True
     if class_cell:
         cw, ch = class_cell
         if need_w > cw or need_h > ch:

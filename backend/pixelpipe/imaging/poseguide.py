@@ -106,7 +106,7 @@ def project(p, yaw_deg: float):
     return x, y * math.cos(PITCH) - z * math.sin(PITCH), z * math.cos(PITCH) + y * math.sin(PITCH)   # screen x, screen up, depth (+ = nearer)
 
 
-def draw_cell(frame: int, direction: str, size=(384, 512), height_frac: float = 0.80, n: int = 8) -> Image.Image:
+def draw_cell(frame: int, direction: str, size=(384, 512), height_frac: float = 0.56, n: int = 8) -> Image.Image:
     w, h = size
     img = Image.new("RGB", size, MAGENTA)
     d = ImageDraw.Draw(img)

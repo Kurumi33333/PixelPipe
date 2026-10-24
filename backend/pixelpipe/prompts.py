@@ -126,7 +126,7 @@ def compile_sheet_prompt(project: Project, character: dict) -> str:
 REFERENCE_LINE = "\n- Reference: the attached image is this character's approved design sheet. Draw exactly this character (same colours, outfit, accessories, proportions); do not copy the sheet's layout."
 POSE_LINE = ("\n- Pose guide: the LAST attached image is a pose guide laid out like the output grid: a grey mannequin in the exact pose of every frame "
              "(same cell, same order). Draw the character in each cell with that cell's pose: the same leg positions (which foot is forward, which is "
-             "lifted), the same arm swing, the same height and facing direction. Keep the guide's small amplitude; do not exaggerate. The mannequin is "
+             "lifted), the same arm swing, the same height and facing direction. Keep the guide's small amplitude; do not exaggerate. Draw the character exactly as tall as the mannequin (about half of the cell height, wide empty space around it), with large, clearly visible pixel blocks (a low-resolution look), the same size in every cell. The mannequin is "
              "ONLY a pose reference: do not draw it, its grey colour, outline or proportions; replace it completely with the character.")
 ANCHOR_LINE = ("\n- Pixel reference: the second attached image is an approved animation of this same character, enlarged. Draw the character "
                "at that same size, with the same face, hair, outfit details, palette, outline and shading; only the pose and facing change. "

@@ -128,7 +128,13 @@ def g9_pose(frames, direction: str, expected: dict) -> tuple[str, dict]:
     # two steps per cycle: the leg signal must peak twice; a drawn series that moves less than 40% of the guide's is a shuffle in place
     amp_ratio = float(np.ptp(got) / max(np.ptp(exp), 1e-9))
     verdict = "pass" if r0 >= 0.6 else ("warn" if r0 >= 0.3 else "fail")
-    return verdict, {"r": round(r0, 3), "best_shift": best, "best_r": round(float(shifts[best]), 3), "amp_ratio": round(amp_ratio, 2)}
+    # frame by frame: which cells deviate from the guide (both series z-scored; front views may be mirrored, so take the better sign)
+    zg, ze = (got - got.mean()) / max(got.std(), 1e-9), (exp - exp.mean()) / max(exp.std(), 1e-9)
+    sign = -1.0 if front and np.sum(zg * ze) < 0 else 1.0
+    dev = np.abs(sign * zg - ze)
+    bad = [int(i) + 1 for i in range(n) if dev[i] > 1.2]
+    return verdict, {"r": round(r0, 3), "best_shift": best, "best_r": round(float(shifts[best]), 3), "amp_ratio": round(amp_ratio, 2),
+                     "bad_frames": bad, "frame_dev": [round(float(x), 2) for x in dev]}
 
 
 # bands = (warn above, fail above); calibrated on the 40 approved echo walk clips plus synthetic defects (handbook §30)

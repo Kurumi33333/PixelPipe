@@ -38,6 +38,8 @@ function explain(key: string, g: GateResult): string {
       return `左右脚没有形成完整一步（左右平衡 ${num(g, 'amp_balance')}），循环起来会单腿跳`
     case 'G6_size': {
       const h = num(g, 'native_height'), band = g.band as [number, number] | undefined
+      const own = num(g, 'own_height')
+      if (own != null && h != null) return `和这个角色已采用的动画比${h > own ? '大' : '小'} ${Math.round(Math.abs(h / own - 1) * 100)}%（${h}px，其他动画约 ${Math.round(own)}px），切换动画时像素粗细会跳变`
       if (g.fits_class_cell === false) return '角色比这类资产的帧格还大，放不进去'
       if (h != null && band) return h < band[0] ? `角色偏小（${h}px，应在 ${band[0]}–${band[1]}px）` : `角色偏大（${h}px，应在 ${band[0]}–${band[1]}px）`
       return '身高不在范围内'
@@ -60,7 +62,8 @@ function explain(key: string, g: GateResult): string {
     case 'G9_pose': {
       const r = num(g, 'r'), shift = num(g, 'best_shift'), best = num(g, 'best_r')
       if (shift && best != null && r != null && best - r > 0.2) return `姿势对得上引导，但帧序错位了 ${shift} 格（对齐后 ${best}）`
-      return `腿的动作和引导图对不上（相关 ${r ?? '—'}，至少 0.6）`
+      const bad = (g.bad_frames as number[] | undefined) ?? []
+      return `腿的动作和引导图对不上（相关 ${r ?? '—'}，至少 0.6）${bad.length ? `；偏差最大的帧：${bad.join('、')}` : ''}`
     }
     default:
       return JSON.stringify(g)
