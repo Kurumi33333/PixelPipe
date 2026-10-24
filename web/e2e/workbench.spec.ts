@@ -318,10 +318,18 @@ test('bad import path shows an error toast', async ({ page }) => {
 test('world + roster: write the world → paste a setting document → entries persist → build one with its full spec', async ({ page }) => {
   // ② world
   await page.goto('/p/e2e/world')
-  await page.getByRole('textbox', { name: '世界观' }).fill('# 异界\n回响之地，色调偏冷')
-  await page.getByRole('button', { name: '保存' }).click()
-  await expect(page.getByText('未保存')).toHaveCount(0)
-
+  await page.getByLabel('上传世界观文档').setInputFiles({ name: 'world.md', mimeType: 'text/markdown', buffer: Buffer.from('# 异界\n\n回响之地，**色调偏冷**') })
+  await expect(page.getByTestId('world-doc')).toHaveCount(1)
+  await expect(page.getByTestId('doc-md').getByRole('heading', { name: '异界' })).toBeVisible()
+  await expect(page.getByTestId('doc-md').locator('strong')).toHaveText('色调偏冷')
+  // pdf: real pages with a turner; txt: cut into pages
+  await page.getByLabel('上传世界观文档').setInputFiles('e2e/fixtures/world3.pdf')
+  await expect(page.getByTestId('doc-pdf')).toBeVisible()
+  await expect(page.getByTestId('doc-page')).toHaveText('第 1 / 3 页')
+  await page.getByRole('button', { name: '下一页' }).click()
+  await expect(page.getByTestId('doc-page')).toHaveText('第 2 / 3 页')
+  await page.getByLabel('上传世界观文档').setInputFiles({ name: 'long.txt', mimeType: 'text/plain', buffer: Buffer.from(Array.from({ length: 40 }, (_, i) => `第${i}段：${'回响'.repeat(60)}`).join('\n\n')) })
+  await expect(page.getByTestId('doc-page')).toHaveText(/第 1 \/ [2-9] 页/)
   // ③ roster: Agent splits the document into persistent entries
   await page.goto('/p/e2e/roster')
   await page.getByRole('button', { name: '追加设定文档' }).click()

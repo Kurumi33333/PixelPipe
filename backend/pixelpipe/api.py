@@ -134,6 +134,20 @@ def add_world_doc(pid: str, body: WorldDoc):
     return _call(wb(pid).world_add_doc, body.name, raw)
 
 
+@app.get("/api/projects/{pid}/world/docs/{name}/file")
+def world_doc_file(pid: str, name: str):
+    """The original upload, for the in-page preview (html is sandboxed: scripts may run, but never as this origin)."""
+    import mimetypes
+
+    w = wb(pid)
+    path = w.p.world_dir / w._doc_name(name)
+    if not path.is_file():
+        raise HTTPException(404, "no such document")
+    mime = {".md": "text/markdown", ".markdown": "text/markdown", ".txt": "text/plain"}.get(path.suffix.lower()) or mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+    headers = {"Content-Security-Policy": "sandbox allow-scripts allow-same-origin"} if path.suffix.lower() in (".html", ".htm") else {}
+    return FileResponse(path, media_type=mime + ("; charset=utf-8" if mime.startswith("text/") else ""), headers=headers)
+
+
 @app.delete("/api/projects/{pid}/world/docs/{name}")
 def delete_world_doc(pid: str, name: str):
     return _call(wb(pid).world_delete_doc, name)

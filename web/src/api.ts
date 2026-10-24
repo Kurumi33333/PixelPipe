@@ -228,6 +228,7 @@ export const api = {
   world: (pid: string) => req<World>('GET', `${P(pid)}/world`),
   saveWorld: (pid: string, text: string) => req<World>('PUT', `${P(pid)}/world`, { text }),
   addWorldDoc: (pid: string, name: string, data: string) => req<World>('POST', `${P(pid)}/world/docs`, { name, data }),
+  worldDocFile: (pid: string, name: string) => `${P(pid)}/world/docs/${encodeURIComponent(name)}/file`,
   deleteWorldDoc: (pid: string, name: string) => req<World>('DELETE', `${P(pid)}/world/docs/${encodeURIComponent(name)}`),
   roster: (pid: string) => req<RosterEntry[]>('GET', `${P(pid)}/roster`),
   importRoster: (pid: string, text: string) => req<RosterEntry[]>('POST', `${P(pid)}/roster/import`, { text }),
