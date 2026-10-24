@@ -145,7 +145,7 @@ def draw_cell(frame: int, direction: str, size=(384, 512), height_frac: float = 
         prims.append(((pr["pelvis"][2] + pr["chest"][2]) / 2, "limb", "pelvis", "chest", 0.085 if body else 0.02, 130))
     if body or not (legs_only or limbs):
         prims.append((pr["head"][2], "head", "head", None, 0.125, 175))
-    for depth, kind, a, b, rad, shade in sorted(prims, key=lambda t: t[0]):
+    for _depth, kind, a, b, rad, shade in sorted(prims, key=lambda t: t[0]):
         col = (shade, shade, shade)
         edge = (60, 60, 60)
         if kind == "limb":
@@ -233,10 +233,9 @@ def side_truth(direction: str = "e", n: int = 8) -> list[dict]:
 def pose_text_side(direction: str = "e", n: int = 8) -> list[str]:
     out = []
     for t in side_truth(direction, n):
-        o = {"near": "far", "far": "near"}
         if t["leg_forward"]:
             lead = t["leg_forward"]
-            legs = (f"the leg NEAREST to the viewer steps FORWARD (its foot is ahead, in the facing direction) and the FARTHER leg is BEHIND" if lead == "near"
+            legs = ("the leg NEAREST to the viewer steps FORWARD (its foot is ahead, in the facing direction) and the FARTHER leg is BEHIND" if lead == "near"
                     else "the leg FARTHEST from the viewer steps FORWARD (its foot is ahead, in the facing direction) and the NEARER leg is BEHIND")
             legs += ", the feet far apart"
         else:

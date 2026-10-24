@@ -72,6 +72,7 @@ function Crumbs({ pid }: { pid: string }) {
   const items: { label: string; link?: 'project' | 'character' }[] = [{ label: project?.name ?? pid, link: 'project' }]
   if (cid) items.push({ label: ch?.name ?? cid, link: 'character' })
   if (spec) items.push({ label: `${spec.clip} · ${DIR_LABEL[spec.direction] ?? spec.direction}` })
+  if (match({ to: '/p/$pid/workflow', params: { pid } })) items.push({ label: '流程总览' })
   if (match({ to: '/p/$pid/review', params: { pid } })) items.push({ label: '审核收件箱' })
 
   if (!pid) return null

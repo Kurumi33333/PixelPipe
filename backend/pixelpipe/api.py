@@ -13,7 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 
-from . import config, fakegen, generation
+from . import config, fakegen, generation, schemas
 from .workbench import REJECT_TAGS, get_workbench, queue_size
 
 app = FastAPI(title="PixelPipe", version="0.1.0")
@@ -73,6 +73,12 @@ def project(pid: str):
     return wb(pid).p.cfg
 
 
+@app.get("/api/projects/{pid}/workflow", response_model=schemas.Workflow)
+def workflow(pid: str):
+    """The whole pipeline as a graph: one node per stage with progress, state and a hint for the user's next step."""
+    return wb(pid).workflow_status()
+
+
 # --- characters & specs -------------------------------------------------------------------
 @app.post("/api/projects/{pid}/characters/sync")
 def sync_characters(pid: str):
@@ -107,23 +113,23 @@ class WorldBody(BaseModel):
     text: str
 
 
-@app.get("/api/projects/{pid}/world")
+@app.get("/api/projects/{pid}/world", response_model=schemas.World)
 def get_world(pid: str):
     return wb(pid).get_world()
 
 
-@app.put("/api/projects/{pid}/world")
+@app.put("/api/projects/{pid}/world", response_model=schemas.World)
 def put_world(pid: str, body: WorldBody):
     return wb(pid).set_world(body.text)
 
 
-class WorldDoc(BaseModel):
+class WorldDocUpload(BaseModel):
     name: str
     data: str  # base64
 
 
-@app.post("/api/projects/{pid}/world/docs")
-def add_world_doc(pid: str, body: WorldDoc):
+@app.post("/api/projects/{pid}/world/docs", response_model=schemas.World)
+def add_world_doc(pid: str, body: WorldDocUpload):
     import base64
     import binascii
 
@@ -148,12 +154,12 @@ def world_doc_file(pid: str, name: str):
     return FileResponse(path, media_type=mime + ("; charset=utf-8" if mime.startswith("text/") else ""), headers=headers)
 
 
-@app.delete("/api/projects/{pid}/world/docs/{name}")
+@app.delete("/api/projects/{pid}/world/docs/{name}", response_model=schemas.World)
 def delete_world_doc(pid: str, name: str):
     return _call(wb(pid).world_delete_doc, name)
 
 
-@app.get("/api/projects/{pid}/roster")
+@app.get("/api/projects/{pid}/roster", response_model=list[schemas.RosterEntry])
 def get_roster(pid: str):
     return wb(pid).roster()
 
@@ -164,7 +170,7 @@ class RosterPlan(BaseModel):
     ids: list[str] = []
 
 
-@app.post("/api/projects/{pid}/roster/plan")
+@app.post("/api/projects/{pid}/roster/plan", response_model=schemas.RosterProposal)
 def plan_roster(pid: str, body: RosterPlan):
     """Agent proposes a roster change plus the matching update of the world's asset catalogue; nothing is written until it is applied."""
     try:
@@ -173,27 +179,27 @@ def plan_roster(pid: str, body: RosterPlan):
         raise HTTPException(502, f"agent failed: {e}") from e
 
 
-@app.get("/api/projects/{pid}/roster/proposals")
+@app.get("/api/projects/{pid}/roster/proposals", response_model=list[schemas.RosterProposal])
 def roster_proposals(pid: str):
     return wb(pid).roster_proposals()
 
 
-@app.post("/api/projects/{pid}/roster/proposals/{prid}/apply")
+@app.post("/api/projects/{pid}/roster/proposals/{prid}/apply", response_model=schemas.RosterProposal)
 def apply_roster_proposal(pid: str, prid: int):
     return _call(wb(pid).roster_apply, prid)
 
 
-@app.post("/api/projects/{pid}/roster/proposals/{prid}/reject")
+@app.post("/api/projects/{pid}/roster/proposals/{prid}/reject", response_model=schemas.RosterProposal)
 def reject_roster_proposal(pid: str, prid: int):
     return _call(wb(pid).roster_reject, prid)
 
 
-@app.post("/api/projects/{pid}/roster/proposals/{prid}/rollback")
+@app.post("/api/projects/{pid}/roster/proposals/{prid}/rollback", response_model=schemas.RosterProposal)
 def rollback_roster_proposal(pid: str, prid: int):
     return _call(wb(pid).roster_rollback, prid)
 
 
-@app.get("/api/projects/{pid}/roster/catalog")
+@app.get("/api/projects/{pid}/roster/catalog", response_model=schemas.Catalog)
 def roster_catalog(pid: str):
     return {"text": wb(pid)._catalog()}
 
@@ -202,7 +208,7 @@ class RosterEdit(BaseModel):
     fields: dict
 
 
-@app.patch("/api/projects/{pid}/roster/{rid}")
+@app.patch("/api/projects/{pid}/roster/{rid}", response_model=list[schemas.RosterEntry])
 def patch_roster(pid: str, rid: str, body: RosterEdit):
     return _call(wb(pid).roster_update, rid, body.fields)
 
@@ -212,7 +218,7 @@ class RosterBuild(BaseModel):
     confirm: bool = False
 
 
-@app.post("/api/projects/{pid}/roster/build")
+@app.post("/api/projects/{pid}/roster/build", response_model=schemas.BuildResult)
 def build_roster(pid: str, body: RosterBuild):
     return _call(wb(pid).roster_build, body.ids, body.confirm)
 

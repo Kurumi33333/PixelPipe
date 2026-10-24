@@ -1,0 +1,14 @@
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.8.6
+    hooks:
+      - id: ruff
+        files: ^backend/
+  - repo: local
+    hooks:
+      - id: web-tsc
+        name: web typecheck (tsc -b)
+        entry: npx --prefix web tsc -b web
+        language: system
+        files: ^web/(src|e2e)/
+        pass_filenames: false

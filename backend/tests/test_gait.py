@@ -63,6 +63,7 @@ def test_idle_profile_ignores_leg_amplitude():
 def test_nanobanana_usage_counts_windows(tmp_path, monkeypatch):
     import json
     from datetime import datetime, timedelta, timezone
+
     from pixelpipe import nanobanana
 
     log = tmp_path / "u.jsonl"

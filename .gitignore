@@ -54,3 +54,16 @@ game/EchoDemo/kit_bounds.txt
 
 # Tool-level local logs (Nano Banana usage)
 /local/
+
+# Regenerable experiment clutter: previews/ holds generated gifs/pngs (already-tracked
+# ones stay tracked; `git add -f` a new one if it is a deliberate deliverable)
+previews/*
+projects/echo/videos/
+projects/echo/guides/*_4x2.png
+projects/**/*.log
+spikes/**/*.log
+game/kit_preview*.png
+web/test-results/
+web/playwright-report/
+web/dist/
+projects/*/backups/

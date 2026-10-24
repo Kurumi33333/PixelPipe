@@ -233,7 +233,10 @@ def mirror_half(frames: list[np.ndarray]) -> list[np.ndarray]:
 
 def _head_cx(a: np.ndarray) -> float:
     top = a[: max(1, int(a.shape[0] * 0.3))]
-    return float(np.nonzero(top)[1].mean())
+    cols = np.nonzero(top)[1]
+    if not cols.size:   # no head pixels in the top band (empty or very short frame): fall back to the whole sprite, then the middle
+        cols = np.nonzero(a)[1]
+    return float(cols.mean()) if cols.size else a.shape[1] / 2
 
 
 def convert_sheet(

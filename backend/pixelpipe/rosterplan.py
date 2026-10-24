@@ -5,15 +5,11 @@ the workbench shows it as a diff and only a user approval writes it (with a back
 """
 from __future__ import annotations
 
-import json
 import os
-import shutil
-import subprocess
-import tempfile
-from pathlib import Path
 
 from .agent import _fake_split, _world_block
-from .config import REPO_ROOT, Project
+from .agentrun import run_json
+from .config import Project
 
 CATALOG_START, CATALOG_END = "<!-- asset-catalog:start -->", "<!-- asset-catalog:end -->"
 CATEGORY_LABEL = {"character": "人物", "creature": "生物", "building": "建筑", "plant": "植物", "prop": "场景道具", "decal": "墙面装饰"}
@@ -112,28 +108,14 @@ def plan(project: Project, mode: str, request: str, roster: list[dict], catalog:
         after = [{**r, **next((u for u in update if u["id"] == r["id"]), {})} for r in roster if r["id"] not in gone] + add
         return {"summary": f"{mode}: +{len(add)} -{len(remove)} ~{len(update)}", "add": add, "remove": remove, "update": update,
                 "catalog": fake_catalog(after)}
-    codex = shutil.which("codex") or shutil.which("codex.cmd")
-    if not codex:
-        raise RuntimeError("codex CLI not found on PATH")
     rows = "\n".join(f"{r['id']} | {r['name']} | {r['template']} | {r.get('category') or '?'} | {r.get('race') or '?'} | {r['idea']}"
                      for r in roster) or "(empty)"
     task = TASKS[mode].format(limit=limit, request=request or "(none)", ids=", ".join(remove_ids or []))
-    with tempfile.TemporaryDirectory(prefix="pixelpipe-agent-") as tmp:
-        schema, out = Path(tmp) / "schema.json", Path(tmp) / "out.json"
-        schema.write_text(json.dumps(_schema(list(templates), categories)), encoding="utf-8")
-        prompt = PROMPT.format(
-            project_name=project.cfg.get("name", project.id), project_desc=project.cfg.get("description", ""), style=project.art["style_tags"],
-            world=_world_block(world), templates="\n".join(f"- {k}: {t.get('label', '')} ({t.get('description', '')})" for k, t in templates.items()),
-            categories=", ".join(f"{k} = {CATEGORY_LABEL.get(k, k)}" for k in categories), roster=rows, catalog=catalog.strip() or "(none yet)", task=task)
-        cmd = [codex, "exec", "-C", str(REPO_ROOT), "-s", "read-only", "--skip-git-repo-check", "--ephemeral",
-               "-m", "gpt-6-luna", "-c", 'model_reasoning_effort="xhigh"', "--output-schema", str(schema), "-o", str(out), "-"]
-        try:
-            subprocess.run(cmd, input=prompt, text=True, encoding="utf-8", capture_output=True, timeout=timeout, check=False)
-        except subprocess.TimeoutExpired as e:
-            raise RuntimeError("agent timed out") from e
-        if not out.exists():
-            raise RuntimeError("agent produced no answer")
-        return json.loads(out.read_text(encoding="utf-8"))
+    prompt = PROMPT.format(
+        project_name=project.cfg.get("name", project.id), project_desc=project.cfg.get("description", ""), style=project.art["style_tags"],
+        world=_world_block(world), templates="\n".join(f"- {k}: {t.get('label', '')} ({t.get('description', '')})" for k, t in templates.items()),
+        categories=", ".join(f"{k} = {CATEGORY_LABEL.get(k, k)}" for k in categories), roster=rows, catalog=catalog.strip() or "(none yet)", task=task)
+    return run_json(prompt, _schema(list(templates), categories), timeout)
 
 
 def splice_catalog(world_text: str, catalog: str) -> str:
