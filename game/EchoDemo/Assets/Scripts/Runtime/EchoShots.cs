@@ -15,7 +15,7 @@ namespace EchoDemo
             if (i < 0 || i + 1 >= args.Length) yield break;
             var dir = args[i + 1]; Directory.CreateDirectory(dir);
             EchoPlayer player = null; foreach (var pl in FindObjectsByType<EchoPlayer>(FindObjectsSortMode.None)) if (pl.enabled) player = pl; var cam = Camera.main.GetComponent<EchoCamera>();
-            var spots = new (string, Vector3)[] { ("plaza", new Vector3(0, 0, -4)), ("village", new Vector3(-9, 0, 5)), ("ruins", new Vector3(24, 0, -11)), ("pond", new Vector3(12, 0, -10)), ("meadow", new Vector3(-13, 0, 2)), ("pasture", new Vector3(14, 0, 3)), ("steps", new Vector3(0, 0, 3)), ("castle", new Vector3(0, 0, 12.5f)) };
+            var spots = new (string, Vector3)[] { ("plaza", new Vector3(0, 0, -4)), ("village", new Vector3(-9, 0, 5)), ("ruins", new Vector3(24, 0, -11)), ("canal", new Vector3(-2, 0, -13.4f)), ("meadow", new Vector3(-13, 0, 2)), ("pasture", new Vector3(14, 0, 3)), ("steps", new Vector3(0, 0, 3)), ("castle", new Vector3(0, 0, 12.5f)) };
             player.autoWalk = true;
             foreach (var (name, spot) in spots)
             {

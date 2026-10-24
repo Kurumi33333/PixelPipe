@@ -67,6 +67,7 @@ REWORK_HINTS = {
     "半步/单侧": "both sides must move equally: a full step with each foot and both arms swinging",
     "换人了": "every frame must show exactly the same character design",
     "比例不对": "keep the same body proportions as described in every frame",
+    "画大了": "draw the character SMALL in its cell: about half the cell height, with wide empty space around it",
     "道具错": "only the items listed for the character, nothing else",
     "有残留": "plain background only, no guide lines, text or leftover marks",
 }

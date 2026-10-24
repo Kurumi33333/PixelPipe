@@ -6,7 +6,7 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
-    path: Assets/Echo/Echo.unity
-    guid: d6c0bcb4288bcde4c90ad09e6e9ad4f5
+    path: Assets/Echo/Echo3D.unity
+    guid: 12c5eea62ffbf6641aaf4669a9b37d51
   m_configObjects: {}
   m_UseUCBPForAssetBundles: 0

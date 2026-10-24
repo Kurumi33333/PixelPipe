@@ -1,0 +1,58 @@
+"""Approve the best pending walk / idle candidate per direction for the given characters, then export to Unity.
+Best = no failed gate other than size first, then the drawn height closest to the plaza NPCs' (~80 px, the child ~68 px), then frame steadiness.
+
+    cd backend && .venv/Scripts/python ../projects/echo/scripts_pick.py beastfolk_fox villager_baker ... [--dry]
+"""
+import sys
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+sys.path.insert(0, ".")
+from pixelpipe.workbench import get_workbench  # noqa: E402
+
+TARGET = {"villager_child": 68}
+RANK = {"pass": 0, "warn": 1, "fail": 2}
+
+
+def height(conv_dir: str) -> int:
+    hs = []
+    for f in sorted((Path(conv_dir) / "frames").glob("*.png")):
+        rows = np.where((np.asarray(Image.open(f).convert("RGBA"))[..., 3] > 127).any(1))[0]
+        if len(rows):
+            hs.append(rows[-1] - rows[0] + 1)
+    return int(np.median(hs)) if hs else 0
+
+
+if __name__ == "__main__":
+    dry = "--dry" in sys.argv
+    wb = get_workbench("echo")
+    for cid in [a for a in sys.argv[1:] if not a.startswith("--")]:
+        specs = wb.db.all("SELECT id, clip, direction FROM specs WHERE character_id = ? AND clip IN ('walk', 'idle') ORDER BY id", cid)
+        pool = {s["id"]: [c for c in wb.list_candidates(s["id"]) if c["status"] in ("pending", "approved") and c["report"] and "overall" in c["report"]] for s in specs}
+        hs = {c["id"]: height(c["conv_dir"]) for cs in pool.values() for c in cs}
+        # one drawn height for the whole character (clips are scaled to one world height, so this keeps one pixel density):
+        # the height every direction can get closest to, pulled towards the plaza NPCs' size
+        base = TARGET.get(cid, 80)
+        target = min(range(base - 12, base + 25), key=lambda t: sum(min((abs(hs[c["id"]] - t) for c in cs), default=0) for cs in pool.values()) + abs(t - base) * 0.5)
+        print("TARGET", cid, target)
+        for s in specs:
+            cands = pool[s["id"]]
+            if not cands:
+                print("NONE", cid, s["clip"], s["direction"]); continue
+            scored = []
+            for c in cands:
+                h = hs[c["id"]]
+                step = (c["report"].get("order") or {}).get("mean_step", 99)
+                # size is normalised in Unity (EchoKeepHeight), so only the other gates' worst verdict ranks first
+                other = max((RANK.get(g["verdict"], 0) for k, g in c["report"]["gates"].items() if k != "G6_size"), default=0)
+                scored.append((other == 2, abs(h - target) // 8, other, step, c["id"], h, c["report"]["overall"], c["status"]))
+            scored.sort()
+            best = scored[0]
+            print("PICK", cid, s["clip"], s["direction"], "cand", best[4], "h", best[5], best[6], "| all:", [(x[4], x[5], x[6]) for x in scored], flush=True)
+            if not dry and best[7] != "approved":
+                wb.approve(best[4], approved_by="claude")
+    if not dry:
+        r = wb.export_unity(Path("../game/EchoDemo/Assets/Echo/Characters"))
+        print("exported", len(r["written"]), "skipped", len(r["skipped"]))

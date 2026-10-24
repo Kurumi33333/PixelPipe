@@ -1,0 +1,1 @@
+Create a pixel-art character design sheet (front, three-quarter, side and back view in one row, magenta background) of a young apprentice who listens to echoes, with a small bell. Do not run any commands; just generate the image.

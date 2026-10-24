@@ -1,0 +1,20 @@
+{
+  "status": "done",
+  "returncode": 0,
+  "elapsed_s": 55.6,
+  "thread_id": "01a16a21-e7a4-7fe2-ba6e-ad1e70f328c7",
+  "images": [
+    "..\\projects\\echo\\concept\\leaves\\runs\\leaf_broad\\raw_1.png"
+  ],
+  "commands_attempted": 0,
+  "quota_before": {
+    "at": "2026-10-23T18:50:38.627Z",
+    "five_hour_pct": 1.0,
+    "weekly_pct": 0.0
+  },
+  "quota_after": {
+    "at": "2026-10-23T19:00:16.767Z",
+    "five_hour_pct": 1.0,
+    "weekly_pct": 0.0
+  }
+}

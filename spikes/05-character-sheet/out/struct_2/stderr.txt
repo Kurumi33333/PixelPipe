@@ -1,0 +1,2 @@
+2026-10-23T05:20:27.132574Z ERROR rmcp::transport::worker: worker quit with fatal: Transport channel closed, when AuthRequired(AuthRequiredError { www_authenticate_header: "Bearer realm=\"OAuth\", resource_metadata=\"https://mcp.cloudflare.com/.well-known/oauth-protected-resource/mcp\", scope=\"user:read account:read\"" })
+2026-10-23T05:20:42.181352Z ERROR codex_core::tools::router: error=unknown field `size`, expected one of `prompt`, `transparent_background`, `referenced_image_paths`, `num_last_images_to_include` at line 1 column 7

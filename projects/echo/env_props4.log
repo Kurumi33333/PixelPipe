@@ -1,0 +1,18 @@
+busy 4 queue 3
+busy 4 queue 3
+busy 4 queue 3
+busy 3 queue 2
+busy 3 queue 2
+busy 3 queue 2
+busy 2 queue 1
+busy 2 queue 1
+busy 2 queue 1
+busy 1 queue 0
+busy 1 queue 0
+busy 1 queue 0
+busy 1 queue 0
+busy 0 queue 0
+env_oak_l 108 pending fail [[77, 84]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00111\cand_00108
+env_oak_l 109 pending fail [[71, 74]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00112\cand_00109
+env_pine_l 110 pending fail [[52, 81]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00113\cand_00110
+env_pine_l 111 pending fail [[45, 70]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00114\cand_00111

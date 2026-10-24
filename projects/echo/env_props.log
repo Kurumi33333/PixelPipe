@@ -1,0 +1,38 @@
+busy 8 queue 7
+busy 8 queue 7
+busy 8 queue 7
+busy 7 queue 6
+busy 7 queue 6
+busy 7 queue 6
+busy 6 queue 5
+busy 6 queue 5
+busy 6 queue 5
+busy 5 queue 4
+busy 5 queue 4
+busy 5 queue 4
+busy 5 queue 4
+busy 4 queue 3
+busy 4 queue 3
+busy 4 queue 3
+busy 3 queue 2
+busy 3 queue 2
+busy 3 queue 2
+busy 3 queue 2
+busy 2 queue 1
+busy 2 queue 1
+busy 2 queue 1
+busy 2 queue 1
+busy 2 queue 1
+busy 1 queue 0
+busy 1 queue 0
+busy 1 queue 0
+busy 1 queue 0
+busy 0 queue 0
+env_oak 44 pending pass [[79, 83]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00047\cand_00044
+env_oak 45 pending pass [[67, 75]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00048\cand_00045
+env_pine 46 pending warn [[44, 69]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00049\cand_00046
+env_pine 47 pending pass [[66, 106]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00050\cand_00047
+env_cottage 48 pending pass [[94, 93]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00051\cand_00048
+env_cottage 49 pending pass [[82, 80]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00052\cand_00049
+env_tavern 50 pending pass [[120, 96]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00053\cand_00050
+env_tavern 51 pending pass [[137, 137]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00054\cand_00051

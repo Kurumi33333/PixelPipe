@@ -1,0 +1,21 @@
+{
+  "status": "done",
+  "returncode": 0,
+  "elapsed_s": 172.3,
+  "thread_id": "01a16738-975e-7f41-be9f-b57174e14f06",
+  "images": [
+    "D:\\Code_project\\PixelPipe\\spikes\\05-character-sheet\\out\\struct_4\\raw_1.png",
+    "D:\\Code_project\\PixelPipe\\spikes\\05-character-sheet\\out\\struct_4\\raw_2.png"
+  ],
+  "commands_attempted": 0,
+  "quota_before": {
+    "at": "2026-10-23T05:25:13.129Z",
+    "five_hour_pct": 6.0,
+    "weekly_pct": 1.0
+  },
+  "quota_after": {
+    "at": "2026-10-23T05:28:06.777Z",
+    "five_hour_pct": 6.0,
+    "weekly_pct": 1.0
+  }
+}

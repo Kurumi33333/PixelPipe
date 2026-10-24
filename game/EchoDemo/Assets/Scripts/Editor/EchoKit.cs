@@ -130,6 +130,58 @@ namespace EchoDemo.Editor
             public bool stoneBase = true, woodGrid = true, roundDoor = true, chimney = true, balcony;
             public bool eaveFront;   // turned so a long side faces the camera; the door goes on that side
             public bool allStone, tower;   // castle parts: fieldstone on every storey; tower = conical tower roof instead of a gable
+            public Color roof = Color.white;   // tile tint: terracotta (white), umber, slate, moss
+            public string sign;                // decal hung beside the door (e.g. the inn sign)
+        }
+
+        public static readonly Color Umber = new(0.78f, 0.62f, 0.5f), Slate = new(0.55f, 0.66f, 0.85f), Moss = new(0.72f, 0.8f, 0.6f);
+        static readonly Dictionary<Color, Material> RoofTints = new();
+
+        static Material RoofMat(Color tint)
+        {
+            if (RoofTints.TryGetValue(tint, out var m) && m) return m;
+            m = new Material(Mats["MI_RoundTiles"]) { name = "MI_RoundTiles_" + ColorUtility.ToHtmlStringRGB(tint) };
+            m.SetColor("_Color", tint); AssetDatabase.CreateAsset(m, $"{Out}/{m.name}.mat");
+            return RoofTints[tint] = m;
+        }
+
+        /// <summary>A pixel-art decal (Props/*.png, sprites pivot at the bottom) flat on a camera-facing wall at a world position.</summary>
+        static void Decal(Transform parent, string name, Vector3 world)
+        {
+            var sp = AssetDatabase.LoadAssetAtPath<Sprite>($"Assets/Echo/Props/{name}.png");
+            if (!sp) { Debug.LogWarning("[EchoKit] missing decal " + name); return; }
+            var g = new GameObject(name); g.transform.SetParent(parent, true); g.transform.SetPositionAndRotation(world, Quaternion.identity);
+            g.transform.localScale = Vector3.one * (sp.pixelsPerUnit / 32f);
+            var r = g.AddComponent<SpriteRenderer>(); r.sprite = sp; r.sharedMaterial = EchoTown3D.SpriteMat;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+        }
+
+        /// <summary>Dress the camera-facing wall (world -z) of a storey: flower boxes under windows, a lantern or sign by the
+        /// door, ivy down one corner. Positions come from each wall piece's bounds, so decals sit on the stone / plaster.</summary>
+        static void Dress(Transform root, House h, List<(int storey, string wall, GameObject go)> front, System.Random rng)
+        {
+            if (h.allStone || EchoTown3D.SpriteMat == null) return;
+            foreach (var (storey, wall, go) in front)
+            {
+                if (!go) continue;
+                var rs = go.GetComponentsInChildren<MeshRenderer>(); if (rs.Length == 0) continue;
+                var b = rs[0].bounds; foreach (var r in rs) b.Encapsulate(r.bounds);
+                float y0 = root.position.y + storey * 3f * M, zf = b.min.z - 0.04f, xc = b.center.x;
+                if (wall.Contains("Door"))
+                {
+                    if (h.sign != null) Decal(root, h.sign, new Vector3(xc + 1.45f, y0 + 2.2f, zf));
+                    else if (rng.NextDouble() < 0.8) Decal(root, "decal_wall_lantern", new Vector3(xc + (rng.NextDouble() < 0.5 ? -1.15f : 1.15f), y0 + 2.0f, zf));
+                }
+                else if (wall.Contains("Window") && rng.NextDouble() < (storey == 0 ? 0.8 : 0.55))
+                    Decal(root, "decal_flowerbox", new Vector3(xc, y0 + (wall.Contains("Thin") ? 1.25f : 1.0f), zf));
+            }
+            if (rng.NextDouble() < 0.6)
+            {
+                var ground = front.Where(f => f.go && f.storey == 0).ToList(); if (ground.Count == 0) return;
+                bool left = rng.NextDouble() < 0.5; var pick = left ? ground.First() : ground.Last();
+                var b = pick.go.GetComponentsInChildren<MeshRenderer>()[0].bounds;
+                Decal(root, "decal_ivy", new Vector3(left ? b.min.x + 0.5f : b.max.x - 0.5f, root.position.y + 0.3f, b.min.z - 0.05f));
+            }
         }
 
         /// <summary>Door leaf / window frame that fills a wall piece's opening (same origin and rotation as the wall).</summary>
@@ -146,11 +198,12 @@ namespace EchoDemo.Editor
         // kit wall modules face +z (fieldstone / timber outside, plaster inside): turn them 180 so the outside faces `rot`'s -z
         public const float WallFlip = 180f;
 
-        static void Wall(Transform root, string wall, Vector3 pos, float rot)
+        static GameObject Wall(Transform root, string wall, Vector3 pos, float rot)
         {
             rot += WallFlip;
-            Piece(root, wall, pos, rot);
+            var g = Piece(root, wall, pos, rot);
             var f = Filler(wall); if (f != null) Piece(root, f, pos, rot);
+            return g;
         }
 
         static readonly int[] RoofW = { 4, 6, 8 };
@@ -163,6 +216,7 @@ namespace EchoDemo.Editor
             var root = new GameObject(h.name).transform; root.SetParent(parent, false);
             root.position = new Vector3(h.x, EchoDemo.EchoTerrain.Plateau(h.x, h.z), h.z); root.rotation = Quaternion.Euler(0, h.eaveFront ? -90 : h.rotY, 0);
             int nx = h.w / 2, nz = h.d / 2; float hw = h.w / 2f, hd = h.d / 2f;
+            var front = new List<(int, string, GameObject)>();
             for (int s = 0; s < h.storeys; s++)
             {
                 float y = s * 3f; bool ground = s == 0;
@@ -176,13 +230,15 @@ namespace EchoDemo.Editor
                 for (int i = 0; i < nx; i++)
                 {
                     float cx = -hw + 1 + 2 * i;
-                    Wall(root, WallName(!h.eaveFront, i), new Vector3(cx, y, -hd), 0);
+                    var fw = WallName(!h.eaveFront, i); var fg = Wall(root, fw, new Vector3(cx, y, -hd), 0);
+                    if (!h.eaveFront) front.Add((s, fw, fg));
                     Wall(root, WallName(false, i + 1), new Vector3(cx, y, hd), 180);
                 }
                 for (int j = 0; j < nz; j++)
                 {
                     float cz = -hd + 1 + 2 * j;
-                    Wall(root, WallName(h.eaveFront, j), new Vector3(-hw, y, cz), 90);   // eave-front: local -x faces the camera
+                    var sw = WallName(h.eaveFront, j); var sg = Wall(root, sw, new Vector3(-hw, y, cz), 90);   // eave-front: local -x faces the camera
+                    if (h.eaveFront) front.Add((s, sw, sg));
                     Wall(root, WallName(false, j + 1), new Vector3(hw, y, cz), -90);
                 }
                 foreach (var (cx, cz) in new[] { (-hw, -hd), (hw, -hd), (-hw, hd), (hw, hd) })
@@ -190,6 +246,7 @@ namespace EchoDemo.Editor
                 if (!ground && h.balcony) Piece(root, "Balcony_Simple_Straight", new Vector3(-hw + 1 + 2 * (h.door % nx), y, -hd), 0);
             }
             float top = h.storeys * 3f;
+            Dress(root, h, front, new System.Random(h.name.GetHashCode() & 0xffff));
             // dark interior: openings read as rooms
             var inside = GameObject.CreatePrimitive(PrimitiveType.Cube); inside.name = "interior"; Object.DestroyImmediate(inside.GetComponent<Collider>());
             inside.transform.SetParent(root, false); inside.transform.localPosition = new Vector3(0, top / 2 * M, 0);
@@ -206,6 +263,9 @@ namespace EchoDemo.Editor
             Piece(root, $"Roof_Front_Brick{rw}", new Vector3(0, top, -hd), 0);
             Piece(root, $"Roof_Front_Brick{rw}", new Vector3(0, top, hd), 180);
             if (h.chimney) Piece(root, "Prop_Chimney", new Vector3(hw * 0.45f, top - 1.2f, hd * 0.4f), 0);
+            if (h.roof != Color.white)
+                foreach (var r in root.GetComponentsInChildren<MeshRenderer>())
+                    r.sharedMaterials = r.sharedMaterials.Select(m => m == Mats["MI_RoundTiles"] ? RoofMat(h.roof) : m).ToArray();
             // dusk: a warm light at the door (enabled by EchoTimeOfDay)
             var dl = new GameObject("door_light").AddComponent<Light>(); dl.transform.SetParent(root, false);
             dl.transform.localPosition = new Vector3((h.eaveFront ? 0 : -hw + 1 + 2 * (h.door % Mathf.Max(1, nx))) * M, 2.4f * M, (-hd - 1.1f) * M);
@@ -220,12 +280,19 @@ namespace EchoDemo.Editor
         /// earlier sprite / Kenney houses stood).</summary>
         public static readonly House[] Village =
         {
-            new House { name = "house_west_far", x = -38, z = 13.6f, w = 6, d = 8, storeys = 2, eaveFront = true, door = 1 },
-            new House { name = "tavern", x = -26, z = 14.0f, w = 6, d = 8, storeys = 2, door = 1, balcony = true, stoneBase = false },
-            new House { name = "house_small_w", x = -15, z = 12.3f, w = 4, d = 6, storeys = 1, door = 0 },
-            new House { name = "farmhouse", x = 10, z = 12.2f, w = 4, d = 8, storeys = 1, eaveFront = true, door = 2 },
-            new House { name = "house_small_e", x = 29, z = 13.1f, w = 6, d = 6, storeys = 2, door = 1, stoneBase = false, woodGrid = false },
-            new House { name = "house_east_far", x = 38, z = 13.9f, w = 4, d = 8, storeys = 2, door = 0, balcony = true },
+            new House { name = "house_west_far", x = -38, z = 13.6f, w = 6, d = 8, storeys = 2, eaveFront = true, door = 1, roof = Umber },
+            new House { name = "tavern", x = -26, z = 14.0f, w = 6, d = 8, storeys = 2, door = 1, balcony = true, stoneBase = false, sign = "decal_sign_inn" },
+            new House { name = "house_small_w", x = -15, z = 12.3f, w = 4, d = 6, storeys = 1, door = 0, roof = Slate },
+            new House { name = "farmhouse", x = 10, z = 12.2f, w = 4, d = 8, storeys = 1, eaveFront = true, door = 2, roof = Moss },
+            new House { name = "house_small_e", x = 29, z = 13.1f, w = 6, d = 6, storeys = 2, door = 1, stoneBase = false, woodGrid = false, roof = Slate },
+            new House { name = "house_east_far", x = 38, z = 13.9f, w = 4, d = 8, storeys = 2, door = 0, balcony = true, roof = Umber },
+            // upper town (EchoTerrain T3): a taller second row behind the village, stepping up the hill
+            new House { name = "upper_w1", x = -27.5f, z = 29f, w = 6, d = 6, storeys = 3, door = 1, balcony = true, roof = Slate },
+            new House { name = "upper_w2", x = -38f, z = 30.5f, w = 4, d = 8, storeys = 2, eaveFront = true, door = 1, stoneBase = false },
+            new House { name = "upper_w3", x = -49f, z = 29.5f, w = 6, d = 6, storeys = 3, door = 0, woodGrid = false, roof = Umber },
+            new House { name = "upper_e1", x = 27.5f, z = 30f, w = 4, d = 6, storeys = 3, door = 0, stoneBase = false, roof = Umber },
+            new House { name = "upper_e2", x = 37f, z = 29f, w = 6, d = 8, storeys = 2, door = 1, balcony = true, roof = Moss },
+            new House { name = "upper_e3", x = 48f, z = 30.5f, w = 4, d = 4, storeys = 4, allStone = true, tower = true, door = 9, chimney = false },
         };
 
         /// <summary>Footprint test for scattering sprites (trees, flora, spawns) around the kit houses.</summary>

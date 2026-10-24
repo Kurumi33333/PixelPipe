@@ -25,7 +25,7 @@ from .prompts import compile_prompt, compile_sheet_prompt, rework_hints
 from .store import Store, now
 
 BIBLE_FIELDS = ("name", "description", "key_features", "forbidden", "idea", "proportions", "outfit", "accessories", "palette")
-REJECT_TAGS = ["不顺", "像踏步", "半步/单侧", "换人了", "比例不对", "道具错", "有残留", "其他"]
+REJECT_TAGS = ["不顺", "像踏步", "半步/单侧", "换人了", "比例不对", "画大了", "道具错", "有残留", "其他"]
 
 
 # --- global generation queue ----------------------------------------------------------

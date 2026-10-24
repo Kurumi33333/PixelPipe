@@ -1,0 +1,26 @@
+busy 6 queue 5
+busy 6 queue 5
+busy 6 queue 5
+busy 5 queue 4
+busy 5 queue 4
+busy 5 queue 4
+busy 5 queue 4
+busy 4 queue 3
+busy 4 queue 3
+busy 3 queue 2
+busy 3 queue 2
+busy 3 queue 2
+busy 3 queue 2
+busy 2 queue 1
+busy 2 queue 1
+busy 2 queue 1
+busy 1 queue 0
+busy 1 queue 0
+busy 1 queue 0
+busy 0 queue 0
+sky_cloud_a 124 pending warn [[89, 47]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00127\cand_00124
+sky_cloud_a 125 pending warn [[133, 72]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00128\cand_00125
+sky_cloud_b 126 pending warn [[127, 25]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00129\cand_00126
+sky_cloud_b 127 pending pass [[146, 24]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00130\cand_00127
+sky_cloud_c 128 pending pass [[61, 31]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00131\cand_00128
+sky_cloud_c 129 pending pass [[85, 41]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00132\cand_00129

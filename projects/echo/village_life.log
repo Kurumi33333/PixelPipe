@@ -1,0 +1,91 @@
+queued 42
+busy 42
+busy 41
+busy 41
+busy 39
+busy 38
+busy 38
+busy 35
+busy 35
+busy 35
+busy 33
+busy 32
+busy 31
+busy 30
+busy 30
+busy 28
+busy 28
+busy 28
+busy 26
+busy 26
+busy 26
+busy 25
+busy 25
+busy 23
+busy 22
+busy 21
+busy 20
+busy 19
+busy 19
+busy 18
+busy 16
+busy 15
+busy 15
+busy 14
+busy 13
+busy 12
+busy 11
+busy 9
+busy 9
+busy 7
+busy 6
+busy 6
+busy 3
+busy 3
+busy 2
+busy 0
+RES human_mage idle s 16 approved fail
+RES human_mage walk s 130 pending fail
+RES human_mage walk s 131 pending fail
+RES human_mage walk n 132 pending fail
+RES human_mage walk e 133 pending warn
+RES human_mage walk e 134 pending warn
+RES human_mage walk w 135 pending pass
+RES human_mage walk w 137 pending fail
+RES human_knight idle s 17 approved fail
+RES human_knight walk s 136 pending warn
+RES human_knight walk s 138 pending fail
+RES human_knight walk n 139 pending warn
+RES human_knight walk n 140 pending warn
+RES human_knight walk e 141 pending fail
+RES human_knight walk e 146 pending warn
+RES human_knight walk w 142 pending fail
+RES human_knight walk w 143 pending fail
+RES beastfolk_cat idle s 18 approved fail
+RES beastfolk_cat walk s 144 pending fail
+RES beastfolk_cat walk s 145 pending warn
+RES beastfolk_cat walk n 147 pending warn
+RES beastfolk_cat walk n 148 pending fail
+RES beastfolk_cat walk e 149 pending fail
+RES beastfolk_cat walk e 150 pending warn
+RES beastfolk_cat walk w 151 pending fail
+RES beastfolk_cat walk w 152 pending fail
+RES beastfolk_fox idle s 19 approved fail
+RES beastfolk_fox walk s 153 pending fail
+RES beastfolk_fox walk s 154 pending fail
+RES beastfolk_fox walk n 155 pending fail
+RES beastfolk_fox walk n 156 pending fail
+RES beastfolk_fox walk e 157 pending fail
+RES beastfolk_fox walk e 158 pending fail
+RES beastfolk_fox walk w 159 pending fail
+RES beastfolk_fox walk w 161 pending fail
+RES village_chicken idle e 160 pending pass
+RES village_chicken idle e 162 pending pass
+RES village_chicken move e 163 pending fail
+RES village_chicken move e 164 pending fail
+RES decal_laundry_shirt still s 165 pending warn
+RES decal_laundry_shirt still s 166 pending pass
+RES decal_laundry_sheet still s 167 pending pass
+RES decal_laundry_sheet still s 168 pending fail
+RES decal_laundry_pants still s 169 pending pass
+RES decal_laundry_pants still s 170 pending pass

@@ -308,6 +308,7 @@ namespace EchoDemo.Editor
             Box(root, "terrace2", new Vector3(-x2, h1 - 0.5f, z2), new Vector3(x2, h2, 80), Grass, stone);
             Box(root, "ledge1", new Vector3(-400, h1 - 0.02f, z1 - 0.18f), new Vector3(400, h1 + 0.14f, z1 + 0.3f), stone, stone);
             Box(root, "ledge2", new Vector3(-x2 - 0.18f, h2 - 0.02f, z2 - 0.18f), new Vector3(x2 + 0.18f, h2 + 0.14f, z2 + 0.3f), stone, stone);
+            Levels(root, stone);
             // kit stairs (one 2 m module per cell) and kit retaining walls (fieldstone wall sunk so its top meets the
             // terrace, a stone border on top) along every terrace edge in view; cells with stairs stay open
             var kit = new GameObject("KitTerrain").transform; kit.SetParent(root, false);
@@ -331,6 +332,144 @@ namespace EchoDemo.Editor
         }
 
         public static float StairRot = 180f;   // kit stairs face +z when turned 180 (they climb away from the camera)
+
+        /// <summary>The levels below and above the original terraces: the plaza level as boxes whose front face is a jogging
+        /// retaining wall down to the canal walk (flagstone towpath, a stone-banked canal, the far bank), a footbridge, and
+        /// the upper town (T3) beside the castle. Wall tops get hanging grass and kit vines, wall feet boulders.</summary>
+        static void Levels(Transform root, Material stone)
+        {
+            float low = EchoDemo.EchoTerrain.LowH, ch = EchoDemo.EchoTerrain.CanalH, cz0 = EchoDemo.EchoTerrain.CanalZ0, cz1 = EchoDemo.EchoTerrain.CanalZ1;
+            float t1z = EchoDemo.EchoTerrain.T1Z, t3z = EchoDemo.EchoTerrain.T3Z, t3h = EchoDemo.EchoTerrain.T3H, x2 = EchoDemo.EchoTerrain.T2X;
+            foreach (var c in EchoDemo.EchoTerrain.Cut)
+            {
+                Box(root, "plaza_level", new Vector3(c.x0, low - 0.3f, c.z), new Vector3(c.x1, 0, t1z + 0.5f), Grass, stone);
+                Box(root, "cut_ledge", new Vector3(c.x0, -0.02f, c.z - 0.16f), new Vector3(c.x1, 0.1f, c.z + 0.25f), stone, stone);
+            }
+            float cmax = EchoDemo.EchoTerrain.Cut.Max(c => c.z);
+            Box(root, "towpath", new Vector3(-400, ch - 0.6f, cz1), new Vector3(400, low, cmax + 0.2f), Grass, stone);
+            Box(root, "towpath_kerb", new Vector3(-400, low - 0.02f, cz1 - 0.12f), new Vector3(400, low + 0.12f, cz1 + 0.3f), stone, stone);
+            Box(root, "far_bank", new Vector3(-400, ch - 0.6f, -400), new Vector3(400, low, cz0), Grass, stone);
+            Box(root, "canal", new Vector3(-400, ch - 0.4f, cz0 - 0.05f), new Vector3(400, ch, cz1 + 0.05f), Grass, stone);
+            foreach (var sx in new[] { 1f, -1f })   // upper town beside the castle terrace
+            {
+                float a = sx * x2, b = sx * 400f;
+                Box(root, "terrace3", new Vector3(Mathf.Min(a, b), EchoDemo.EchoTerrain.T1H - 0.5f, t3z), new Vector3(Mathf.Max(a, b), t3h, 400), Grass, stone);
+                Box(root, "ledge3", new Vector3(Mathf.Min(a, b), t3h - 0.02f, t3z - 0.16f), new Vector3(Mathf.Max(a, b), t3h + 0.1f, t3z + 0.25f), stone, stone);
+            }
+
+            // footbridge over the canal: plank deck on two beams, kit fence rails
+            var br = new GameObject("Footbridge").transform; br.SetParent(root, false);
+            float bx0 = EchoDemo.EchoTerrain.BridgeX0, bx1 = EchoDemo.EchoTerrain.BridgeX1;
+            Box(br, "deck", new Vector3(bx0, low - 0.1f, cz0 - 0.5f), new Vector3(bx1, low + 0.1f, cz1 + 0.5f), Mats[Cls.WoodLight], Mats[Cls.Timber]);
+            foreach (var x in new[] { bx0 + 0.25f, bx1 - 0.25f })
+                Box(br, "beam", new Vector3(x - 0.15f, ch - 0.1f, cz0 - 0.4f), new Vector3(x + 0.15f, low - 0.1f, cz1 + 0.4f), Mats[Cls.Timber], Mats[Cls.Timber]);
+            foreach (var x in new[] { bx0 + 0.08f, bx1 - 0.08f })
+                EchoKit.Piece(br, "Prop_WoodenFence_Single", new Vector3(x, low + 0.1f, (cz0 + cz1) / 2) / EchoKit.M, 90);
+
+            // hanging grass over the wall tops that have no kerb stones, vines over the plaza-level and village walls
+            foreach (var c in EchoDemo.EchoTerrain.Cut)
+            {
+                float x0 = Mathf.Max(c.x0, -70), x1 = Mathf.Min(c.x1, 70);
+                foreach (var st in EchoDemo.EchoTerrain.Stairs.Where(s => Mathf.Abs(s.z1 - c.z) < 0.1f && s.x1 > x0 && s.x0 < x1))
+                {   // leave the stair cell open
+                    Fringe(root, new Vector3(x0, 0.1f, c.z - 0.17f), new Vector3(st.x0, 0.1f, c.z - 0.17f), Vector3.back);
+                    x0 = st.x1;
+                }
+                Fringe(root, new Vector3(x0, 0.1f, c.z - 0.17f), new Vector3(x1, 0.1f, c.z - 0.17f), Vector3.back);
+            }
+            var cuts = EchoDemo.EchoTerrain.Cut;
+            for (int i = 0; i + 1 < cuts.Length; i++)
+            {   // the jog's exposed side face: fringe along its top, ivy down it, so it does not read as a black wedge
+                var (a, b) = (cuts[i], cuts[i + 1]); float jx = a.x1, zf = Mathf.Min(a.z, b.z), zb = Mathf.Max(a.z, b.z);
+                var outward = a.z < b.z ? Vector3.right : Vector3.left;
+                Fringe(root, new Vector3(jx, 0.1f, zf), new Vector3(jx, 0.1f, zb), outward);
+                EchoKit.Piece(root, "Prop_Vine4", new Vector3(jx + outward.x * 0.05f, -0.45f, (zf + zb) / 2) / EchoKit.M, outward.x > 0 ? 90 : 270);
+            }
+            foreach (var sx in new[] { 1f, -1f })
+            {
+                Fringe(root, new Vector3(sx * x2, t3h + 0.1f, t3z - 0.17f), new Vector3(sx * 70, t3h + 0.1f, t3z - 0.17f), Vector3.back);
+                Fringe(root, new Vector3(sx * x2, t3h + 0.1f, t3z), new Vector3(sx * x2, t3h + 0.1f, 60), new Vector3(-sx, 0, 0));
+            }
+            var vr = new System.Random(31); string[] vines = { "Prop_Vine1", "Prop_Vine4", "Prop_Vine6" };
+            for (float x = -60; x < 60; x += 2.4f + (float)vr.NextDouble() * 4f)
+            {
+                if (vr.NextDouble() < 0.5) continue;
+                float cz = EchoDemo.EchoTerrain.CutZ(x);
+                if (!EchoDemo.EchoTerrain.OnStairs(x, cz - 0.5f, 1.4f) && Mathf.Abs(cz - EchoDemo.EchoTerrain.CutZ(x - 1.2f)) + Mathf.Abs(cz - EchoDemo.EchoTerrain.CutZ(x + 1.2f)) < 0.01f)
+                    EchoKit.Piece(root, vines[vr.Next(3)], new Vector3(x, -0.45f, cz - 0.05f) / EchoKit.M, 180);
+                if (vr.NextDouble() < 0.5 && !EchoDemo.EchoTerrain.OnStairs(x, t1z - 0.5f, 1.4f))
+                    EchoKit.Piece(root, vines[vr.Next(3)], new Vector3(x, EchoDemo.EchoTerrain.T1H - 0.45f, t1z - 0.05f) / EchoKit.M, 180);
+            }
+
+            // boulders: at wall feet, along the far canal bank, a few in the fields and the ruins
+            var rm = new Material(Shader.Find("Echo/PixelTriplanar")) { name = "rock" };
+            rm.SetTexture("_MainTex", AssetDatabase.LoadAssetAtPath<Texture2D>($"{MatTexDir}/rock.png")); rm.SetFloat("_TexelsPerUnit", 40f); rm.SetFloat("_Wrap", 0.4f);
+            AssetDatabase.CreateAsset(rm, $"{OutDir}/mat_rock.mat");
+            var rr = new System.Random(17); var rocks = new GameObject("Rocks").transform; rocks.SetParent(root, false);
+            void R(float x, float z, float size) { if (!EchoDemo.EchoTerrain.OnStairs(x, z, 1.2f) && !EchoKit.Occupied(x, z, 0.5f)) Rock(rocks, new Vector3(x, EchoDemo.EchoTerrain.Plateau(x, z), z), size, rr, rm); }
+            for (int i = 0; i < 26; i++) { float x = (float)(rr.NextDouble() * 90 - 45); R(x, EchoDemo.EchoTerrain.CutZ(x) - 0.55f, 0.35f + (float)rr.NextDouble() * 0.5f); }
+            for (int i = 0; i < 24; i++) { float x = (float)(rr.NextDouble() * 90 - 45); if (x < bx0 - 1 || x > bx1 + 1) R(x, cz0 - 0.4f - (float)rr.NextDouble() * 1.6f, 0.4f + (float)rr.NextDouble() * 0.8f); }
+            for (int i = 0; i < 18; i++) { float x = (float)(rr.NextDouble() * 120 - 60); if (Mathf.Abs(x) > x2 + 1) R(x, t3z - 0.6f, 0.4f + (float)rr.NextDouble() * 0.6f); }
+            foreach (var (x, z, s) in new[] { (-17f, -2.5f, 1.1f), (-24f, 1.5f, 1.5f), (-15.5f, -9.6f, 0.6f), (17.5f, -8.8f, 0.9f), (33f, -6f, 1.6f), (35f, -3.5f, 1.0f), (26f, -3f, 0.7f), (-30f, -3f, 1.2f), (-29f, -1.2f, 0.6f) })
+                R(x, z, s);
+            foreach (var r in root.GetComponentsInChildren<MeshRenderer>()) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+        }
+
+        static Material fringeMat;
+
+        /// <summary>A strip of pixel grass blades hanging over a wall top from a to b (same height), on the `outward` side.</summary>
+        static void Fringe(Transform parent, Vector3 a, Vector3 b, Vector3 outward)
+        {
+            if ((b - a).magnitude < 0.3f) return;
+            if (!fringeMat)
+            {
+                fringeMat = new Material(Shader.Find("Echo/PixelLit")) { name = "fringe" };
+                fringeMat.SetTexture("_BaseMap", AssetDatabase.LoadAssetAtPath<Texture2D>($"{MatTexDir}/fringe_grass.png"));
+                fringeMat.SetTexture("_RoughMap", Texture2D.blackTexture); fringeMat.SetFloat("_Spec", 0.15f); fringeMat.SetFloat("_Cutoff", 0.5f);
+                fringeMat.SetFloat("_Cull", 0); fringeMat.SetFloat("_Edge", 0); fringeMat.SetFloat("_Translucency", 0.3f);
+                AssetDatabase.CreateAsset(fringeMat, $"{OutDir}/mat_fringe.mat");
+            }
+            const float tw = 128 / 48f, th = 28 / 48f;   // ground texel density: 48 per unit
+            var o = outward * 0.06f; var d = Vector3.down * th; var len = (b - a).magnitude;
+            var m = new Mesh { name = "fringe" };
+            m.SetVertices(new List<Vector3> { a + o, b + o, b + o + d, a + o + d });
+            m.SetUVs(0, new List<Vector2> { new(0, 1), new(len / tw, 1), new(len / tw, 0), new(0, 0) });
+            m.SetNormals(Enumerable.Repeat(outward, 4).ToList());
+            m.SetTriangles(new[] { 0, 1, 2, 0, 2, 3 }, 0); m.RecalculateBounds(); m.RecalculateTangents();
+            AssetDatabase.CreateAsset(m, AssetDatabase.GenerateUniqueAssetPath($"{OutDir}/fringe.asset"));
+            var g = new GameObject("fringe"); g.transform.SetParent(parent, false);
+            g.AddComponent<MeshFilter>().sharedMesh = m; g.AddComponent<MeshRenderer>().sharedMaterial = fringeMat;
+        }
+
+        /// <summary>A faceted boulder: a lumpy, squashed sphere with a flat base, flat-shaded under the pixel rock material.</summary>
+        static void Rock(Transform parent, Vector3 pos, float size, System.Random rng, Material mat)
+        {
+            int nu = 9, nv = 6; var ring = new Vector3[nv + 1, nu];
+            float sq = 0.55f + (float)rng.NextDouble() * 0.3f, ph = (float)rng.NextDouble() * 6.28f;
+            for (int j = 0; j <= nv; j++)
+                for (int i = 0; i < nu; i++)
+                {
+                    float th = Mathf.PI * j / nv, phi = 2 * Mathf.PI * i / nu + ph;
+                    var dir = new Vector3(Mathf.Sin(th) * Mathf.Cos(phi), Mathf.Cos(th), Mathf.Sin(th) * Mathf.Sin(phi));
+                    float r = size * (0.8f + 0.35f * (float)rng.NextDouble());
+                    var p = dir * r; p.y = Mathf.Max(p.y * sq, -0.12f * size);
+                    ring[j, i] = p;
+                }
+            var v = new List<Vector3>(); var t = new List<int>();
+            void Tri(Vector3 a, Vector3 b, Vector3 c) { int k = v.Count; v.Add(a); v.Add(b); v.Add(c); t.Add(k); t.Add(k + 1); t.Add(k + 2); }
+            for (int j = 0; j < nv; j++)
+                for (int i = 0; i < nu; i++)
+                {
+                    int i1 = (i + 1) % nu;
+                    if (j > 0) Tri(ring[j, i], ring[j, i1], ring[j + 1, i]);
+                    if (j < nv - 1) Tri(ring[j, i1], ring[j + 1, i1], ring[j + 1, i]);
+                }
+            var m = new Mesh { name = "rock" }; m.SetVertices(v); m.SetTriangles(t, 0); m.RecalculateNormals(); m.RecalculateBounds();
+            AssetDatabase.CreateAsset(m, AssetDatabase.GenerateUniqueAssetPath($"{OutDir}/rock.asset"));
+            var g = new GameObject("rock"); g.transform.SetParent(parent, false); g.transform.position = pos + Vector3.up * 0.1f * size;
+            g.transform.rotation = Quaternion.Euler(0, (float)rng.NextDouble() * 360, 0);
+            g.AddComponent<MeshFilter>().sharedMesh = m; g.AddComponent<MeshRenderer>().sharedMaterial = mat;
+        }
 
         /// <summary>Organic ground (Echo/PixelGround): one layer map, AI pixel-art grass / dry grass / dirt / flagstone / sand.</summary>
         public static Material GroundMat()
@@ -445,6 +584,13 @@ namespace EchoDemo.Editor
             if (EchoKit.Occupied(x, z, pad)) return true;   // houses are kit-built now (EchoKit.Village)
             if (Mathf.Abs(x) < 17.5f + pad && z > EchoDemo.EchoTerrain.T2Z - 0.5f - pad) return true;
             if (EchoDemo.EchoTerrain.OnStairs(x, z, 0.6f + pad)) return true;
+            if (EchoDemo.EchoTerrain.Active)
+            {   // the canal walk stays clear (towpath, canal), as do the plaza level's front edge and the upper town's edge
+                float cz = EchoDemo.EchoTerrain.CutZ(x);
+                if (z < cz + 0.6f + pad * 0.5f && z > EchoDemo.EchoTerrain.CanalZ0 - 0.4f - pad) return true;
+                if (Mathf.Abs(x) > EchoDemo.EchoTerrain.T2X - 0.6f - pad && Mathf.Abs(z - EchoDemo.EchoTerrain.T3Z) < 0.6f + pad * 0.5f) return true;
+                if (Mathf.Abs(Mathf.Abs(x) - EchoDemo.EchoTerrain.T2X) < 0.6f + pad * 0.5f && z > EchoDemo.EchoTerrain.T3Z) return true;
+            }
             if (Mathf.Abs(z - EchoDemo.EchoTerrain.T1Z) < 0.6f + pad * 0.5f) return true;
             return Mathf.Abs(x) < EchoDemo.EchoTerrain.T2X + 0.7f && Mathf.Abs(z - EchoDemo.EchoTerrain.T2Z) < 0.6f + pad * 0.5f;
         }

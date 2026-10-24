@@ -1,0 +1,51 @@
+busy 12 queue 11
+busy 12 queue 11
+busy 12 queue 11
+busy 11 queue 10
+busy 11 queue 10
+busy 11 queue 10
+busy 10 queue 9
+busy 10 queue 9
+busy 10 queue 9
+busy 10 queue 9
+busy 9 queue 8
+busy 9 queue 8
+busy 9 queue 8
+busy 8 queue 7
+busy 8 queue 7
+busy 8 queue 7
+busy 7 queue 6
+busy 7 queue 6
+busy 7 queue 6
+busy 6 queue 5
+busy 6 queue 5
+busy 6 queue 5
+busy 5 queue 5
+busy 5 queue 4
+busy 5 queue 4
+busy 4 queue 3
+busy 4 queue 3
+busy 4 queue 3
+busy 4 queue 3
+busy 3 queue 2
+busy 3 queue 2
+busy 3 queue 2
+busy 2 queue 1
+busy 2 queue 1
+busy 2 queue 1
+busy 1 queue 0
+busy 1 queue 0
+busy 1 queue 0
+busy 0 queue 0
+decal_sign_inn 112 pending warn [[65, 60]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00115\cand_00112
+decal_sign_inn 113 pending warn [[60, 58]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00116\cand_00113
+decal_flowerbox 114 pending pass [[101, 30]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00117\cand_00114
+decal_flowerbox 115 pending pass [[95, 31]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00118\cand_00115
+decal_ivy 116 pending fail [[95, 141]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00119\cand_00116
+decal_ivy 117 pending pass [[86, 106]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00120\cand_00117
+decal_wall_lantern 118 pending pass [[41, 65]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00121\cand_00118
+decal_wall_lantern 119 pending pass [[44, 64]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00122\cand_00119
+decal_banner_wall 120 pending pass [[45, 73]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00123\cand_00120
+decal_banner_wall 121 pending pass [[39, 65]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00124\cand_00121
+decal_crates 122 pending warn [[57, 49]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00125\cand_00122
+decal_crates 123 pending pass [[51, 48]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00126\cand_00123

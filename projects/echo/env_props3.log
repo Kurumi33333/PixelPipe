@@ -1,0 +1,112 @@
+busy 26 queue 25
+busy 26 queue 25
+busy 25 queue 25
+busy 25 queue 24
+busy 25 queue 24
+busy 25 queue 24
+busy 24 queue 23
+busy 24 queue 23
+busy 24 queue 23
+busy 23 queue 22
+busy 23 queue 22
+busy 23 queue 22
+busy 22 queue 21
+busy 22 queue 21
+busy 22 queue 21
+busy 21 queue 20
+busy 21 queue 20
+busy 21 queue 20
+busy 20 queue 19
+busy 20 queue 19
+busy 20 queue 19
+busy 19 queue 18
+busy 19 queue 18
+busy 19 queue 18
+busy 18 queue 17
+busy 18 queue 17
+busy 18 queue 17
+busy 17 queue 16
+busy 17 queue 16
+busy 17 queue 16
+busy 17 queue 16
+busy 16 queue 15
+busy 16 queue 15
+busy 16 queue 15
+busy 15 queue 14
+busy 15 queue 14
+busy 15 queue 14
+busy 15 queue 14
+busy 14 queue 13
+busy 14 queue 13
+busy 14 queue 13
+busy 14 queue 13
+busy 13 queue 12
+busy 13 queue 12
+busy 13 queue 12
+busy 12 queue 11
+busy 12 queue 11
+busy 12 queue 11
+busy 11 queue 10
+busy 11 queue 10
+busy 11 queue 10
+busy 10 queue 9
+busy 10 queue 9
+busy 10 queue 9
+busy 10 queue 9
+busy 9 queue 8
+busy 9 queue 8
+busy 9 queue 8
+busy 8 queue 7
+busy 8 queue 7
+busy 8 queue 7
+busy 7 queue 6
+busy 7 queue 6
+busy 7 queue 6
+busy 6 queue 5
+busy 6 queue 5
+busy 6 queue 5
+busy 6 queue 5
+busy 5 queue 4
+busy 5 queue 4
+busy 5 queue 4
+busy 4 queue 3
+busy 4 queue 3
+busy 4 queue 3
+busy 4 queue 3
+busy 3 queue 2
+busy 3 queue 2
+busy 3 queue 2
+busy 2 queue 1
+busy 2 queue 1
+busy 2 queue 1
+busy 2 queue 1
+busy 1 queue 0
+busy 1 queue 0
+busy 1 queue 0
+busy 0 queue 0
+env_castle_tower 82 pending fail [[75, 141]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00085\cand_00082
+env_castle_tower 83 pending pass [[66, 121]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00086\cand_00083
+env_banner 84 pending pass [[33, 95]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00087\cand_00084
+env_banner 85 pending warn [[33, 92]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00088\cand_00085
+env_fence 86 pending warn [[68, 29]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00089\cand_00086
+env_fence 87 pending pass [[76, 35]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00090\cand_00087
+env_bush 88 pending warn [[56, 52]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00091\cand_00088
+env_bush 89 pending pass [[86, 80]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00092\cand_00089
+env_ruin_gate 90 pending pass [[105, 125]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00093\cand_00090
+env_ruin_gate 91 pending pass [[83, 105]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00094\cand_00091
+env_ruin_corridor 92 pending pass [[85, 91]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00095\cand_00092
+env_ruin_corridor 93 pending warn [[95, 95]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00096\cand_00093
+env_ruined_tower 94 pending fail [[74, 160]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00097\cand_00094
+env_ruined_tower 95 pending fail [[87, 156]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00098\cand_00095
+env_echo_altar 96 pending warn [[90, 94]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00099\cand_00096
+env_echo_altar 97 pending warn [[75, 72]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00100\cand_00097
+env_pillars 98 pending pass [[100, 97]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00101\cand_00098
+env_pillars 99 pending pass [[72, 55]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00102\cand_00099
+env_crystal 100 pending warn [[38, 55]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00103\cand_00100
+env_crystal 101 pending pass [[40, 60]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00104\cand_00101
+env_brazier 102 pending warn [[36, 73]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00105\cand_00102
+env_brazier 103 pending pass [[46, 86]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00106\cand_00103
+env_moss_block 104 pending pass [[89, 97]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00107\cand_00104
+env_moss_block 105 pending pass [[83, 92]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00108\cand_00105
+env_stairs 106 pending pass [[61, 57]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00109\cand_00106
+env_stairs 107 pending pass [[54, 47]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00110\cand_00107

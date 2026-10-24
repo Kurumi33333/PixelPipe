@@ -1,0 +1,123 @@
+busy 26 queue 25
+busy 26 queue 25
+busy 26 queue 25
+busy 26 queue 25
+busy 25 queue 24
+busy 25 queue 24
+busy 25 queue 24
+busy 24 queue 23
+busy 24 queue 23
+busy 24 queue 23
+busy 24 queue 23
+busy 23 queue 22
+busy 23 queue 22
+busy 23 queue 22
+busy 23 queue 22
+busy 22 queue 21
+busy 22 queue 21
+busy 22 queue 21
+busy 22 queue 21
+busy 21 queue 20
+busy 21 queue 20
+busy 21 queue 20
+busy 21 queue 20
+busy 20 queue 20
+busy 20 queue 19
+busy 20 queue 19
+busy 20 queue 19
+busy 19 queue 18
+busy 19 queue 18
+busy 19 queue 18
+busy 18 queue 18
+busy 18 queue 17
+busy 18 queue 17
+busy 18 queue 17
+busy 17 queue 16
+busy 17 queue 16
+busy 17 queue 16
+busy 16 queue 15
+busy 16 queue 15
+busy 16 queue 15
+busy 15 queue 14
+busy 15 queue 14
+busy 15 queue 14
+busy 15 queue 14
+busy 14 queue 13
+busy 14 queue 13
+busy 14 queue 13
+busy 14 queue 13
+busy 13 queue 12
+busy 13 queue 12
+busy 13 queue 12
+busy 13 queue 12
+busy 12 queue 11
+busy 12 queue 11
+busy 12 queue 11
+busy 11 queue 10
+busy 11 queue 10
+busy 11 queue 10
+busy 11 queue 10
+busy 11 queue 10
+busy 11 queue 10
+busy 10 queue 9
+busy 10 queue 9
+busy 10 queue 9
+busy 10 queue 9
+busy 9 queue 9
+busy 9 queue 8
+busy 9 queue 8
+busy 9 queue 8
+busy 8 queue 7
+busy 8 queue 7
+busy 8 queue 7
+busy 7 queue 6
+busy 7 queue 6
+busy 7 queue 6
+busy 7 queue 6
+busy 6 queue 5
+busy 6 queue 5
+busy 6 queue 5
+busy 5 queue 4
+busy 5 queue 4
+busy 5 queue 4
+busy 4 queue 3
+busy 4 queue 3
+busy 4 queue 3
+busy 4 queue 3
+busy 3 queue 2
+busy 3 queue 2
+busy 3 queue 2
+busy 2 queue 1
+busy 2 queue 1
+busy 2 queue 1
+busy 1 queue 1
+busy 1 queue 0
+busy 1 queue 0
+busy 1 queue 0
+busy 0 queue 0
+env_house_large 52 pending fail [[139, 149]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00055\cand_00052
+env_house_large 53 pending warn [[108, 109]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00056\cand_00053
+env_farmhouse 54 pending pass [[187, 87]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00057\cand_00054
+env_farmhouse 55 pending pass [[127, 64]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00058\cand_00055
+env_fountain 56 pending warn [[76, 73]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00059\cand_00056
+env_fountain 57 pending pass [[108, 94]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00060\cand_00057
+env_well 58 pending pass [[69, 96]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00061\cand_00058
+env_well 59 pending warn [[69, 85]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00062\cand_00059
+env_windmill 60 pending pass [[84, 112]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00063\cand_00060
+env_windmill 61 pending pass [[109, 129]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00064\cand_00061
+env_watchtower 62 pending pass [[59, 119]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00065\cand_00062
+env_watchtower 63 pending fail [[66, 143]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00066\cand_00063
+env_academy 64 pending pass [[148, 90]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00067\cand_00064
+env_academy 65 pending pass [[205, 127]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00068\cand_00065
+env_castle_gate 66 pending pass [[158, 126]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00069\cand_00066
+env_castle_gate 67 pending pass [[122, 101]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00070\cand_00067
+env_statue 68 pending warn [[34, 73]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00071\cand_00068
+env_statue 69 pending pass [[49, 98]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00072\cand_00069
+env_crates 70 pending warn [[87, 55]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00073\cand_00070
+env_crates 71 pending pass [[100, 49]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00074\cand_00071
+env_cart 72 pending pass [[91, 67]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00075\cand_00072
+env_cart 73 pending pass [[75, 59]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00076\cand_00073
+env_haystack 74 pending warn [[58, 58]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00077\cand_00074
+env_haystack 75 pending pass [[119, 119]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00078\cand_00075
+env_lamp 76 pending pass [[31, 114]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00079\cand_00076
+env_lamp 77 pending pass [[23, 93]] D:\Code_project\PixelPipe\projects\echo\local\runs\gen_00080\cand_00077

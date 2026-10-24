@@ -193,10 +193,11 @@ namespace EchoDemo.Editor
             ground.transform.rotation = Quaternion.Euler(90, 0, 0);
             ground.transform.localScale = new Vector3(gtex.width / 32f, gtex.height / 32f, 1);
             ground.GetComponent<MeshRenderer>().sharedMaterial = Town3D ? EchoTown3D.GroundMat() : SaveMat(LitGround(gtex), "Ground");
+            ground.SetActive(!Town3D);   // 3D: the terrain levels carry the ground (EchoTown3D.Levels)
             // far field so the horizon is not an abrupt edge
             var far = GameObject.CreatePrimitive(PrimitiveType.Quad); far.name = "FarField";
             Object.DestroyImmediate(far.GetComponent<Collider>());
-            far.transform.rotation = Quaternion.Euler(90, 0, 0); far.transform.position = new Vector3(0, -0.02f, 0);
+            far.transform.rotation = Quaternion.Euler(90, 0, 0); far.transform.position = new Vector3(0, Town3D ? -2.8f : -0.02f, 0);
             far.transform.localScale = new Vector3(700, 500, 1);
             far.GetComponent<MeshRenderer>().sharedMaterial = SaveMat(FarMat(), "FarField");
 
@@ -241,24 +242,39 @@ namespace EchoDemo.Editor
             {
                 float x = (float)(rng.NextDouble() * 62 - 31), z = (float)(rng.NextDouble() * 40 - 20);
                 bool nearPlaza = Mathf.Abs(x) < 12 && z > -8 && z < 8, onRoad = z > -9 && z < -5.5f || (x > -9.5f && x < -6 && z < -2);
-                if ((x > 6 && x < 19 && z > -19 && z < -9) || nearPlaza || onRoad || z < -9 || (z < 0 && Mathf.Abs(x) < 15) || (z > 7 && z < 17 && Mathf.Abs(x) < 26 && rng.NextDouble() < 0.8)) continue;
+                if ((!Town3D && x > 6 && x < 19 && z > -19 && z < -9) || nearPlaza || onRoad || z < -9 || (z < 0 && Mathf.Abs(x) < 15) || (z > 7 && z < 17 && Mathf.Abs(x) < 26 && rng.NextDouble() < 0.8)) continue;
                 if (Town3D && EchoTown3D.Blocked(x, z, 1.6f)) continue;
                 if (Town3D) EchoNature3D.Tree(propsRoot, x, z, rng.Next(2) == 1, rng, swayMat, EchoTown3D.MatOf(EchoTown3D.Cls.Timber));
                 else AddProp(propsRoot, TreeNames[rng.Next(2)], x, z, 3.6f + (float)rng.NextDouble() * 1.6f, swayMat, shadowSprite);
             }
+            if (Town3D)   // trees among the upper-town houses
+                for (int i = 0; i < 40; i++)
+                {
+                    float x = (float)(rng.NextDouble() * 50 + 22) * (rng.Next(2) == 0 ? -1 : 1), z = (float)(rng.NextDouble() * 18 + 24);
+                    if (!EchoTown3D.Blocked(x, z, 1.8f)) EchoNature3D.Tree(propsRoot, x, z, rng.Next(2) == 1, rng, swayMat, EchoTown3D.MatOf(EchoTown3D.Cls.Timber));
+                }
             for (int i = 0; i < 38; i++)
             {
                 float x = (float)(rng.NextDouble() * 60 - 30), z = (float)(rng.NextDouble() * 40 - 20);
-                if (Mathf.Abs(x) < 9 && z > -4 && z < 7 || z > -9 && z < -5.5f || (x > 6 && x < 19 && z > -19 && z < -9)) continue;
+                if (Mathf.Abs(x) < 9 && z > -4 && z < 7 || z > -9 && z < -5.5f || (!Town3D && x > 6 && x < 19 && z > -19 && z < -9)) continue;
                 if (Town3D && EchoTown3D.Blocked(x, z, 0.8f)) continue;
                 AddProp(propsRoot, "scatter_" + (1 + rng.Next(3)), x, z, 1.1f + (float)rng.NextDouble() * 0.5f, spriteMat, null);
             }
 
-            // animated glints over the pond
-            var wq = GameObject.CreatePrimitive(PrimitiveType.Quad); wq.name = "PondGlint"; Object.DestroyImmediate(wq.GetComponent<Collider>());
-            wq.transform.rotation = Quaternion.Euler(90, 0, 0); wq.transform.position = new Vector3(12, 0.03f, -14); wq.transform.localScale = new Vector3(10.5f, 7.2f, 1);
+            // animated glints over the pond (3D: along the canal)
             var wm = new Material(Shader.Find("Echo/WaterGlint")); wm.mainTexture = AssetDatabase.LoadAssetAtPath<Texture2D>($"{Root}/water_glint.png");
-            AssetDatabase.CreateAsset(wm, $"{Root}/WaterGlint.mat"); wq.GetComponent<MeshRenderer>().sharedMaterial = wm;
+            AssetDatabase.CreateAsset(wm, $"{Root}/WaterGlint.mat");
+            foreach (var gx in Town3D ? new[] { -40f, -28f, -16f, -4f, 8f, 20f, 32f, 44f } : new[] { 12f })
+            {
+                var wq = GameObject.CreatePrimitive(PrimitiveType.Quad); wq.name = "PondGlint"; Object.DestroyImmediate(wq.GetComponent<Collider>());
+                wq.transform.rotation = Quaternion.Euler(90, 0, 0);
+                wq.transform.position = Town3D ? new Vector3(gx, EchoTerrain.CanalH + 0.03f, (EchoTerrain.CanalZ0 + EchoTerrain.CanalZ1) / 2) : new Vector3(12, 0.03f, -14);
+                wq.transform.localScale = Town3D ? new Vector3(10.5f, 3.2f, 1) : new Vector3(10.5f, 7.2f, 1);
+                wq.GetComponent<MeshRenderer>().sharedMaterial = wm;
+            }
+            if (Town3D)   // the canal walk: lamps and stacked goods along the towpath wall
+                foreach (var (n, x, z, h) in new[] { ("lamp", -15f, -13.3f, 3.6f), ("lamp", 9f, -12.9f, 3.6f), ("lamp", 30f, -12.9f, 3.6f), ("crates", -20.5f, -12.3f, 1.6f), ("crates", 13.5f, -11.9f, 1.7f), ("cart", -27f, -12.6f, 1.7f) })
+                    AddProp(propsRoot, n, x, z, h, spriteMat, shadowSprite);
 
             // dense grass tufts and flowers: the small-detail density HD-2D relies on
             var flora = new GameObject("Flora").transform;
@@ -268,7 +284,7 @@ namespace EchoDemo.Editor
                 float x = (float)(fr.NextDouble() * 60 - 30), z = (float)(fr.NextDouble() * 36 - 19);
                 bool plaza = x * x / 64f + (z - 1f) * (z - 1f) / 38f < 1f;
                 bool road = (z > -9.5f && z < -5f) || (x > -9.5f && x < -6f && z < -2f);
-                bool pond = x > 6 && x < 19 && z > -20 && z < -8;
+                bool pond = !Town3D && x > 6 && x < 19 && z > -20 && z < -8;
                 if (plaza || road || pond || z > 21) continue;
                 if (Town3D && EchoTown3D.Blocked(x, z, 0.3f)) continue;
                 bool flower = fr.NextDouble() < 0.28;
@@ -281,7 +297,7 @@ namespace EchoDemo.Editor
             // characters
             var chars = new GameObject("Characters").transform;
             Transform player = null;
-            foreach (var (id, x, z, isPlayer) in new[] { ("human_adventurer", 0f, -4f, true), ("human_mage", -3f, -1f, false), ("human_knight", 3.2f, -1.5f, false), ("beastfolk_cat", -7f, -7.5f, false), ("beastfolk_fox", 7.5f, -7f, false), ("oni_warrior", 21.5f, -9f, false), ("oni_sorceress", 24.5f, -9.5f, false), ("demon_king", 27.5f, -8f, false) })
+            foreach (var (id, x, z, isPlayer) in new[] { ("human_adventurer", 0f, -4f, true), ("human_mage", -3f, -1f, false), ("human_knight", 3.2f, -1.5f, false), ("beastfolk_cat", -7f, -7.5f, false), ("beastfolk_fox", 7.5f, -7f, false), ("oni_warrior", 21.5f, -9f, false), ("oni_sorceress", 24.5f, -9.5f, false), ("demon_king", 27.5f, -8f, false), ("villager_baker", -20f, 9.6f, false), ("villager_farmer", -12f, -12.4f, false), ("villager_child", -8f, 1f, false) })
             {
                 var g = AddCharacter(chars, id, x, z, isPlayer, spriteMat, shadowSprite);
                 if (g && isPlayer) player = g.transform;
@@ -362,7 +378,8 @@ namespace EchoDemo.Editor
             var dir = $"{Root}/Characters/{id}";
             var ctrl = AssetDatabase.LoadAssetAtPath<UnityEditor.Animations.AnimatorController>($"{dir}/{id}.controller");
             if (!ctrl) { Debug.LogWarning("no exported character " + id); return null; }
-            if (Town3D && EchoTown3D.Blocked(x, z, 0.5f)) z = 4.5f;   // spawn points inside a 3D house move to the plaza edge
+            bool towpath = z < EchoTerrain.CutZ(x) && z > EchoTerrain.CanalZ1;   // walkable, though kept clear of props
+            if (Town3D && !towpath && EchoTown3D.Blocked(x, z, 0.5f)) z = 4.5f;   // spawn points inside a 3D house move to the plaza edge
             var g = new GameObject(id); g.transform.SetParent(parent); g.transform.position = new Vector3(x, EchoTerrain.Height(x, z), z);
             var holder = new GameObject("sprite"); holder.transform.SetParent(g.transform, false); holder.transform.localPosition = new Vector3(0, lift, 0);
             var r = holder.AddComponent<SpriteRenderer>(); r.sharedMaterial = mat;
@@ -404,8 +421,12 @@ namespace EchoDemo.Editor
             ["human_knight"] = new[] { new Vector2(2, -1.5f), new Vector2(1.5f, 4), new Vector2(1.5f, 9.5f), new Vector2(-1.5f, 9.5f), new Vector2(-1.5f, 4), new Vector2(-2, -1.5f) },
             ["beastfolk_cat"] = new[] { new Vector2(-7, -7.5f), new Vector2(-14, -7.2f), new Vector2(-7, -6.4f), new Vector2(0, -6.8f) },
             ["beastfolk_fox"] = new[] { new Vector2(7.5f, -7), new Vector2(14, -6.6f), new Vector2(7, -5.6f), new Vector2(2, -7.2f) },
+            // villagers: the baker along the village terrace, the farmer down on the canal towpath, the child round the fountain
+            ["villager_baker"] = new[] { new Vector2(-20, 9.6f), new Vector2(-12, 9.4f), new Vector2(-20, 9.6f), new Vector2(-30, 9.8f) },
+            ["villager_farmer"] = new[] { new Vector2(-12, -12.4f), new Vector2(-22, -12.3f), new Vector2(-12, -12.4f), new Vector2(-4, -13.6f) },
+            ["villager_child"] = new[] { new Vector2(-8, 1), new Vector2(-6, -3), new Vector2(-11, -4), new Vector2(-12, 0) },
         };
-        static readonly System.Collections.Generic.Dictionary<string, float> Targets = new() { ["human_adventurer"] = 2.3f, ["human_mage"] = 2.3f, ["human_knight"] = 2.5f, ["beastfolk_cat"] = 2.1f, ["beastfolk_fox"] = 2.1f, ["oni_warrior"] = 2.7f, ["oni_sorceress"] = 2.4f, ["demon_king"] = 3.4f, ["tai_rong_tuan"] = 1.0f, ["village_chicken"] = 0.75f, ["ling_wei_tu"] = 1.1f, ["yan_ke_gui"] = 1.2f, ["qing_jiao_lu"] = 2.3f, ["xing_hen_hu"] = 1.8f, ["zhi_yi_e"] = 1.0f, ["fu_hai_ling"] = 1.0f, ["jing_ming_niao"] = 1.2f };
+        static readonly System.Collections.Generic.Dictionary<string, float> Targets = new() { ["human_adventurer"] = 2.3f, ["human_mage"] = 2.3f, ["human_knight"] = 2.5f, ["beastfolk_cat"] = 2.1f, ["beastfolk_fox"] = 2.1f, ["oni_warrior"] = 2.7f, ["oni_sorceress"] = 2.4f, ["demon_king"] = 3.4f, ["villager_baker"] = 2.3f, ["villager_farmer"] = 2.25f, ["villager_child"] = 1.75f,["tai_rong_tuan"] = 1.0f, ["village_chicken"] = 0.75f, ["ling_wei_tu"] = 1.1f, ["yan_ke_gui"] = 1.2f, ["qing_jiao_lu"] = 2.3f, ["xing_hen_hu"] = 1.8f, ["zhi_yi_e"] = 1.0f, ["fu_hai_ling"] = 1.0f, ["jing_ming_niao"] = 1.2f };
 
         static void AddParticles()
         {
