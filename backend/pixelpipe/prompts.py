@@ -124,10 +124,14 @@ def compile_sheet_prompt(project: Project, character: dict) -> str:
 
 
 REFERENCE_LINE = "\n- Reference: the attached image is this character's approved design sheet. Draw exactly this character (same colours, outfit, accessories, proportions); do not copy the sheet's layout."
+ANCHOR_LINE = ("\n- Pixel reference: the second attached image is an approved animation of this same character, enlarged. Draw the character "
+               "at that same size, with the same face, hair, outfit details, palette, outline and shading; only the pose and facing change. "
+               "Do not copy its pose or layout.")
 
 
 def compile_prompt(project: Project, character: dict, clip: dict, direction: str, avoid: list[str] | None = None,
-                   reference: bool = False, static: bool = False, block_px: int = 6, view: str | None = None) -> str:
+                   reference: bool = False, static: bool = False, block_px: int = 6, view: str | None = None,
+                   anchor: bool = False) -> str:
     cols, rows = project.sheet_layout(clip["frames"])
     w, h = project.gen["canvas"]
     if static:  # one environment prop, no animation (asset class with "static": true)
@@ -151,7 +155,8 @@ def compile_prompt(project: Project, character: dict, clip: dict, direction: str
     return template.format(
         header=HEADER,
         character=character_text(character),
-        view=(("\n- Camera: " + project.art["view"]) if project.art.get("view") else "") + (REFERENCE_LINE if reference else ""),
+        view=(("\n- Camera: " + project.art["view"]) if project.art.get("view") else "") + (REFERENCE_LINE if reference else "")
+        + (ANCHOR_LINE if anchor and reference else ""),
         avoid=("\n- Fix from the last review: " + "; ".join(avoid) + ".") if avoid else "",
         style_tags=project.art["style_tags"],
         forbidden=", ".join(bible.get("forbidden", [])) or "extra props, extra characters",

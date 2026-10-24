@@ -184,6 +184,7 @@ class Conversion:
     boxes: list[tuple[int, int, int, int]]
     fits_class_cell: bool = True
     notes: list[str] = field(default_factory=list)
+    native_pixels: np.ndarray | None = None   # (N, 3) sprite colours before palette snapping (identity gate)
 
 
 def _head_cx(a: np.ndarray) -> float:
@@ -198,7 +199,10 @@ def convert_sheet(
     colors: int = 32,
     class_cell: tuple[int, int] | None = None,
     single: bool = False,
+    palette: np.ndarray | None = None,
 ) -> Conversion:
+    """`palette` locks the colours: every pixel snaps to the character's identity palette (taken from its anchor clip)
+    instead of a palette built from this sheet, so hue drift between draws cannot reach the frames."""
     rgb = np.asarray(sheet.convert("RGB")).astype(int)
     fg = ~chroma_mask(rgb, key)
     if single:  # one object that may have gaps (foliage, windows): bounding box of everything that is not background
@@ -219,7 +223,8 @@ def convert_sheet(
     py = fit_period([p[1] for p in profs], lo=joint * 0.97, hi=joint * 1.03, step=0.005)
     natives = [native_sprite(rgb[s], fg[s], px, py) for s in slices]
 
-    palette = build_palette(np.concatenate([c[a] for c, a in natives]), colors)
+    native_pixels = np.concatenate([c[a] for c, a in natives])
+    palette = np.asarray(palette, int) if palette is not None and len(palette) else build_palette(native_pixels, colors)
     snapped = []
     for col, a in natives:
         d = ((col[..., None, :].astype(int) - palette[None, None]) ** 2).sum(-1)
@@ -260,7 +265,7 @@ def convert_sheet(
     return Conversion(
         frames=frames, cell=(cw, ch), block_px=(px, py),
         native_sizes=[(a.shape[1], a.shape[0]) for _, a in snapped],
-        palette=palette, boxes=boxes, fits_class_cell=fits, notes=notes,
+        palette=palette, boxes=boxes, fits_class_cell=fits, notes=notes, native_pixels=native_pixels,
     )
 
 

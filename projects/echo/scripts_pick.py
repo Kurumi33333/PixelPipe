@@ -1,7 +1,7 @@
 """Approve the best pending walk / idle candidate per direction for the given characters, then export to Unity.
 Best = no failed gate other than size first, then the drawn height closest to the plaza NPCs' (~80 px, the child ~68 px), then frame steadiness.
 
-    cd backend && .venv/Scripts/python ../projects/echo/scripts_pick.py beastfolk_fox villager_baker ... [--dry]
+    cd backend && .venv/Scripts/python ../projects/echo/scripts_pick.py beastfolk_fox villager_baker ... [--dry] [--min-id=N]
 """
 import sys
 from pathlib import Path
@@ -27,10 +27,13 @@ def height(conv_dir: str) -> int:
 
 if __name__ == "__main__":
     dry = "--dry" in sys.argv
+    min_id = next((int(a[9:]) for a in sys.argv if a.startswith("--min-id=")), 0)   # only candidates drawn from this id on
     wb = get_workbench("echo")
     for cid in [a for a in sys.argv[1:] if not a.startswith("--")]:
         specs = wb.db.all("SELECT id, clip, direction FROM specs WHERE character_id = ? AND clip IN ('walk', 'idle') ORDER BY id", cid)
-        pool = {s["id"]: [c for c in wb.list_candidates(s["id"]) if c["status"] in ("pending", "approved") and c["report"] and "overall" in c["report"]] for s in specs}
+        anchor = wb.character(cid)["anchor_candidate_id"]
+        pool = {s["id"]: [c for c in wb.list_candidates(s["id"]) if c["status"] in ("pending", "approved") and c["report"] and "overall" in c["report"]
+                          and (c["id"] >= min_id or c["id"] == anchor)] for s in specs}
         hs = {c["id"]: height(c["conv_dir"]) for cs in pool.values() for c in cs}
         # one drawn height for the whole character (clips are scaled to one world height, so this keeps one pixel density):
         # the height every direction can get closest to, pulled towards the plaza NPCs' size
