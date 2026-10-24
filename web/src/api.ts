@@ -46,6 +46,8 @@ export interface CharacterSummary {
   progress: Progress
   anchor_candidate_id: number | null
   sheet_id: number | null
+  /** candidate whose preview.gif stands for the character (anchor, else an approved clip); null = nothing drawn yet */
+  thumb_candidate_id?: number | null
 }
 
 export type CellStatus = 'empty' | 'drawing' | 'review' | 'rework' | 'approved'

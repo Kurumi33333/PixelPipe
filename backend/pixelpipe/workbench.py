@@ -349,7 +349,12 @@ class Workbench:
         out = []
         for ch in self.db.all("SELECT id FROM characters ORDER BY created_at, id"):
             d = self.character_detail(ch["id"])
-            out.append({k: d[k] for k in ("id", "name", "template", "template_label", "asset_class", "bible_status", "progress", "anchor_candidate_id", "sheet_id")})
+            # overview thumbnail: the anchor clip, else the first approved cell, else the first cell with a draw to review
+            shown = [c for c in d["cells"] if c["show_candidate"]]
+            pick = next((c for c in shown if c["status"] == "approved"), shown[0] if shown else None)
+            thumb = d["anchor_candidate_id"] or (pick and pick["show_candidate"]["id"])
+            out.append({**{k: d[k] for k in ("id", "name", "template", "template_label", "asset_class", "bible_status", "progress", "anchor_candidate_id", "sheet_id")},
+                        "thumb_candidate_id": thumb})
         return out
 
     def fill(self, cid: str, per_cell: int | None = None, only_anchor: bool = False) -> dict:
