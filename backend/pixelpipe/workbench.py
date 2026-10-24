@@ -26,6 +26,19 @@ from .store import Store, now
 
 BIBLE_FIELDS = ("name", "description", "key_features", "forbidden", "idea", "proportions", "outfit", "accessories", "palette")
 REJECT_TAGS = ["不顺", "像踏步", "半步/单侧", "换人了", "比例不对", "画大了", "道具错", "有残留", "其他"]
+CATEGORIES = ("character", "creature", "building", "plant", "prop", "decal")
+
+
+def asset_category(asset_class: str, bible: dict) -> str:
+    """Library shelf for the sidebar / overview: the bible's `category` wins, else it follows the asset class
+    (env_prop has no finer class, so buildings and plants are tagged in their characters/*.json)."""
+    if bible.get("category") in CATEGORIES:
+        return bible["category"]
+    if asset_class.startswith("humanoid"):
+        return "character"
+    if asset_class == "flying" or asset_class.startswith("creature"):
+        return "creature"
+    return "decal" if asset_class == "env_decal" else "prop"
 
 
 # --- global generation queue ----------------------------------------------------------
@@ -354,7 +367,7 @@ class Workbench:
             pick = next((c for c in shown if c["status"] == "approved"), shown[0] if shown else None)
             thumb = d["anchor_candidate_id"] or (pick and pick["show_candidate"]["id"])
             out.append({**{k: d[k] for k in ("id", "name", "template", "template_label", "asset_class", "bible_status", "progress", "anchor_candidate_id", "sheet_id")},
-                        "thumb_candidate_id": thumb})
+                        "thumb_candidate_id": thumb, "category": asset_category(d["asset_class"], d["bible"])})
         return out
 
     def fill(self, cid: str, per_cell: int | None = None, only_anchor: bool = False) -> dict:
