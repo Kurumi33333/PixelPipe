@@ -48,6 +48,14 @@ export interface CharacterSummary {
   sheet_id: number | null
   /** candidate whose preview.gif stands for the character (anchor, else an approved clip); null = nothing drawn yet */
   thumb_candidate_id?: number | null
+  /** library shelf: from the bible's category, else the asset class */
+  category?: AssetCategory
+}
+
+export type AssetCategory = 'character' | 'creature' | 'building' | 'plant' | 'prop' | 'decal'
+/** shelves in display order; Unity use: buildings + terrain are 3D kit models, the rest are pixel billboards */
+export const CATEGORY_LABEL: Record<AssetCategory, string> = {
+  character: '人物', creature: '生物', building: '建筑', plant: '植物', prop: '场景道具', decal: '贴花与天空',
 }
 
 export type CellStatus = 'empty' | 'drawing' | 'review' | 'rework' | 'approved'

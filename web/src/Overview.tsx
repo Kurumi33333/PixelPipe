@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { CheckIcon, ChevronDownIcon, InboxIcon, MinusIcon, UploadIcon } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
@@ -8,7 +8,8 @@ import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
-import { api, type CharacterSummary } from './api'
+import { useShelves } from '@/components/nav-characters'
+import { api, CATEGORY_LABEL, type AssetCategory, type CharacterSummary } from './api'
 import { useCharacters, useProject, useProjectMutations } from './queries'
 
 const DEFAULT_UNITY = 'D:\\Code_project\\PixelPipe\\game\\EchoDemo\\Assets\\Echo\\Characters'
@@ -52,23 +53,22 @@ export function Overview({ pid }: { pid: string }) {
 }
 
 // --- character cards -----------------------------------------------------------------------------
+// in Unity, buildings and terrain are 3D kit models; these pixel versions only stand in the far backdrop or 2D builds
+const SHELF_NOTE: Partial<Record<AssetCategory, string>> = {
+  building: 'Unity 3D 场景里房屋和城堡用 3D 模型；像素版只剩风车、瞭望塔、遗迹还摆在场景里',
+}
+
 function CharacterGrid({ pid, chars }: { pid: string; chars: CharacterSummary[] }) {
-  // one section per template (主要角色, 中型生物, 环境物件 ...), in the order they first appear
-  const groups = useMemo(() => {
-    const m = new Map<string, CharacterSummary[]>()
-    for (const c of chars) {
-      const k = c.template_label ?? '未分类'
-      m.set(k, [...(m.get(k) ?? []), c])
-    }
-    return [...m]
-  }, [chars])
-  if (!chars.length) return <p className="text-sm text-muted-foreground">还没有角色。从左侧「新建角色」或「资产设定集」开始。</p>
+  // one section per shelf (人物, 生物, 建筑, 植物, 场景道具, 贴花)
+  const shelves = useShelves(chars)
+  if (!chars.length) return <p className="text-sm text-muted-foreground">还没有资产。从左侧「新建资产」或「资产设定集」开始。</p>
   return (
     <div className="flex flex-col gap-5">
-      {groups.map(([label, list]) => (
-        <section key={label} className="flex flex-col gap-2" aria-label={label}>
+      {shelves.map(([cat, list]) => (
+        <section key={cat} className="flex flex-col gap-2" aria-label={CATEGORY_LABEL[cat]}>
           <h2 className="text-sm font-medium text-muted-foreground">
-            {label} <span className="tabular-nums">· {list.filter(c => c.progress.approved === c.progress.total && c.progress.total > 0).length}/{list.length} 完成</span>
+            {CATEGORY_LABEL[cat]} <span className="tabular-nums">· {list.filter(c => c.progress.approved === c.progress.total && c.progress.total > 0).length}/{list.length} 完成</span>
+            {SHELF_NOTE[cat] && <span className="ml-2 text-xs font-normal">{SHELF_NOTE[cat]}</span>}
           </h2>
           <ul className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-3">
             {list.map(c => <CharacterCard key={c.id} pid={pid} c={c} />)}

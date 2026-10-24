@@ -3,6 +3,7 @@
   "name": "酒馆",
   "template": "env_prop",
   "asset_class": "env_prop",
+  "category": "building",
   "animation_set": "env_static",
   "idea": "a two-storey village tavern",
   "description": "a two-storey fantasy village tavern with a dark red-brown tiled roof, a stone ground floor and a half-timbered upper floor with warm lit windows, a wooden hanging sign on an iron bracket, a wide wooden door with a small awning, a stone chimney; fairytale fantasy RPG style",

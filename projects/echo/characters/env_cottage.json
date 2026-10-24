@@ -3,6 +3,7 @@
   "name": "村舍",
   "template": "env_prop",
   "asset_class": "env_prop",
+  "category": "building",
   "animation_set": "env_static",
   "idea": "a small village cottage",
   "description": "a small cosy village cottage with a steep orange-red clay-tile gable roof, a stone chimney, cream plaster walls with dark brown half-timber beams, a wooden arched door, two small shuttered windows, a little flower box; slightly worn, fairytale fantasy RPG style",

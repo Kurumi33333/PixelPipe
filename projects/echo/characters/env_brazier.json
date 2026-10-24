@@ -3,6 +3,7 @@
   "name": "火盆",
   "template": "env_prop",
   "asset_class": "env_prop",
+  "category": "prop",
   "animation_set": "env_static",
   "idea": "a stone brazier",
   "description": "a stone pedestal brazier with a bowl holding a violet magic flame; the echo anomaly glow uses violet to magenta-purple with cyan-blue light",

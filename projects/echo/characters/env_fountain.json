@@ -3,6 +3,7 @@
   "name": "喷泉",
   "template": "env_prop",
   "asset_class": "env_prop",
+  "category": "prop",
   "animation_set": "env_static",
   "idea": "a stone plaza fountain",
   "description": "a round grey-white stone plaza fountain: a wide low octagonal basin with clear blue water inside, a central tiered pillar with a carved top spouting a little water, four small stone posts around the rim; weathered stone in 3 grey tones with a hint of moss",

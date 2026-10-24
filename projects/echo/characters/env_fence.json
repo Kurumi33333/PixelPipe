@@ -3,6 +3,7 @@
   "name": "木栅栏",
   "template": "env_prop",
   "asset_class": "env_prop",
+  "category": "prop",
   "animation_set": "env_static",
   "idea": "a short wooden fence",
   "description": "a short section of rustic wooden village fence: three posts and two horizontal rails in warm brown wood",

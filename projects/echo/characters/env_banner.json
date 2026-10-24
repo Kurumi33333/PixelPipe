@@ -3,6 +3,7 @@
   "name": "旗帜",
   "template": "env_prop",
   "asset_class": "env_prop",
+  "category": "prop",
   "animation_set": "env_static",
   "idea": "a banner on a pole",
   "description": "a tall dark iron banner pole with a hanging royal-blue cloth banner with a small gold cross emblem and a gold fringe at the bottom, a finial on top, a small stone base",
