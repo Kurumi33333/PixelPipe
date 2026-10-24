@@ -23,9 +23,9 @@
     "use_reference_image": false
   },
   "classes": {
-    "humanoid_adult": {"native_height_px": [52, 58], "cell": [64, 64], "pivot": "bottom_center"},
-    "humanoid_child": {"native_height_px": [52, 58], "cell": [64, 64], "pivot": "bottom_center"},
-    "humanoid_elder": {"native_height_px": [52, 58], "cell": [64, 64], "pivot": "bottom_center"},
+    "humanoid_adult": {"native_height_px": [60, 64], "cell": [64, 64], "pivot": "bottom_center"},
+    "humanoid_child": {"native_height_px": [60, 64], "cell": [64, 64], "pivot": "bottom_center"},
+    "humanoid_elder": {"native_height_px": [60, 64], "cell": [64, 64], "pivot": "bottom_center"},
     "creature_small": {"native_height_px": [28, 64], "cell": [64, 64], "pivot": "bottom_center"},
     "creature_medium": {"native_height_px": [56, 128], "cell": [128, 128], "pivot": "bottom_center"},
     "creature_large": {"native_height_px": [128, 256], "cell": [256, 256], "pivot": "bottom_center"},
