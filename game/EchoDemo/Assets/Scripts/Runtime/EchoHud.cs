@@ -259,9 +259,9 @@ namespace EchoDemo
 
         void DrawHints(float W, float H)
         {
-            string[] k = { "E", "Shift", "T", "J" }, v = { near ? near.verb : "交谈 / 调查", "奔跑", "昼夜", "任务详情" };
-            float y = H - 36 - 38 * 4 - 6;
-            for (int i = 0; i < 4; i++)
+            string[] k = { "E", "Shift", "滚轮", "T", "J" }, v = { near ? near.verb : "交谈 / 调查", "奔跑", "镜头远近", "昼夜", "任务详情" };
+            float y = H - 36 - 40 * 5 + 6;
+            for (int i = 0; i < 5; i++)
             {
                 float yy = y + i * 40, kw = Mathf.Max(32, 16 + k[i].Length * 14), kx = W - 36 - kw;
                 Text(new Rect(kx - 12 - 200, yy, 200, 32), v[i], 22, new Color(1, 1, 1, 0.8f), TextAnchor.MiddleRight);
