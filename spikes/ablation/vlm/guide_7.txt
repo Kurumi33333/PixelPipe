@@ -1,0 +1,1 @@
+{"leg_further_right":"near","feet_gap":"wide","arm_further_right":"unclear","near_leg_foot_lifted":false}

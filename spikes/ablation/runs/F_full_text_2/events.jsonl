@@ -1,0 +1,9 @@
+{"type":"thread.started","thread_id":"01a16ed6-56fd-78b2-97bf-168dc90f6191"}
+{"type":"item.completed","item":{"id":"item_0","type":"error","message":"Codex is ignoring 3 unrecognized configuration settings. Check for typos or deprecated settings.\n  user (C:\\Users\\THEO\\.codex\\config.toml): `computer_use.windows.always_allowed_app_ids` is ignored.\n  user (C:\\Users\\THEO\\.codex\\config.toml): `max_depth` is ignored.\n  user (C:\\Users\\THEO\\.codex\\config.toml): `max_threads` is ignored."}}
+{"type":"item.completed","item":{"id":"item_1","type":"error","message":"Codex is ignoring 3 unrecognized configuration settings. Check for typos or deprecated settings.\n  user (C:\\Users\\THEO\\.codex\\config.toml): `computer_use.windows.always_allowed_app_ids` is ignored.\n  user (C:\\Users\\THEO\\.codex\\config.toml): `max_depth` is ignored.\n  user (C:\\Users\\THEO\\.codex\\config.toml): `max_threads` is ignored."}}
+{"type":"item.completed","item":{"id":"item_2","type":"error","message":"loading hooks from both C:\\Users\\THEO\\.codex\\hooks.json and C:\\Users\\THEO\\.codex\\config.toml; prefer a single representation for this layer"}}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_3","type":"reasoning","text":"**Preparing image generation**"}}
+{"type":"item.completed","item":{"id":"item_4","type":"reasoning","text":"**Waiting for image result**"}}
+{"type":"item.completed","item":{"id":"item_5","type":"agent_message","text":"done"}}
+{"type":"turn.completed","usage":{"input_tokens":95077,"cached_input_tokens":74752,"cache_write_input_tokens":0,"output_tokens":891,"reasoning_output_tokens":285}}

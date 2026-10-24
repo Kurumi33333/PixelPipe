@@ -565,6 +565,7 @@ class Workbench:
                                      anchor=bool((a := self._anchor(s["character_id"])) and a["spec_id"] != sid),
                                      static=bool(cls.get("static")), block_px=cls.get("block_hint_px", 6), view=cls.get("view"),
                                      pose_guide=bool(s["clip_def"].get("pose_guide")),
+                                     pose_legs=str(s["clip_def"].get("pose_guide") or "").endswith("_legs"),
                                      pose_steps=self._pose_steps(s["clip_def"]))
         return s
 
@@ -633,7 +634,7 @@ class Workbench:
             return None
         from .imaging.poseguide import pose_text
 
-        return pose_text(8)
+        return pose_text(8, legs_only=str(cdef["pose_guide"]).endswith("_legs"))
 
     @staticmethod
     def _pose_expected(cdef: dict, direction: str):

@@ -106,7 +106,7 @@ def project(p, yaw_deg: float):
     return x, y * math.cos(PITCH) - z * math.sin(PITCH), z * math.cos(PITCH) + y * math.sin(PITCH)   # screen x, screen up, depth (+ = nearer)
 
 
-def draw_cell(frame: int, direction: str, size=(384, 512), height_frac: float = 0.56, n: int = 8) -> Image.Image:
+def draw_cell(frame: int, direction: str, size=(384, 512), height_frac: float = 0.56, n: int = 8, legs_only: bool = False) -> Image.Image:
     w, h = size
     img = Image.new("RGB", size, MAGENTA)
     d = ImageDraw.Draw(img)
@@ -121,9 +121,10 @@ def draw_cell(frame: int, direction: str, size=(384, 512), height_frac: float = 
         return ox + x * scale, oy - up * scale
 
     prims = []
-    for a, b, rad, shade in LIMBS:
+    for a, b, rad, shade in (LIMBS[:6] if legs_only else LIMBS):
         prims.append(((pr[a][2] + pr[b][2]) / 2, "limb", a, b, rad, shade))
-    prims.append((pr["head"][2], "head", "head", None, 0.125, 175))
+    if not legs_only:
+        prims.append((pr["head"][2], "head", "head", None, 0.125, 175))
     for depth, kind, a, b, rad, shade in sorted(prims, key=lambda t: t[0]):
         col = (shade, shade, shade)
         edge = (60, 60, 60)
@@ -146,11 +147,11 @@ def draw_cell(frame: int, direction: str, size=(384, 512), height_frac: float = 
     return img
 
 
-def sheet(direction: str, canvas=(1536, 1024), cols=4, rows=2, n: int = 8) -> Image.Image:
+def sheet(direction: str, canvas=(1536, 1024), cols=4, rows=2, n: int = 8, legs_only: bool = False) -> Image.Image:
     cw, ch = canvas[0] // cols, canvas[1] // rows
     out = Image.new("RGB", canvas, MAGENTA)
     for i in range(n):
-        out.paste(draw_cell(i, direction, (cw, ch), n=n), ((i % cols) * cw, (i // cols) * ch))
+        out.paste(draw_cell(i, direction, (cw, ch), n=n, legs_only=legs_only), ((i % cols) * cw, (i // cols) * ch))
     return out
 
 
@@ -161,11 +162,11 @@ def guide_path(root, name: str, direction: str, canvas=(1536, 1024), cols=4, row
     f = Path(root) / "guides" / f"{name}_{direction}_{cols}x{rows}.png"
     if not f.exists():
         f.parent.mkdir(parents=True, exist_ok=True)
-        sheet(direction, canvas, cols, rows, frames).save(f)
+        sheet(direction, canvas, cols, rows, frames, legs_only=name.endswith("_legs")).save(f)
     return f
 
 
-def pose_text(n: int = 8) -> list[str]:
+def pose_text(n: int = 8, legs_only: bool = False) -> list[str]:
     """One sentence per frame saying what the legs, arms and body do (from the same joints as the guide, so words and picture agree).
     Sides are the character's own left / right."""
     sk = [skeleton(i, n) for i in range(n)]
@@ -188,7 +189,44 @@ def pose_text(n: int = 8) -> list[str]:
         arms = "arms hang near the sides" if abs(hl - hr) < 0.05 else f"the {'left' if hl > hr else 'right'} arm swings forward and the {'right' if hl > hr else 'left'} arm back"
         py = s["pelvis"][1]
         body = "body at its highest" if py >= hi - 0.01 * (hi - lo + 1e-9) - 1e-9 and hi - lo > 1e-6 and py > lo + 0.8 * (hi - lo) else ("body at its lowest" if py < lo + 0.2 * (hi - lo) else "body mid height")
-        out.append(f"{legs}{lift}; {arms}; {body}")
+        out.append(f"{legs}{lift}" if legs_only else f"{legs}{lift}; {arms}; {body}")
+    return out
+
+
+def side_truth(direction: str = "e", n: int = 8) -> list[dict]:
+    """Per frame, for a side view: which leg / arm (the one NEAR the camera or the FAR one) is ahead in the facing direction.
+    'Left' and 'right' mean nothing to a model looking at a profile; near / far does."""
+    face = 1 if direction == "e" else -1
+    out = []
+    for i in range(n):
+        s = skeleton(i, n)
+        pr = {k: project(v, YAW[direction]) for k, v in s.items()}
+        near = "L" if pr["ankleL"][2] > pr["ankleR"][2] else "R"
+        far = "R" if near == "L" else "L"
+        gap = abs(pr["ankleL"][0] - pr["ankleR"][0])
+        lead = "near" if face * (pr["ankle" + near][0] - pr["ankle" + far][0]) > 0 else "far"
+        arm = "near" if face * (pr["hand" + near][0] - pr["hand" + far][0]) > 0 else "far"
+        out.append({"gap": float(gap), "leg_forward": lead if gap > 0.07 else None, "arm_forward": arm if abs(pr["handL"][0] - pr["handR"][0]) > 0.03 else None})
+    return out
+
+
+def pose_text_side(direction: str = "e", n: int = 8) -> list[str]:
+    out = []
+    for t in side_truth(direction, n):
+        o = {"near": "far", "far": "near"}
+        if t["leg_forward"]:
+            lead = t["leg_forward"]
+            legs = (f"the leg NEAREST to the viewer steps FORWARD (its foot is ahead, in the facing direction) and the FARTHER leg is BEHIND" if lead == "near"
+                    else "the leg FARTHEST from the viewer steps FORWARD (its foot is ahead, in the facing direction) and the NEARER leg is BEHIND")
+            legs += ", the feet far apart"
+        else:
+            legs = "both feet close together under the body (passing step)"
+        if t["arm_forward"]:
+            a = t["arm_forward"]
+            arms = f"the arm NEAREST to the viewer swings {'FORWARD' if a == 'near' else 'BACK'} and the farther arm swings {'BACK' if a == 'near' else 'FORWARD'}"
+        else:
+            arms = "both arms hang near the sides"
+        out.append(f"{legs}; {arms}")
     return out
 
 

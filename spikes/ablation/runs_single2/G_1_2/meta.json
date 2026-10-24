@@ -1,0 +1,21 @@
+{
+  "engine": "codex",
+  "status": "done",
+  "returncode": 0,
+  "elapsed_s": 68.1,
+  "thread_id": "01a16ef8-ff7d-7cd2-a9c8-2460c89b9707",
+  "images": [
+    "D:\\Code_project\\PixelPipe\\spikes\\ablation\\runs_single2\\G_1_2\\raw_1.png"
+  ],
+  "commands_attempted": 0,
+  "quota_before": {
+    "at": "2026-10-24T17:32:49.787Z",
+    "five_hour_pct": 8.0,
+    "weekly_pct": 3.0
+  },
+  "quota_after": {
+    "at": "2026-10-24T17:33:43.741Z",
+    "five_hour_pct": 8.0,
+    "weekly_pct": 3.0
+  }
+}
