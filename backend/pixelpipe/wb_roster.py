@@ -327,6 +327,24 @@ class RosterMixin:
                 "stale": row["status"] == "pending" and ch.get("base") != self._roster_state() if "docs" in ch else row["status"] == "pending",
                 "can_rollback": row["status"] == "applied" and bool(applied) and applied[0]["id"] == row["id"] and not built and self._docs_untouched(ch)}
 
+    def roster_proposal_doc(self, pid: int, name: str, side: str) -> str:
+        """A document the proposal rewrites, whole, as it is before or after the change, for the review preview. The stored texts
+        are slim; the embedded images and styles come from the backup (written from the file before the change) or the file itself."""
+        row = self.db.one("SELECT * FROM roster_proposals WHERE id = ?", pid)
+        if not row or side not in ("before", "after"):
+            raise ValueError("no such proposal document")
+        doc = next((d for d in self._upgrade(row).get("docs", []) if d["name"] == name), None)
+        if not doc:
+            raise ValueError(f"the proposal does not change {name!r}")
+        keep: list[str] = []
+        for f in ([Path(row["backup_path"]) / "docs" / name] if row["backup_path"] else []) + [self.p.world_dir / name]:
+            if f.is_file():
+                s, k = worlddocs.slim(worlddocs.decode(f.read_bytes())[0])
+                if s in (doc["before"], doc["after"]):
+                    keep = k
+                    break
+        return worlddocs.fill(doc[side], keep)
+
     def roster_proposals(self) -> list[dict]:
         return [self.roster_proposal(r["id"]) for r in self.db.all("SELECT id FROM roster_proposals ORDER BY id DESC LIMIT 30")]
 

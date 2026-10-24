@@ -93,7 +93,7 @@ function MarkdownPreview({ url }: { url: string }) {
 }
 
 /** Documents may use localStorage etc., so they run with their own origin: the same server addressed as 127.0.0.1 instead of localhost. */
-const isolated = (url: string) => (location.hostname === 'localhost' ? `${location.protocol}//127.0.0.1${location.port ? ':' + location.port : ''}${url}` : url)
+export const isolated = (url: string) => (location.hostname === 'localhost' ? `${location.protocol}//127.0.0.1${location.port ? ':' + location.port : ''}${url}` : url)
 
 /** `version` (the file's mtime) is part of the url, so a document rewritten by an approved roster change is fetched again. */
 export function DocPreview({ pid, name, version }: { pid: string; name: string; version?: number }) {

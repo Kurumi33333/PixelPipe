@@ -1,15 +1,19 @@
 // Review of a roster change proposal (handbook §43, §44): left a dashboard of what changes in the roster, right the diff of the
-// world documents it rewrites. Picking an asset on the left finds it in the diff. Nothing is written before "采用并落库".
-import { ArrowDownIcon, ArrowUpIcon, FileDiffIcon, FileTextIcon, LinkIcon, MinusIcon, PencilIcon, PlusIcon, SearchIcon, TriangleAlertIcon, Undo2Icon } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+// world documents it rewrites, as a diff or rendered (§45). Picking an asset on the left finds it there. Nothing is written before "采用并落库".
+import { ArrowDownIcon, ArrowUpIcon, EyeIcon, FileDiffIcon, FileTextIcon, LinkIcon, MinusIcon, PencilIcon, PlusIcon, SearchIcon, TriangleAlertIcon, Undo2Icon } from 'lucide-react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
+import ReactMarkdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { Skeleton } from '@/components/ui/skeleton'
 import { Spinner } from '@/components/ui/spinner'
 import { cn } from '@/lib/utils'
-import { CATEGORY_LABEL, type AssetCategory, type RosterProposal } from './api'
+import { api, CATEGORY_LABEL, type AssetCategory, type RosterProposal } from './api'
+import { docKind, isolated } from './DocPreview'
 import type { useRosterMutations } from './queries'
 
 export const KIND: Record<RosterProposal['kind'], string> = { analyze: '分析世界观', add: '追加', remove: '删除', adopt: '收编已有资产' }
@@ -62,17 +66,17 @@ export function parseDiff(diff: string[]): FileDiff[] {
   return files
 }
 
-export function ProposalDialog({ proposal: p, onClose, m }: { proposal: RosterProposal | null; onClose: () => void; m: ReturnType<typeof useRosterMutations> }) {
+export function ProposalDialog({ pid, proposal: p, onClose, m }: { pid: string; proposal: RosterProposal | null; onClose: () => void; m: ReturnType<typeof useRosterMutations> }) {
   return (
     <Dialog open={!!p} onOpenChange={o => { if (!o) onClose() }}>
       <DialogContent className="flex h-[92svh] w-[96vw] max-w-[1400px] flex-col gap-0 overflow-hidden p-0 sm:max-w-[1400px]" data-testid="proposal-dialog">
-        {p && <Review key={p.id} p={p} onClose={onClose} m={m} />}
+        {p && <Review key={p.id} pid={pid} p={p} onClose={onClose} m={m} />}
       </DialogContent>
     </Dialog>
   )
 }
 
-function Review({ p, onClose, m }: { p: RosterProposal; onClose: () => void; m: ReturnType<typeof useRosterMutations> }) {
+function Review({ pid, p, onClose, m }: { pid: string; p: RosterProposal; onClose: () => void; m: ReturnType<typeof useRosterMutations> }) {
   const busy = m.decide.isPending
   const decide = async (action: 'apply' | 'reject' | 'rollback') => { await m.decide.mutateAsync({ id: p.id, action }); if (action !== 'apply') onClose() }
   const all = useMemo(() => items(p), [p])
@@ -100,7 +104,7 @@ function Review({ p, onClose, m }: { p: RosterProposal; onClose: () => void; m: 
 
       <div className="grid min-h-0 flex-1 grid-rows-[auto_minmax(420px,1fr)] overflow-y-auto md:grid-cols-[minmax(320px,5fr)_7fr] md:grid-rows-1 md:overflow-hidden">
         <Dashboard p={p} all={all} hits={hits} focus={focus} onFocus={setFocus} />
-        <DiffPane files={files} focus={focus} />
+        <DocPane pid={pid} prid={p.id} files={files} focus={focus} />
       </div>
 
       <footer className="flex flex-wrap items-center gap-2 border-t px-5 py-3">
@@ -221,21 +225,21 @@ function Dashboard({ p, all, hits, focus, onFocus }: {
   )
 }
 
-function DiffPane({ files, focus }: { files: FileDiff[]; focus: Item | null }) {
+type Mode = 'diff' | 'preview'
+type Side = 'after' | 'before'
+
+/** Right column: the changed documents, as a line diff or rendered whole with the changed parts marked. */
+function DocPane({ pid, prid, files, focus }: { pid: string; prid: number; files: FileDiff[]; focus: Item | null }) {
+  const [mode, setMode] = useState<Mode>('diff')
   const [active, setActive] = useState(0)
-  const [hit, setHit] = useState(0)
-  const rows = useRef<(HTMLTableRowElement | null)[]>([])
   const file = files[Math.min(active, files.length - 1)]
-  const matches = useMemo(() => (focus && file ? file.lines.flatMap((l, i) => (l.sign !== '@' && l.text.includes(focus.name) ? [i] : [])) : []), [focus, file])
 
   // a picked asset that is not in this document: switch to the first document that mentions it
   useEffect(() => {
-    setHit(0)
     if (!focus || !file || file.lines.some(l => l.text.includes(focus.name))) return
     const other = files.findIndex(f => f.lines.some(l => l.text.includes(focus.name)))
     if (other >= 0) setActive(other)
   }, [focus]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (matches.length) rows.current[matches[hit % matches.length]]?.scrollIntoView({ block: 'center', behavior: 'smooth' }) }, [matches, hit])
 
   if (!file) {
     return (
@@ -244,20 +248,19 @@ function DiffPane({ files, focus }: { files: FileDiff[]; focus: Item | null }) {
       </section>
     )
   }
-  const current = matches.length ? matches[hit % matches.length] : -1
   return (
     <section className="flex min-h-0 flex-col bg-muted/20" data-testid="proposal-diff">
       <header className="flex flex-wrap items-center gap-2 border-b px-4 py-2">
         <h4 className="text-sm font-medium">世界观文档的改动</h4>
         <span className="text-xs text-muted-foreground">采用后写入原文件</span>
-        {focus && (
-          <span className="ml-auto flex items-center gap-1 text-xs" data-testid="diff-focus">
-            <span className="text-muted-foreground">「{focus.name}」</span>
-            {matches.length ? <span className="tabular-nums">{hit % matches.length + 1} / {matches.length} 处</span> : <span className="text-muted-foreground">这个文档里没有提到</span>}
-            <Button size="icon-xs" variant="ghost" aria-label="上一处" disabled={matches.length < 2} onClick={() => setHit(h => (h + matches.length - 1) % matches.length)}><ArrowUpIcon /></Button>
-            <Button size="icon-xs" variant="ghost" aria-label="下一处" disabled={matches.length < 2} onClick={() => setHit(h => (h + 1) % matches.length)}><ArrowDownIcon /></Button>
-          </span>
-        )}
+        <div className="ml-auto flex rounded-md border bg-background p-0.5 text-xs" role="group" aria-label="显示方式">
+          {([['diff', '差异', FileDiffIcon], ['preview', '预览', EyeIcon]] as const).map(([k, label, Icon]) => (
+            <button key={k} type="button" onClick={() => setMode(k)} aria-pressed={mode === k} data-testid={`pane-${k}`}
+              className={cn('flex items-center gap-1 rounded px-2 py-0.5 transition-colors', mode === k ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground')}>
+              <Icon className="size-3.5" />{label}
+            </button>
+          ))}
+        </div>
       </header>
       {files.length > 1 && (
         <nav className="flex gap-1 overflow-x-auto border-b px-3 py-1.5" aria-label="被改的文档">
@@ -270,35 +273,161 @@ function DiffPane({ files, focus }: { files: FileDiff[]; focus: Item | null }) {
           ))}
         </nav>
       )}
-      <div className="flex min-h-0 flex-1 flex-col" data-testid="proposal-diff-file">
-        <div className="flex items-center gap-2 px-4 py-1.5 text-xs">
-          <FileDiffIcon className="size-3.5 shrink-0 text-muted-foreground" />
-          <span className="truncate font-medium" title={file.name}>{file.name}</span>
-          <span className="ml-auto shrink-0 tabular-nums"><span className="text-pass">+{file.added}</span> <span className="text-fail">−{file.removed}</span></span>
-        </div>
-        <div className="min-h-0 flex-1 overflow-auto border-t bg-background">
-          <table className="w-full border-collapse font-mono text-xs leading-5">
-            <tbody>
-              {file.lines.map((l, i) => l.sign === '@'
-                ? (
-                  <tr key={i} ref={el => { rows.current[i] = el }} className="bg-muted/60 text-muted-foreground">
-                    <td colSpan={4} className="px-3 py-0.5 font-sans">⋯ {l.text}</td>
-                  </tr>
-                )
-                : (
-                  <tr key={i} ref={el => { rows.current[i] = el }} data-sign={l.sign === '+' ? 'add' : l.sign === '-' ? 'del' : 'ctx'}
-                    className={cn(l.sign === '+' && 'bg-pass/10', l.sign === '-' && 'bg-fail/10',
-                      matches.includes(i) && 'bg-primary/10', i === current && 'outline-2 -outline-offset-2 outline-primary')}>
-                    <td className="w-10 border-r px-1.5 text-right align-top text-muted-foreground/70 select-none tabular-nums">{l.old ?? ''}</td>
-                    <td className="w-10 border-r px-1.5 text-right align-top text-muted-foreground/70 select-none tabular-nums">{l.new ?? ''}</td>
-                    <td className={cn('w-5 text-center align-top select-none', l.sign === '+' ? 'text-pass' : l.sign === '-' ? 'text-fail' : '')}>{l.sign === ' ' ? '' : l.sign}</td>
-                    <td className={cn('px-2 align-top break-all whitespace-pre-wrap', l.sign === '+' && 'text-pass', l.sign === '-' && 'text-fail')}>{l.text || ' '}</td>
-                  </tr>
-                ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      {mode === 'diff' ? <DiffView key={file.name} file={file} focus={focus} /> : <PreviewView key={file.name} pid={pid} prid={prid} file={file} focus={focus} />}
     </section>
+  )
+}
+
+/** "「name」 2 / 5 处 ↑ ↓": steps through the places a picked asset (or, in the preview, any change) shows up. */
+function Stepper({ label, n, i, onGo, testid, note }: { label: string; n: number; i: number; onGo: (i: number) => void; testid: string; note: string }) {
+  return (
+    <span className="flex shrink-0 items-center gap-1" data-testid={testid}>
+      <span className="text-muted-foreground">{label}</span>
+      {n ? <span className="tabular-nums">{i + 1} / {n} 处</span> : <span className="text-muted-foreground">{note}</span>}
+      <Button size="icon-xs" variant="ghost" aria-label="上一处" disabled={n < 2} onClick={() => onGo((i + n - 1) % n)}><ArrowUpIcon /></Button>
+      <Button size="icon-xs" variant="ghost" aria-label="下一处" disabled={n < 2} onClick={() => onGo((i + 1) % n)}><ArrowDownIcon /></Button>
+    </span>
+  )
+}
+
+function DiffView({ file, focus }: { file: FileDiff; focus: Item | null }) {
+  const [hit, setHit] = useState(0)
+  const rows = useRef<(HTMLTableRowElement | null)[]>([])
+  const matches = useMemo(() => (focus ? file.lines.flatMap((l, i) => (l.sign !== '@' && l.text.includes(focus.name) ? [i] : [])) : []), [focus, file])
+  useEffect(() => setHit(0), [focus])
+  useEffect(() => { if (matches.length) rows.current[matches[hit % matches.length]]?.scrollIntoView({ block: 'center', behavior: 'smooth' }) }, [matches, hit])
+  const current = matches.length ? matches[hit % matches.length] : -1
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col" data-testid="proposal-diff-file">
+      <div className="flex items-center gap-2 px-4 py-1.5 text-xs">
+        <FileDiffIcon className="size-3.5 shrink-0 text-muted-foreground" />
+        <span className="truncate font-medium" title={file.name}>{file.name}</span>
+        <span className="shrink-0 tabular-nums"><span className="text-pass">+{file.added}</span> <span className="text-fail">−{file.removed}</span></span>
+        {focus && <span className="ml-auto"><Stepper testid="diff-focus" label={`「${focus.name}」`} n={matches.length} i={hit % (matches.length || 1)} onGo={setHit} note="这个文档里没有提到" /></span>}
+      </div>
+      <div className="min-h-0 flex-1 overflow-auto border-t bg-background">
+        <table className="w-full border-collapse font-mono text-xs leading-5">
+          <tbody>
+            {file.lines.map((l, i) => l.sign === '@'
+              ? (
+                <tr key={i} ref={el => { rows.current[i] = el }} className="bg-muted/60 text-muted-foreground">
+                  <td colSpan={4} className="px-3 py-0.5 font-sans">⋯ {l.text}</td>
+                </tr>
+              )
+              : (
+                <tr key={i} ref={el => { rows.current[i] = el }} data-sign={l.sign === '+' ? 'add' : l.sign === '-' ? 'del' : 'ctx'}
+                  className={cn(l.sign === '+' && 'bg-pass/10', l.sign === '-' && 'bg-fail/10',
+                    matches.includes(i) && 'bg-primary/10', i === current && 'outline-2 -outline-offset-2 outline-primary')}>
+                  <td className="w-10 border-r px-1.5 text-right align-top text-muted-foreground/70 select-none tabular-nums">{l.old ?? ''}</td>
+                  <td className="w-10 border-r px-1.5 text-right align-top text-muted-foreground/70 select-none tabular-nums">{l.new ?? ''}</td>
+                  <td className={cn('w-5 text-center align-top select-none', l.sign === '+' ? 'text-pass' : l.sign === '-' ? 'text-fail' : '')}>{l.sign === ' ' ? '' : l.sign}</td>
+                  <td className={cn('px-2 align-top break-all whitespace-pre-wrap', l.sign === '+' && 'text-pass', l.sign === '-' && 'text-fail')}>{l.text || ' '}</td>
+                </tr>
+              ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  )
+}
+
+/** What /doc-marks.js (public/) reports: it marks changed text in a rendered document, and runs inside previewed html pages too. */
+interface Marks { changes: number; hits: number; inChanges: boolean }
+declare global {
+  interface Window { ppMarks?: { apply: (root: Element, o: { snippets: string[]; del: boolean; focus: string }) => Marks; go: (root: Element, i: number) => void } }
+}
+
+const entities = document.createElement('textarea')
+/** A diff line as the reader sees it once rendered: tags, comments and markdown syntax dropped, entities decoded. */
+function plain(s: string): string {
+  entities.innerHTML = s.replace(/<!--[\s\S]*?-->/g, ' ').replace(/<[^>]*>/g, ' ')
+    .replace(/^\s*(#{1,6}\s+|[-*+]\s+|\d+[.)]\s+|>\s*)/, '').replace(/\*\*|__|`/g, '').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+  return entities.value
+}
+
+/** Markdown / text rendered once per document: marking edits this DOM, so React must not re-render it. */
+const StaticDoc = memo(function StaticDoc({ text, kind }: { text: string; kind: 'md' | 'txt' }) {
+  return kind === 'md'
+    ? <article className="md-body mx-auto max-w-3xl rounded-md bg-card p-8 shadow-lg"><ReactMarkdown remarkPlugins={[remarkGfm]}>{text}</ReactMarkdown></article>
+    : <article className="mx-auto max-w-3xl rounded-md bg-card p-8 text-sm leading-7 shadow-lg">{text.split('\n').map((l, i) => <div key={i} data-line className="min-h-7 whitespace-pre-wrap">{l}</div>)}</article>
+})
+
+function PreviewView({ pid, prid, file, focus }: { pid: string; prid: number; file: FileDiff; focus: Item | null }) {
+  const [side, setSide] = useState<Side>('after')
+  const [marks, setMarks] = useState<Marks | null>(null)
+  const [at, setAt] = useState(0)
+  const [text, setText] = useState<string | null>(null)
+  const frame = useRef<HTMLIFrameElement>(null)
+  const body = useRef<HTMLDivElement>(null)
+  const kind = docKind(file.name)
+  const url = api.proposalDoc(pid, prid, file.name, side)
+  const snippets = useMemo(() => file.lines.filter(l => l.sign === (side === 'after' ? '+' : '-')).map(l => plain(l.text)), [file, side])
+  const ask = useMemo(() => ({ snippets, del: side === 'before', focus: focus?.name ?? '' }), [snippets, side, focus])
+
+  useEffect(() => {
+    setMarks(null)
+    if (kind === 'html') return
+    let live = true
+    setText(null)
+    fetch(url).then(r => r.text()).then(t => { if (live) setText(t) }, () => { if (live) setText('读取失败') })
+    return () => { live = false }
+  }, [url, kind])
+  // md / txt: mark in place once rendered
+  useEffect(() => {
+    if (kind === 'html' || text === null || !body.current || !window.ppMarks) return
+    setMarks(window.ppMarks.apply(body.current, ask))
+    setAt(0)
+    window.ppMarks.go(body.current, 0)
+  }, [ask, text, kind])
+  // html: the page carries the same script on its own origin; talk to it by message
+  useEffect(() => {
+    if (kind !== 'html') return
+    const post = () => frame.current?.contentWindow?.postMessage({ pp: 'apply', ...ask }, '*')
+    const on = (e: MessageEvent) => {
+      if (e.source !== frame.current?.contentWindow || !e.data) return
+      if (e.data.pp === 'ready') post()
+      if (e.data.pp === 'state') { setMarks({ changes: e.data.changes, hits: e.data.hits, inChanges: e.data.inChanges }); setAt(0) }
+    }
+    addEventListener('message', on)
+    post()
+    return () => removeEventListener('message', on)
+  }, [ask, kind])
+
+  const go = (i: number) => {
+    setAt(i)
+    if (kind === 'html') frame.current?.contentWindow?.postMessage({ pp: 'go', i }, '*')
+    else if (body.current) window.ppMarks?.go(body.current, i)
+  }
+  const n = marks ? (focus ? marks.hits : marks.changes) : 0
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col" data-testid="proposal-preview" data-side={side}>
+      <div className="flex flex-wrap items-center gap-2 px-4 py-1.5 text-xs">
+        <div className="flex rounded-md border bg-background p-0.5" role="group" aria-label="看哪一版">
+          {([['after', '采用后'], ['before', '采用前']] as const).map(([k, label]) => (
+            <button key={k} type="button" onClick={() => setSide(k)} aria-pressed={side === k}
+              className={cn('rounded px-2 py-0.5', side === k ? 'bg-accent font-medium' : 'text-muted-foreground hover:text-foreground')}>{label}</button>
+          ))}
+        </div>
+        <span className="flex items-center gap-1 text-muted-foreground">
+          <span className={cn('inline-block size-2.5 rounded-sm', side === 'after' ? 'bg-pass/60' : 'bg-fail/60')} />
+          {side === 'after' ? '新增或改写的内容' : '会被删掉或改写的内容'}
+        </span>
+        <span className="ml-auto">
+          {marks === null ? <Spinner className="size-3.5" />
+            : focus ? <Stepper testid="preview-nav" label={`「${focus.name}」${marks.hits && !marks.inChanges ? '（在没改动的正文里）' : ''}`} n={n} i={at} onGo={go} note="这一版里没有提到" />
+              : <Stepper testid="preview-nav" label="改动" n={n} i={at} onGo={go} note={side === 'after' ? '没有新增内容' : '没有删掉的内容'} />}
+        </span>
+      </div>
+      {kind === 'html'
+        ? <iframe key={url} ref={frame} src={isolated(url)} title={file.name} sandbox="allow-scripts allow-same-origin" className="min-h-0 flex-1 border-t bg-white" />
+        : kind === 'other' ? <p className="m-auto text-sm text-muted-foreground">这个格式不能预览</p>
+          : (
+            <div ref={body} className="min-h-0 flex-1 overflow-y-auto border-t bg-stage/60 p-3" data-testid="preview-body">
+              {text === null ? <Skeleton className="h-full w-full" /> : <StaticDoc text={text} kind={kind} />}
+            </div>
+          )}
+    </div>
   )
 }

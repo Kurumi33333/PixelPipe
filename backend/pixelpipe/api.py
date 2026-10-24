@@ -190,6 +190,20 @@ def roster_proposals(pid: str):
     return wb(pid).roster_proposals()
 
 
+@app.get("/api/projects/{pid}/roster/proposals/{prid}/docs/{name}")
+def roster_proposal_doc(pid: str, prid: int, name: str, side: str = "after"):
+    """A document the proposal rewrites, before or after the change, for the review preview. An html page gets the web app's
+    /doc-marks.js, which marks the changed parts when the review dialog asks (the page is served on the isolated preview origin)."""
+    text = _call(wb(pid).roster_proposal_doc, prid, name, side)
+    ext = Path(name).suffix.lower()
+    if ext in (".html", ".htm"):
+        tag = '<script src="/doc-marks.js"></script>'
+        i = text.lower().rfind("</body>")
+        text = text[:i] + tag + text[i:] if i >= 0 else text + tag
+        return Response(text, media_type="text/html; charset=utf-8", headers={"Content-Security-Policy": "sandbox allow-scripts allow-same-origin"})
+    return Response(text, media_type=("text/markdown" if ext in (".md", ".markdown") else "text/plain") + "; charset=utf-8")
+
+
 @app.post("/api/projects/{pid}/roster/proposals/{prid}/apply", response_model=schemas.RosterProposal)
 def apply_roster_proposal(pid: str, prid: int):
     return _call(wb(pid).roster_apply, prid)

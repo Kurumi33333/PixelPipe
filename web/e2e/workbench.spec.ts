@@ -368,6 +368,13 @@ test('world + roster: write the world → paste a setting document → entries p
   // picking an asset finds it in the diff
   await dialog.getByTestId('proposal-item').filter({ hasText: '小团子' }).getByRole('button').click()
   await expect(dialog.getByTestId('diff-focus')).toContainText('1 / 2 处')
+  // the preview renders the document after the change, marks what is new, and finds the picked asset there too
+  await dialog.getByTestId('pane-preview').click()
+  const preview = dialog.getByTestId('preview-body')
+  await expect(preview.locator('.pp-chg', { hasText: '戴护目镜的年轻机械师' }).first()).toBeVisible()
+  await expect(preview.locator('mark.pp-hit', { hasText: '小团子' }).first()).toBeVisible()
+  await expect(dialog.getByTestId('preview-nav')).toContainText('「小团子」')
+  await dialog.getByTestId('pane-diff').click()
   // earlier tests reserved their own assets here; look only at this test's two
   const entries = page.getByTestId('roster-entry').filter({
     has: page.getByRole('checkbox', { name: /^选择 (阿澈|小团子)$/ }).or(page.getByRole('link', { name: /^(阿澈|小团子)$/ })),

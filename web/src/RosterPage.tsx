@@ -184,7 +184,7 @@ export function RosterPage({ pid }: { pid: string }) {
 
       {proposals.length > 0 && <History proposals={proposals} onOpen={setReviewId} m={m} />}
 
-      <ProposalDialog proposal={proposals.find(p => p.id === reviewId) ?? null} onClose={() => setReviewId(null)} m={m} />
+      <ProposalDialog pid={pid} proposal={proposals.find(p => p.id === reviewId) ?? null} onClose={() => setReviewId(null)} m={m} />
       <CatalogDialog pid={pid} open={catalogOpen} onClose={() => setCatalogOpen(false)} />
 
       <Dialog open={!!zoom} onOpenChange={o => { if (!o) setZoom(null) }}>

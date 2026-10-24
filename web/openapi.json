@@ -2767,6 +2767,72 @@
         "summary": "Apply Roster Proposal"
       }
     },
+    "/api/projects/{pid}/roster/proposals/{prid}/docs/{name}": {
+      "get": {
+        "description": "A document the proposal rewrites, before or after the change, for the review preview. An html page gets the web app's\n/doc-marks.js, which marks the changed parts when the review dialog asks (the page is served on the isolated preview origin).",
+        "operationId": "roster_proposal_doc_api_projects__pid__roster_proposals__prid__docs__name__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "prid",
+            "required": true,
+            "schema": {
+              "title": "Prid",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "side",
+            "required": false,
+            "schema": {
+              "default": "after",
+              "title": "Side",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Roster Proposal Doc"
+      }
+    },
     "/api/projects/{pid}/roster/proposals/{prid}/reject": {
       "post": {
         "operationId": "reject_roster_proposal_api_projects__pid__roster_proposals__prid__reject_post",
