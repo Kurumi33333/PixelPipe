@@ -102,3 +102,38 @@ if __name__ == "__main__":
             for i, f in enumerate(r["frames"]):
                 im.alpha_composite(Image.fromarray(f, "RGBA"), (i * (Wd + 3) + (Wd - f.shape[1]) // 2, j * (H + 3) + H - f.shape[0]))
         im.save(HERE / "montage.png"); print("montage", im.size, [n for n, _ in allr])
+
+
+def hand_series(frames):
+    """Skin-coloured pixels (hands) in the torso band, relative to the head column, in sprite heights: (front-most x, rear-most x) per frame."""
+    out = []
+    for f in frames:
+        m = f[..., 3] > 127
+        ys, xs = np.nonzero(m); t, b = ys.min(), ys.max(); h = b - t + 1
+        cx = np.median(np.nonzero(m[t: t + int(h * 0.26)])[1])
+        rgb = f[..., :3].astype(int)
+        skin = m & (rgb[..., 0] > 190) & (rgb[..., 1] > 110) & (rgb[..., 1] < 205) & (rgb[..., 2] > 60) & (rgb[..., 2] < 170) & ((rgb[..., 0] - rgb[..., 2]) > 60)
+        band = np.zeros_like(skin); band[t + int(h * 0.36): t + int(h * 0.74)] = True
+        yy, xx = np.nonzero(skin & band)
+        if len(xx) == 0:
+            out.append((np.nan, np.nan)); continue
+        out.append(((xx.max() - cx) / h, (xx.min() - cx) / h))
+    return np.array(out)
+
+
+def expected_hands(n=8, amp=0.55):
+    from pixelpipe.imaging.poseguide import swing_arms
+    r = []
+    for i in range(n):
+        j = swing_arms(SK[i], i, n, amp)
+        zs = [j["handL"][2] - j["pelvis"][2], j["handR"][2] - j["pelvis"][2]]
+        r.append((max(zs), min(zs)))
+    return np.array(r)
+
+
+def arm_score(frames):
+    h, e = hand_series(frames), expected_hands()
+    ok = ~np.isnan(h).any(1)
+    if ok.sum() < 5: return {"arm_r_front": 0.0, "arm_r_rear": 0.0, "arm_spread_ratio": 0.0}
+    return {"arm_r_front": corr(h[ok, 0], e[ok, 0]), "arm_r_rear": corr(h[ok, 1], e[ok, 1]),
+            "arm_spread_ratio": float(np.ptp(h[ok, 0] - h[ok, 1]) / max(np.ptp(e[:, 0] - e[:, 1]), 1e-9))}

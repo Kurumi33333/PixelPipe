@@ -106,11 +106,29 @@ def project(p, yaw_deg: float):
     return x, y * math.cos(PITCH) - z * math.sin(PITCH), z * math.cos(PITCH) + y * math.sin(PITCH)   # screen x, screen up, depth (+ = nearer)
 
 
-def draw_cell(frame: int, direction: str, size=(384, 512), height_frac: float = 0.56, n: int = 8, legs_only: bool = False) -> Image.Image:
+def swing_arms(j: dict, frame: int, n: int, amp: float) -> dict:
+    """Replace the arms by a swing of +-amp rad (upper arm) in opposition to the legs: an arm goes forward while the opposite leg does."""
+    rng = max(abs(skeleton(i, n)["ankleL"][2] - skeleton(i, n)["ankleR"][2]) for i in range(n)) or 1.0
+    d = (j["ankleL"][2] - j["ankleR"][2]) / rng          # +1: left foot forward
+    out = dict(j)
+    for side, sign in (("L", -1.0), ("R", 1.0)):         # the left arm goes forward when the RIGHT foot does
+        sh = j["sh" + side]; l1 = math.dist(sh, j["elbow" + side]); l2 = math.dist(j["elbow" + side], j["hand" + side])
+        th = amp * sign * d
+        el = (sh[0], sh[1] - l1 * math.cos(th), sh[2] + l1 * math.sin(th))
+        th2 = th + 0.12 + 0.55 * max(th, 0.0)           # the forearm bends forward, more on the forward swing
+        out["elbow" + side] = el
+        out["hand" + side] = (sh[0], el[1] - l2 * math.cos(th2), el[2] + l2 * math.sin(th2))
+    return out
+
+
+def draw_cell(frame: int, direction: str, size=(384, 512), height_frac: float = 0.56, n: int = 8, legs_only: bool = False,
+              limbs: bool = False, arm_amp: float = 0.55, body: bool = False) -> Image.Image:
     w, h = size
     img = Image.new("RGB", size, MAGENTA)
     d = ImageDraw.Draw(img)
     j = skeleton(frame, n)
+    if limbs:   # arms swing in opposition to the legs, wide enough to read at sprite size (the capture's own arm swing is tiny)
+        j = swing_arms(j, frame, n, arm_amp)
     scale = h * height_frac
     ox, oy = w / 2, h * 0.90                                   # feet baseline
     yaw = YAW[direction]
@@ -121,9 +139,11 @@ def draw_cell(frame: int, direction: str, size=(384, 512), height_frac: float = 
         return ox + x * scale, oy - up * scale
 
     prims = []
-    for a, b, rad, shade in (LIMBS[:6] if legs_only else LIMBS):
+    for a, b, rad, shade in (LIMBS[:10] if limbs else LIMBS[:6] if legs_only else LIMBS):
         prims.append(((pr[a][2] + pr[b][2]) / 2, "limb", a, b, rad, shade))
-    if not legs_only:
+    if limbs:
+        prims.append(((pr["pelvis"][2] + pr["chest"][2]) / 2, "limb", "pelvis", "chest", 0.085 if body else 0.02, 130))
+    if body or not (legs_only or limbs):
         prims.append((pr["head"][2], "head", "head", None, 0.125, 175))
     for depth, kind, a, b, rad, shade in sorted(prims, key=lambda t: t[0]):
         col = (shade, shade, shade)
@@ -147,11 +167,11 @@ def draw_cell(frame: int, direction: str, size=(384, 512), height_frac: float = 
     return img
 
 
-def sheet(direction: str, canvas=(1536, 1024), cols=4, rows=2, n: int = 8, legs_only: bool = False) -> Image.Image:
+def sheet(direction: str, canvas=(1536, 1024), cols=4, rows=2, n: int = 8, legs_only: bool = False, limbs: bool = False, body: bool = False) -> Image.Image:
     cw, ch = canvas[0] // cols, canvas[1] // rows
     out = Image.new("RGB", canvas, MAGENTA)
     for i in range(n):
-        out.paste(draw_cell(i, direction, (cw, ch), n=n, legs_only=legs_only), ((i % cols) * cw, (i // cols) * ch))
+        out.paste(draw_cell(i, direction, (cw, ch), n=n, legs_only=legs_only, limbs=limbs, body=body), ((i % cols) * cw, (i // cols) * ch))
     return out
 
 
@@ -162,7 +182,7 @@ def guide_path(root, name: str, direction: str, canvas=(1536, 1024), cols=4, row
     f = Path(root) / "guides" / f"{name}_{direction}_{cols}x{rows}.png"
     if not f.exists():
         f.parent.mkdir(parents=True, exist_ok=True)
-        sheet(direction, canvas, cols, rows, frames, legs_only=name.endswith("_legs")).save(f)
+        sheet(direction, canvas, cols, rows, frames, legs_only=name.endswith("_legs"), limbs=name.endswith(("_limbs", "_body")), body=name.endswith("_body")).save(f)
     return f
 
 
