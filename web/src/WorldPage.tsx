@@ -73,14 +73,14 @@ export function WorldPage({ pid }: { pid: string }) {
           </button>
         )
         : (
-          <div className={cn('flex h-[calc(100svh-10rem)] min-h-[480px] gap-3 rounded-xl', drag && 'ring-2 ring-primary')}>
+          <div className={cn(row('md'), 'h-[calc(100svh-10rem)] min-h-[480px] rounded-xl', drag && 'ring-2 ring-primary')}>
             <ul className={cn(stack('xs'), 'w-64 shrink-0 overflow-y-auto')} data-testid="world-docs">
               {docs.map(d => {
                 const k = docKind(d.name)
                 const Icon = KIND_ICON[k]
                 return (
                   <li key={d.name} data-testid="world-doc" data-active={d.name === active}
-                    className={cn('group flex items-center gap-2 rounded-lg border p-2 text-sm', d.name === active ? 'border-primary bg-accent' : 'hover:bg-accent/50')}>
+                    className={cn(row('sm', { align: 'center' }), 'group rounded-lg border p-2 text-sm', d.name === active ? 'border-primary bg-accent' : 'hover:bg-accent/50')}>
                     <button type="button" className={cn(row('sm', { align: 'center' }), 'min-w-0 flex-1 text-left')} onClick={() => setActive(d.name)}>
                       <Icon className="size-4 shrink-0 text-muted-foreground" />
                       <span className="flex min-w-0 flex-col">

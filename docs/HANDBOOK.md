@@ -3,7 +3,7 @@
 > 通用的 AI 像素资产生产工作台，支持多个项目互相隔离。第一个项目：《异界回响》（[projects/echo](../projects/echo/PROJECT.md)）
 >
 > 状态：**规划 / 验证阶段**（Spike 1–1e'、2、3 已完成；端到端链路"生图 → 转换 → Gate → 挑选 → Unity"已经打通）
-> 版本：v0.87 · 最后更新：2026-10-25
+> 版本：v0.88 · 最后更新：2026-10-25
 
 本手册是项目的**唯一事实来源**。每次讨论有了新结论，就同步更新对应章节，并在[附录 C 变更记录](#附录-c变更记录)追加一条。最终目标是形成一份可以直接交付开发的完整手册。
 
@@ -1684,6 +1684,25 @@ Spike 阶段的脚本为了快，把异界回响的参数直接写在了代码�
 
 验收：tsc 通过；量过 card 与容器上、左、右各差 2px。
 
+## 55. 前端布局规范：从根上防裁剪，用检查防手写（v0.88）
+
+背景：card 边框连续两次被裁（§52、§54）。每次都是"补看到的那一边"，治标。这次一次性定规范。
+
+**前端布局规范（以后都按这个）**
+1. 间距和页面结构只从 `web/src/components/layout.tsx` 取：5 档间距（xs 6 / sm 8 / md 12 / lg 16 / xl 24 px），`stack()`、`row()`、`<Page>`、`<PageTitle>`、`<Panel>`、`<Muted>`、`<ScrollColumn>`。同一种结构出现第三次，就加进 layout.tsx，不要复制类名。
+2. 不要手写 `flex … gap-N` 和页面外壳的 `max-w-*`（`components/ui/` 里 shadcn 自带的除外）。
+3. 贴着滚动边缘的元素，不要在外面画边框或阴影（ring、shadow）：滚动容器会裁掉自己边缘以外的一切。要边框就画在里面。
+
+**这次做了什么**
+- 根因修复：`components/ui/card.tsx` 的 `ring-1` 改成 `ring-1 ring-inset`，边框画在 card 盒子里面，任何有 overflow 的祖先都裁不到它。`ScrollColumn` 里为 ring 留的 2px 白也去掉了。验证：card 与滚动容器上、左各差 0px，边框是 inset 阴影。
+- 自动检查：`web/scripts/check-layout.mjs`，接进 `npm run lint`（在 oxlint 后面跑）。它扫 `web/src` 里所有字符串，发现手写的 flex+gap（`inline-flex` 和 `gap-0` 除外）或页面外壳的 `max-w-3xl/4xl/6xl` + `flex-col` 就报错退出。确实需要的例外写在脚本的 `ALLOW` 里并写明理由，目前只有一条（文字里内联的色块）。
+- 查出并改掉 17 处漏网的手写 gap：都是写在 `cn('flex … gap-N …')` 里的，上一轮替换时没覆盖到。
+- 项目根目录新增 `CLAUDE.md`，把这三条规则写进去，让以后每次会话都会先读到。
+
+**没做**：按钮、输入框的"焦点环"（focus ring）也是画在外面的，但只在聚焦时出现，这次没动，之后遇到被裁再按规则 3 处理。
+
+验收：tsc 通过；`npm run lint` 里布局检查通过；全部 6 条 e2e 通过。
+
 ## 附录 A：Spike 实验记录
 
 ### Spike 1：Codex 生图（2026-10-22）
@@ -1919,6 +1938,7 @@ PixelPipe/
 | 2026-10-25 | v0.85 | §52 设定集页滚动容器留出 2px，修复 card 左右 1px 边框被裁掉 |
 | 2026-10-25 | v0.86 | §53 排版收口：新增 components/layout.tsx（5 档间距 + stack/row/Page/PageTitle/Panel/Muted），替换各页手写的 flex gap 和页面结构 |
 | 2026-10-25 | v0.87 | §54 修复设定集页 card 上边框被裁；新增 ScrollColumn，滚动容器四边给 ring 留白 |
+| 2026-10-25 | v0.88 | §55 前端布局规范：card 边框改 ring-inset 从根上防裁剪；新增 scripts/check-layout.mjs 接入 lint；新增 CLAUDE.md |
 | 2026-10-24 | v0.64 | 引导图改用 Quaternius 真人动捕 Walk_Loop；新增 Nano Banana（Antigravity `agy`）生图引擎，抽卡页可选、候选墙可按引擎筛选、侧栏显示已用量；铁匠 walk_s/e 横向对比 |
 | 2026-10-24 | v0.63 | 动作引导图试点：自建运动学人偶渲染器（正确的腿摆动、手臂、游戏相机俯角，四向一致）+ G9 姿势对照 Gate；铁匠 walk_s/e 各出 3 张试画；§6.4 更正：Spike 1b 的火柴人引导本身画错了（手臂分离、脚是 2D 抬起、只有正面） |
 | 2026-10-24 | v0.62 | G8 步态 Gate（头部刚体一致性、坏帧、头部起伏、面积突变、腿幅）；G1/G2/G8 fail 不能批准（可 force）；择优自动避开；补审已有资产，狐狸换候选，法师走路正背面重画；前端显示"步态"原因 |

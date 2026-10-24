@@ -269,7 +269,7 @@ function OrderZone({ slots, frames, playPos, onRemove, onMove, onMs, onMsFocus }
     <section className={stack('xs')}>
       <h3 className="text-xs text-muted-foreground">播放顺序（{slots.length} 帧 · 共 {total}ms）</h3>
       <div ref={setNodeRef} data-testid="order-zone"
-        className={cn('flex min-h-[116px] flex-wrap gap-2 rounded-md border border-dashed p-2', isOver && 'border-primary bg-primary/5')}>
+        className={cn(row('sm', { wrap: true }), 'min-h-[116px] rounded-md border border-dashed p-2', isOver && 'border-primary bg-primary/5')}>
         <SortableContext items={slots.map(s => s.id)} strategy={horizontalListSortingStrategy}>
           {slots.map((s, i) => (
             <SortableFrame key={s.id} s={s} img={frames[s.frame - 1]} playing={i === playPos} index={i} count={slots.length}
@@ -294,7 +294,7 @@ function SortableFrame({ s, img, playing, index, count, onRemove, onMove, onMs, 
     <div ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform), transition }}
       className={cn('group relative touch-none pt-3', isDragging && 'opacity-30')} {...attributes} {...listeners} tabIndex={-1}
       data-testid="order-slot" data-frame={s.frame}>
-      <div className={cn('absolute inset-x-0 top-0 z-10 flex justify-center gap-0.5', tool)}>
+      <div className={cn(row('xs'), 'absolute inset-x-0 top-0 z-10 justify-center', tool)}>
         <Button size="icon-xs" variant="secondary" aria-label={`左移第 ${index + 1} 位（帧 ${s.frame}）`} disabled={index === 0}
           onPointerDown={stop} onClick={() => onMove(-1)}><ChevronLeftIcon /></Button>
         <Button size="icon-xs" variant="secondary" aria-label={`删除第 ${s.frame} 帧`} onPointerDown={stop} onClick={onRemove}><XIcon /></Button>
@@ -316,7 +316,7 @@ function PoolZone({ total, frames, used, onAppend, onRetouch }: {
   return (
     <section className={stack('xs')}>
       <h3 className="text-xs text-muted-foreground">全部帧（生成顺序；拖进上方，或点击追加到末尾；双击去修正）</h3>
-      <div ref={setNodeRef} className={cn('flex flex-wrap gap-2 rounded-md p-2', isOver && 'bg-fail/10')} data-testid="pool-zone">
+      <div ref={setNodeRef} className={cn(row('sm', { wrap: true }), 'rounded-md p-2', isOver && 'bg-fail/10')} data-testid="pool-zone">
         {Array.from({ length: total }, (_, i) => <PoolFrame key={i} f={i + 1} img={frames[i]} used={used(i + 1)} onAppend={onAppend} onRetouch={onRetouch} />)}
       </div>
     </section>

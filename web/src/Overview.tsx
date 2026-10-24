@@ -74,7 +74,7 @@ function CharacterCard({ pid, c }: { pid: string; c: CharacterSummary }) {
   return (
     <li>
       <Link to="/p/$pid/c/$cid" params={{ pid, cid: c.id }} data-testid="character-card"
-        className={cn('flex flex-col gap-2 rounded-lg border bg-card p-2 transition-colors hover:bg-accent', done && 'border-pass/50')}>
+        className={cn(stack('sm'), 'rounded-lg border bg-card p-2 transition-colors hover:bg-accent', done && 'border-pass/50')}>
         <div className="relative grid h-28 place-items-center overflow-hidden rounded-md bg-stage">
           {c.thumb_candidate_id
             ? <img src={api.file(pid, c.thumb_candidate_id, 'preview.gif')} alt="" loading="lazy" className="pixel absolute inset-0 size-full object-contain" />

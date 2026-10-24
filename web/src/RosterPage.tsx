@@ -111,7 +111,7 @@ export function RosterPage({ pid }: { pid: string }) {
             {STEPS.map(([n, title, done]) => (
               <li key={n}>
                 <button type="button" onClick={() => setUserStep(n)} aria-current={step === n ? 'step' : undefined}
-                  className={cn('flex w-full items-center gap-2 rounded-lg border p-2.5 text-left text-sm transition-colors hover:bg-accent', step === n ? 'border-primary bg-accent' : 'bg-card')}>
+                  className={cn(row('sm', { align: 'center' }), 'w-full rounded-lg border p-2.5 text-left text-sm transition-colors hover:bg-accent', step === n ? 'border-primary bg-accent' : 'bg-card')}>
                   <span className={cn('grid size-5 shrink-0 place-items-center rounded-full text-xs font-medium', done ? 'bg-pass text-background' : step === n ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground')}>
                     {done ? <CheckIcon className="size-3" /> : n}
                   </span>
