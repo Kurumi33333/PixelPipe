@@ -18,7 +18,7 @@ import { api, CATEGORY_LABEL, type AssetCategory, type RosterEntry, type RosterP
 import { ArtSpecPanel } from './ArtSpecPanel'
 import { KIND, ProposalDialog, STATUS } from './ProposalDialog'
 import { useCharacterMutations, useProjectMutations, useRoster, useRosterCatalog, useRosterMutations, useRosterOrphans, useRosterProposals, useTemplates } from './queries'
-import { Muted, Panel, row, stack } from '@/components/layout'
+import { Muted, Panel, ScrollColumn, row, stack } from '@/components/layout'
 
 const STAGE: Record<RosterEntry['stage'], { label: string; cls?: string }> = {
   new: { label: '未建' },
@@ -86,8 +86,7 @@ export function RosterPage({ pid }: { pid: string }) {
   }
 
   return (
-    // px-0.5: room for the cards' 1px ring, which the scroll container would otherwise clip
-    <div className={cn(stack('lg'), 'min-h-0 flex-1 overflow-y-auto px-0.5')}>
+    <ScrollColumn>
       <Card>
         {/* on a phone the actions drop below the description instead of squeezing the title into a narrow column */}
         <CardHeader className="max-sm:grid-cols-1!">
@@ -239,7 +238,7 @@ export function RosterPage({ pid }: { pid: string }) {
           {zoom && <img src={zoom.src} alt={zoom.title} className="pixel max-h-[80vh] w-full rounded-md bg-stage object-contain" />}
         </DialogContent>
       </Dialog>
-    </div>
+    </ScrollColumn>
   )
 }
 

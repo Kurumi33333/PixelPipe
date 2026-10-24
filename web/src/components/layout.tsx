@@ -22,6 +22,12 @@ export function Page({ width = 'wide', gap = 'xl', className, children, ...rest 
   return <div className={cn(stack(gap), WIDTH[width], className)} {...rest}>{children}</div>
 }
 
+/** A page column that scrolls on its own. The 0.5 padding on every side is room for the 1px ring of the cards inside it:
+ *  a ring is a box-shadow outside the card, and a scroll container clips everything beyond its own edge. */
+export function ScrollColumn({ gap = 'lg', className, children, ...rest }: { gap?: Gap; className?: string; children: ReactNode } & React.ComponentProps<'div'>) {
+  return <div className={cn(stack(gap), 'min-h-0 flex-1 overflow-y-auto p-0.5', className)} {...rest}>{children}</div>
+}
+
 export function PageTitle({ className, children }: { className?: string; children: ReactNode }) {
   return <h1 className={cn('text-xl font-semibold', className)}>{children}</h1>
 }
