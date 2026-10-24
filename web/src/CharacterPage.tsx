@@ -37,23 +37,24 @@ export function CharacterPage({ pid, cid }: { pid: string; cid: string }) {
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-4">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="flex flex-col gap-1">
-          <h1 className="flex items-center gap-2 text-xl font-semibold">
-            {ch.name}
-            {ch.template_label && <Badge variant="secondary">{ch.template_label}</Badge>}
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            已采用 {approved} / {total}{review ? ` · 待审 ${review}` : ''}{drawing ? ` · 生成中 ${drawing}` : ''}
-          </p>
-        </div>
-        <div className="h-2 w-72 overflow-hidden rounded-full bg-muted" role="progressbar" aria-label="资产完成度"
-          aria-valuemin={0} aria-valuemax={total} aria-valuenow={approved}>
-          <div className="h-full rounded-full bg-pass transition-[width]" style={{ width: `${total ? (approved / total) * 100 : 0}%` }} />
+      <div className="flex flex-col gap-3">
+        <h1 className="flex items-center gap-2 text-xl font-semibold">
+          {ch.name}
+          {ch.template_label && <Badge variant="secondary">{ch.template_label}</Badge>}
+        </h1>
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+          <Steps step={step} />
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <div className="h-1.5 w-32 overflow-hidden rounded-full bg-muted" role="progressbar" aria-label="资产完成度"
+              aria-valuemin={0} aria-valuemax={total} aria-valuenow={approved}>
+              <div className="h-full rounded-full bg-pass transition-[width]" style={{ width: `${total ? (approved / total) * 100 : 0}%` }} />
+            </div>
+            <span className="tabular-nums">已采用 {approved}/{total}</span>
+            {review > 0 && <span className="text-warn">待审 {review}</span>}
+            {drawing > 0 && <span className="text-primary">生成中 {drawing}</span>}
+          </div>
         </div>
       </div>
-
-      <Steps step={step} />
 
       {isMobile
         ? <div className="flex flex-col gap-4"><Matrix pid={pid} ch={ch} /><SetupTabs pid={pid} ch={ch} step={step} /></div>
@@ -281,6 +282,7 @@ function FillCard({ pid, ch }: { pid: string; ch: CharacterDetail }) {
   const [perCell, setPerCell] = useState(ch.draws_per_cell)
   const open = ch.cells.filter(c => c.status === 'empty' || c.status === 'rework').length
   const draws = open * perCell
+  const complete = ch.progress.approved === ch.progress.total && ch.progress.total > 0
   return (
     <Card className="min-h-0 flex-1">
       <CardHeader>
@@ -288,6 +290,9 @@ function FillCard({ pid, ch }: { pid: string; ch: CharacterDetail }) {
         <CardDescription>Agent 按模板逐格抽卡，Gate 自动筛掉不合格的，结果进入审核收件箱。已采用、待审或生成中的格子会跳过。</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-3 min-h-0 flex-1 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {complete && <p className="flex items-center gap-1.5 text-sm text-pass"><CheckIcon className="size-4" />所有格子都已采用，可以导出。</p>}
+        {!complete && open === 0 && <p className="text-sm text-muted-foreground">没有需要抽卡的格子：剩下的在待审或生成中。</p>}
+        {open > 0 && <>
         <div className="flex items-end gap-2">
           <Field className="w-24">
             <FieldLabel htmlFor="per-cell">每格抽</FieldLabel>
@@ -301,12 +306,13 @@ function FillCard({ pid, ch }: { pid: string; ch: CharacterDetail }) {
           预计约 {draws} 分钟、约 {Math.max(1, Math.round(draws / 20))}% 周额度（按每 1% 约 20 张估算）。
           {!ch.sheet_id && ' 建议先定稿设定集。'}
         </p>
+        </>}
         {ch.progress.review > 0 && (
           <Button variant="secondary" render={<Link to="/p/$pid/review" params={{ pid }} />} nativeButton={false}>
             <InboxIcon data-icon="inline-start" />去审核（{ch.progress.review} 张）
           </Button>
         )}
-        {ch.progress.approved === ch.progress.total && ch.progress.total > 0 && (
+        {complete && (
           <Button render={<Link to="/p/$pid" params={{ pid }} hash="export" />} nativeButton={false}>
             <UploadIcon data-icon="inline-start" />导出到 Unity
           </Button>
@@ -335,11 +341,11 @@ function Matrix({ pid, ch }: { pid: string; ch: CharacterDetail }) {
         <CardDescription>行是动作，列是方向。点格子查看候选和帧序。</CardDescription>
       </CardHeader>
       <CardContent className="min-h-0 overflow-auto">
-        <table className="w-full border-separate border-spacing-2" data-testid="asset-matrix">
+        <table className="border-separate border-spacing-2" data-testid="asset-matrix">
           <thead>
             <tr>
-              <th className="w-24" />
-              {dirs.map(d => <th key={d} className="text-xs font-normal text-muted-foreground">{DIR_SHORT[d]}</th>)}
+              <th className="w-20" />
+              {dirs.map(d => <th key={d} className="w-[112px] text-xs font-normal text-muted-foreground">{DIR_SHORT[d]}</th>)}
             </tr>
           </thead>
           <tbody>
@@ -367,10 +373,14 @@ function MatrixCell({ pid, cell, label }: { pid: string; cell: Cell; label: stri
       <Link to="/p/$pid/spec/$sid" params={{ pid, sid: String(cell.spec_id) }} aria-label={`${label}：${CELL_LABEL[cell.status]}`}
         data-testid="matrix-cell" data-status={cell.status}
         className={cn('flex w-[104px] flex-col items-center gap-1 rounded-lg border p-1.5 transition-colors hover:bg-accent', cell.status === 'approved' && 'border-pass/60')}>
-        <div className="grid h-[100px] w-full place-items-center rounded-md bg-stage">
+        <div className="relative grid h-[100px] w-full place-items-center overflow-hidden rounded-md bg-stage">
+          {/* big creatures (128-256 px frames) shrink to fit instead of spilling out of the cell */}
           {sc?.play_order && frames.length
-            ? <PixelPlayer frames={frames} order={sc.play_order} ms={140} zoom={1} />
+            ? <PixelPlayer frames={frames} order={sc.play_order} ms={140} zoom={1} className="max-h-full max-w-full" />
             : cell.status === 'drawing' ? <Spinner className="text-white/70" /> : <span className="text-[11px] text-white/40">—</span>}
+          {cell.is_anchor && (
+            <span className="absolute left-1 top-1 rounded bg-primary/90 px-1 text-[10px] leading-4 text-primary-foreground" title="锚点：其他片段以它为准保持同一人">锚点</span>
+          )}
         </div>
         <span className={cn('flex w-full items-center justify-center gap-1 rounded px-1 py-0.5 text-[11px]', STATUS_CLS[cell.status])}>
           {CELL_LABEL[cell.status]}

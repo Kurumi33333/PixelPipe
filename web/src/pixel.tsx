@@ -38,8 +38,10 @@ const STAGE = '#3a4048' // keep in sync with --stage in index.css
 
 /** Looping player: draws frames[order[i]-1] for durations[i] (or `ms`) at integer zoom. `seek` jumps to a position
  *  (use with playing=false to step); `guides` draws a foot line and a centre line over the sprite. */
-export function PixelPlayer({ frames, order, ms, durations, zoom = 3, playing = true, onion = false, highlight, seek, guides }: {
+export function PixelPlayer({ frames, order, ms, durations, zoom = 3, playing = true, onion = false, highlight, seek, guides, className }: {
   frames: Frame[]
+  /** extra classes for the canvas, e.g. max-h-full max-w-full to shrink a big sprite into a fixed box */
+  className?: string
   order: number[]
   ms: number
   durations?: number[] | null
@@ -90,7 +92,7 @@ export function PixelPlayer({ frames, order, ms, durations, zoom = 3, playing = 
   }, [pos, frames, order, zoom, w, h, onion, guides])
 
   if (!w) return <div className="grid place-items-center text-muted-foreground" style={{ width: 64 * zoom, height: 80 * zoom }}>…</div>
-  return <canvas ref={ref} className="pixel rounded-md" width={w * zoom} height={h * zoom} data-testid="pixel-player" />
+  return <canvas ref={ref} className={cn('pixel rounded-md', className)} width={w * zoom} height={h * zoom} data-testid="pixel-player" />
 }
 
 /** Static frame thumbnail (also used as drag handle / overlay). */
