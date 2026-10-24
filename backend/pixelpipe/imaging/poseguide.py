@@ -27,8 +27,40 @@ def _rot_y(p, yaw):
     return (p[0] * c + p[2] * s, p[1], -p[0] * s + p[2] * c)
 
 
+AMP_Z, AMP_Y = 0.65, 0.8      # a chibi pixel-art step is smaller than a real one: scale stride / lift / bob down from the mocap
+
+
+def _mocap(frame: int, n: int) -> dict | None:
+    """Joints of a real walk cycle (Quaternius Universal Animation Library, CC0), 8 samples per loop, normalised to height 1."""
+    import json
+    from pathlib import Path
+    f = Path(__file__).parent / "data" / "walk_ual.json"
+    if n != 8 or not f.exists():
+        return None
+    fr = json.loads(f.read_text(encoding="utf-8"))["frames"]
+    allp = np.array([list(v) for fm in fr for v in fm.values()])
+    H = float(allp[:, 1].max() - 0.0) + 0.12                                # head top
+    hipz = np.mean([fm["pelvis"][2] for fm in fr])
+    j = {k: np.array(v, float) for k, v in fr[frame % 8].items()}
+    for k in j:
+        j[k][2] = hipz + (j[k][2] - hipz) * AMP_Z
+    ymean = np.mean([fm["pelvis"][1] for fm in fr])
+    for k in j:
+        j[k][1] = j[k][1] if k in ("ankleL", "ankleR", "toeL", "toeR") else ymean + (j[k][1] - ymean) * AMP_Y
+        j[k] = j[k] / H
+    low = min(j["toeL"][1], j["toeR"][1], j["ankleL"][1] - 0.02, j["ankleR"][1] - 0.02)
+    for k in j:
+        j[k] = j[k] - np.array([0, low, 0])
+    j["nose"] = j["head"] + np.array([0, -0.01, 0.12])
+    j["head"] = j["head"] + np.array([0, 0.04, 0])
+    return j
+
+
 def skeleton(frame: int, n: int = 8) -> dict:
     """Joint positions (x right, y up, z forward) for walk frame `frame` of `n`; frame 0 = left foot forward contact."""
+    m = _mocap(frame, n)
+    if m is not None:
+        return m
     phi = math.radians(90 + 360 * frame / n)             # phi=90: left leg furthest forward; phi=0/180: passing
     aL, aR = THIGH * math.sin(phi), -THIGH * math.sin(phi)   # thigh angle, + = forward
     # a leg swings forward (cos>0 for the left leg) with the knee bent, and is straight while it carries the weight

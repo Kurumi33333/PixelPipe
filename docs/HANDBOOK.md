@@ -3,7 +3,7 @@
 > 通用的 AI 像素资产生产工作台，支持多个项目互相隔离。第一个项目：《异界回响》（[projects/echo](../projects/echo/PROJECT.md)）
 >
 > 状态：**规划 / 验证阶段**（Spike 1–1e'、2、3 已完成；端到端链路"生图 → 转换 → Gate → 挑选 → Unity"已经打通）
-> 版本：v0.63 · 最后更新：2026-10-24
+> 版本：v0.64 · 最后更新：2026-10-24
 
 本手册是项目的**唯一事实来源**。每次讨论有了新结论，就同步更新对应章节，并在[附录 C 变更记录](#附录-c变更记录)追加一条。最终目标是形成一份可以直接交付开发的完整手册。
 
@@ -1216,6 +1216,14 @@ Spike 阶段的脚本为了快，把异界回响的参数直接写在了代码�
 - **补审**：`projects/echo/scripts_regate8.py [--write]` 给已有候选补算 G8 并列出每格状态；第一次跑发现 3 个已批准的走路格不合格（法师背面、正面，狐狸背面），狐狸已换成更好的候选，法师两格重画。
 - **没做的**：PixelLab Skeleton v3、Agent Sprite Forge、Aseprite AI Artist 需要付费 API 或视频模型；用户要求不花钱，所以只借鉴它们"按测量选循环、逐帧检查"的思路自己实现。若以后接受付费，Skeleton v3 的骨骼约束是对"腿几乎不动"最直接的修法（先做布兰 walk_e / walk_s 的对比测试）。
 
+## 31. 真实动捕引导 + Nano Banana 第二生图引擎（v0.64）
+
+**引导图改用真人动捕**：下载 Quaternius Universal Animation Library（Standard，CC0，14.5 MB，OpenGameArt），解析 `Walk_Loop`（1.33 秒），用骨骼正向运动学采 8 帧关节位置，存 `backend/pixelpipe/imaging/data/walk_ual.json`；`poseguide.py` 直接用它驱动人偶（步幅×0.65、起伏×0.8 缩小适配像素小步幅）。真实数据：步幅约身高 43%、抬脚约 15%、重心起伏约 2.6%（经过帧最高）、手臂摆动 ±17%。旧手写人偶正面脚高低差几乎为 0（深度方向摆腿被俯角压扁），所以正面引导没信息；新引导正面脚高低差 ±0.16。
+
+**Nano Banana**：Antigravity 命令行 `agy -p` 无界面一轮，调用内置 `generate_image`（参数 Prompt / ImagePaths / AspectRatio / ImageName），JPG 存 `~/.gemini/antigravity-cli/brain/<conversation_id>/`，适配器 `nanobanana.py` 转 PNG 放入 run 目录，其余管线不变。约 2–3 分钟一张。`generations.engine` 记录引擎，候选卡显示 Nano Banana 标签，抽卡页可选引擎、候选墙可按引擎筛选。额度：Antigravity 的剩余额度只在服务端，无界面读不到，侧栏显示本工具统计的已用张数（5 小时 / 7 天，`local/nanobanana_usage.jsonl`）。
+
+**铁匠 walk_s/e 横向对比（真实动捕引导，各 3 张）**：Nano Banana 的正面脚交替和手臂摆动明显，身份一致，G9 姿势多数通过；身高 G6 都偏大（Unity 按 `EchoKeepHeight` 归一化，不影响）；一张出 4 格被转换器拒绝（error）。
+
 ## 附录 A：Spike 实验记录
 
 ### Spike 1：Codex 生图（2026-10-22）
@@ -1428,6 +1436,7 @@ PixelPipe/
 | 2026-10-24 | v0.59 | 昼夜 4 秒渐变（T 键，时钟随之滑动）；跑步灰尘（EchoDust，肉眼偏淡，待调）；生物、母鸡、板车、木箱可观察/调查，各有一句描述 |
 | 2026-10-24 | v0.60 | 新村民：铁匠布兰（villager_smith）和艾玛奶奶（villager_gran），Codex 管线出设计稿→4 向 walk/idle→导出，放进广场并带对白；灰尘改用运行时生成的柔边贴图，肉眼可见但很淡 |
 | 2026-10-24 | v0.61 | 背包/地图/任务菜单（旅行手记 IMGUI）：Tab/I 打开，A/D 切页，W/S 选物品，Esc 关闭；地图为第二台正交相机渲染的大图，带区域名、玩家点、目标菱形、回响草；物品数据来自 EchoStory.Inventory()（随任务进度变化）；右下提示新增 Tab |
+| 2026-10-24 | v0.64 | 引导图改用 Quaternius 真人动捕 Walk_Loop；新增 Nano Banana（Antigravity `agy`）生图引擎，抽卡页可选、候选墙可按引擎筛选、侧栏显示已用量；铁匠 walk_s/e 横向对比 |
 | 2026-10-24 | v0.63 | 动作引导图试点：自建运动学人偶渲染器（正确的腿摆动、手臂、游戏相机俯角，四向一致）+ G9 姿势对照 Gate；铁匠 walk_s/e 各出 3 张试画；§6.4 更正：Spike 1b 的火柴人引导本身画错了（手臂分离、脚是 2D 抬起、只有正面） |
 | 2026-10-24 | v0.62 | G8 步态 Gate（头部刚体一致性、坏帧、头部起伏、面积突变、腿幅）；G1/G2/G8 fail 不能批准（可 force）；择优自动避开；补审已有资产，狐狸换候选，法师走路正背面重画；前端显示"步态"原因 |
 | 2026-10-24 | v0.53 | §21 前端整理：收件箱不再计入已采用格子的备选（252→4）；角色页步骤与完成度合并、矩阵大图缩放、锚点标记、全部采用后的填满卡 |

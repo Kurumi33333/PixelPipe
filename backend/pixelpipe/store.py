@@ -87,6 +87,7 @@ MIGRATIONS = [
     ("specs", "from_template", "INTEGER NOT NULL DEFAULT 0"),
     ("candidates", "play_ms", "TEXT"),   # JSON: per-frame ms aligned with play_order, null = clip default
     ("candidates", "edits", "TEXT"),     # JSON: {frame: {flip, dx, dy, erase}} manual touch-ups
+    ("generations", "engine", "TEXT NOT NULL DEFAULT 'codex'"),   # codex / nanobanana (which image backend drew it)
 ]
 
 

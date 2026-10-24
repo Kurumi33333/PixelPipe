@@ -42,7 +42,10 @@ def _call(fn, *args):
 def status():
     # generation: which image source the draw button uses ("codex" = real, spends quota)
     gen = "fake" if fakegen.enabled() else "disabled" if os.environ.get("PIXELPIPE_DISABLE_GENERATION") else "codex"
-    return {"queue": queue_size(), "quota": generation.quota_snapshot(), "reject_tags": REJECT_TAGS, "generation": gen}
+    from . import nanobanana
+
+    return {"queue": queue_size(), "quota": generation.quota_snapshot(), "reject_tags": REJECT_TAGS, "generation": gen,
+            "nanobanana": nanobanana.usage()}
 
 
 class NewProject(BaseModel):
@@ -318,13 +321,14 @@ def spec(pid: str, sid: int):
 
 class Draw(BaseModel):
     n: int = 4
+    engine: str = "codex"   # codex / nanobanana
 
 
 @app.post("/api/projects/{pid}/specs/{sid}/draw")
 def draw(pid: str, sid: int, body: Draw):
     if not 1 <= body.n <= 16:
         raise HTTPException(400, "n must be between 1 and 16")
-    return {"generations": _call(wb(pid).draw, sid, body.n)}
+    return {"generations": _call(wb(pid).draw, sid, body.n, body.engine)}
 
 
 class ImportRaw(BaseModel):

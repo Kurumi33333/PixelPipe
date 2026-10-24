@@ -51,3 +51,6 @@ projects/*/concept/kit_textures/runs/
 game/kit_preview.png
 game/house_preview.png
 game/EchoDemo/kit_bounds.txt
+
+# Tool-level local logs (Nano Banana usage)
+/local/

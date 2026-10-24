@@ -114,7 +114,7 @@ def test_draw_uses_queue(client, monkeypatch):
     """Generation is stubbed (no Codex call, no quota)."""
     from pixelpipe import generation
 
-    def fake_generate(prompt, images, run_dir, timeout, workdir):
+    def fake_generate(prompt, images, run_dir, timeout, workdir, engine="codex"):
         run_dir.mkdir(parents=True, exist_ok=True)
         shutil.copy(BENCH_RAW, run_dir / "raw_1.png")
         return {"status": "done", "images": [str(run_dir / "raw_1.png")], "elapsed_s": 0.0}

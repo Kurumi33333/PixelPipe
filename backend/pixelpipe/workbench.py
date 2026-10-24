@@ -574,9 +574,11 @@ class Workbench:
         return rows
 
     # --- gacha -------------------------------------------------------------------------
-    def draw(self, spec_id: int, n: int) -> list[int]:
+    def draw(self, spec_id: int, n: int, engine: str = "codex") -> list[int]:
         self.spec(spec_id)
-        ids = [self.db.insert("generations", spec_id=spec_id, status="queued") for _ in range(n)]
+        if engine not in generation.ENGINES:
+            raise ValueError(f"unknown engine {engine}")
+        ids = [self.db.insert("generations", spec_id=spec_id, status="queued", engine=engine) for _ in range(n)]
         for gid in ids:
             _jobs.put((self.p.id, "gen", gid))
         _ensure_worker()
@@ -593,7 +595,8 @@ class Workbench:
                 meta = fakegen.generate(spec["prompt"], [], run_dir, self.p.gen["timeout_s"], REPO_ROOT,
                                         native_height=sum(band) // 2 if band else 66)
             else:
-                meta = generation.generate(spec["prompt"], self._refs(spec), run_dir, self.p.gen["timeout_s"], REPO_ROOT)
+                meta = generation.generate(spec["prompt"], self._refs(spec), run_dir, self.p.gen["timeout_s"], REPO_ROOT,
+                                           engine=g["engine"] or "codex")
         except Exception as e:
             self.db.update("generations", gen_id, status="failed", error=str(e))
             return
@@ -678,7 +681,8 @@ class Workbench:
         return c
 
     def list_candidates(self, spec_id: int) -> list[dict]:
-        return self.db.all("SELECT * FROM candidates WHERE spec_id = ? ORDER BY id", spec_id)
+        return self.db.all("SELECT c.*, g.engine AS engine FROM candidates c JOIN generations g ON g.id = c.generation_id "
+                           "WHERE c.spec_id = ? ORDER BY c.id", spec_id)
 
     def set_order(self, cid: int, order: list[int]) -> dict:
         return self.set_animation(cid, order)
