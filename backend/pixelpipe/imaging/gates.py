@@ -11,6 +11,7 @@ import numpy as np
 from PIL import Image, ImageFilter
 
 from .convert import Conversion
+from .gait import g8_gait
 
 
 def _v(ok: bool, warn: bool = False) -> str:
@@ -272,6 +273,7 @@ def run_all(sheet: Image.Image, conv: Conversion, project, cls: dict, layout, ex
         "G5b_cycle": g5b_cycle(order),
         "G6_size": g6_size(conv, cls),
         "G7_identity": g7_identity(conv, identity, cfg),
+        "G8_gait": g8_gait(conv.frames, order["order"], front_view, cfg, profile == LOCOMOTION) if profile != ONESHOT and cfg.get("gait", True) else ("skip", {}),
     }
     for k in list(gates):
         if k in skip or (k == "G5b_cycle" and (not front_view or profile != LOCOMOTION)):

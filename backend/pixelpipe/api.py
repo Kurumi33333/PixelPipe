@@ -382,8 +382,8 @@ def reprocess(pid: str, cid: int):
 
 
 @app.post("/api/projects/{pid}/candidates/{cid}/approve")
-def approve(pid: str, cid: int):
-    return _call(wb(pid).approve, cid)
+def approve(pid: str, cid: int, force: bool = False):
+    return _call(wb(pid).approve, cid, "user", force)
 
 
 class Unapprove(BaseModel):

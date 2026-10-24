@@ -27,6 +27,7 @@ def _make_project(pid: str) -> Path:
     shutil.copy(FIXTURES / "adventurer.json", root / "characters" / "adventurer.json")
     cfg = json.loads((root / "project.json").read_text(encoding="utf-8"))
     cfg["id"] = pid
+    cfg.setdefault("gates", {})["gait"] = False   # the fake generator draws stick figures: not a gait calibration set
     (root / "project.json").write_text(json.dumps(cfg), encoding="utf-8")
     return root
 

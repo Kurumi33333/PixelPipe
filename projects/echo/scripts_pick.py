@@ -53,12 +53,16 @@ if __name__ == "__main__":
                 # size is normalised in Unity (EchoKeepHeight), so the other gates' hard fails rank first, then likeness to the anchor
                 other = max((RANK.get(g["verdict"], 0) for k, g in c["report"]["gates"].items() if k not in ("G6_size", "G7_identity")), default=0)
                 same = RANK.get(c["report"]["gates"].get("G7_identity", {}).get("verdict"), 0)   # closest to the anchor first
-                scored.append((other == 2, same, abs(h - target) // 8, other, step, c["id"], h, c["report"]["overall"], c["status"]))
+                g8 = RANK.get(c["report"]["gates"].get("G8_gait", {}).get("verdict"), 0)   # a broken gait (approve() refuses it) ranks last
+                scored.append((g8 == 2, other == 2, same, abs(h - target) // 8, other, step, c["id"], h, c["report"]["overall"], c["status"]))
             scored.sort()
             best = scored[0]
-            print("PICK", cid, s["clip"], s["direction"], "cand", best[5], "h", best[6], best[7], "| all:", [(x[5], x[6], x[7]) for x in scored], flush=True)
-            if not dry and best[8] != "approved":
-                wb.approve(best[5], approved_by="claude")
+            print("PICK", cid, s["clip"], s["direction"], "cand", best[6], "h", best[7], best[8], "| all:", [(x[6], x[7], x[8]) for x in scored], flush=True)
+            if not dry and best[9] != "approved":
+                try:
+                    wb.approve(best[6], approved_by="claude")
+                except ValueError as e:
+                    print("REDRAW NEEDED", cid, s["clip"], s["direction"], e)
     if not dry:
         r = wb.export_unity(Path("../game/EchoDemo/Assets/Echo/Characters"))
         print("exported", len(r["written"]), "skipped", len(r["skipped"]))
