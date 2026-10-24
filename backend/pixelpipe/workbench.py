@@ -19,7 +19,7 @@ from . import fakegen, generation
 from .config import REPO_ROOT, Project, load_project
 from .imaging.convert import convert_sheet, preview_gif, sheet_image
 from .imaging.edit import apply_edit, clean_edits
-from .imaging.gates import gate_profile, run_all, run_static
+from .imaging.gates import gate_profile, identity_from_frames, run_all, run_static
 from . import agent
 from .prompts import compile_prompt, compile_sheet_prompt, rework_hints
 from .store import Store, now
@@ -33,6 +33,7 @@ _jobs: "queue.Queue[tuple[str, str, int]]" = queue.Queue()  # (project, "gen" | 
 _workers: list[threading.Thread] = []
 _benches: dict[str, "Workbench"] = {}
 _lock = threading.Lock()
+_identity_cache: dict[str, tuple] = {}  # character -> ((anchor id, conv dir), identity from its frames)
 
 
 def get_workbench(project_id: str) -> "Workbench":
@@ -373,7 +374,47 @@ class Workbench:
         if cand["status"] != "approved":
             self.approve(candidate_id)
         self.db.update("characters", cid, anchor_candidate_id=candidate_id)
+        self._anchor_ref(cid, rebuild=True)
         return self.character_detail(cid)
+
+    # --- identity anchor: later draws attach it, conversion locks its palette, G7 compares against it ------------------
+    def _anchor(self, cid: str) -> dict | None:
+        aid = self.character(cid)["anchor_candidate_id"]
+        cand = aid and self.db.one("SELECT * FROM candidates WHERE id = ?", aid)
+        return cand if cand and cand.get("conv_dir") and Path(cand["conv_dir"], "frames").is_dir() else None
+
+    def _identity(self, cid: str) -> dict | None:
+        a = self._anchor(cid)
+        if not a:
+            return None
+        key = (a["id"], a["conv_dir"])
+        if _identity_cache.get(cid, (None,))[0] != key:
+            _identity_cache[cid] = (key, identity_from_frames(self._frames(a)))
+        return _identity_cache[cid][1]
+
+    def _anchor_ref(self, cid: str, rebuild: bool = False) -> Path | None:
+        """The anchor clip as a reference image: its frames side by side on the chroma background, scaled up 4x so the
+        model sees the pixel clusters (the design sheet shows the character, this shows how it is drawn in pixels)."""
+        a = self._anchor(cid)
+        if not a:
+            return None
+        out = self.p.approved_dir / cid / "anchor_ref.png"
+        if rebuild or not out.is_file():
+            frames = self._frames(a)
+            h, w = frames[0].shape[:2]
+            img = Image.new("RGBA", (w * len(frames) + 8 * (len(frames) + 1), h + 16), (*self.p.chroma_rgb(), 255))
+            for i, f in enumerate(frames):
+                img.alpha_composite(Image.fromarray(f, "RGBA"), (8 + i * (w + 8), 8))
+            out.parent.mkdir(parents=True, exist_ok=True)
+            img.convert("RGB").resize((img.width * 4, img.height * 4), Image.NEAREST).save(out)
+        return out
+
+    def _refs(self, spec: dict) -> list[Path]:
+        refs = [r for r in (self._sheet_ref(spec["character_id"]),) if r]
+        a = self._anchor(spec["character_id"])
+        if refs and a and a["spec_id"] != spec["id"]:   # the prompt calls it the second image
+            refs.append(self._anchor_ref(spec["character_id"]))
+        return refs
 
     # --- character design sheets (§23) -----------------------------------------------------------
     def draw_sheets(self, cid: str, n: int) -> list[int]:
@@ -493,6 +534,7 @@ class Workbench:
         cls = self.p.cls(self.character(s["character_id"])["asset_class"])
         s["prompt"] = compile_prompt(self.p, self.character(s["character_id"]), s["clip_def"], s["direction"], s["rework_hints"],
                                      reference=self._sheet_ref(s["character_id"]) is not None,
+                                     anchor=bool((a := self._anchor(s["character_id"])) and a["spec_id"] != sid),
                                      static=bool(cls.get("static")), block_px=cls.get("block_hint_px", 6), view=cls.get("view"))
         return s
 
@@ -523,8 +565,7 @@ class Workbench:
                 meta = fakegen.generate(spec["prompt"], [], run_dir, self.p.gen["timeout_s"], REPO_ROOT,
                                         native_height=sum(band) // 2 if band else 66)
             else:
-                ref = self._sheet_ref(spec["character_id"])
-                meta = generation.generate(spec["prompt"], [ref] if ref else [], run_dir, self.p.gen["timeout_s"], REPO_ROOT)
+                meta = generation.generate(spec["prompt"], self._refs(spec), run_dir, self.p.gen["timeout_s"], REPO_ROOT)
         except Exception as e:
             self.db.update("generations", gen_id, status="failed", error=str(e))
             return
@@ -562,10 +603,15 @@ class Workbench:
         layout = self.p.sheet_layout(cdef["frames"])
         sheet = Image.open(cand["raw_path"])
         static = bool(cls.get("static"))
+        # the anchor clip is the character's identity: its colours become the locked palette and G7's yardstick
+        anchor = self._anchor(ch["id"])
+        identity = self._identity(ch["id"]) if anchor and anchor["id"] != cid and not static else None
+        lock = identity["palette"] if identity is not None and self.p.art.get("lock_palette", True) else None
         conv = convert_sheet(sheet, self.p.chroma_rgb(), cdef["frames"], cls.get("palette_colors") or self.p.art["palette_colors"],
-                             tuple(cls["cell"]) if cls.get("cell") else None, single=static)
+                             tuple(cls["cell"]) if cls.get("cell") else None, single=static, palette=lock)
         report = run_static(sheet, conv, self.p, cls) if static else run_all(
-            sheet, conv, self.p, cls, layout, cdef["frames"], front_view=spec["direction"] in ("s", "n"), profile=gate_profile(cdef))
+            sheet, conv, self.p, cls, layout, cdef["frames"], front_view=spec["direction"] in ("s", "n"), profile=gate_profile(cdef),
+            identity=identity)
         report["conversion"] = {"cell": conv.cell, "block_px": conv.block_px, "native_sizes": conv.native_sizes, "notes": conv.notes}
 
         out = Path(cand["raw_path"]).parent / f"cand_{cid:05d}"

@@ -42,6 +42,12 @@ function explain(key: string, g: GateResult): string {
       if (h != null && band) return h < band[0] ? `角色偏小（${h}px，应在 ${band[0]}–${band[1]}px）` : `角色偏大（${h}px，应在 ${band[0]}–${band[1]}px）`
       return '身高不在范围内'
     }
+    case 'G7_identity': {
+      const off = num(g, 'off') ?? 0, mix = num(g, 'mix') ?? 0, size = num(g, 'size') ?? 1
+      if (off > 0.05) return `${Math.round(off * 100)}% 的画面用了锚点里没有的颜色（发色或服装可能变了）`
+      if (Math.abs(size - 1) > 0.1) return `比锚点${size > 1 ? '大' : '小'} ${Math.round(Math.abs(size - 1) * 100)}%，像素粗细会不一致`
+      return `各颜色占比和锚点差异大（${mix}），部件可能多了、少了或换了颜色`
+    }
     default:
       return JSON.stringify(g)
   }

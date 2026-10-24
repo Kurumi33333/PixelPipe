@@ -192,6 +192,51 @@ def g6_size(conv: Conversion, cls: dict) -> tuple[str, dict]:
     return _v(ok), {"native_height": med, "band": band, "fits_class_cell": conv.fits_class_cell}
 
 
+def identity_from_frames(frames) -> dict:
+    """A character's identity from its approved anchor clip: the colours it uses (already palette-snapped) and how much
+    of the sprite each covers."""
+    px = np.concatenate([f[..., :3][f[..., 3] > 127] for f in frames]).astype(int)
+    cols, counts = np.unique(px, axis=0, return_counts=True)
+    heights = [np.ptp(np.nonzero((f[..., 3] > 127).any(1))[0]) + 1 for f in frames if (f[..., 3] > 127).any()]
+    return {"palette": cols, "hist": counts / counts.sum(), "height": float(np.median(heights))}
+
+
+def _nearest(px: np.ndarray, pal: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    d = np.zeros((len(px), len(pal)))
+    for k in range(0, len(px), 20000):   # chunked: (N, K) distances stay small
+        d[k:k + 20000] = (((px[k:k + 20000, None, :] - pal[None]) ** 2).sum(-1))
+    i = d.argmin(1)
+    return i, np.sqrt(d[np.arange(len(px)), i])
+
+
+def g7_identity(conv: Conversion, identity: dict | None, cfg: dict) -> tuple[str, dict]:
+    """Same character as the anchor clip? Checks on the drawn pixels before palette snapping:
+    off  = share of the sprite drawn in colours no anchor colour is close to (hue drift: hair or outfit recoloured);
+    mix  = L1 distance between colour-coverage histograms (parts that grew, vanished or swapped colours; views differ,
+           a back view shows more hair, so this band is wide);
+    size = native height / the anchor's (a character drawn bigger or smaller has a different pixel density).
+    Calibrated on the echo project: on-model clips off <= 0.04, recoloured hair 0.075-0.13, another character 0.3+."""
+    if identity is None or conv.native_pixels is None or not len(conv.native_pixels):
+        return "skip", {}
+    pal = np.asarray(identity["palette"], int)
+    from .convert import build_palette
+
+    px = conv.native_pixels.astype(int)
+    own = build_palette(px, len(conv.palette))                 # this sheet's own colours (conv.palette may be the locked one)
+    oi, _ = _nearest(px, own)
+    own_w = np.bincount(oi, minlength=len(own)) / len(oi)
+    near, dist = _nearest(own, pal)
+    off = float(own_w[dist > cfg.get("identity_color_dist", 24)].sum())
+    hist = np.bincount(near[oi], minlength=len(pal)) / len(oi)
+    mix = float(np.abs(hist - np.asarray(identity["hist"])).sum())
+    size = float(np.median([h for _, h in conv.native_sizes]) / identity["height"]) if identity.get("height") else 1.0
+    bands = {"off": cfg.get("identity_off", (0.05, 0.12)), "mix": cfg.get("identity_mix", (0.75, 1.05)),
+             "size": cfg.get("identity_size", (0.1, 0.22))}
+    vals = {"off": off, "mix": mix, "size": abs(size - 1)}
+    verdict = "fail" if any(vals[k] > bands[k][1] for k in vals) else ("warn" if any(vals[k] > bands[k][0] for k in vals) else "pass")
+    return verdict, {"off": round(off, 3), "mix": round(mix, 3), "size": round(size, 2)}
+
+
 def run_static(sheet: Image.Image, conv: Conversion, project, cls: dict) -> dict:
     """Gates for a single static prop (environment asset): clean background, square pixel grid, size band."""
     from .convert import chroma_mask
@@ -206,7 +251,7 @@ def run_static(sheet: Image.Image, conv: Conversion, project, cls: dict) -> dict
 
 
 def run_all(sheet: Image.Image, conv: Conversion, project, cls: dict, layout, expected: int,
-            front_view: bool = True, profile: str = LOCOMOTION) -> dict:
+            front_view: bool = True, profile: str = LOCOMOTION, identity: dict | None = None) -> dict:
     """All gates for one candidate. Returns {'gates': {...}, 'order': {...}}."""
     from .convert import chroma_mask
 
@@ -226,6 +271,7 @@ def run_all(sheet: Image.Image, conv: Conversion, project, cls: dict, layout, ex
         "G5_motion": g5_motion(order, cfg, profile),
         "G5b_cycle": g5b_cycle(order),
         "G6_size": g6_size(conv, cls),
+        "G7_identity": g7_identity(conv, identity, cfg),
     }
     for k in list(gates):
         if k in skip or (k == "G5b_cycle" and (not front_view or profile != LOCOMOTION)):
