@@ -144,6 +144,26 @@ namespace EchoDemo
             return null;
         }
 
+
+        // ------------------------------------------------------------------ inventory (derived from flags and counters)
+        public struct Item { public string name, desc, kind; public int count; public Color tint; }
+        public static List<Item> Inventory()
+        {
+            var l = new List<Item>
+            {
+                new Item { name = "旅人的短剑", kind = "装备", count = 1, tint = new Color(0.62f, 0.66f, 0.78f), desc = "旅途开始时就带在身边的短剑，剑鞘已经被磨得发亮。" },
+                new Item { name = "旅人的披风", kind = "装备", count = 1, tint = new Color(0.78f, 0.25f, 0.22f), desc = "红色的旧披风，在风里猎猎作响。" },
+                new Item { name = "干粮", kind = "消耗品", count = 3, tint = new Color(0.82f, 0.62f, 0.34f), desc = "硬邦邦的行军干粮，耐放，味道一般。" },
+                new Item { name = "水袋", kind = "消耗品", count = 1, tint = new Color(0.4f, 0.64f, 0.9f), desc = "装满了运河边的清水。" },
+            };
+            int herbs = Count("herb");
+            if (herbs > 0 && !Has("quest1_done"))
+                l.Add(new Item { name = "回响草", kind = "任务", count = herbs, tint = new Color(0.45f, 1f, 0.92f), desc = "遗迹周围长出的发光草药。凑近时，叶片里有极轻的回声。" });
+            if (Has("quest1_done"))
+                l.Add(new Item { name = "回响护符", kind = "任务", count = 1, tint = new Color(0.95f, 0.78f, 0.35f), desc = "见习法师送的护符，里面封着一小段回响草的残响。" });
+            return l;
+        }
+
         // ------------------------------------------------------------------ areas
         public struct Zone { public string name; public float x0, x1, z0, z1; public string flag; }
         public static readonly Zone[] Zones =

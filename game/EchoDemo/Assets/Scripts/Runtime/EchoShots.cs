@@ -87,6 +87,13 @@ namespace EchoDemo
                 yield return new WaitForSeconds(1.0f); yield return new WaitForEndOfFrame();
                 ScreenCapture.CaptureScreenshot(Path.Combine(dir, $"npc_{who}.png")); cam.zoom = 1f;
             }
+            // pause menu: bag, map, quests
+            foreach (var (tabIx, tn) in new[] { (0, "bag"), (1, "map"), (2, "quests") })
+            {
+                EchoHud.OpenMenu(tabIx); yield return new WaitForSeconds(0.5f); yield return new WaitForEndOfFrame();
+                ScreenCapture.CaptureScreenshot(Path.Combine(dir, $"menu_{tn}.png"));
+            }
+            EchoHud.CloseMenu();
             // vista: a lower camera pitch from the west terrace, so the far layers (ridges, clouds) are in frame
             if (EchoTerrain.Active)
             {

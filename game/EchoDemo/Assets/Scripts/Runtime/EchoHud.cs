@@ -7,7 +7,7 @@ namespace EchoDemo
     /// with area name and clock top right, an "E" prompt over whatever can be talked to, parchment dialogue box with typewriter text,
     /// area banner, item toasts and the key hints. Drawn with IMGUI on a 1080-high virtual canvas (no UI package needed); text uses the
     /// system CJK font.</summary>
-    public class EchoHud : MonoBehaviour
+    public partial class EchoHud : MonoBehaviour
     {
         public Transform player; public Camera main; public EchoTimeOfDay timeOfDay;
         public static bool Visible = true;
@@ -76,6 +76,7 @@ namespace EchoDemo
             lastStep = key;
             toasts.RemoveAll(t => Time.time - t.t > 3.6f);
             if (Input.GetKeyDown(KeyCode.J)) questFull = !questFull;
+            if (MenuUpdate()) return;
 
             if (talking)
             {
@@ -144,6 +145,7 @@ namespace EchoDemo
             if (st == null) st = new GUIStyle(GUI.skin.label);
             float s = S; GUI.matrix = Matrix4x4.Scale(new Vector3(s, s, 1));
             float W = Screen.width / s, H = 1080f;
+            if (menuOpen) { DrawMenu(W, H); GUI.matrix = Matrix4x4.identity; return; }
             DrawQuest(); DrawMini(W); DrawBanner(W); DrawToasts(H); if (!talking) { DrawCard(H); DrawHints(W, H); }
             if (talking) DrawDialogue(W, H); else if (near) DrawPrompt(s);
             GUI.matrix = Matrix4x4.identity;
@@ -259,9 +261,9 @@ namespace EchoDemo
 
         void DrawHints(float W, float H)
         {
-            string[] k = { "E", "Shift", "滚轮", "T", "J" }, v = { near ? near.verb : "交谈 / 调查", "奔跑", "镜头远近", "昼夜", "任务详情" };
-            float y = H - 36 - 40 * 5 + 6;
-            for (int i = 0; i < 5; i++)
+            string[] k = { "E", "Shift", "滚轮", "T", "J", "Tab" }, v = { near ? near.verb : "交谈 / 调查", "奔跑", "镜头远近", "昼夜", "任务详情", "背包 / 地图" };
+            float y = H - 36 - 40 * 6 + 6;
+            for (int i = 0; i < 6; i++)
             {
                 float yy = y + i * 40, kw = k[i].Length == 1 ? 32 : 24 + k[i].Length * 18, kx = W - 36 - kw;
                 Text(new Rect(kx - 12 - 200, yy, 200, 32), v[i], 22, new Color(1, 1, 1, 0.8f), TextAnchor.MiddleRight);
