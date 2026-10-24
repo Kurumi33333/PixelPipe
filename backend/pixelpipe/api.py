@@ -540,3 +540,19 @@ class Export(BaseModel):
 @app.post("/api/projects/{pid}/export/unity")
 def export_unity(pid: str, body: Export):
     return _call(wb(pid).export_unity, Path(body.assets_dir))
+
+
+# --- clear the library (§49) ---------------------------------------------------------------
+class ClearLibrary(BaseModel):
+    roster: bool = False
+
+
+@app.get("/api/projects/{pid}/library")
+def library_counts(pid: str):
+    return wb(pid).library_counts()
+
+
+@app.post("/api/projects/{pid}/library/clear")
+def clear_library(pid: str, body: ClearLibrary):
+    """Zip everything, then delete characters, drawings and approved assets (and the roster when asked)."""
+    return _call(wb(pid).clear_library, body.roster)

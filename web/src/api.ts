@@ -278,6 +278,9 @@ export const api = {
   unapprove: (pid: string, cid: number, restore?: number) => req<Candidate>('POST', `${P(pid)}/candidates/${cid}/unapprove`, { restore: restore ?? null }),
   unreject: (pid: string, cid: number) => req<Candidate>('POST', `${P(pid)}/candidates/${cid}/unreject`),
   exportUnity: (pid: string, assets_dir: string) => req<{ written: string[]; skipped: string[] }>('POST', `${P(pid)}/export/unity`, { assets_dir }),
+  libraryCounts: (pid: string) => req<Record<string, number>>('GET', `${P(pid)}/library`),
+  clearLibrary: (pid: string, roster: boolean) =>
+    req<{ backup: string; files: number; removed: Record<string, number> }>('POST', `${P(pid)}/library/clear`, { roster }),
   file: (pid: string, cid: number, name: string, bust = '') => `${P(pid)}/candidates/${cid}/file/${name}${bust ? `?v=${bust}` : ''}`,
 }
 
