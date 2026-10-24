@@ -1,0 +1,148 @@
+"""Pose guide sheets: a grey 3D mannequin walking, drawn by a tiny orthographic renderer (no Blender needed).
+
+The earlier hand-drawn stick-figure guide (spikes/03-guided-gen/guides.py) was wrong: detached arms, a foot "lifted" in 2D instead of
+a leg swinging through, front view only. This builds the pose from a real kinematic chain (hip, knee, shoulder, elbow), turns it to
+the four game directions and projects it with the game's camera pitch, so every direction has consistent, correct poses.
+
+Units: the mannequin is 1.0 tall (feet at 0), a chibi build (head ~ a quarter of the height). Amplitudes follow handbook §6.6: small.
+"""
+from __future__ import annotations
+
+import math
+
+import numpy as np
+from PIL import Image, ImageDraw
+
+MAGENTA = (255, 0, 255)
+PITCH = math.radians(28)               # the game camera looks down this much (three-quarter top-down)
+YAW = {"s": 0.0, "e": 90.0, "n": 180.0, "w": -90.0}   # which way the mannequin faces; s = towards the camera
+FRAMES = ["contact_L", "down_L", "pass_R", "up_R", "contact_R", "down_R", "pass_L", "up_L"]
+
+# degrees; small on purpose (a pixel-art step is a few pixels)
+THIGH, KNEE, ARM, ELBOW = 17.0, 34.0, 16.0, 14.0
+
+
+def _rot_y(p, yaw):
+    c, s = math.cos(yaw), math.sin(yaw)
+    return (p[0] * c + p[2] * s, p[1], -p[0] * s + p[2] * c)
+
+
+def skeleton(frame: int, n: int = 8) -> dict:
+    """Joint positions (x right, y up, z forward) for walk frame `frame` of `n`; frame 0 = left foot forward contact."""
+    phi = math.radians(90 + 360 * frame / n)             # phi=90: left leg furthest forward; phi=0/180: passing
+    aL, aR = THIGH * math.sin(phi), -THIGH * math.sin(phi)   # thigh angle, + = forward
+    # a leg swings forward (cos>0 for the left leg) with the knee bent, and is straight while it carries the weight
+    kL, kR = KNEE * max(0.0, math.cos(phi)) ** 1.2, KNEE * max(0.0, -math.cos(phi)) ** 1.2
+    bL, bR = -ARM * math.sin(phi), ARM * math.sin(phi)       # arms swing against the legs
+    r = math.radians
+    hipy, hipx, thigh_l, shin_l, foot_l = 0.40, 0.065, 0.20, 0.20, 0.07
+    j = {}
+    for side, sx, a, k in (("L", 1, aL, kL), ("R", -1, aR, kR)):
+        hip = np.array([sx * hipx, hipy, 0.0])
+        knee = hip + thigh_l * np.array([0, -math.cos(r(a)), math.sin(r(a))])
+        ank = knee + shin_l * np.array([0, -math.cos(r(a - k)), math.sin(r(a - k))])
+        toe = ank + foot_l * np.array([0, -0.15, 1.0])
+        j[f"hip{side}"], j[f"knee{side}"], j[f"ankle{side}"], j[f"toe{side}"] = hip, knee, ank, toe
+    lowest = min(j["toeL"][1], j["toeR"][1], j["ankleL"][1] - 0.02, j["ankleR"][1] - 0.02)
+    for key in j:
+        j[key] = j[key] - np.array([0, lowest, 0])           # whatever foot is lower stands on the ground: the body bobs by itself
+    base = j["hipL"][1]
+    sh_y = base + 0.30
+    for side, sx, b in (("L", 1, bL), ("R", -1, bR)):
+        sh = np.array([sx * 0.15, sh_y, 0.0])
+        up_l, fo_l = 0.15, 0.14
+        elb = sh + up_l * np.array([0, -math.cos(r(b)), math.sin(r(b))])
+        hand = elb + fo_l * np.array([0, -math.cos(r(b + ELBOW + abs(b) * 0.5)), math.sin(r(b + ELBOW + abs(b) * 0.5))])
+        j[f"sh{side}"], j[f"elbow{side}"], j[f"hand{side}"] = sh, elb, hand
+    j["pelvis"] = np.array([0, base, 0.0])
+    j["chest"] = np.array([0, sh_y - 0.02, 0.0])
+    j["neck"] = np.array([0, sh_y + 0.04, 0.0])
+    j["head"] = np.array([0, sh_y + 0.04 + 0.115, 0.0])
+    j["nose"] = j["head"] + np.array([0, -0.01, 0.12])
+    return j
+
+
+# (a, b, radius, shade): the shade separates left/right limbs a little so a crossing leg stays readable
+LIMBS = [("hipL", "kneeL", 0.045, 150), ("kneeL", "ankleL", 0.04, 150), ("ankleL", "toeL", 0.035, 150),
+         ("hipR", "kneeR", 0.045, 110), ("kneeR", "ankleR", 0.04, 110), ("ankleR", "toeR", 0.035, 110),
+         ("shL", "elbowL", 0.035, 160), ("elbowL", "handL", 0.032, 160), ("shR", "elbowR", 0.035, 100), ("elbowR", "handR", 0.032, 100),
+         ("pelvis", "chest", 0.085, 135)]
+
+
+def project(p, yaw_deg: float):
+    x, y, z = _rot_y(p, math.radians(yaw_deg))
+    return x, y * math.cos(PITCH) - z * math.sin(PITCH), z * math.cos(PITCH) + y * math.sin(PITCH)   # screen x, screen up, depth (+ = nearer)
+
+
+def draw_cell(frame: int, direction: str, size=(384, 512), height_frac: float = 0.80, n: int = 8) -> Image.Image:
+    w, h = size
+    img = Image.new("RGB", size, MAGENTA)
+    d = ImageDraw.Draw(img)
+    j = skeleton(frame, n)
+    scale = h * height_frac
+    ox, oy = w / 2, h * 0.90                                   # feet baseline
+    yaw = YAW[direction]
+    pr = {k: project(v, yaw) for k, v in j.items()}
+
+    def pt(k):
+        x, up, _ = pr[k]
+        return ox + x * scale, oy - up * scale
+
+    prims = []
+    for a, b, rad, shade in LIMBS:
+        prims.append(((pr[a][2] + pr[b][2]) / 2, "limb", a, b, rad, shade))
+    prims.append((pr["head"][2], "head", "head", None, 0.125, 175))
+    for depth, kind, a, b, rad, shade in sorted(prims, key=lambda t: t[0]):
+        col = (shade, shade, shade)
+        edge = (60, 60, 60)
+        if kind == "limb":
+            (x0, y0), (x1, y1) = pt(a), pt(b)
+            rr = rad * scale
+            d.line([x0, y0, x1, y1], fill=edge, width=int(rr * 2 + 4))
+            d.ellipse([x0 - rr - 2, y0 - rr - 2, x0 + rr + 2, y0 + rr + 2], fill=edge)
+            d.ellipse([x1 - rr - 2, y1 - rr - 2, x1 + rr + 2, y1 + rr + 2], fill=edge)
+            d.line([x0, y0, x1, y1], fill=col, width=int(rr * 2))
+            d.ellipse([x0 - rr, y0 - rr, x0 + rr, y0 + rr], fill=col)
+            d.ellipse([x1 - rr, y1 - rr, x1 + rr, y1 + rr], fill=col)
+        else:
+            cx, cy = pt("head"); rr = rad * scale
+            d.ellipse([cx - rr - 2, cy - rr - 2, cx + rr + 2, cy + rr + 2], fill=edge)
+            d.ellipse([cx - rr, cy - rr, cx + rr, cy + rr], fill=col)
+            nx, ny = pt("nose"); nd = pr["nose"][2] - pr["head"][2]
+            if nd > -0.02:                                     # the nose bump marks which way the head faces (hidden when facing away)
+                d.ellipse([nx - 7, ny - 7, nx + 7, ny + 7], fill=(215, 215, 215), outline=edge)
+    return img
+
+
+def sheet(direction: str, canvas=(1536, 1024), cols=4, rows=2, n: int = 8) -> Image.Image:
+    cw, ch = canvas[0] // cols, canvas[1] // rows
+    out = Image.new("RGB", canvas, MAGENTA)
+    for i in range(n):
+        out.paste(draw_cell(i, direction, (cw, ch), n=n), ((i % cols) * cw, (i // cols) * ch))
+    return out
+
+
+def guide_path(root, name: str, direction: str, canvas=(1536, 1024), cols=4, rows=2, frames: int = 8):
+    """The guide sheet for a clip + direction, written under <project>/guides/ the first time it is asked for."""
+    from pathlib import Path
+
+    f = Path(root) / "guides" / f"{name}_{direction}_{cols}x{rows}.png"
+    if not f.exists():
+        f.parent.mkdir(parents=True, exist_ok=True)
+        sheet(direction, canvas, cols, rows, frames).save(f)
+    return f
+
+
+def expected_signals(direction: str, n: int = 8) -> dict:
+    """What a correct drawing must show per frame (used to check a drawn frame against the guide): head height and the screen-space
+    spread / left-right height difference of the two feet, relative to the mannequin's own height."""
+    yaw = YAW[direction]
+    sig = {"head_up": [], "foot_dx": [], "foot_dy": [], "stride": []}
+    for i in range(n):
+        j = skeleton(i, n)
+        pr = {k: project(v, yaw) for k, v in j.items()}
+        sig["head_up"].append(round(pr["head"][1], 4))
+        sig["foot_dx"].append(round(pr["ankleL"][0] - pr["ankleR"][0], 4))
+        sig["foot_dy"].append(round(pr["ankleL"][1] - pr["ankleR"][1], 4))
+        sig["stride"].append(round(abs(pr["ankleL"][0] - pr["ankleR"][0]) + abs(pr["ankleL"][1] - pr["ankleR"][1]), 4))
+    return sig

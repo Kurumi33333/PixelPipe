@@ -89,6 +89,48 @@ def gait_metrics(frames, order: list[int], front_view: bool) -> dict:
             "leg_peaks": int(peaks)}
 
 
+def leg_series(frames, front_view: bool) -> np.ndarray:
+    """Per frame, in the order given: front/back views -> signed left-right height difference of the feet; side views -> stride width.
+    Both relative to the sprite's height."""
+    ms = _masks(frames)
+    out = []
+    for m in ms:
+        top, bot, _, _ = _bbox(m)
+        h = bot - top + 1
+        band = m[int(top + h * 0.62): bot + 1]
+        ys, xs = np.nonzero(band)
+        if front_view:
+            cx = np.median(np.nonzero(m[top: top + max(1, int(h * 0.3))])[1])
+            l, r = ys[xs < cx], ys[xs >= cx]
+            out.append((r.mean() - l.mean()) / h if len(l) and len(r) else 0.0)
+        else:
+            out.append((xs.max() - xs.min() + 1) / h if len(xs) else 0.0)
+    return np.array(out)
+
+
+def g9_pose(frames, direction: str, expected: dict) -> tuple[str, dict]:
+    """Does frame i show the pose the guide has for frame i? Correlates the drawn leg signal with the guide's, in generation order
+    (|r| for front/back views: a mirrored cycle looks the same there). Also reports the best cyclic shift, so 'right poses, wrong order'
+    is told apart from 'wrong poses'."""
+    front = direction in ("s", "n")
+    got = leg_series(frames, front)
+    exp = np.array(expected["foot_dy"] if front else [abs(x) for x in expected["foot_dx"]], float)
+    n = len(exp)
+
+    def corr(a, b):
+        a, b = a - a.mean(), b - b.mean()
+        d = np.sqrt((a * a).sum() * (b * b).sum())
+        return float((a * b).sum() / d) if d > 1e-9 else 0.0
+    r0 = corr(got, exp)
+    r0 = abs(r0) if front else r0
+    shifts = [(abs(corr(np.roll(got, k), exp)) if front else corr(np.roll(got, k), exp)) for k in range(n)]
+    best = int(np.argmax(shifts))
+    # two steps per cycle: the leg signal must peak twice; a drawn series that moves less than 40% of the guide's is a shuffle in place
+    amp_ratio = float(np.ptp(got) / max(np.ptp(exp), 1e-9))
+    verdict = "pass" if r0 >= 0.6 else ("warn" if r0 >= 0.3 else "fail")
+    return verdict, {"r": round(r0, 3), "best_shift": best, "best_r": round(float(shifts[best]), 3), "amp_ratio": round(amp_ratio, 2)}
+
+
 # bands = (warn above, fail above); calibrated on the 40 approved echo walk clips plus synthetic defects (handbook §30)
 DEFAULT_BANDS = {"head_diff": (0.6, 1.0), "head_w": (0.08, 0.14), "glitch": (1.3, 2.0), "bob": (0.05, 0.08), "bob_jump": (0.035, 0.07),
                  "area_dev": (0.06, 0.10), "max_step": (0.25, 0.35), "leg_amp_min": (0.05, 0.02)}
