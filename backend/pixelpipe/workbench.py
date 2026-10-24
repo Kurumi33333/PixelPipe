@@ -702,11 +702,19 @@ class Workbench:
         self.db.update("candidates", cid, status="rejected", reject_reasons=reasons)
         return self.candidate(cid)
 
-    def approve(self, cid: int, approved_by: str = "user") -> dict:
+    # Gates whose failure means the animation is broken (not just off-size): approval is refused unless forced.
+    BLOCKING_GATES = ("G1_background", "G2_layout", "G8_gait")
+
+    def approve(self, cid: int, approved_by: str = "user", force: bool = False) -> dict:
         """Promote a candidate into projects/<id>/assets/approved/<character>/<clip>_<dir>/ (§8.3)."""
         cand = self.candidate(cid)
         if cand["status"] == "error":
             raise ValueError("cannot approve a candidate that failed conversion")
+        gates = (cand.get("report") or {}).get("gates", {})
+        broken = [k for k in self.BLOCKING_GATES if gates.get(k, {}).get("verdict") == "fail"]
+        if broken and not force:
+            raise ValueError(f"candidate {cid} fails {', '.join(broken)}: " + "; ".join(
+                f"{k}: {gates[k].get('fails')}" for k in broken if gates[k].get("fails")) + " (pass force=True to approve anyway)")
         spec = self.spec(cand["spec_id"])
         cdef = spec["clip_def"]
         # One approved asset per cell: a new pick puts the previous one back into review.
@@ -755,7 +763,7 @@ class Workbench:
         self.db.update("candidates", cid, status="pending")
         self.db.update("specs", spec["id"], status="open")
         if restore is not None:
-            self.approve(restore)
+            self.approve(restore, force=True)
         return self.candidate(cid)
 
     def unreject(self, cid: int) -> dict:

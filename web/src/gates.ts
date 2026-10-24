@@ -48,6 +48,15 @@ function explain(key: string, g: GateResult): string {
       if (Math.abs(size - 1) > 0.1) return `比锚点${size > 1 ? '大' : '小'} ${Math.round(Math.abs(size - 1) * 100)}%，像素粗细会不一致`
       return `各颜色占比和锚点差异大（${mix}），部件可能多了、少了或换了颜色`
     }
+    case 'G8_gait': {
+      const bad = [...((g.fails as string[]) ?? []), ...((g.warns as string[]) ?? [])]
+      const why: Record<string, string> = {
+        head_diff: '脸或头发每帧不一样（变形 / 闪烁）', head_w: '头的大小在帧间忽大忽小', glitch: '有一帧和前后帧都对不上（坏帧）',
+        bob: '头顶上下起伏过大', bob_jump: '某两帧之间头突然上下跳', area_dev: '某帧身体面积偏差大（缺了肢体或画大画小）',
+        max_step: '相邻两帧差太多（跳帧）', leg_amp: '腿几乎没动，像在滑行',
+      }
+      return bad.map(k => why[k] ?? k).join('；') || '步态不连贯'
+    }
     default:
       return JSON.stringify(g)
   }

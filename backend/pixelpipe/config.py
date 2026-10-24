@@ -25,6 +25,8 @@ DEFAULTS: dict = {
         "smooth_mean": 10.0, "smooth_max": 13.0, "hold_step": 3.0,
         # Cycle completeness (G5b).
         "cycle_amp_balance": 0.7, "cycle_dur_balance": 0.6,
+        # Gait continuity (G8); `gait_bands` overrides individual (warn, fail) bands. Off for the fake-art test projects.
+        "gait": True,
     },
     "classes": {},
     "animation_sets": {},
