@@ -156,7 +156,7 @@ function Dashboard({ p, all, hits, focus, onFocus }: {
           return (
             <button key={s} type="button" disabled={!n} onClick={() => { setSection(section === s ? null : s); setCat(null) }} data-testid={`stat-${s}`}
               aria-pressed={section === s}
-              className={cn('flex flex-col items-start gap-0.5 rounded-lg border bg-card px-2.5 py-2 text-left transition-colors hover:bg-accent disabled:opacity-45 disabled:hover:bg-card',
+              className={cn(stack('xs', 'start'), 'rounded-lg border bg-card px-2.5 py-2 text-left transition-colors hover:bg-accent disabled:opacity-45 disabled:hover:bg-card',
                 section === s && 'border-primary ring-1 ring-primary')}>
               <span className={cn(row('xs', { align: 'center' }), 'text-xs text-muted-foreground')}><S.icon className={cn('size-3.5', S.tone)} />{S.label}</span>
               <span className={cn('text-2xl font-semibold tabular-nums', n ? S.tone : 'text-muted-foreground')}>{n}</span>
@@ -203,7 +203,7 @@ function Dashboard({ p, all, hits, focus, onFocus }: {
           return (
             <li key={`${it.section}:${it.id}`} data-testid="proposal-item" data-section={it.section}>
               <button type="button" onClick={() => onFocus(on ? null : it)} aria-pressed={on}
-                className={cn('flex w-full items-start gap-2 rounded-md border border-transparent px-2 py-1.5 text-left text-sm transition-colors hover:bg-accent',
+                className={cn(row('sm', { align: 'start' }), 'w-full rounded-md border border-transparent px-2 py-1.5 text-left text-sm transition-colors hover:bg-accent',
                   on && 'border-primary/50 bg-accent')}>
                 <span className={cn('mt-0.5 grid size-5 shrink-0 place-items-center rounded', S.tone, 'bg-current/10')}><S.icon className="size-3.5" /></span>
                 <span className="flex min-w-0 flex-1 flex-col">
@@ -214,7 +214,7 @@ function Dashboard({ p, all, hits, focus, onFocus }: {
                   {it.note && <span className="line-clamp-2 text-xs text-muted-foreground">{it.note}</span>}
                 </span>
                 <span title={n ? `差异里有 ${n} 行改动提到它，点击定位` : '差异里没有提到它'}
-                  className={cn('mt-0.5 flex shrink-0 items-center gap-0.5 text-[11px] tabular-nums', n ? 'text-muted-foreground' : 'text-muted-foreground/50')}>
+                  className={cn(row('xs', { align: 'center' }), 'mt-0.5 shrink-0 text-[11px] tabular-nums', n ? 'text-muted-foreground' : 'text-muted-foreground/50')}>
                   <FileTextIcon className="size-3" />{n}
                 </span>
               </button>
@@ -257,7 +257,7 @@ function DocPane({ pid, prid, files, focus }: { pid: string; prid: number; files
         <div className="ml-auto flex rounded-md border bg-background p-0.5 text-xs" role="group" aria-label="显示方式">
           {([['diff', '差异', FileDiffIcon], ['preview', '预览', EyeIcon]] as const).map(([k, label, Icon]) => (
             <button key={k} type="button" onClick={() => setMode(k)} aria-pressed={mode === k} data-testid={`pane-${k}`}
-              className={cn('flex items-center gap-1 rounded px-2 py-0.5 transition-colors', mode === k ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground')}>
+              className={cn(row('xs', { align: 'center' }), 'rounded px-2 py-0.5 transition-colors', mode === k ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground')}>
               <Icon className="size-3.5" />{label}
             </button>
           ))}
@@ -267,7 +267,7 @@ function DocPane({ pid, prid, files, focus }: { pid: string; prid: number; files
         <nav className={cn(row('xs'), 'overflow-x-auto border-b px-3 py-1.5')} aria-label="被改的文档">
           {files.map((f, i) => (
             <button key={f.name} type="button" onClick={() => setActive(i)} aria-pressed={i === active}
-              className={cn('flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-xs hover:bg-accent', i === active && 'bg-background shadow-sm ring-1 ring-border')}>
+              className={cn(row('xs', { align: 'center' }), 'shrink-0 rounded-md px-2 py-1 text-xs hover:bg-accent', i === active && 'bg-background shadow-sm ring-1 ring-border')}>
               <FileTextIcon className="size-3.5 text-muted-foreground" />{f.name}
               <span className="tabular-nums text-pass">+{f.added}</span><span className="tabular-nums text-fail">−{f.removed}</span>
             </button>

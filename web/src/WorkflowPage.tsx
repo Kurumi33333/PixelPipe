@@ -9,7 +9,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import { columnsFor, layout, NODE_H, NODE_W, sides, useWorkflow, type WorkflowNode } from './workflow'
-import { Muted, Page, PageTitle, row } from '@/components/layout'
+import { Muted, Page, PageTitle, row, stack } from '@/components/layout'
 
 // What a card says about itself. `todo` with some progress is work under way, not "not started".
 type Look = 'todo' | 'progress' | 'active' | 'done' | 'blocked'
@@ -39,7 +39,7 @@ function StepNode({ data }: NodeProps<FlowNode>) {
   return (
     <button type="button" data-testid="workflow-node" data-node={node.id} data-state={node.state}
       style={{ width: NODE_W, height: NODE_H }}
-      className={cn('flex cursor-pointer flex-col gap-2 overflow-hidden rounded-xl bg-card p-3.5 text-left text-sm text-card-foreground ring-1 outline-none transition-shadow hover:shadow-lg focus-visible:ring-2 focus-visible:ring-ring', s.card)}>
+      className={cn(stack('sm'), 'cursor-pointer overflow-hidden rounded-xl bg-card p-3.5 text-left text-sm text-card-foreground ring-1 outline-none transition-shadow hover:shadow-lg focus-visible:ring-2 focus-visible:ring-ring', s.card)}>
       {HANDLES.map(([id, p]) => <Handle key={`t${id}`} id={id} type="target" position={p} isConnectable={false} className={hidden} />)}
       {HANDLES.map(([id, p]) => <Handle key={`s${id}`} id={id} type="source" position={p} isConnectable={false} className={hidden} />)}
       <div className={row('sm', { align: 'center' })}>

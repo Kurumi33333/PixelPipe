@@ -6,6 +6,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { cn } from '@/lib/utils'
 import type { Report, Verdict } from './api'
 import { gateIssues } from './gates'
+import { stack } from '@/components/layout'
 
 const VERDICT_CLS: Record<Verdict, string> = {
   pass: 'bg-pass/15 text-pass',
@@ -53,7 +54,7 @@ export function GateIssues({ report, className }: { report: Report | null | unde
   const issues = gateIssues(report)
   if (!issues.length) return null
   return (
-    <ul className={cn('flex flex-col gap-0.5 text-[11px]', className)} data-testid="gate-issues">
+    <ul className={cn(stack('xs'), 'text-[11px]', className)} data-testid="gate-issues">
       {issues.map(i => (
         <li key={i.key} className={i.verdict === 'fail' ? 'text-fail' : 'text-warn'}>
           <span className="font-medium">{i.label}</span>：{i.text}

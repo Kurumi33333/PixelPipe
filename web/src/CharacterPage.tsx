@@ -254,7 +254,7 @@ function SheetCard({ pid, ch }: { pid: string; ch: CharacterDetail }) {
         {!ready && <Muted>先确认角色设定。</Muted>}
         {shown.map(s => (
           <figure key={s.id} data-testid="sheet-item" data-pick={s.pick}
-            className={cn('flex flex-col gap-2 rounded-lg border p-1.5', s.pick === 'approved' && 'border-pass/60')}>
+            className={cn(stack('sm'), 'rounded-lg border p-1.5', s.pick === 'approved' && 'border-pass/60')}>
             {s.status === 'done'
               ? <a href={api.sheetImage(pid, s.id)} target="_blank" rel="noreferrer" title="点击看原图">
                   <img src={api.sheetImage(pid, s.id)} alt={`设定集 #${s.id}`} className="pixel w-full rounded-md bg-stage" />
@@ -373,7 +373,7 @@ function MatrixCell({ pid, cell, label }: { pid: string; cell: Cell; label: stri
     <motion.div layout>
       <Link to="/p/$pid/spec/$sid" params={{ pid, sid: String(cell.spec_id) }} aria-label={`${label}：${CELL_LABEL[cell.status]}`}
         data-testid="matrix-cell" data-status={cell.status}
-        className={cn('flex w-[104px] flex-col items-center gap-1 rounded-lg border p-1.5 transition-colors hover:bg-accent', cell.status === 'approved' && 'border-pass/60')}>
+        className={cn(stack('xs', 'center'), 'w-[104px] rounded-lg border p-1.5 transition-colors hover:bg-accent', cell.status === 'approved' && 'border-pass/60')}>
         <div className="relative grid h-[100px] w-full place-items-center overflow-hidden rounded-md bg-stage">
           {/* big creatures (128-256 px frames) shrink to fit instead of spilling out of the cell */}
           {sc?.play_order && frames.length
@@ -383,7 +383,7 @@ function MatrixCell({ pid, cell, label }: { pid: string; cell: Cell; label: stri
             <span className="absolute left-1 top-1 rounded bg-primary/90 px-1 text-[10px] leading-4 text-primary-foreground" title="锚点：其他片段以它为准保持同一人">锚点</span>
           )}
         </div>
-        <span className={cn('flex w-full items-center justify-center gap-1 rounded px-1 py-0.5 text-[11px]', STATUS_CLS[cell.status])}>
+        <span className={cn(row('xs', { align: 'center' }), 'w-full justify-center rounded px-1 py-0.5 text-[11px]', STATUS_CLS[cell.status])}>
           {CELL_LABEL[cell.status]}
           {cell.status === 'review' && ` ${cell.to_review}`}
           {cell.status === 'drawing' && cell.pending_draws ? ` ${cell.pending_draws}` : ''}
