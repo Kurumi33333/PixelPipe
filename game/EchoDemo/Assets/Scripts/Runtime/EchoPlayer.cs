@@ -8,7 +8,8 @@ namespace EchoDemo
     {
         public float walkSpeed = 3.2f, runSpeed = 5.6f;
         public static bool Locked;                 // a conversation or menu holds the player still
-        public bool autoWalk;                       // scripted demo path (used by the capture run)
+        public bool Moving, Running;               // read by EchoDust
+        public bool autoWalk, autoRun;                       // scripted demo path (used by the capture run)
         public Vector2 bounds = new Vector2(30, 20);
         Animator anim; string facing = "s", current = "";
         float t;
@@ -18,7 +19,7 @@ namespace EchoDemo
         void Update()
         {
             Vector2 d = Locked ? Vector2.zero : autoWalk ? AutoPath() : new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical"));
-            bool run = !Locked && Input.GetKey(KeyCode.LeftShift);
+            bool run = !Locked && (Input.GetKey(KeyCode.LeftShift) || autoRun);
             if (d.sqrMagnitude > 0.01f)
             {
                 d.Normalize();
@@ -27,6 +28,7 @@ namespace EchoDemo
                 p.x = Mathf.Clamp(p.x, -bounds.x, bounds.x); p.z = Mathf.Clamp(p.z, -14f, bounds.y);
                 if (EchoTerrain.CanStep(transform.position, p)) { p.y = EchoTerrain.Height(p.x, p.z); transform.position = p; }
             }
+            Moving = d.sqrMagnitude > 0.01f; Running = Moving && run;
             Play((d.sqrMagnitude > 0.01f ? (run ? "run_" : "walk_") : "idle_") + facing);
         }
 

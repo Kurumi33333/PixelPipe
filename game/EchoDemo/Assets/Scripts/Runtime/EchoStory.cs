@@ -105,6 +105,18 @@ namespace EchoDemo
                 E("inspect_altar", null, null, "魔王|这回响……很久没有听见了。", "魔王|旅人，你叫醒的东西，比你想的要古老。"),
                 E(null, null, null, "魔王|凡人的镇子，倒也安静。", "魔王|不必在意我。我只是路过。"),
             },
+            // creatures and small scenery (verb 观察 / 调查)
+            ["chicken"] = new[] { E(null, null, null, "一只母鸡咕咕叫着啄了啄地面，完全不把你放在眼里。") },
+            ["tai_rong_tuan"] = new[] { E(null, null, null, "一团圆滚滚的绒毛，蹭了蹭你的靴子，发出像回声一样的“噜——”。") },
+            ["ling_wei_tu"] = new[] { E(null, null, null, "灵尾兔竖起长耳朵听了听远处，尾巴尖闪了一下微光。") },
+            ["yan_ke_gui"] = new[] { E(null, null, null, "岩壳龟缩进壳里，背上的青苔里长着几朵小花。") },
+            ["qing_jiao_lu"] = new[] { E(null, null, null, "青角鹿抬头望向遗迹的方向，鼻息在空气里凝成白雾。") },
+            ["xing_hen_hu"] = new[] { E(null, null, null, "星痕狐的毛里藏着细碎的光点，像把夜空披在了身上。") },
+            ["zhi_yi_e"] = new[] { E(null, null, null, "纸翼蛾停在半空，翅膀上写着看不懂的字。") },
+            ["fu_hai_ling"] = new[] { E(null, null, null, "一团半透明的浮海灵，在你头顶缓缓漂过。") },
+            ["jing_ming_niao"] = new[] { E(null, null, null, "鸣鸟在枝头啼了一声，远处遗迹里竟传来同样的回声。") },
+            ["cart"] = new[] { E(null, null, null, "一辆旧板车，车辙里还沾着新鲜的泥。") },
+            ["crates"] = new[] { E(null, null, null, "码头边堆着的木箱，上面印着风啸镇的商会标记。") },
             // inspectable scenery
             ["fountain"] = new[] { E(null, null, null, "喷泉的水面映着天空，偶尔荡开一圈不是风吹出来的涟漪。") },
             ["well"] = new[] { E(null, null, null, "古井。往下看，深处有一点微弱的青光。") },

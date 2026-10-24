@@ -33,15 +33,19 @@ namespace EchoDemo
             var tod = FindFirstObjectByType<EchoTimeOfDay>();
             if (tod)
             {
-                tod.Set(true);
+                tod.Set(true, true);
                 foreach (var (name, spot) in new[] { ("dusk_plaza", new Vector3(0, 0, -4)), ("dusk_village", new Vector3(-9, 0, 5)) })
                 {
                     var pos = spot; pos.y = EchoTerrain.Height(pos.x, pos.z); player.transform.position = pos; cam.follow = 100;
                     yield return new WaitForSeconds(1.2f); yield return new WaitForEndOfFrame();
                     ScreenCapture.CaptureScreenshot(Path.Combine(dir, $"{name}.png"));
                 }
-                tod.Set(false);
+                tod.Set(false, true);
             }
+            // running: dust at the heels
+            { var rp = new Vector3(-3, 0, -3); rp.y = EchoTerrain.Height(rp.x, rp.z); player.transform.position = rp; cam.follow = 100; player.autoRun = true; player.autoWalk = true;
+              yield return new WaitForSeconds(1.4f); yield return new WaitForEndOfFrame();
+              ScreenCapture.CaptureScreenshot(Path.Combine(dir, "run_0.png")); player.autoRun = false; }
             // dialogue: stand next to the baker and talk; then the altar (inspect prompt) with quest progress
             var baker = EchoInteractable.Find("baker");
             if (baker)

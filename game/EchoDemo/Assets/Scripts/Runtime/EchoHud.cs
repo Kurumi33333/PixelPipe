@@ -66,8 +66,8 @@ namespace EchoDemo
         void Update()
         {
             if (!player) return;
-            clock += Time.deltaTime / 3f; if (clock >= 24 * 60) clock -= 24 * 60;
-            if (timeOfDay && timeOfDay.Dusk != lastDusk) { lastDusk = timeOfDay.Dusk; clock = lastDusk ? 18 * 60 + 40 : 9 * 60 + 20; }
+            if (timeOfDay && (timeOfDay.Blend > 0f && timeOfDay.Blend < 1f || timeOfDay.Dusk != lastDusk)) { lastDusk = timeOfDay.Dusk; clock = Mathf.Lerp(9 * 60 + 20, 18 * 60 + 40, timeOfDay.Blend); }
+            else clock += Time.deltaTime / 3f; if (clock >= 24 * 60) clock -= 24 * 60;
             if (mini) mini.transform.position = new Vector3(player.position.x, 70, player.position.z);
             var z = EchoStory.ZoneAt(player.position.x, player.position.z);
             if (z != null && z != zone) { zone = z; Banner(z); }
@@ -131,7 +131,7 @@ namespace EchoDemo
         }
         void Key(Vector2 p, string k, float h = 34)
         {
-            float w = Mathf.Max(h, 16 + k.Length * 14);
+            float w = k.Length == 1 ? h : 24 + k.Length * 18;
             var r = new Rect(p.x, p.y, w, h);
             Fill(new Rect(r.x, r.y + 3, r.width, r.height), new Color(0, 0, 0, 0.45f), 7); Fill(r, Cream, 7); Line(r, Brown, 2, 7);
             Text(r, k, 22, BrownText, TextAnchor.MiddleCenter, false, false, FontStyle.Bold);
@@ -263,7 +263,7 @@ namespace EchoDemo
             float y = H - 36 - 40 * 5 + 6;
             for (int i = 0; i < 5; i++)
             {
-                float yy = y + i * 40, kw = Mathf.Max(32, 16 + k[i].Length * 14), kx = W - 36 - kw;
+                float yy = y + i * 40, kw = k[i].Length == 1 ? 32 : 24 + k[i].Length * 18, kx = W - 36 - kw;
                 Text(new Rect(kx - 12 - 200, yy, 200, 32), v[i], 22, new Color(1, 1, 1, 0.8f), TextAnchor.MiddleRight);
                 Key(new Vector2(kx, yy), k[i], 32);
             }

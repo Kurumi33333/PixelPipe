@@ -329,8 +329,13 @@ namespace EchoDemo.Editor
                 var t = chars.Find(npc); if (!t) continue;
                 var it = t.gameObject.AddComponent<EchoInteractable>(); it.id = id; it.title = title; it.promptHeight = 3.1f;
             }
+            foreach (Transform c in chars)
+                if (c.GetComponent<EchoWander>() && !c.GetComponent<EchoInteractable>())
+                {
+                    var it = c.gameObject.AddComponent<EchoInteractable>(); it.id = c.name == "village_chicken" ? "chicken" : c.name; it.title = ""; it.verb = "观察"; it.radius = 1.8f; it.promptHeight = 2.2f;
+                }
             var spots = new GameObject("Inspect").transform;
-            foreach (var (id, title, x, z, r) in new[] { ("fountain", "喷泉", 0f, 1.5f, 3.4f), ("well", "古井", -10f, 4f, 2.6f), ("statue", "骑士雕像", 9.5f, 6.5f, 2.6f), ("altar", "回响祭坛", 20.5f, 3f, 3.2f) })
+            foreach (var (id, title, x, z, r) in new[] { ("fountain", "喷泉", 0f, 1.5f, 3.4f), ("well", "古井", -10f, 4f, 2.6f), ("statue", "骑士雕像", 9.5f, 6.5f, 2.6f), ("altar", "回响祭坛", 20.5f, 3f, 3.2f), ("cart", "板车", -27f, -12.6f, 2.4f), ("crates", "木箱", -20.5f, -12.3f, 2.4f) })
             {
                 var g = new GameObject("inspect_" + id); g.transform.SetParent(spots); g.transform.position = new Vector3(x, EchoTerrain.Height(x, z), z);
                 var it = g.AddComponent<EchoInteractable>(); it.id = id; it.title = title; it.verb = "调查"; it.radius = r; it.promptHeight = 2.2f;
@@ -348,6 +353,7 @@ namespace EchoDemo.Editor
             // layer 8 = what the minimap camera sees: terrain, houses, castle, landmarks; not the sky layers or village life
             var town = GameObject.Find("Town3D");
             if (town) SetLayer(town.transform, 8, "Backdrop3D", "Clouds", "Atmosphere", "VillageLife");
+            if (player) player.gameObject.AddComponent<EchoDust>().mat = AssetDatabase.LoadAssetAtPath<Material>($"{Root}/MoteMat.mat");
             var hud = new GameObject("Hud").AddComponent<EchoHud>();
             hud.player = player; hud.timeOfDay = Object.FindFirstObjectByType<EchoTimeOfDay>();
             var psr = player ? player.GetComponentInChildren<SpriteRenderer>() : null; if (psr) hud.portrait = psr.sprite;
