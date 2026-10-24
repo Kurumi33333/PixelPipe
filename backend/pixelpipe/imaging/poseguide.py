@@ -165,6 +165,33 @@ def guide_path(root, name: str, direction: str, canvas=(1536, 1024), cols=4, row
     return f
 
 
+def pose_text(n: int = 8) -> list[str]:
+    """One sentence per frame saying what the legs, arms and body do (from the same joints as the guide, so words and picture agree).
+    Sides are the character's own left / right."""
+    sk = [skeleton(i, n) for i in range(n)]
+    pel_y = [s["pelvis"][1] for s in sk]
+    lo, hi = min(pel_y), max(pel_y)
+    out = []
+    for s in sk:
+        zl, zr = s["ankleL"][2] - s["pelvis"][2], s["ankleR"][2] - s["pelvis"][2]
+        d = zl - zr
+        if abs(d) < 0.05:
+            legs = "both feet close together under the body (passing step)"
+        else:
+            fwd, back = ("left", "right") if d > 0 else ("right", "left")
+            legs = f"the {fwd} foot is {'far ' if abs(d) > 0.14 else ''}forward and the {back} foot is {'far ' if abs(d) > 0.14 else ''}behind"
+        ly, ry = s["ankleL"][1], s["ankleR"][1]
+        lift = ""
+        if abs(ly - ry) > 0.07:
+            lift = f", the {'left' if ly > ry else 'right'} heel is lifted off the ground"
+        hl, hr = s["handL"][2], s["handR"][2]
+        arms = "arms hang near the sides" if abs(hl - hr) < 0.05 else f"the {'left' if hl > hr else 'right'} arm swings forward and the {'right' if hl > hr else 'left'} arm back"
+        py = s["pelvis"][1]
+        body = "body at its highest" if py >= hi - 0.01 * (hi - lo + 1e-9) - 1e-9 and hi - lo > 1e-6 and py > lo + 0.8 * (hi - lo) else ("body at its lowest" if py < lo + 0.2 * (hi - lo) else "body mid height")
+        out.append(f"{legs}{lift}; {arms}; {body}")
+    return out
+
+
 def expected_signals(direction: str, n: int = 8) -> dict:
     """What a correct drawing must show per frame (used to check a drawn frame against the guide): head height and the screen-space
     spread / left-right height difference of the two feet, relative to the mannequin's own height."""

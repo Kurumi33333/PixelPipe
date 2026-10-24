@@ -134,12 +134,12 @@ def native_sprite(rgb: np.ndarray, fg: np.ndarray, px: float, py: float, core: f
     return out[crop], alpha[crop]
 
 
-def equalize_heights(natives: list[tuple[np.ndarray, np.ndarray]], dead_zone: float = 0.015):
+def equalize_heights(natives: list[tuple[np.ndarray, np.ndarray]], dead_zone: float = 0.015, target: float | None = None):
     """Every frame is drawn on its own, so the character's size drifts from cell to cell (a few % is common). Resample each native
     sprite whose height is off the median by more than `dead_zone` to the edge of that band (nearest neighbour: pixels stay hard).
     A small bob is real motion and stays untouched. Returns the sprites and the scale applied to each."""
     hs = np.array([a.shape[0] for _, a in natives], float)
-    med = float(np.median(hs))
+    med = float(target) if target else float(np.median(hs))
     out, scales = [], []
     for (col, a), h in zip(natives, hs):
         dev = h / med - 1
@@ -205,6 +205,30 @@ class Conversion:
     fits_class_cell: bool = True
     notes: list[str] = field(default_factory=list)
     native_pixels: np.ndarray | None = None   # (N, 3) sprite colours before palette snapping (identity gate)
+    raw_height: float | None = None           # median native height as drawn, before the size was evened out to the character's own
+
+
+def mirror_half(frames: list[np.ndarray]) -> list[np.ndarray]:
+    """Second half of a front / back walk = the first half flipped left-right (a step with the other foot is the mirror image of the
+    first), each flipped frame re-centred on the head column of its source. Guarantees a complete, symmetric step and no size drift
+    between the halves."""
+    n = len(frames)
+    half = n // 2
+    out = list(frames)
+    for i in range(half):
+        src = frames[i]
+        flip = src[:, ::-1].copy()
+        cx_src = _head_cx(src[..., 3] > 127)
+        cx_flip = _head_cx(flip[..., 3] > 127)
+        dx = int(round(cx_src - cx_flip))
+        if dx:
+            flip = np.roll(flip, dx, axis=1)
+            if dx > 0:
+                flip[:, :dx] = 0
+            else:
+                flip[:, dx:] = 0
+        out[i + half] = flip
+    return out
 
 
 def _head_cx(a: np.ndarray) -> float:
@@ -221,6 +245,7 @@ def convert_sheet(
     single: bool = False,
     palette: np.ndarray | None = None,
     equalize: bool = False,
+    target_height: float | None = None,
 ) -> Conversion:
     """`palette` locks the colours: every pixel snaps to the character's identity palette (taken from its anchor clip)
     instead of a palette built from this sheet, so hue drift between draws cannot reach the frames."""
@@ -244,8 +269,10 @@ def convert_sheet(
     py = fit_period([p[1] for p in profs], lo=joint * 0.97, hi=joint * 1.03, step=0.005)
     natives = [native_sprite(rgb[s], fg[s], px, py) for s in slices]
     notes: list[str] = []
+    raw_height = None
     if equalize and not single:
-        natives, scales = equalize_heights(natives)
+        raw_height = float(np.median([a.shape[0] for _, a in natives]))
+        natives, scales = equalize_heights(natives, target=target_height)
         if any(x != 1.0 for x in scales):
             notes.append("size drift evened out, per-frame scale " + ", ".join(f"{x:g}" for x in scales))
 
@@ -291,7 +318,7 @@ def convert_sheet(
     return Conversion(
         frames=frames, cell=(cw, ch), block_px=(px, py),
         native_sizes=[(a.shape[1], a.shape[0]) for _, a in snapped],
-        palette=palette, boxes=boxes, fits_class_cell=fits, notes=notes, native_pixels=native_pixels,
+        palette=palette, boxes=boxes, fits_class_cell=fits, notes=notes, native_pixels=native_pixels, raw_height=raw_height,
     )
 
 

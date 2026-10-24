@@ -19,6 +19,7 @@ from . import fakegen, generation
 from .config import REPO_ROOT, Project, load_project
 from .imaging.convert import convert_sheet, preview_gif, sheet_image
 from .imaging.edit import apply_edit, clean_edits
+from .imaging.convert import mirror_half
 from .imaging.gates import LOCOMOTION, gate_profile, identity_from_frames, run_all, run_static
 from . import agent
 from .prompts import compile_prompt, compile_sheet_prompt, rework_hints
@@ -563,7 +564,8 @@ class Workbench:
                                      reference=self._sheet_ref(s["character_id"]) is not None,
                                      anchor=bool((a := self._anchor(s["character_id"])) and a["spec_id"] != sid),
                                      static=bool(cls.get("static")), block_px=cls.get("block_hint_px", 6), view=cls.get("view"),
-                                     pose_guide=bool(s["clip_def"].get("pose_guide")))
+                                     pose_guide=bool(s["clip_def"].get("pose_guide")),
+                                     pose_steps=self._pose_steps(s["clip_def"]))
         return s
 
     def list_specs(self) -> list[dict]:
@@ -626,6 +628,14 @@ class Workbench:
 
     # --- conversion + gates ----------------------------------------------------------------
     @staticmethod
+    def _pose_steps(cdef: dict) -> list[str] | None:
+        if not cdef.get("pose_guide") or cdef["frames"] != 8:
+            return None
+        from .imaging.poseguide import pose_text
+
+        return pose_text(8)
+
+    @staticmethod
     def _pose_expected(cdef: dict, direction: str):
         if not cdef.get("pose_guide"):
             return None
@@ -648,7 +658,11 @@ class Workbench:
         lock = identity["palette"] if identity is not None and self.p.art.get("lock_palette", True) else None
         conv = convert_sheet(sheet, self.p.chroma_rgb(), cdef["frames"], cls.get("palette_colors") or self.p.art["palette_colors"],
                              tuple(cls["cell"]) if cls.get("cell") else None, single=static, palette=lock,
-                             equalize=gate_profile(cdef) == LOCOMOTION)
+                             equalize=gate_profile(cdef) == LOCOMOTION,
+                             target_height=self._own_height(ch["id"], cid) if gate_profile(cdef) == LOCOMOTION else None)
+        if cdef.get("mirror_half") and spec["direction"] in ("s", "n") and len(conv.frames) % 2 == 0:
+            conv.frames = mirror_half(conv.frames)
+            conv.notes.append("second half mirrored from the first")
         report = run_static(sheet, conv, self.p, cls) if static else run_all(
             sheet, conv, self.p, cls, layout, cdef["frames"], front_view=spec["direction"] in ("s", "n"), profile=gate_profile(cdef),
             identity=identity, pose=self._pose_expected(cdef, spec["direction"]), own_height=self._own_height(ch["id"], cid))
