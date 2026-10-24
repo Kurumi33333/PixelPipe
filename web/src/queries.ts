@@ -163,7 +163,15 @@ export function useProjectMutations(pid: string) {
     onSuccess: r => toast.add({ title: `已导出 ${r.written.length} 个片段`, description: r.skipped.length ? `跳过 ${r.skipped.length} 个非工作台格式的资产` : undefined, type: 'success' }),
     onError,
   })
-  return { syncCharacters, createSpec, exportUnity }
+  const clearLibrary = useMutation({
+    mutationFn: (roster: boolean) => api.clearLibrary(pid, roster),
+    onSuccess: r => {
+      qc.invalidateQueries({ queryKey: ['project', pid] })
+      toast.add({ title: `已清空资产库（${r.files} 个文件）`, description: `备份：${r.backup}`, type: 'success' })
+    },
+    onError,
+  })
+  return { syncCharacters, createSpec, exportUnity, clearLibrary }
 }
 
 export function useSpecMutations(pid: string, sid: number) {

@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import queue
 import shutil
+import sqlite3
 import threading
 import traceback
 from pathlib import Path
@@ -737,3 +738,53 @@ class Workbench(RosterMixin, FlowMixin, WorkflowMixin):
             (out / f"{clip}.pixelpipe.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
             written.append(str(out / f"{clip}.png"))
         return {"written": written, "skipped": skipped}
+
+    # --- clear the library (§49) -----------------------------------------------------------
+    LIBRARY_TABLES = ("assets", "candidates", "generations", "sheets", "specs", "characters")   # children first (foreign keys)
+
+    def library_counts(self) -> dict:
+        n = {t: self.db.one(f"SELECT COUNT(*) n FROM {t}")["n"] for t in (*self.LIBRARY_TABLES, "roster", "roster_proposals")}
+        n["busy"] = (self.db.one("SELECT COUNT(*) n FROM generations WHERE status IN ('queued','running')")["n"]
+                     + self.db.one("SELECT COUNT(*) n FROM sheets WHERE status IN ('queued','running')")["n"])
+        return n
+
+    def clear_library(self, roster: bool = False) -> dict:
+        """Delete every character with its specs, draws, candidates, design sheets and approved assets (files and rows), after
+        zipping all of it, database included, into backups/library/. The roster entries stay, back to "listed, not built",
+        unless `roster` is set: then the roster and its proposals go too. World documents, project config, concept art and
+        guides are never touched, nor anything already exported to Unity."""
+        import zipfile
+
+        before = self.library_counts()
+        if before.pop("busy"):
+            raise ValueError("还有生成任务在排队或进行中，等它们结束再清空")
+        dirs = [d for d in (self.p.approved_dir, self.p.characters_dir, self.p.runs_dir, self.p.root / "videos") if d.is_dir()]
+        bdir = self.p.root / "backups" / "library"
+        bdir.mkdir(parents=True, exist_ok=True)
+        backup = bdir / f"{now().replace(':', '')}{'_roster' if roster else ''}.zip"
+        db_copy = bdir / "pixelpipe.db.tmp"
+        dst = sqlite3.connect(db_copy)
+        self.db.conn().backup(dst)
+        dst.close()
+        files = 0
+        with zipfile.ZipFile(backup, "w", zipfile.ZIP_STORED) as z:   # mostly PNGs: compressing buys little
+            z.write(db_copy, "local/pixelpipe.db")
+            for d in dirs:
+                for f in d.rglob("*"):
+                    if f.is_file():
+                        z.write(f, f.relative_to(self.p.root).as_posix())
+                        files += 1
+        db_copy.unlink()
+        for d in dirs:
+            for child in d.iterdir():
+                shutil.rmtree(child) if child.is_dir() else child.unlink()
+        with self.db.conn() as c:
+            for t in self.LIBRARY_TABLES:
+                c.execute(f"DELETE FROM {t}")
+            if roster:
+                c.execute("DELETE FROM roster_proposals")
+                c.execute("DELETE FROM roster")
+            else:
+                c.execute("UPDATE roster SET character_id = NULL")
+        removed = {t: before[t] for t in (*self.LIBRARY_TABLES, *(("roster", "roster_proposals") if roster else ()))}
+        return {"backup": str(backup), "files": files, "removed": removed}

@@ -6,6 +6,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import { useShelves } from '@/components/nav-characters'
 import { api, CATEGORY_LABEL, type AssetCategory, type CharacterSummary } from './api'
+import { ClearLibraryCard } from './ClearLibraryCard'
 import { useCharacters, useProject } from './queries'
 
 /** Project landing page: every character as a card (thumbnail, progress, to review), then the art spec (export has its own page). */
@@ -36,6 +37,7 @@ export function Overview({ pid }: { pid: string }) {
 
       <CharacterGrid pid={pid} chars={chars} />
       <SpecCard pid={pid} />
+      <ClearLibraryCard pid={pid} />
     </div>
   )
 }
