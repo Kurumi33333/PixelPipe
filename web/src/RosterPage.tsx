@@ -150,7 +150,25 @@ export function RosterPage({ pid }: { pid: string }) {
               </Button>
             </>
           )}
-          {step === 3 && <Button variant="outline" onClick={() => setAdding(a => !a)}><PlusIcon data-icon="inline-start" />追加资产</Button>}
+          {step === 3 && (
+            <>
+              <Button variant="outline" onClick={() => setAdding(a => !a)}><PlusIcon data-icon="inline-start" />追加资产</Button>
+              {unbuilt.length > 0 && (
+                <>
+                  <label className={cn(row('sm', { align: 'center' }), 'px-1 py-1.5 text-sm')}>
+                    <Checkbox checked={confirm} onCheckedChange={v => setConfirm(!!v)} />直接确认设定
+                  </label>
+                  <Button variant="ghost" onClick={() => setPicked(new Set(unbuilt.map(e => e.id)))}>全选未建</Button>
+                  <Button onClick={async () => { await m.build.mutateAsync({ ids: sel, confirm }); setPicked(new Set()) }} disabled={!sel.length || m.build.isPending}>
+                    {m.build.isPending && <Spinner data-icon="inline-start" />}创建 {sel.length} 个资产
+                  </Button>
+                  <Button variant="outline" className="text-fail" onClick={async () => { await plan('remove', '', sel); setPicked(new Set()) }} disabled={!sel.length || planning}>
+                    <Trash2Icon data-icon="inline-start" />删除 {sel.length} 个（Agent 起草）
+                  </Button>
+                </>
+              )}
+            </>
+          )}
       </div>
     </div>
   )
@@ -226,22 +244,6 @@ export function RosterPage({ pid }: { pid: string }) {
         ))}
       </ul>
 
-      {unbuilt.length > 0 && (
-        <div className={cn(row('md', { align: 'center' }), 'sticky bottom-0 justify-between rounded-lg border bg-background p-2.5')}>
-          <label className={cn(row('sm', { align: 'center' }), 'text-sm')}>
-            <Checkbox checked={confirm} onCheckedChange={v => setConfirm(!!v)} />直接确认设定
-          </label>
-          <div className={row('sm')}>
-            <Button variant="ghost" onClick={() => setPicked(new Set(unbuilt.map(e => e.id)))}>全选未建</Button>
-            <Button variant="outline" className="text-fail" onClick={async () => { await plan('remove', '', sel); setPicked(new Set()) }} disabled={!sel.length || planning}>
-              <Trash2Icon data-icon="inline-start" />删除 {sel.length} 个（Agent 起草）
-            </Button>
-            <Button onClick={async () => { await m.build.mutateAsync({ ids: sel, confirm }); setPicked(new Set()) }} disabled={!sel.length || m.build.isPending}>
-              {m.build.isPending && <Spinner data-icon="inline-start" />}创建 {sel.length} 个资产
-            </Button>
-          </div>
-        </div>
-      )}
       </>
       )}
       </Split>
