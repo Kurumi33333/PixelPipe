@@ -38,8 +38,7 @@ class WorkflowMixin:
                        f"{len(proposals)} 个提案待你审核" if proposals else
                        "还没有资产，去「分析世界观」" if not roster else
                        f"{len(roster) - classified} 个条目还没分类" if classified < len(roster) else f"{len(roster)} 个资产已分类"),
-            "bible": (sum(1 for c in chars if c["bible_status"] == "confirmed"), len(chars), any(c["bible_status"] != "confirmed" for c in chars),
-                      "还没有建成角色" if not chars else f"{sum(1 for c in chars if c['bible_status'] != 'confirmed')} 个设定待确认"),
+            "bible": (len(chars), len(chars), False, "还没有建成角色" if not chars else f"{len(chars)} 个角色已建成"),
             "sheets": (sum(1 for c in chars if c["sheet_id"]), len(chars), False,
                        "还没有建成角色" if not chars else f"{sum(1 for c in chars if not c['sheet_id'])} 个角色还没定稿设计稿"),
             "cells": (int(specs["ok"]), specs["n"], False,

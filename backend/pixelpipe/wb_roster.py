@@ -86,7 +86,7 @@ class RosterMixin:
     # --- asset roster (§25 ③) --------------------------------------------------------------------
     def _roster_view(self, r: dict) -> dict:
         ch = self.db.one("SELECT bible_status, sheet_id, asset_class, bible FROM characters WHERE id = ?", r["character_id"]) if r["character_id"] else None
-        stage = "new" if not ch else "designed" if ch["sheet_id"] else "confirmed" if ch["bible_status"] == "confirmed" else "draft"
+        stage = "new" if not ch else "designed" if ch["sheet_id"] else "confirmed"
         # a built entry sits on the same shelf as its asset in the sidebar, whatever the roster row says
         category = asset_category(ch["asset_class"], ch["bible"] or {}) if ch else r.get("category")
         sheets = [{"id": s["id"], "status": s["status"], "pick": s["pick"], "check": ((s["meta"] or {}).get("check") or {}).get("verdict"),
@@ -133,7 +133,7 @@ class RosterMixin:
         return self.character_detail(cid)
 
     def roster_build(self, ids: list[str], confirm: bool = False) -> dict:
-        """Turn roster entries into characters and link them. An entry without a design spec gets one drafted by the Agent first."""
+        """Turn roster entries into characters and link them. The design sheet is drawn from the world text; no detailed spec is needed."""
         items = []
         for rid in ids:
             r = self._roster_entry(rid)
@@ -143,13 +143,6 @@ class RosterMixin:
         res = self.create_characters(items, confirm=False)
         for cid in res["created"]:
             self.db.update("roster", cid, character_id=cid)
-            try:
-                if not self.character(cid)["bible"].get("description"):
-                    self.draft_bible(cid)
-                if confirm:
-                    self.update_bible(cid, {}, True)
-            except (RuntimeError, ValueError) as e:
-                res["errors"].append({"id": cid, "error": f"design spec: {e}"})
         return res
 
     # --- roster change proposals: agent plans, the user reviews a diff, only then it is written (with a backup) -----------

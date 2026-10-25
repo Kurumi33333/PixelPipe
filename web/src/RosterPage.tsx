@@ -401,8 +401,8 @@ function SheetPreview({ pid, e, onZoom }: { pid: string; e: RosterEntry; onZoom:
             title="淘汰这张设计稿（已定稿的也会被撤销）"><XIcon data-icon="inline-start" />淘汰</Button>
         )}
         {current && (
-          <Button size="sm" variant="secondary" className="absolute bottom-1.5 right-1.5" onClick={() => cm.drawSheets.mutate(2)} disabled={cm.drawSheets.isPending || e.stage === 'draft'}
-            title={e.stage === 'draft' ? '先去角色页确认文字设定' : '再抽 2 张设计稿，旧的保留'}>
+          <Button size="sm" variant="secondary" className="absolute bottom-1.5 right-1.5" onClick={() => cm.drawSheets.mutate(2)} disabled={cm.drawSheets.isPending}
+            title={'再抽 2 张设计稿，旧的保留'}>
             <DicesIcon data-icon="inline-start" />重抽
           </Button>
         )}
