@@ -104,20 +104,27 @@ def character_text(character: dict) -> str:
 SHEET_TEMPLATE = """{header}
 
 Image content: a pixel-art character design sheet for a 2D game.
-- Character (the same in every view): {character}.
+- Character (the same in every view): {character}. Invent the details (colours, clothing cut, face) yourself in keeping with the style; only the idea is fixed.
 - Style: {style_tags}.
 - Never add: {forbidden}.
-- Layout: the SAME character four times in one row, evenly spaced, each drawn the same size and standing on one shared baseline in a neutral relaxed pose, in this order: 1) front view 2) facing left 3) facing right 4) back view. Draw them as the game's camera sees them.{camera}
-- Background: solid flat {chroma_name} {chroma_hex} everywhere, no text, no labels, no frame, no grid lines.
+- Layout: the SAME character four times in one row, evenly spaced, each drawn the same size and standing on one shared baseline in a neutral relaxed pose, in this order, left to right: 1) front view, exactly facing the viewer 2) side view, in profile, facing the LEFT edge of the image 3) side view, in profile, facing the RIGHT edge of the image 4) back view, exactly facing away. Strict views, not three-quarter views. Draw them as the game's camera sees them.{camera}
+- Background: solid flat {chroma_name} {chroma_hex} everywhere, no text, no labels, no colour swatches or palette strip, no frame, no grid lines.
 - Image aspect: landscape, roughly {aspect}.
 """
+
+
+def sheet_character_text(character: dict) -> str:
+    """The design sheet is where the look is decided, so it gets only the idea, not the detailed design lists (outfit, palette,
+    proportions): those would make every draw the same and leave the draw nothing to vary."""
+    bible = character["bible"]
+    return bible.get("idea") or bible.get("description") or character["name"]
 
 
 def compile_sheet_prompt(project: Project, character: dict) -> str:
     w, h = project.gen["canvas"]
     key = project.gen["chroma_key"].upper()
     return SHEET_TEMPLATE.format(
-        header=HEADER, character=character_text(character), style_tags=project.style_text,
+        header=HEADER, character=sheet_character_text(character), style_tags=project.style_text,
         forbidden=", ".join(character["bible"].get("forbidden", [])) or "extra props, extra characters",
         chroma_name=CHROMA_NAMES.get(key, "flat"), chroma_hex=key, aspect=f"{w // _gcd(w, h)}:{h // _gcd(w, h)}",
         camera=(" Camera: " + project.art["view"]) if project.art.get("view") else "",

@@ -19,6 +19,8 @@ def check_sheet(sheet: Image.Image, key: tuple[int, int, int], views: int = 4) -
     rgb = np.asarray(sheet.convert("RGB")).astype(int)
     fg = ~chroma_mask(rgb, key)
     boxes = detect_sprites(fg)
+    if len(boxes) > views:   # small leftovers (a palette strip, stray marks) are not views: keep the tallest, in reading order
+        boxes = sorted(sorted(boxes, key=lambda b: b[3] - b[1])[-views:], key=lambda b: b[0])
     if len(boxes) != views:
         return {"verdict": "fail", "views": len(boxes), "note": f"找到 {len(boxes)} 个视角，应为 {views} 个"}, None
     hs = [int(y1 - y0) for _, y0, _, y1 in boxes]
