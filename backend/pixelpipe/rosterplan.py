@@ -151,7 +151,7 @@ def plan(project: Project, mode: str, request: str, roster: list[dict], template
     edits = mode != "analyze" and bool(docs)
     doc_block = "".join(f"\nWorld document `{n}` (you may edit it):\n=== BEGIN {n} ===\n{t}\n=== END {n} ===\n" for n, t in docs.items()) if edits else ""
     prompt = PROMPT.format(
-        project_name=project.cfg.get("name", project.id), project_desc=project.cfg.get("description", ""), style=project.art["style_tags"],
+        project_name=project.cfg.get("name", project.id), project_desc=project.cfg.get("description", ""), style=project.style_text,
         world="" if edits else _world_block(world),
         templates="\n".join(f"- {k}: {t.get('label', '')} ({t.get('description', '')})" for k, t in templates.items()),
         categories=", ".join(f"{k} = {CATEGORY_LABEL.get(k, k)}" for k in categories), roster=rows, docs=doc_block, task=task,

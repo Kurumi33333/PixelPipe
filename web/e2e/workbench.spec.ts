@@ -400,7 +400,7 @@ test('world + roster: write the world → paste a setting document → entries p
   await dialog.getByRole('button', { name: '采用并落库' }).click()
   await dialog.getByRole('button', { name: '关闭' }).click()
   await expect(entries).toHaveCount(1)
-  await page.getByRole('button', { name: /审核并采用/ }).click()
+  await page.getByRole('button', { name: /分析并审核世界观/ }).click()
   await page.getByRole('button', { name: /修改记录/ }).click()
   await page.getByTestId('proposal-history').getByRole('button', { name: '回滚' }).click()
   await page.getByRole('button', { name: /资产清单/ }).click()

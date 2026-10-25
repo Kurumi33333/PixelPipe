@@ -18,7 +18,7 @@ import { api, CATEGORY_LABEL, type AssetCategory, type RosterEntry, type RosterP
 import { ArtSpecPanel } from './ArtSpecPanel'
 import { KIND, ProposalDialog, STATUS } from './ProposalDialog'
 import { useCharacterMutations, useProjectMutations, useRoster, useRosterCatalog, useRosterMutations, useRosterOrphans, useRosterProposals, useTemplates } from './queries'
-import { Muted, Panel, ScrollColumn, Split, row, stack } from '@/components/layout'
+import { Muted, ScrollColumn, Split, row, stack } from '@/components/layout'
 
 const STAGE: Record<RosterEntry['stage'], { label: string; cls?: string }> = {
   new: { label: '未建' },
@@ -75,9 +75,10 @@ export function RosterPage({ pid }: { pid: string }) {
   const analyzeProposal = proposals.find(p => p.kind === 'analyze' && (p.status === 'pending' || p.status === 'applied'))
   const analyzed = roster.some(e => e.category) || !!analyzeProposal
   const applied = proposals.some(p => p.status === 'applied')
-  const auto = !artDone ? 1 : pending.length ? 3 : !analyzed ? 2 : 4
+  const reviewed = pending.length === 0 && (applied || roster.some(e => e.category))
+  const auto = !artDone ? 1 : pending.length || !analyzed ? 2 : 3
   const step = userStep ?? auto
-  const STEPS: [number, string, boolean][] = [[1, '美术规范', artDone], [2, '分析世界观', analyzed], [3, '审核并采用', applied], [4, '资产清单', roster.some(e => e.stage !== 'new')]]
+  const STEPS: [number, string, boolean][] = [[1, '美术规范', artDone], [2, '分析并审核世界观', reviewed], [3, '资产清单', roster.some(e => e.stage !== 'new')]]
   const toggle = (id: string, on: boolean) => setPicked(p => { const n = new Set(p); if (on) n.add(id); else n.delete(id); return n })
   const planning = m.plan.isPending
 
@@ -89,7 +90,7 @@ export function RosterPage({ pid }: { pid: string }) {
   }
 
   const stepState = (n: number, done: boolean) =>
-    n === 3 && pending.length > 0 ? `待审核 ${pending.length}` : done ? '已完成' : step === n ? '进行中' : '未开始'
+    n === 2 && pending.length > 0 ? `待审核 ${pending.length}` : done ? '已完成' : step === n ? '进行中' : '未开始'
 
   const rail = (
     <Card>
@@ -142,42 +143,37 @@ export function RosterPage({ pid }: { pid: string }) {
         <Card>
           <CardContent className={stack('md')}>
           {step === 1 && (
-            <Panel>
+            <div className={stack('md')}>
               <Muted size="sm">第一步：让 agent 读世界观，定下整体画风。画风是分析出来的，不是预设的；之后所有资产都按它来画。尺寸和动画表这类技术规格在左侧「制作规格」页。</Muted>
               <ArtSpecPanel pid={pid} onReady={setStyleReady} />
               <div><Button disabled={!styleReady && !artDone} onClick={() => { try { localStorage.setItem(artKey, '1') } catch { /* private mode */ } setArtOk(true); setUserStep(2) }}>
                 {artDone ? '已确认，下一步' : '规范没问题，下一步'}
               </Button></div>
-            </Panel>
+            </div>
           )}
           {step === 2 && (
-            <Panel>
-              <Muted size="sm">第二步：让 Agent 通读世界观文档，列出人物、生物、建筑、植物、道具等全部资产，并标注类别和种族。它只是起草，不会直接写入。</Muted>
-              {analyzed && (
-                <p className={cn(row('sm', { align: 'center' }), 'text-sm')}>
-                  <CheckIcon className="size-4 text-pass" />已分析完成。{analyzeProposal?.status === 'pending' ? '结果在第 3 步等你审核。' : '结果已采用。'}
-                </p>
+            <div className={stack('md')}>
+              <Muted size="sm">第二步：让 Agent 通读世界观文档，列出人物、生物、建筑、植物、道具等全部资产，并标注类别和种族。它只是起草：提案会同时改资产清单和世界观文档，你看过差异、同意后才写入，并留备份可回滚。</Muted>
+              {analyzed && pending.length === 0 && (
+                <p className={cn(row('sm', { align: 'center' }), 'text-sm')}><CheckIcon className="size-4 text-pass" />已分析完成，结果已采用。</p>
+              )}
+              {pending.length > 0 && (
+                <div className={stack('sm')}>
+                  <p className="text-sm">已分析完成，有 {pending.length} 个提案等你审核：</p>
+                  <div className={row('sm', { wrap: true })}>{pending.map(pr => <Button key={pr.id} onClick={() => setReviewId(pr.id)}>审核提案 #{pr.id}（{KIND[pr.kind]}）</Button>)}</div>
+                </div>
               )}
               <div><Button variant={analyzed ? 'outline' : 'default'} onClick={() => plan('analyze')} disabled={planning}>
                 {planning && m.plan.variables?.mode === 'analyze' ? <Spinner data-icon="inline-start" /> : <ScanSearchIcon data-icon="inline-start" />}
                 {analyzed ? '重新分析' : '分析世界观'}
               </Button></div>
               {planning && <p className={cn(row('sm', { align: 'center' }), 'text-sm text-muted-foreground')} role="status"><Spinner />Agent 正在处理「{KIND[m.plan.variables!.mode]}」，读完整个世界观可能要几分钟…</p>}
-            </Panel>
+              {proposals.length > 0 && <History proposals={proposals} onOpen={setReviewId} m={m} />}
+            </div>
           )}
           {step === 3 && (
-            <Panel>
-              <Muted size="sm">第三步：先看差异再决定。提案会同时改资产清单和世界观文档，同意后才写入，并留备份可回滚。</Muted>
-              {pending.length > 0
-                ? <div className={row('sm', { wrap: true })}>{pending.map(pr => <Button key={pr.id} onClick={() => setReviewId(pr.id)}>审核提案 #{pr.id}（{KIND[pr.kind]}）</Button>)}</div>
-                : <p className="text-sm">现在没有待审提案。{roster.length === 0 && '回到第二步分析世界观。'}</p>}
-              {planning && <p className={cn(row('sm', { align: 'center' }), 'text-sm text-muted-foreground')} role="status"><Spinner />Agent 正在处理「{KIND[m.plan.variables!.mode]}」，读完整个世界观可能要几分钟…</p>}
-              {proposals.length > 0 && <History proposals={proposals} onOpen={setReviewId} m={m} />}
-            </Panel>
-          )}
-          {step === 4 && (
-            <Panel>
-              <Muted size="sm">第四步：在下面的清单里挑要做的资产创建。清单里没有的东西，用「追加资产」让 Agent 起草；勾选条目可以删除。</Muted>
+            <div className={stack('md')}>
+              <Muted size="sm">第三步：在下面的清单里挑要做的资产创建。清单里没有的东西，用「追加资产」让 Agent 起草；勾选条目可以删除。</Muted>
               <div><Button variant="outline" onClick={() => setAdding(a => !a)}><PlusIcon data-icon="inline-start" />追加资产</Button></div>
               {orphans.length > 0 && (
             <Alert data-testid="orphans">
@@ -193,7 +189,7 @@ export function RosterPage({ pid }: { pid: string }) {
             </Alert>
           )}
               {adding && (
-            <div className={cn(stack('sm'), 'rounded-lg border bg-muted/30 p-3')}>
+            <div className={cn(stack('sm'), 'rounded-lg bg-muted/30 p-3')}>
               <Textarea aria-label="追加什么" rows={4} value={request} onChange={e => setRequest(e.target.value)}
                 placeholder={'描述要追加的资产，可以一次写多个：\n例如「再加一个北方雪原的猎人部族：猎人、萨满、雪狼，以及他们的兽皮帐篷」。'} />
               <div className={cn(row('sm', { align: 'center' }), 'justify-between')}>
@@ -204,12 +200,12 @@ export function RosterPage({ pid }: { pid: string }) {
               </div>
             </div>
           )}
-            </Panel>
+            </div>
           )}
           </CardContent>
         </Card>
 
-      {step === 4 && (
+      {step === 3 && (
       <>
       <div className={row('xs', { align: 'center', wrap: true })} role="tablist" aria-label="类别">
         <Button size="sm" variant={cat === 'all' ? 'secondary' : 'ghost'} onClick={() => setCat('all')}>全部类别 <span className="tabular-nums text-muted-foreground">{roster.length}</span></Button>

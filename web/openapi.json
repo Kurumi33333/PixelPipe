@@ -91,6 +91,17 @@
         "title": "Catalog",
         "type": "object"
       },
+      "ClearLibrary": {
+        "properties": {
+          "roster": {
+            "default": false,
+            "title": "Roster",
+            "type": "boolean"
+          }
+        },
+        "title": "ClearLibrary",
+        "type": "object"
+      },
       "Draw": {
         "properties": {
           "engine": {
@@ -1260,6 +1271,80 @@
         "summary": "Project"
       }
     },
+    "/api/projects/{pid}/art-style": {
+      "get": {
+        "operationId": "get_art_style_api_projects__pid__art_style_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Art Style"
+      }
+    },
+    "/api/projects/{pid}/art-style/analyze": {
+      "post": {
+        "operationId": "analyze_art_style_api_projects__pid__art_style_analyze_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Analyze Art Style"
+      }
+    },
     "/api/projects/{pid}/candidates/{cid}/approve": {
       "post": {
         "operationId": "approve_api_projects__pid__candidates__cid__approve_post",
@@ -2412,6 +2497,91 @@
           }
         },
         "summary": "Generations"
+      }
+    },
+    "/api/projects/{pid}/library": {
+      "get": {
+        "operationId": "library_counts_api_projects__pid__library_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Library Counts"
+      }
+    },
+    "/api/projects/{pid}/library/clear": {
+      "post": {
+        "description": "Zip everything, then delete characters, drawings and approved assets (and the roster when asked).",
+        "operationId": "clear_library_api_projects__pid__library_clear_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClearLibrary"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Clear Library"
       }
     },
     "/api/projects/{pid}/review": {

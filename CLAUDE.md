@@ -12,3 +12,4 @@ Asset pipeline for the Unity town "Echo3D". Reply to the user in Chinese. The li
 ## Checks
 
 `npx tsc -b` and `npm run lint` in `web/`; targeted `npx playwright test -g "..."` for what changed, not full sweeps while iterating.
+5. A card's content is not wrapped in another bordered container (two borders): inside a Card use `stack`/`row`, not `Panel`; `Panel` is for page level only.
