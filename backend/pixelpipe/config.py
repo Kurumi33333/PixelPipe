@@ -87,6 +87,18 @@ class Project:
         return self.cfg["art"]
 
     @property
+    def style_text(self) -> str:
+        """The style line every prompt carries: art.style_tags plus the overall look the art-style agent wrote from the world
+        (local/art_style.json, handbook §58) when the project has one. Production specs are not part of it."""
+        text = self.art["style_tags"]
+        f = self.local / "art_style.json"
+        try:
+            summary = json.loads(f.read_text(encoding="utf-8")).get("summary", "").strip() if f.exists() else ""
+        except (OSError, ValueError):
+            summary = ""
+        return f"{text}. Overall look of this game: {summary}" if summary else text
+
+    @property
     def gen(self) -> dict:
         return self.cfg["generation"]
 

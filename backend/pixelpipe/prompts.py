@@ -117,7 +117,7 @@ def compile_sheet_prompt(project: Project, character: dict) -> str:
     w, h = project.gen["canvas"]
     key = project.gen["chroma_key"].upper()
     return SHEET_TEMPLATE.format(
-        header=HEADER, character=character_text(character), style_tags=project.art["style_tags"],
+        header=HEADER, character=character_text(character), style_tags=project.style_text,
         forbidden=", ".join(character["bible"].get("forbidden", [])) or "extra props, extra characters",
         chroma_name=CHROMA_NAMES.get(key, "flat"), chroma_hex=key, aspect=f"{w // _gcd(w, h)}:{h // _gcd(w, h)}",
     )
@@ -153,7 +153,7 @@ def compile_prompt(project: Project, character: dict, clip: dict, direction: str
         bible = character["bible"]
         default_view = "three-quarter top-down view like a classic 16-bit RPG: seen from slightly above, the front face and a little of the roof or crown visible."
         return ENV_TEMPLATE.format(
-            header=HEADER, character=character_text(character), style_tags=project.art["style_tags"],
+            header=HEADER, character=character_text(character), style_tags=project.style_text,
             forbidden=", ".join(bible.get("forbidden", [])) or "people, animals, text",
             view_text=view or project.art.get("env_view") or default_view,
             avoid=("\n- Fix from the last review: " + "; ".join(avoid) + ".") if avoid else "",
@@ -173,7 +173,7 @@ def compile_prompt(project: Project, character: dict, clip: dict, direction: str
         + (ANCHOR_LINE if anchor and reference else "") + (VIDEO_REF_LINE if video_ref else "") + ((POSE_LEGS_LINE if pose_legs else POSE_LINE) if pose_guide else "")
         + (("\n- Pose of each frame (the character's own left and right): " + " ".join(f"Frame {i + 1}: {t}." for i, t in enumerate(pose_steps))) if pose_guide and pose_steps else ""),
         avoid=("\n- Fix from the last review: " + "; ".join(avoid) + ".") if avoid else "",
-        style_tags=project.art["style_tags"],
+        style_tags=project.style_text,
         forbidden=", ".join(bible.get("forbidden", [])) or "extra props, extra characters",
         clip_prompt=clip.get("prompt") or CLIP_PROMPTS.get(clip["clip"], clip["clip"]),
         direction=DIRECTIONS[direction],

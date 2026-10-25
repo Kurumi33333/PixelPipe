@@ -75,7 +75,7 @@ def draft_bible(project: Project, char: dict, template: dict, idea: str, timeout
         return _fake(char, idea)
     prompt = PROMPT.format(
         project_name=project.cfg.get("name", project.id), project_desc=project.cfg.get("description", ""),
-        style=project.art["style_tags"], template_label=template.get("label", ""), template_desc=template.get("description", ""),
+        style=project.style_text, template_label=template.get("label", ""), template_desc=template.get("description", ""),
         name=char["name"], idea=idea or "(none)", world=_world_block(world),
     )
     if image:
@@ -141,7 +141,7 @@ def split_roster(project: Project, text: str, templates: dict[str, dict], limit:
         return _fake_split(text, list(templates))[:limit]
     prompt = SPLIT_PROMPT.format(
         project_name=project.cfg.get("name", project.id), project_desc=project.cfg.get("description", ""),
-        style=project.art["style_tags"], limit=limit, text=text, world=_world_block(world),
+        style=project.style_text, limit=limit, text=text, world=_world_block(world),
         templates="\n".join(f"- {k}: {t.get('label', '')} ({t.get('description', '')})" for k, t in templates.items()),
     )
     return run_json(prompt, _split_schema(list(templates)), timeout)["characters"][:limit]
