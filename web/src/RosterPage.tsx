@@ -131,8 +131,7 @@ export function RosterPage({ pid }: { pid: string }) {
           </ol>
         </CardContent>
       </Card>
-      <Card>
-        <CardContent className={stack('xs')}>
+      <div className={stack('xs')}>
           {step === 1 && (
             <>
               <Button variant={art.style ? 'outline' : 'default'} onClick={() => art.analyze.mutate()} disabled={styleBusy}>
@@ -152,8 +151,7 @@ export function RosterPage({ pid }: { pid: string }) {
             </>
           )}
           {step === 3 && <Button variant="outline" onClick={() => setAdding(a => !a)}><PlusIcon data-icon="inline-start" />追加资产</Button>}
-        </CardContent>
-      </Card>
+      </div>
     </div>
   )
 
