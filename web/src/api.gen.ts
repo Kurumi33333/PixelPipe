@@ -1396,6 +1396,8 @@ export interface components {
         };
         /** SheetBatch */
         SheetBatch: {
+            /** Ids */
+            ids?: string[] | null;
             /**
              * N
              * @default 2

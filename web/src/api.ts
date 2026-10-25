@@ -254,7 +254,7 @@ export const api = {
     req<RosterEntry[]>('PATCH', `${P(pid)}/roster/${id}`, { fields }),
   buildRoster: (pid: string, ids: string[], confirm: boolean) =>
     req<{ created: string[]; errors: { id: string; error: string }[] }>('POST', `${P(pid)}/roster/build`, { ids, confirm }),
-  rosterSheets: (pid: string, n: number) => req<{ characters: string[] }>('POST', `${P(pid)}/roster/sheets`, { n }),
+  rosterSheets: (pid: string, n: number, ids?: string[]) => req<{ characters: string[] }>('POST', `${P(pid)}/roster/sheets`, { n, ids }),
   character: (pid: string, cid: string) => req<CharacterDetail>('GET', `${P(pid)}/characters/${cid}`),
   updateBible: (pid: string, cid: string, fields: Partial<CharacterBible>, confirm: boolean) =>
     req<CharacterDetail>('PUT', `${P(pid)}/characters/${cid}/bible`, { fields, confirm }),

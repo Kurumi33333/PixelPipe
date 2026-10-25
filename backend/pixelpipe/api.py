@@ -245,12 +245,13 @@ def build_roster(pid: str, body: RosterBuild):
 
 class SheetBatch(BaseModel):
     n: int = 2
+    ids: list[str] | None = None   # only these characters; all confirmed ones without a sheet when omitted
 
 
 @app.post("/api/projects/{pid}/roster/sheets")
 def roster_sheets(pid: str, body: SheetBatch):
     """Queue design sheets for every confirmed character that has none."""
-    return {"characters": _call(wb(pid).draw_sheets_batch, body.n)}
+    return {"characters": _call(wb(pid).draw_sheets_batch, body.n, body.ids)}
 
 
 class Roster(BaseModel):

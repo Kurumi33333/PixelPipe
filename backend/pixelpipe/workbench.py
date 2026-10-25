@@ -142,10 +142,12 @@ class Workbench(RosterMixin, FlowMixin, WorkflowMixin):
         self._write_character_file(cid)
         return self.character_detail(cid)
 
-    def draw_sheets_batch(self, n: int) -> list[str]:
-        """Queue design sheets for every confirmed character that has none yet."""
+    def draw_sheets_batch(self, n: int, ids: list[str] | None = None) -> list[str]:
+        """Queue design sheets for every confirmed character that has none yet (only `ids` when given)."""
         out = []
         for ch in self.db.all("SELECT id FROM characters WHERE bible_status = 'confirmed' AND sheet_id IS NULL"):
+            if ids is not None and ch["id"] not in ids:
+                continue
             if not self.db.one("SELECT id FROM sheets WHERE character_id = ?", ch["id"]):
                 self.draw_sheets(ch["id"], n)
                 out.append(ch["id"])

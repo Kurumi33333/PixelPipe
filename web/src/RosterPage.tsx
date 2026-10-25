@@ -50,7 +50,6 @@ export function RosterPage({ pid }: { pid: string }) {
   const { syncCharacters } = useProjectMutations(pid)
   const m = useRosterMutations(pid)
   const [picked, setPicked] = useState<Set<string>>(new Set())
-  const [confirm, setConfirm] = useState(true)
   const [filter, setFilter] = useState<Filter>('all')
   const [cat, setCat] = useState<CatTab>('all')
   const [zoom, setZoom] = useState<{ title: string; src: string } | null>(null)
@@ -92,6 +91,17 @@ export function RosterPage({ pid }: { pid: string }) {
   const stepState = (n: number, done: boolean) =>
     n === 2 && pending.length > 0 ? `待审核 ${pending.length}` : done ? '已完成' : step === n ? '进行中' : '未开始'
   const styleBusy = art.analyze.isPending
+  const awaitingSheet = roster.filter(e => e.stage === 'confirmed')
+  const [building, setBuilding] = useState(false)
+  /** Create the selected entries; with `draw`, confirm their specs and queue design sheets right away. */
+  async function buildAndDraw(draw: boolean) {
+    setBuilding(true)
+    try {
+      const res = await m.build.mutateAsync({ ids: sel, confirm: draw })
+      if (draw && res.created.length) await m.sheets.mutateAsync({ n: 2, ids: res.created })
+      setPicked(new Set())
+    } finally { setBuilding(false) }
+  }
   const analyzing = planning && m.plan.variables?.mode === 'analyze'
   const spin = (on: boolean, icon: ReactNode) => (on ? <Spinner data-icon="inline-start" /> : icon)
 
@@ -102,12 +112,8 @@ export function RosterPage({ pid }: { pid: string }) {
         <CardContent className={stack('xs')}>
           <Button variant="ghost" className="justify-start" onClick={() => setCatalogOpen(true)}><BookOpenTextIcon data-icon="inline-start" />资产档案</Button>
           <Button variant="ghost" className="justify-start" onClick={() => syncCharacters.mutate()} disabled={syncCharacters.isPending}
-            title="从 characters/*.json 读入已有资产；不在设定集里的会出现在「收编」提示里">
-            <RefreshCwIcon data-icon="inline-start" />从文件同步
-          </Button>
-          <Button variant="ghost" className="justify-start" onClick={() => m.sheets.mutate(2)} disabled={m.sheets.isPending}
-            title="为所有「设定已确认」且还没有设计稿的角色各抽 2 张设计稿">
-            <ImagesIcon data-icon="inline-start" />批量抽设计稿
+            title="把项目里 characters/*.json 的已有角色读进来；设定集里没有它们条目的，会出现「收编」提示">
+            <RefreshCwIcon data-icon="inline-start" />导入已有角色文件
           </Button>
         </CardContent>
       </Card>
@@ -155,17 +161,28 @@ export function RosterPage({ pid }: { pid: string }) {
               <Button variant="outline" onClick={() => setAdding(a => !a)}><PlusIcon data-icon="inline-start" />追加资产</Button>
               {unbuilt.length > 0 && (
                 <>
-                  <label className={cn(row('sm', { align: 'center' }), 'px-1 py-1.5 text-sm')}>
-                    <Checkbox checked={confirm} onCheckedChange={v => setConfirm(!!v)} />直接确认设定
-                  </label>
-                  <Button variant="ghost" onClick={() => setPicked(new Set(unbuilt.map(e => e.id)))}>全选未建</Button>
-                  <Button onClick={async () => { await m.build.mutateAsync({ ids: sel, confirm }); setPicked(new Set()) }} disabled={!sel.length || m.build.isPending}>
-                    {m.build.isPending && <Spinner data-icon="inline-start" />}创建 {sel.length} 个资产
+                  <div className={cn(row('sm', { align: 'center' }), 'justify-between px-1 pt-2 text-xs text-muted-foreground')}>
+                    <span>已选 {sel.length} / 未建 {unbuilt.length}</span>
+                    <button type="button" className="hover:text-foreground" onClick={() => setPicked(sel.length ? new Set() : new Set(unbuilt.map(e => e.id)))}>{sel.length ? '清除选择' : '全选未建'}</button>
+                  </div>
+                  <Button onClick={() => buildAndDraw(true)} disabled={!sel.length || building}
+                    title="Agent 起草设定并直接确认，然后为每个排队抽 2 张设计稿（消耗生图额度）">
+                    {spin(building, <ImagesIcon data-icon="inline-start" />)}创建并出设计稿
+                  </Button>
+                  <Button variant="outline" onClick={() => buildAndDraw(false)} disabled={!sel.length || building}
+                    title="只创建并起草设定，停在「设定草稿」，等你看过设定再出设计稿">
+                    只创建，先看设定
                   </Button>
                   <Button variant="outline" className="text-fail" onClick={async () => { await plan('remove', '', sel); setPicked(new Set()) }} disabled={!sel.length || planning}>
-                    <Trash2Icon data-icon="inline-start" />删除 {sel.length} 个（Agent 起草）
+                    <Trash2Icon data-icon="inline-start" />从设定集删除（Agent 起草）
                   </Button>
                 </>
+              )}
+              {awaitingSheet.length > 0 && (
+                <Button variant="outline" className="mt-2" onClick={() => m.sheets.mutate({ n: 2, ids: awaitingSheet.map(e => e.id) })} disabled={m.sheets.isPending}
+                  title="这些资产设定已确认、还没有设计稿：各排队抽 2 张（消耗生图额度）">
+                  {spin(m.sheets.isPending, <ImagesIcon data-icon="inline-start" />)}给 {awaitingSheet.length} 个待出设计稿的资产出稿
+                </Button>
               )}
             </>
           )}
