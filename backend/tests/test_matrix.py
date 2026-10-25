@@ -42,10 +42,10 @@ def test_create_character_builds_matrix(client, tmp_projects, reserve):
 def test_bible_draft_and_confirm(client):
     d = client.post(f"{P}/characters/hero/bible/draft").json()
     assert d["bible_status"] == "draft" and d["bible"]["description"] and d["bible"]["key_features"]
-    d = client.put(f"{P}/characters/hero/bible", json={"fields": {"description": "a young swordsman with a red scarf"}, "confirm": True}).json()
-    assert d["bible_status"] == "confirmed" and d["bible"]["description"] == "a young swordsman with a red scarf"
+    d = client.put(f"{P}/characters/hero/bible", json={"fields": {"sheet_prompt": "a young swordsman with a red scarf"}, "confirm": True}).json()
+    assert d["bible_status"] == "confirmed" and d["bible"]["sheet_prompt"] == "a young swordsman with a red scarf"
     spec = client.get(f"{P}/specs/{_cell(d, 'walk', 's')['spec_id']}").json()
-    assert "a young swordsman with a red scarf" in spec["prompt"] and "keep identical in every frame" in spec["prompt"]
+    assert "a young swordsman with a red scarf" in spec["prompt"] and "keep identical in every frame" not in spec["prompt"]
 
 
 def test_review_approve_anchor_and_rework(client):

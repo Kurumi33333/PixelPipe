@@ -125,7 +125,7 @@ def test_full_loop_without_codex(client, monkeypatch, tmp_path, reserve):
 
 
 def test_design_sheet_flow(client, monkeypatch, reserve):
-    """Structured bible -> design sheet draws -> approve one -> animation prompts carry the design + reference."""
+    """Structured bible -> design sheet draws -> approve one -> animation prompts carry the reference, not detail lists."""
     monkeypatch.setenv("PIXELPIPE_FAKE_GENERATION", "synthetic")
     reserve("t_echo", "lio", "Lio", "small_creature")
     assert client.post(f"{P}/characters", json={"id": "lio", "name": "Lio", "template": "small_creature"}).status_code == 200
@@ -152,7 +152,7 @@ def test_design_sheet_flow(client, monkeypatch, reserve):
 
     spec = client.get(f"{P}/characters/lio").json()["cells"][0]["spec_id"]
     prompt = client.get(f"{P}/specs/{spec}").json()["prompt"]
-    assert "indigo cloak #2B3A67" in prompt and "teal #2F7F86" in prompt and "approved design sheet" in prompt
+    assert "indigo cloak" not in prompt and "teal #2F7F86" not in prompt and "approved design sheet" in prompt   # the look comes from the sheet, not detail lists
 
     d = client.post(f"{P}/characters/lio/sheets/{ids[1]}/reject").json()
     assert d["sheet_id"] is None
