@@ -74,6 +74,8 @@ export interface Cell {
   status: CellStatus
   pending_draws: number
   to_review: number
+  /** may be drawn now: views and props need the approved sheet, motions the approved view of their direction */
+  ready: boolean
   rejected: number
   candidates: number
   show_candidate: { id: number; play_order: number[] | null; frames: number } | null

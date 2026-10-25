@@ -403,55 +403,6 @@ def import_raw(pid: str, sid: int, body: ImportRaw):
     return {"candidate": _call(wb(pid).import_raw, sid, p)}
 
 
-@app.get("/api/projects/{pid}/specs/{sid}/flow")
-def flow(pid: str, sid: int):
-    """Prompt + first-frame image for making the walk video in Google Flow."""
-    return _call(wb(pid).flow_info, sid)
-
-
-def _png_response(img) -> Response:
-    import io
-
-    buf = io.BytesIO()
-    img.save(buf, "PNG")
-    return Response(buf.getvalue(), media_type="image/png", headers={"Cache-Control": "no-store"})
-
-
-@app.get("/api/projects/{pid}/specs/{sid}/flow_ref.png")
-def flow_ref(pid: str, sid: int):
-    return _png_response(_call(wb(pid).flow_first_frame, sid))
-
-
-@app.get("/api/projects/{pid}/specs/{sid}/flow_sheet.png")
-def flow_sheet(pid: str, sid: int):
-    s = _call(wb(pid).spec, sid)
-    ref = wb(pid)._sheet_ref(s["character_id"])
-    if ref is None:
-        raise HTTPException(404, "no design sheet")
-    return FileResponse(ref, media_type="image/png", headers={"Cache-Control": "no-store"})
-
-
-@app.get("/api/projects/{pid}/specs/{sid}/video_ref.png")
-def video_ref(pid: str, sid: int):
-    p = wb(pid).video_ref_path(sid)
-    if not p.is_file():
-        raise HTTPException(404, "no video imported for this spec")
-    return FileResponse(p, media_type="image/png", headers={"Cache-Control": "no-store"})
-
-
-class ImportVideo(BaseModel):
-    path: str
-    direct: bool = False
-
-
-@app.post("/api/projects/{pid}/specs/{sid}/video")
-def import_video(pid: str, sid: int, body: ImportVideo):
-    p = Path(body.path.strip().strip('"'))
-    if not p.is_file():
-        raise HTTPException(400, f"not a file: {p}")
-    return _call(wb(pid).import_video, sid, p, body.direct)
-
-
 @app.get("/api/projects/{pid}/specs/{sid}/candidates")
 def candidates(pid: str, sid: int):
     return wb(pid).list_candidates(sid)

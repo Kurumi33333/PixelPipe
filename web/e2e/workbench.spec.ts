@@ -201,7 +201,7 @@ test('character flow: template → bible → matrix cell → import → order ed
   await expect(anchorCell.getByTestId('pixel-player')).toBeVisible()
   await page.getByRole('tab', { name: /填满/ }).click()
   // no design sheet yet: nothing can be filled (the four views are redrawn from the sheet, the motions from the views)
-  await expect(page.getByText('先在「资产设定集」里选定设计稿，四面才能画。')).toBeVisible()
+  await expect(page.getByText('先在「资产设定集」里选定设计稿，之后的图都从它重绘。')).toBeVisible()
   const spec = await (await request.get(`http://127.0.0.1:8010/api/projects/e2e/specs/${sid}`)).json()
   expect(spec.prompt).toContain('Fix from the last review')
 

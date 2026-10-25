@@ -178,12 +178,8 @@ function SheetPrompts({ pid, ch }: { pid: string; ch: CharacterDetail }) {
 function FillCard({ pid, ch }: { pid: string; ch: CharacterDetail }) {
   const m = useCharacterMutations(pid, ch.id)
   const [perCell, setPerCell] = useState(ch.draws_per_cell)
-  // same rule as the server (Workbench.cell_ready): views need the approved sheet, motions need the approved view of their direction
-  const hasViews = ch.cells.some(c => c.clip === 'view')
-  const viewOk = (d: string) => ch.cells.some(c => c.clip === 'view' && c.direction === d && c.status === 'approved')
-  const ready = (c: CharacterDetail['cells'][number]) => c.clip === 'view' ? !!ch.sheet_id : !hasViews || viewOk(c.direction)
-  const open = ch.cells.filter(c => (c.status === 'empty' || c.status === 'rework') && ready(c)).length
-  const waiting = ch.cells.filter(c => (c.status === 'empty' || c.status === 'rework') && !ready(c)).length
+  const open = ch.cells.filter(c => (c.status === 'empty' || c.status === 'rework') && c.ready).length
+  const waiting = ch.cells.filter(c => (c.status === 'empty' || c.status === 'rework') && !c.ready).length
   const draws = open * perCell
   const complete = ch.progress.approved === ch.progress.total && ch.progress.total > 0
   return (
@@ -195,7 +191,7 @@ function FillCard({ pid, ch }: { pid: string; ch: CharacterDetail }) {
       <CardContent className={cn(stack('md'), 'min-h-0 flex-1 overflow-y-auto')}>
         {complete && <p className={cn(row('xs', { align: 'center' }), 'text-sm text-pass')}><CheckIcon className="size-4" />所有格子都已采用，可以导出。</p>}
         {!complete && open === 0 && <Muted size="sm">{waiting > 0
-          ? (!ch.sheet_id ? '先在「资产设定集」里选定设计稿，四面才能画。' : `还有 ${waiting} 格在等对应方向的那一面被采用（先去审核四面）。`)
+          ? (!ch.sheet_id ? '先在「资产设定集」里选定设计稿，之后的图都从它重绘。' : `还有 ${waiting} 格在等对应方向的那一面被采用（先去审核四面）。`)
           : '没有需要抽卡的格子：剩下的在待审或生成中。'}</Muted>}
         {open > 0 && <>
         <div className={row('sm', { align: 'end' })}>
