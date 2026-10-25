@@ -454,6 +454,17 @@ class Unapprove(BaseModel):
     restore: int | None = None
 
 
+@app.post("/api/projects/{pid}/candidates/{cid}/approve-set")
+def approve_view_set(pid: str, cid: int):
+    """Adopt the whole four-view row this cut belongs to."""
+    return _call(wb(pid).approve_view_set, cid)
+
+
+@app.get("/api/projects/{pid}/characters/{cid}/view-sets")
+def view_sets(pid: str, cid: str):
+    return _call(wb(pid).view_sets, cid)
+
+
 @app.post("/api/projects/{pid}/candidates/{cid}/unapprove")
 def unapprove(pid: str, cid: int, body: Unapprove = Unapprove()):
     return _call(wb(pid).unapprove, cid, body.restore)

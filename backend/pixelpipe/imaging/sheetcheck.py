@@ -52,3 +52,25 @@ def normalise(sheet: Image.Image, boxes, key: tuple[int, int, int], height: floa
         out.paste(f, (x, pad))
         x += f.width + pad
     return out
+
+
+def split_views(sheet: Image.Image, key: tuple[int, int, int], views: int = 4) -> list[Image.Image]:
+    """Cut a drawn row of `views` figures into one image each (§59.20), left to right. Every cut has the same canvas size with the
+    feet on one baseline and is not rescaled, so the pixel grid stays as drawn. When the figures cannot be told apart the row is
+    cut into equal columns instead (the static gates then report what is wrong)."""
+    rgb_img = sheet.convert("RGB")
+    boxes = detect_sprites(~chroma_mask(np.asarray(rgb_img).astype(int), key))
+    if len(boxes) > views:
+        boxes = sorted(boxes, key=lambda b: b[3] - b[1])[-views:]
+    if len(boxes) != views:
+        w = rgb_img.width // views
+        return [rgb_img.crop((i * w, 0, (i + 1) * w, rgb_img.height)) for i in range(views)]
+    boxes = sorted(boxes, key=lambda b: b[0])
+    bw, bh = max(x1 - x0 for x0, _, x1, _ in boxes), max(y1 - y0 for _, y0, _, y1 in boxes)
+    pad = max(8, int(bh * 0.25))
+    out = []
+    for x0, y0, x1, y1 in boxes:
+        img = Image.new("RGB", (bw + 2 * pad, bh + 2 * pad), key)
+        img.paste(rgb_img.crop((x0, y0, x1, y1)), (pad + (bw - (x1 - x0)) // 2, pad + bh - (y1 - y0)))
+        out.append(img)
+    return out

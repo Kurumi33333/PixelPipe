@@ -42,13 +42,13 @@
     ],
     "humanoid_main": [
       {"clip": "view", "label": "四面", "frames": 1, "ms": 1000, "loop": false, "view": true, "directions": ["s", "w", "e", "n"]},
-      {"clip": "idle", "label": "待机", "frames": 6, "ms": 160, "loop": true, "directions": ["s", "n", "e", "w"], "prompt": "idle breathing loop: subtle breathing, a gentle sway of hair and cape, feet stay planted; the last frame flows back into the first. Draw the character SMALL in its cell: about half the cell height, with wide empty space above and around it (same character size as in a walk-cycle sheet)"},
+      {"clip": "idle", "label": "待机", "frames": 6, "ms": 160, "loop": true, "pose_guide": "idle", "directions": ["s", "n", "e", "w"], "prompt": "idle breathing loop: subtle breathing, a gentle sway of hair and cape, feet stay planted; the last frame flows back into the first. Draw the character SMALL in its cell: about half the cell height, with wide empty space above and around it (same character size as in a walk-cycle sheet)"},
       {"clip": "walk", "label": "行走", "frames": 8, "ms": 120, "loop": true, "pose_guide": "walk_legs", "mirror_half": true, "directions": ["s", "n", "e", "w"]},
-      {"clip": "run", "label": "跑步", "frames": 8, "ms": 80, "loop": true, "directions": ["s", "n", "e", "w"]},
-      {"clip": "battle_idle", "label": "战斗待机", "frames": 6, "ms": 160, "loop": true, "directions": ["s", "n", "e", "w"]},
-      {"clip": "attack", "label": "普通攻击", "frames": 8, "ms": 90, "loop": false, "directions": ["s", "n", "e", "w"]},
-      {"clip": "hurt", "label": "受击", "frames": 3, "ms": 100, "loop": false, "directions": ["s", "n", "e", "w"]},
-      {"clip": "dash", "label": "冲刺", "frames": 4, "ms": 70, "loop": false, "directions": ["s", "n", "e", "w"]}
+      {"clip": "run", "label": "跑步", "frames": 8, "ms": 80, "loop": true, "pose_guide": "run", "directions": ["s", "n", "e", "w"]},
+      {"clip": "battle_idle", "label": "战斗待机", "frames": 6, "ms": 160, "loop": true, "pose_guide": "battle_idle", "directions": ["s", "n", "e", "w"]},
+      {"clip": "attack", "label": "普通攻击", "frames": 8, "ms": 90, "loop": false, "pose_guide": "attack", "directions": ["s", "n", "e", "w"]},
+      {"clip": "hurt", "label": "受击", "frames": 3, "ms": 100, "loop": false, "pose_guide": "hurt", "directions": ["s", "n", "e", "w"]},
+      {"clip": "dash", "label": "冲刺", "frames": 4, "ms": 70, "loop": false, "pose_guide": "dash", "directions": ["s", "n", "e", "w"]}
     ],
     "creature_basic": [
       {"clip": "idle", "label": "待机", "frames": 4, "ms": 180, "loop": true, "directions": ["e"], "mirror": ["w"]},

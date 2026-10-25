@@ -80,16 +80,29 @@ test('character flow: template → bible → matrix cell → import → order ed
   await fromRoster(page, '法师（mage）：young academy mage in a blue robe', '法师', '主要角色')
   await expect(page).toHaveURL(/\/p\/e2e\/c\/mage$/)
   await expect(page.getByRole('heading', { name: /法师/ })).toBeVisible()
-  await expect(page.getByTestId('matrix-cell')).toHaveCount(32)
-  await expect(page.locator('[data-testid=matrix-cell][data-status=empty]')).toHaveCount(32)
+  // step ① shows only the design sheets; the step bar opens the four views (4) and the motion matrix (28)
+  await expect(page.getByText('还没有设计稿。')).toBeVisible()
+  await expect(page.getByTestId('matrix-cell')).toHaveCount(0)
+  const steps = page.getByLabel('流程')
+  await steps.getByRole('button', { name: /四面/ }).click()
+  await expect(page.locator('[data-testid=matrix-cell][data-status=empty]')).toHaveCount(4)
+  await steps.getByRole('button', { name: /动作/ }).click()
+  await expect(page.locator('[data-testid=matrix-cell][data-status=empty]')).toHaveCount(28)
   await expect(page.getByText('已采用 0/32')).toBeVisible()
 
   // ① text setting: the world text is the preset prompt; sheets can be drawn straight away
+  await page.getByRole('tab', { name: /文字设定/ }).click()
   await expect(page.getByText('young academy mage in a blue robe').first()).toBeVisible()
   await expect(page.getByRole('button', { name: /抽设计稿/ })).toBeEnabled()
 
   // ② open a cell (walk · 正面) and import two existing sheets (no quota)
-  await page.getByRole('link', { name: '行走 · 正面：未开始' }).click()
+  // a cell is picked in place (active, 候选 tab); the full candidate wall is one link away
+  const walkCell = page.getByRole('button', { name: '行走 · 正面：未开始' })
+  await walkCell.click()
+  await expect(walkCell).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('tab', { name: /候选 · 行走·正面/ })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByTestId('active-cell')).toHaveText('行走 · 正面')
+  await page.getByRole('link', { name: '完整候选墙' }).click()
   await expect(page).toHaveURL(/\/p\/e2e\/spec\/\d+$/)
   const sid = Number(page.url().split('/').pop())
   await expect(page.getByRole('heading', { name: /行走 · 南/ })).toBeVisible()
@@ -196,12 +209,13 @@ test('character flow: template → bible → matrix cell → import → order ed
   await page.getByRole('link', { name: '法师' }).first().click()
   await expect(page).toHaveURL(/\/p\/e2e\/c\/mage$/)
   await expect(page.getByText('已采用 1/32')).toBeVisible()
-  const anchorCell = page.getByRole('link', { name: '行走 · 正面：已采用' })
+  await page.getByLabel('流程').getByRole('button', { name: /动作/ }).click()
+  const anchorCell = page.getByRole('button', { name: '行走 · 正面：已采用' })
   await expect(anchorCell).toHaveAttribute('data-status', 'approved')
   await expect(anchorCell.getByTestId('pixel-player')).toBeVisible()
   await page.getByRole('tab', { name: /填满/ }).click()
   // no design sheet yet: nothing can be filled (the four views are redrawn from the sheet, the motions from the views)
-  await expect(page.getByText('先在「资产设定集」里选定设计稿，之后的图都从它重绘。')).toBeVisible()
+  await expect(page.getByText('先在「设计稿」里定稿，之后的图都从它重绘。')).toBeVisible()
   const spec = await (await request.get(`http://127.0.0.1:8010/api/projects/e2e/specs/${sid}`)).json()
   expect(spec.prompt).toContain('Fix from the last review')
 
@@ -227,7 +241,7 @@ test('closed loop with simulated generation: fill → queue → review inbox →
 
   await fromRoster(page, '芽芽（sprout/creature）：a tiny sprout creature with two leaves', '芽芽', '小型生物')
   await expect(page).toHaveURL(/\/p\/e2e\/c\/sprout$/)
-  await expect(page.getByTestId('matrix-cell')).toHaveCount(2)
+  await expect(page.getByTestId('matrix-cell')).toHaveCount(0) // step ①: design sheets only
 
   // ② design sheet (§23): draw two offline, pick one; animation prompts then carry the sheet as reference
   await page.getByRole('button', { name: /抽设计稿（2 张）/ }).click()
@@ -237,7 +251,8 @@ test('closed loop with simulated generation: fill → queue → review inbox →
   const first = ((await (await request.get(sheetApi)).json()).sheets as { id: number }[])[0]
   await request.post(`${sheetApi}/sheets/${first.id}/approve`)
 
-  // ③ the right column moves on to 填满 by itself
+  // ③ the sheet is approved: the page moves on to the motion matrix (a creature has no four views) and 填满
+  await expect(page.getByTestId('matrix-cell')).toHaveCount(2)
   await page.getByRole('tab', { name: /填满/ }).click()
   await expect(page.getByRole('button', { name: /填满 2 格（8 张）/ })).toBeVisible()
 
@@ -287,6 +302,8 @@ test('closed loop with simulated generation: fill → queue → review inbox →
 
   // candidate wall: select two, compare side by side
   await page.getByTestId('matrix-cell').first().click()
+  await expect(page.getByTestId('cell-candidates').getByTestId('pixel-player').first()).toBeVisible()
+  await page.getByRole('link', { name: '完整候选墙' }).click()
   await page.getByRole('checkbox', { name: /选择 #/ }).nth(0).click()
   await page.getByRole('checkbox', { name: /选择 #/ }).nth(1).click()
   await page.getByRole('button', { name: '并排对比' }).click()

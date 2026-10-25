@@ -27,40 +27,78 @@ def _rot_y(p, yaw):
     return (p[0] * c + p[2] * s, p[1], -p[0] * s + p[2] * c)
 
 
+REST_YAW = 18.0              # degrees the capture's idle stance faces off its forward axis (shoulders)
 AMP_Z, AMP_Y = 0.65, 0.8      # a chibi pixel-art step is smaller than a real one: scale stride / lift / bob down from the mocap
 
 
-def _mocap(frame: int, n: int) -> dict | None:
-    """Joints of a real walk cycle (Quaternius Universal Animation Library, CC0), 8 samples per loop, normalised to height 1."""
+GUIDE_SUFFIXES = ("_legs", "_limbs", "_body")   # how much of the mannequin a guide shows; the rest of the name is the motion
+
+
+def motion_of(name: str) -> str:
+    """'walk_legs' -> 'walk', 'battle_idle' -> 'battle_idle'."""
+    for suf in GUIDE_SUFFIXES:
+        if name.endswith(suf):
+            return name[: -len(suf)]
+    return name
+
+
+def motion_frames(motion: str) -> int | None:
+    """How many samples the motion's capture holds (None: no capture for it)."""
     import json
     from pathlib import Path
-    f = Path(__file__).parent / "data" / "walk_ual.json"
-    if n != 8 or not f.exists():
+    f = Path(__file__).parent / "data" / f"{motion}_ual.json"
+    return len(json.loads(f.read_text(encoding="utf-8"))["frames"]) if f.exists() else None
+
+
+def _mocap(frame: int, n: int, motion: str = "walk") -> dict | None:
+    """Joints of a real motion (Quaternius Universal Animation Library, CC0; sampled by spikes/motionpack/extract.py), normalised
+    to height 1. Walk: 8 samples per loop, stride and bob scaled down for a chibi step. Other motions: their own frame count,
+    centred on the mean hip position so the guide stays in its cell."""
+    import json
+    from pathlib import Path
+    f = Path(__file__).parent / "data" / f"{motion}_ual.json"
+    if not f.exists():
         return None
     fr = json.loads(f.read_text(encoding="utf-8"))["frames"]
+    if len(fr) != n:
+        return None
     allp = np.array([list(v) for fm in fr for v in fm.values()])
     H = float(allp[:, 1].max() - 0.0) + 0.12                                # head top
-    hipz = np.mean([fm["pelvis"][2] for fm in fr])
-    j = {k: np.array(v, float) for k, v in fr[frame % 8].items()}
+    j = {k: np.array(v, float) for k, v in fr[frame % n].items()}
+    if motion == "walk":
+        hipz = np.mean([fm["pelvis"][2] for fm in fr])
+        for k in j:
+            j[k][2] = hipz + (j[k][2] - hipz) * AMP_Z
+        ymean = np.mean([fm["pelvis"][1] for fm in fr])
+        for k in j:
+            j[k][1] = j[k][1] if k in ("ankleL", "ankleR", "toeL", "toeR") else ymean + (j[k][1] - ymean) * AMP_Y
+    else:
+        cx, cz = np.mean([fm["pelvis"][0] for fm in fr]), np.mean([fm["pelvis"][2] for fm in fr])
+        for k in j:   # the library's rest stance is turned REST_YAW to one side: turn it back to face the direction drawn
+            j[k] = np.array(_rot_y(j[k] - np.array([cx, 0, cz]), math.radians(REST_YAW)))
     for k in j:
-        j[k][2] = hipz + (j[k][2] - hipz) * AMP_Z
-    ymean = np.mean([fm["pelvis"][1] for fm in fr])
-    for k in j:
-        j[k][1] = j[k][1] if k in ("ankleL", "ankleR", "toeL", "toeR") else ymean + (j[k][1] - ymean) * AMP_Y
         j[k] = j[k] / H
     low = min(j["toeL"][1], j["toeR"][1], j["ankleL"][1] - 0.02, j["ankleR"][1] - 0.02)
     for k in j:
         j[k] = j[k] - np.array([0, low, 0])
-    j["nose"] = j["head"] + np.array([0, -0.01, 0.12])
+    fwd = np.array([0.0, 0.0, 1.0])
+    if motion != "walk":   # the nose marks where the upper body faces: attacks and hits turn it
+        across = j["shL"] - j["shR"]
+        f = np.cross(across, [0.0, 1.0, 0.0])
+        fwd = f / (np.linalg.norm(f) or 1.0)
+    j["nose"] = j["head"] + np.array([0, -0.01, 0]) + 0.12 * fwd
     j["head"] = j["head"] + np.array([0, 0.04, 0])
     return j
 
 
-def skeleton(frame: int, n: int = 8) -> dict:
-    """Joint positions (x right, y up, z forward) for walk frame `frame` of `n`; frame 0 = left foot forward contact."""
-    m = _mocap(frame, n)
+def skeleton(frame: int, n: int = 8, motion: str = "walk") -> dict:
+    """Joint positions (x right, y up, z forward) for frame `frame` of `n` of the motion; walk frame 0 = left foot forward contact.
+    Only walk has a hand-built fallback when there is no capture."""
+    m = _mocap(frame, n, motion)
     if m is not None:
         return m
+    if motion != "walk":
+        raise ValueError(f"no pose capture for {motion!r} with {n} frames")
     phi = math.radians(90 + 360 * frame / n)             # phi=90: left leg furthest forward; phi=0/180: passing
     aL, aR = THIGH * math.sin(phi), -THIGH * math.sin(phi)   # thigh angle, + = forward
     # a leg swings forward (cos>0 for the left leg) with the knee bent, and is straight while it carries the weight
@@ -122,12 +160,12 @@ def swing_arms(j: dict, frame: int, n: int, amp: float) -> dict:
 
 
 def draw_cell(frame: int, direction: str, size=(384, 512), height_frac: float = 0.56, n: int = 8, legs_only: bool = False,
-              limbs: bool = False, arm_amp: float = 0.55, body: bool = False) -> Image.Image:
+              limbs: bool = False, arm_amp: float = 0.55, body: bool = False, motion: str = "walk") -> Image.Image:
     w, h = size
     img = Image.new("RGB", size, MAGENTA)
     d = ImageDraw.Draw(img)
-    j = skeleton(frame, n)
-    if limbs:   # arms swing in opposition to the legs, wide enough to read at sprite size (the capture's own arm swing is tiny)
+    j = skeleton(frame, n, motion)
+    if limbs and motion == "walk":   # arms swing in opposition to the legs, wide enough to read at sprite size (the capture's own arm swing is tiny)
         j = swing_arms(j, frame, n, arm_amp)
     scale = h * height_frac
     ox, oy = w / 2, h * 0.90                                   # feet baseline
@@ -167,11 +205,12 @@ def draw_cell(frame: int, direction: str, size=(384, 512), height_frac: float = 
     return img
 
 
-def sheet(direction: str, canvas=(1536, 1024), cols=4, rows=2, n: int = 8, legs_only: bool = False, limbs: bool = False, body: bool = False) -> Image.Image:
+def sheet(direction: str, canvas=(1536, 1024), cols=4, rows=2, n: int = 8, legs_only: bool = False, limbs: bool = False, body: bool = False,
+          motion: str = "walk") -> Image.Image:
     cw, ch = canvas[0] // cols, canvas[1] // rows
     out = Image.new("RGB", canvas, MAGENTA)
     for i in range(n):
-        out.paste(draw_cell(i, direction, (cw, ch), n=n, legs_only=legs_only, limbs=limbs, body=body), ((i % cols) * cw, (i // cols) * ch))
+        out.paste(draw_cell(i, direction, (cw, ch), n=n, legs_only=legs_only, limbs=limbs, body=body, motion=motion), ((i % cols) * cw, (i // cols) * ch))
     return out
 
 
@@ -182,7 +221,8 @@ def guide_path(root, name: str, direction: str, canvas=(1536, 1024), cols=4, row
     f = Path(root) / "guides" / f"{name}_{direction}_{cols}x{rows}.png"
     if not f.exists():
         f.parent.mkdir(parents=True, exist_ok=True)
-        sheet(direction, canvas, cols, rows, frames, legs_only=name.endswith("_legs"), limbs=name.endswith(("_limbs", "_body")), body=name.endswith("_body")).save(f)
+        sheet(direction, canvas, cols, rows, frames, legs_only=name.endswith("_legs"), limbs=name.endswith(("_limbs", "_body")), body=name.endswith("_body"),
+              motion=motion_of(name)).save(f)
     return f
 
 

@@ -203,7 +203,7 @@ export function SpecView({ pid, sid }: { pid: string; sid: number }) {
 }
 
 /** Wall order: approved first, then pass / warn / fail pending, errors, rejected last. */
-function rank(c: Candidate) {
+export function rank(c: Candidate) {
   if (c.status === 'approved') return 0
   if (c.status === 'rejected') return 9
   if (c.status === 'error') return 8
