@@ -36,8 +36,8 @@ Do not mention pixel sizes, frame cells, sheet layouts or palette counts. Base e
 places, magic, mood); do not fall back on generic fantasy. Write in the language of the world text, in plain words a non-artist can follow."""
 
 
-def analyze(project: Project, world: str, timeout: int = 600) -> dict:
+def analyze(project: Project, world: str, timeout: int = 900) -> dict:
     if os.environ.get("PIXELPIPE_FAKE_AGENT"):
         return {"summary": "offline style", "style_words": ["fake style"], "view": "three-quarter top-down", "palette": "muted",
                 "reserved_colors": [], "avoid": []}
-    return run_json(PROMPT.format(name=project.cfg.get("name", project.id), world=_world_block(world)), SCHEMA, timeout)
+    return run_json(PROMPT.format(name=project.cfg.get("name", project.id), world=_world_block(world)), SCHEMA, timeout, effort="max")
