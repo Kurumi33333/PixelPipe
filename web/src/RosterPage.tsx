@@ -18,7 +18,7 @@ import { api, CATEGORY_LABEL, type AssetCategory, type RosterEntry, type RosterP
 import { ArtSpecPanel } from './ArtSpecPanel'
 import { KIND, ProposalDialog, STATUS } from './ProposalDialog'
 import { useCharacterMutations, useProjectMutations, useRoster, useRosterCatalog, useRosterMutations, useRosterOrphans, useRosterProposals, useTemplates } from './queries'
-import { Muted, Panel, ScrollColumn, row, stack } from '@/components/layout'
+import { Muted, Panel, ScrollColumn, Split, row, stack } from '@/components/layout'
 
 const STAGE: Record<RosterEntry['stage'], { label: string; cls?: string }> = {
   new: { label: '未建' },
@@ -88,6 +88,33 @@ export function RosterPage({ pid }: { pid: string }) {
     return p
   }
 
+  const stepState = (n: number, done: boolean) =>
+    n === 3 && pending.length > 0 ? `待审核 ${pending.length}` : done ? '已完成' : step === n ? '进行中' : '未开始'
+
+  const rail = (
+    <Card>
+      <CardContent className={stack('sm')}>
+        <h2 className="text-sm font-medium">步骤</h2>
+        <ol className={stack('xs')} aria-label="步骤">
+          {STEPS.map(([n, title, done]) => (
+            <li key={n}>
+              <button type="button" onClick={() => setUserStep(n)} aria-current={step === n ? 'step' : undefined}
+                className={cn(row('sm', { align: 'center' }), 'w-full rounded-lg border p-2.5 text-left text-sm transition-colors hover:bg-accent', step === n ? 'border-primary bg-accent' : 'bg-card')}>
+                <span className={cn('grid size-5 shrink-0 place-items-center rounded-full text-xs font-medium', done ? 'bg-pass text-background' : step === n ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground')}>
+                  {done ? <CheckIcon className="size-3" /> : n}
+                </span>
+                <span className={cn(stack('xs'), 'min-w-0')}>
+                  <span className="font-medium">{title}</span>
+                  <span className="text-xs text-muted-foreground">{stepState(n, done)}</span>
+                </span>
+              </button>
+            </li>
+          ))}
+        </ol>
+      </CardContent>
+    </Card>
+  )
+
   return (
     <ScrollColumn>
       <Card>
@@ -109,20 +136,11 @@ export function RosterPage({ pid }: { pid: string }) {
             </Button>
           </CardAction>
         </CardHeader>
-        <CardContent className={stack('md')}>
-          <ol className="grid gap-2 sm:grid-cols-4" aria-label="步骤">
-            {STEPS.map(([n, title, done]) => (
-              <li key={n}>
-                <button type="button" onClick={() => setUserStep(n)} aria-current={step === n ? 'step' : undefined}
-                  className={cn(row('sm', { align: 'center' }), 'w-full rounded-lg border p-2.5 text-left text-sm transition-colors hover:bg-accent', step === n ? 'border-primary bg-accent' : 'bg-card')}>
-                  <span className={cn('grid size-5 shrink-0 place-items-center rounded-full text-xs font-medium', done ? 'bg-pass text-background' : step === n ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground')}>
-                    {done ? <CheckIcon className="size-3" /> : n}
-                  </span>
-                  <span className="font-medium">{title}</span>
-                </button>
-              </li>
-            ))}
-          </ol>
+      </Card>
+
+      <Split rail={rail}>
+        <Card>
+          <CardContent className={stack('md')}>
           {step === 1 && (
             <Panel>
               <Muted size="sm">第一步：让 agent 读世界观，定下整体画风。画风是分析出来的，不是预设的；之后所有资产都按它来画。尺寸和动画表这类技术规格在左侧「制作规格」页。</Muted>
@@ -188,8 +206,8 @@ export function RosterPage({ pid }: { pid: string }) {
           )}
             </Panel>
           )}
-        </CardContent>
-      </Card>
+          </CardContent>
+        </Card>
 
       {step === 4 && (
       <>
@@ -235,7 +253,7 @@ export function RosterPage({ pid }: { pid: string }) {
       )}
       </>
       )}
-
+      </Split>
 
       <ProposalDialog pid={pid} proposal={proposals.find(p => p.id === reviewId) ?? null} onClose={() => setReviewId(null)} m={m} />
       <CatalogDialog pid={pid} open={catalogOpen} onClose={() => setCatalogOpen(false)} />

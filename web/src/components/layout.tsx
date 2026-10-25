@@ -28,6 +28,17 @@ export function ScrollColumn({ gap = 'lg', className, children, ...rest }: { gap
   return <div className={cn(stack(gap), 'min-h-0 flex-1 overflow-y-auto', className)} {...rest}>{children}</div>
 }
 
+/** Main content with a narrow rail on the right (the app sidebar is already on the left, so the page reads as three columns).
+ *  The rail sticks to the top of the scroll column; below `lg` it moves above the content. */
+export function Split({ rail, className, children }: { rail: ReactNode; className?: string; children: ReactNode }) {
+  return (
+    <div className={cn('grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_15rem]', className)}>
+      <div className={cn(stack('lg'), 'min-w-0')}>{children}</div>
+      <aside className="max-lg:order-first lg:sticky lg:top-0">{rail}</aside>
+    </div>
+  )
+}
+
 export function PageTitle({ className, children }: { className?: string; children: ReactNode }) {
   return <h1 className={cn('text-xl font-semibold', className)}>{children}</h1>
 }
