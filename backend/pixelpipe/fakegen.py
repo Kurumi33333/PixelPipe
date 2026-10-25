@@ -56,8 +56,10 @@ def _profile(seed: int) -> str:
 
 # --- reading the compiled prompt (see prompts.DEFAULT_TEMPLATE) --------------------------
 def parse_prompt(prompt: str) -> dict:
-    frames = int(re.search(r"(\d+) frames", prompt).group(1))
-    cols, rows = map(int, re.search(r"(\d+) columns x (\d+) rows", prompt).groups())
+    m = re.search(r"(\d+) frames", prompt)
+    frames = int(m.group(1)) if m else 1   # a single still view names no frame count
+    m = re.search(r"(\d+) columns x (\d+) rows", prompt)
+    cols, rows = map(int, m.groups()) if m else (1, 1)
     key = re.search(r"solid flat \w+ #([0-9A-Fa-f]{6})", prompt)  # not a palette colour from the bible
     low = prompt.lower()
     if "back / north" in low:

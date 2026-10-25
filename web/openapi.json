@@ -2132,52 +2132,6 @@
         "summary": "Update Bible"
       }
     },
-    "/api/projects/{pid}/characters/{cid}/bible/draft": {
-      "post": {
-        "operationId": "draft_bible_api_projects__pid__characters__cid__bible_draft_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "pid",
-            "required": true,
-            "schema": {
-              "title": "Pid",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "cid",
-            "required": true,
-            "schema": {
-              "title": "Cid",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Draft Bible"
-      }
-    },
     "/api/projects/{pid}/characters/{cid}/fill": {
       "post": {
         "operationId": "fill_api_projects__pid__characters__cid__fill_post",

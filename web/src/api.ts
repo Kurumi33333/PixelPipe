@@ -261,7 +261,6 @@ export const api = {
   character: (pid: string, cid: string) => req<CharacterDetail>('GET', `${P(pid)}/characters/${cid}`),
   updateBible: (pid: string, cid: string, fields: Partial<CharacterBible>, confirm: boolean) =>
     req<CharacterDetail>('PUT', `${P(pid)}/characters/${cid}/bible`, { fields, confirm }),
-  draftBible: (pid: string, cid: string) => req<CharacterDetail>('POST', `${P(pid)}/characters/${cid}/bible/draft`),
   fill: (pid: string, cid: string, v: { per_cell?: number }) =>
     req<{ cells: number; draws: number }>('POST', `${P(pid)}/characters/${cid}/fill`, v),
   drawSheets: (pid: string, cid: string, n: number) => req<{ sheets: number[] }>('POST', `${P(pid)}/characters/${cid}/sheets`, { n }),

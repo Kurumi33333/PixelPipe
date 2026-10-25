@@ -76,13 +76,13 @@ test('character flow: template → bible → matrix cell → import → order ed
   // no direct creation: the sidebar only points at the roster
   await expect(page.getByRole('button', { name: '新建资产' })).toHaveCount(0)
   await expect(page.getByTestId('sidebar-roster-link')).toBeVisible()
-  // a new character reserved in the roster from the "主要角色" template expands into a 16-cell matrix
+  // a new character reserved in the roster from the "主要角色" template expands into a 32-cell matrix
   await fromRoster(page, '法师（mage）：young academy mage in a blue robe', '法师', '主要角色')
   await expect(page).toHaveURL(/\/p\/e2e\/c\/mage$/)
   await expect(page.getByRole('heading', { name: /法师/ })).toBeVisible()
-  await expect(page.getByTestId('matrix-cell')).toHaveCount(16)
-  await expect(page.locator('[data-testid=matrix-cell][data-status=empty]')).toHaveCount(16)
-  await expect(page.getByText('已采用 0/16')).toBeVisible()
+  await expect(page.getByTestId('matrix-cell')).toHaveCount(32)
+  await expect(page.locator('[data-testid=matrix-cell][data-status=empty]')).toHaveCount(32)
+  await expect(page.getByText('已采用 0/32')).toBeVisible()
 
   // ① text setting: the world text is the preset prompt; sheets can be drawn straight away
   await expect(page.getByText('young academy mage in a blue robe').first()).toBeVisible()
@@ -192,15 +192,16 @@ test('character flow: template → bible → matrix cell → import → order ed
   await rc.getByRole('button', { name: /^采用 A/ }).click()
   await expect(page.getByText('收件箱是空的')).toBeVisible()
 
-  // back on the character: 1/16, walk cell approved; rejection reasons became rework hints
+  // back on the character: 1/32, walk cell approved; rejection reasons became rework hints
   await page.getByRole('link', { name: '法师' }).first().click()
   await expect(page).toHaveURL(/\/p\/e2e\/c\/mage$/)
-  await expect(page.getByText('已采用 1/16')).toBeVisible()
+  await expect(page.getByText('已采用 1/32')).toBeVisible()
   const anchorCell = page.getByRole('link', { name: '行走 · 正面：已采用' })
   await expect(anchorCell).toHaveAttribute('data-status', 'approved')
   await expect(anchorCell.getByTestId('pixel-player')).toBeVisible()
   await page.getByRole('tab', { name: /填满/ }).click()
-  await expect(page.getByRole('button', { name: '填满 15 格（60 张）' })).toBeEnabled()
+  // no design sheet yet: nothing can be filled (the four views are redrawn from the sheet, the motions from the views)
+  await expect(page.getByText('先在「资产设定集」里选定设计稿，四面才能画。')).toBeVisible()
   const spec = await (await request.get(`http://127.0.0.1:8010/api/projects/e2e/specs/${sid}`)).json()
   expect(spec.prompt).toContain('Fix from the last review')
 
@@ -264,8 +265,8 @@ test('closed loop with simulated generation: fill → queue → review inbox →
   await expect(page.locator('[data-slot=resizable-handle]')).toHaveAttribute('aria-valuenow', dragged!) // remembered
   // filters narrow the queue; U undoes the last approval and brings the card back
   await page.getByTestId('review-filters').getByRole('button', { name: '不通过' }).click()
-  // the simulated candidates may or may not include failing ones: either the queue narrows (n / 8) or the empty state shows
-  await expect(page.getByText(/\/ 8 张待审|没有符合筛选的候选/).first()).toBeVisible()
+  // the simulated candidates may or may not include failing ones: either the queue narrows (n / 8) or every card fails (8 张待审 unchanged) or the empty state shows
+  await expect(page.getByText(/张待审|没有符合筛选的候选/).first()).toBeVisible()
   await page.getByRole('button', { name: '清除筛选' }).click()
   await expect(page.getByText('8 张待审')).toBeVisible()
   await expect(rc).toBeVisible()

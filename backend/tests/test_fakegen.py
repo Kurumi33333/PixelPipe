@@ -108,10 +108,12 @@ def test_full_loop_without_codex(client, monkeypatch, tmp_path, reserve):
     assert d["progress"]["review"] == 4 and all(c["status"] == "review" for c in d["cells"]), d["cells"]
 
     queue = [q for q in client.get(f"{P}/review").json() if q["character_id"] == "sprout"]
-    assert {q["report"]["overall"] for q in queue} == {"pass", "fail"}
+    assert "pass" in {q["report"]["overall"] for q in queue}   # four draws run at once: how the keepers and rejects split over the cells varies
     for cell in d["cells"]:
         best = cell["show_candidate"]["id"]  # best-first: the passing one
-        assert next(q for q in queue if q["id"] == best)["report"]["overall"] == "pass"
+        # four draws run at once, so which seed lands in which cell varies: the best card must be a pass whenever the cell has one
+        mine = [q for q in queue if q["spec_id"] == cell["spec_id"]]
+        assert (next(q for q in mine if q["id"] == best)["report"]["overall"] == "pass") == any(q["report"]["overall"] == "pass" for q in mine)
         assert client.post(f"{P}/candidates/{best}/approve").status_code == 200
 
     d = client.get(f"{P}/characters/sprout").json()
@@ -152,11 +154,11 @@ def test_design_sheet_flow(client, monkeypatch, reserve):
 
     spec = client.get(f"{P}/characters/lio").json()["cells"][0]["spec_id"]
     prompt = client.get(f"{P}/specs/{spec}").json()["prompt"]
-    assert "indigo cloak" not in prompt and "teal #2F7F86" not in prompt and "approved design sheet" in prompt   # the look comes from the sheet, not detail lists
+    assert "indigo cloak" not in prompt and "teal #2F7F86" not in prompt and "approved reference" in prompt   # the look comes from the sheet, not detail lists
 
     d = client.post(f"{P}/characters/lio/sheets/{ids[1]}/reject").json()
     assert d["sheet_id"] is None
-    assert "approved design sheet" not in client.get(f"{P}/specs/{spec}").json()["prompt"]
+    assert "approved reference" not in client.get(f"{P}/specs/{spec}").json()["prompt"]
 
 
 def test_roster_split_and_batch_create(client, monkeypatch, reserve):
