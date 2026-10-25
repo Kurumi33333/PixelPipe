@@ -21,7 +21,7 @@ class AgentError(RuntimeError):
     """The agent could not be reached or did not answer."""
 
 
-def run_json(prompt: str, schema: dict, timeout: int = 600, image: Path | None = None) -> dict:
+def run_json(prompt: str, schema: dict, timeout: int = 600, image: Path | None = None, effort: str = AGENT_EFFORT) -> dict:
     """Run `codex exec` read-only with `schema` as the output schema and return the parsed final answer."""
     codex = shutil.which("codex") or shutil.which("codex.cmd")
     if not codex:
@@ -30,7 +30,7 @@ def run_json(prompt: str, schema: dict, timeout: int = 600, image: Path | None =
         schema_file, out = Path(tmp) / "schema.json", Path(tmp) / "out.json"
         schema_file.write_text(json.dumps(schema), encoding="utf-8")
         cmd = [codex, "exec", "-C", str(REPO_ROOT), "-s", "read-only", "--skip-git-repo-check", "--ephemeral",
-               "-m", AGENT_MODEL, "-c", f'model_reasoning_effort="{AGENT_EFFORT}"',
+               "-m", AGENT_MODEL, "-c", f'model_reasoning_effort="{effort}"',
                "--output-schema", str(schema_file), "-o", str(out)]
         if image:
             cmd += ["-i", str(Path(image).resolve())]
