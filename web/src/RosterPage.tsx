@@ -335,7 +335,7 @@ function Entry({ pid, e, templates, on, onPick, m, onRemove, onZoom }: {
   return (
     <li className={cn(stack('sm'), 'rounded-lg border bg-card p-2')} data-testid="roster-entry" data-stage={e.stage} data-category={e.category ?? ''}>
       {built ? <SheetPreview pid={pid} e={e} onZoom={onZoom} /> : (
-        <div className="grid aspect-[3/2] place-items-center rounded-md bg-muted text-xs text-muted-foreground">还没建成资产，没有设计稿</div>
+        <div className="grid aspect-[3/2] place-items-center rounded-md bg-muted text-xs text-muted-foreground">还没出设计稿</div>
       )}
       <div className={row('sm', { align: 'center' })}>
         {!built && <Checkbox checked={on} onCheckedChange={v => onPick(!!v)} aria-label={`选择 ${e.name}`} />}
