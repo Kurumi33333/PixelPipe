@@ -8,10 +8,7 @@ export interface ProjectSummary { id: string; name: string; description: string 
 export interface ClipDef { clip: string; frames: number; ms: number; loop: boolean; directions: string[]; mirror?: string[] }
 
 /** The project's overall look, written by the art-style agent from the world text (handbook §58). */
-export interface ArtStyle {
-  summary: string; style_words: string[]; view: string; palette: string
-  reserved_colors: { name: string; look: string; only_for: string }[]; avoid: string[]; made_at?: string
-}
+export interface ArtStyle { summary: string; style_words: string[]; made_at?: string }
 
 export interface ProjectConfig {
   id: string
