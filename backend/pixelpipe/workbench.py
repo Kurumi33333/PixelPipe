@@ -19,11 +19,11 @@ from PIL import Image
 
 from . import agent, fakegen, generation
 from .config import REPO_ROOT, Project, load_project
-from .imaging.sheetcheck import check_sheet
+from .imaging.sheetcheck import check_sheet, split_views
 from .imaging.convert import convert_sheet, mirror_half, preview_gif, sheet_image
 from .imaging.edit import apply_edit, clean_edits
 from .imaging.gates import LOCOMOTION, gate_profile, identity_from_frames, run_all, run_static
-from .prompts import compile_prompt, compile_sheet_prompt, rework_hints
+from .prompts import VIEW_ORDER, compile_prompt, compile_sheet_prompt, rework_hints
 from .store import Store, now
 from .wb_roster import RosterMixin, asset_category
 from .wb_workflow import WorkflowMixin
@@ -231,11 +231,19 @@ class Workbench(RosterMixin, WorkflowMixin):
         src = self.db.one("SELECT idea, source FROM roster WHERE character_id = ?", cid)
         for c in cells:
             c["ready"] = self.cell_ready({**ch, "cells": cells}, c)
+        # one draw makes all four views, so the view cells share their draws in flight (counted once in the progress)
+        views = [c for c in cells if c["clip"] == "view"]
+        view_draws = sum(c["pending_draws"] for c in views)
+        for c in views:
+            c["pending_draws"] = view_draws
+            if view_draws and c["status"] != "approved":
+                c["status"] = "drawing"
         return {
             **ch, "sheets": sheets, "roster_source": src, "cells": cells, "clip_labels": labels, "template_label": t.get("label"),
             "draws_per_cell": t.get("draws_per_cell", 4), "anchor_slot": anchor,
             "progress": {"approved": sum(c["status"] == "approved" for c in cells), "total": len(cells),
-                         "review": sum(c["to_review"] for c in cells), "drawing": sum(c["pending_draws"] for c in cells)},
+                         "review": sum(c["to_review"] for c in cells),
+                         "drawing": sum(c["pending_draws"] for c in cells if c["clip"] != "view") + view_draws},
         }
 
     def list_characters(self) -> list[dict]:
@@ -261,8 +269,12 @@ class Workbench(RosterMixin, WorkflowMixin):
             cells = [c for c in d["cells"] if c["clip"] == a["clip"] and c["direction"] == a["direction"] and c["status"] in ("empty", "rework")]
         cells = [c for c in cells if self.cell_ready(d, c)]
         gens = []
+        views = [c for c in cells if c["clip"] == "view"]
+        if views:   # one draw makes all four views
+            gens += self.draw(views[0]["spec_id"], n)
         for c in cells:
-            gens += self.draw(c["spec_id"], n)
+            if c["clip"] != "view":
+                gens += self.draw(c["spec_id"], n)
         return {"cells": len(cells), "draws": len(gens), "generations": gens}
 
     def cell_ready(self, d: dict, cell: dict) -> bool:
@@ -317,12 +329,10 @@ class Workbench(RosterMixin, WorkflowMixin):
         return out
 
     def _refs(self, spec: dict) -> list[Path]:
-        # a view is redrawn from the design sheet; a motion starts from the approved view of its own direction (the sheet if there is none yet)
+        # the four views are redrawn from the design sheet; a motion gets only the approved view of its own direction (the sheet when the
+        # template has no views) and the pose guide of the motion
         view = None if spec["clip_def"].get("view") else self._view_ref(spec["character_id"], spec["direction"])
         refs = [r for r in (view or self._sheet_ref(spec["character_id"]),) if r]
-        a = self._anchor(spec["character_id"])
-        if refs and a and a["spec_id"] != spec["id"]:   # the prompt calls it the second image
-            refs.append(self._anchor_ref(spec["character_id"]))
         if spec["clip_def"].get("pose_guide"):   # the pose guide is always the last image (the prompt says so)
             from .imaging.poseguide import guide_path
 
@@ -479,7 +489,6 @@ class Workbench(RosterMixin, WorkflowMixin):
         cls = self.p.cls(self.character(s["character_id"])["asset_class"])
         s["prompt"] = compile_prompt(self.p, self.character(s["character_id"]), s["clip_def"], s["direction"], s["rework_hints"],
                                      reference=self._sheet_ref(s["character_id"]) is not None,
-                                     anchor=bool((a := self._anchor(s["character_id"])) and a["spec_id"] != sid),
                                      static=bool(cls.get("static")), block_px=cls.get("block_hint_px", 6), view=cls.get("view"),
                                      pose_guide=bool(s["clip_def"].get("pose_guide")), pose_legs=str(s["clip_def"].get("pose_guide") or "").endswith("_legs"),
                                      pose_steps=self._pose_steps(s["clip_def"]))
@@ -500,6 +509,8 @@ class Workbench(RosterMixin, WorkflowMixin):
             raise ValueError("pick the design sheet first: views and props are redrawn from it")
         if engine not in generation.ENGINES:
             raise ValueError(f"unknown engine {engine}")
+        if s["clip_def"].get("view"):   # the draws of the four-view set all hang on its first view
+            spec_id = self._view_specs(ch["id"]).get(VIEW_ORDER[0], s)["id"]
         ids = [self.db.insert("generations", spec_id=spec_id, status="queued", engine=engine) for _ in range(n)]
         for gid in ids:
             _jobs.put((self.p.id, "gen", gid))
@@ -511,8 +522,11 @@ class Workbench(RosterMixin, WorkflowMixin):
         spec = self.spec(g["spec_id"])
         run_dir = self.p.runs_dir / f"gen_{gen_id:05d}"
         self.db.update("generations", gen_id, status="running", run_dir=str(run_dir))
+        view_set = bool(spec["clip_def"].get("view"))
         try:
-            if fakegen.enabled():  # offline loop: no Codex, no quota (fakegen.py)
+            if fakegen.enabled() and view_set:
+                meta = fakegen.generate_sheet(spec["prompt"], run_dir)
+            elif fakegen.enabled():  # offline loop: no Codex, no quota (fakegen.py)
                 band = self.p.cls(self.character(spec["character_id"])["asset_class"]).get("native_height_px")
                 meta = fakegen.generate(spec["prompt"], [], run_dir, self.p.gen["timeout_s"], REPO_ROOT,
                                         native_height=sum(band) // 2 if band else 66)
@@ -523,8 +537,53 @@ class Workbench(RosterMixin, WorkflowMixin):
             self.db.update("generations", gen_id, status="failed", error=str(e))
             return
         self.db.update("generations", gen_id, status=meta["status"], meta=meta)
-        for raw in meta["images"]:
-            self._add_candidate(gen_id, spec["id"], Path(raw))
+        for k, raw in enumerate(meta["images"], 1):
+            if view_set:
+                self._add_view_set(gen_id, spec["character_id"], Path(raw), run_dir / f"set_{k}")
+            else:
+                self._add_candidate(gen_id, spec["id"], Path(raw))
+
+    # --- the four views (§59.20): one draw is a row of four views, cut into the four view cells ---------------------------
+    def _view_specs(self, cid: str) -> dict[str, dict]:
+        return {s["direction"]: s for s in self.db.all("SELECT * FROM specs WHERE character_id = ? AND clip = 'view'", cid)}
+
+    def _add_view_set(self, gen_id: int, cid: str, raw: Path, out: Path) -> list[int]:
+        specs = self._view_specs(cid)
+        out.mkdir(parents=True, exist_ok=True)
+        ids = []
+        for d, img in zip(VIEW_ORDER, split_views(Image.open(raw), self.p.chroma_rgb(), len(VIEW_ORDER))):
+            if d in specs:
+                img.save(out / f"view_{d}.png")
+                ids.append(self._add_candidate(gen_id, specs[d]["id"], out / f"view_{d}.png"))
+        return ids
+
+    def view_sets(self, cid: str) -> list[dict]:
+        """The drawn four-view rows of the character, newest first: each with its cut per direction."""
+        specs = {s["id"]: s["direction"] for s in self._view_specs(cid).values()}
+        if not specs:
+            return []
+        rows = self.db.all(f"SELECT c.*, g.engine AS engine FROM candidates c JOIN generations g ON g.id = c.generation_id "
+                           f"WHERE c.spec_id IN ({','.join('?' * len(specs))}) ORDER BY c.id", *specs)
+        sets: dict[str, dict] = {}
+        for r in rows:
+            key = str(Path(r["raw_path"]).parent)
+            st = sets.setdefault(key, {"key": key, "generation_id": r["generation_id"], "engine": r["engine"], "created_at": r["created_at"],
+                                       "views": {}})
+            st["views"][specs[r["spec_id"]]] = r
+        return sorted(sets.values(), key=lambda s: -min(v["id"] for v in s["views"].values()))
+
+    def approve_view_set(self, candidate_id: int) -> dict:
+        """Adopt a whole drawn row: every view cut of it goes into its cell (the reviewer has looked at them, gates do not block)."""
+        cand = self.candidate(candidate_id)
+        cid = self.spec(cand["spec_id"])["character_id"]
+        folder = str(Path(cand["raw_path"]).parent)
+        for s in self.view_sets(cid):
+            if s["key"] == folder:
+                for v in s["views"].values():
+                    if v["status"] not in ("approved", "error"):
+                        self.approve(v["id"], force=True)
+                break
+        return self.character_detail(cid)
 
     def import_raw(self, spec_id: int, raw: Path) -> int:
         """Register an existing sheet as a candidate (no generation cost). For tests and
@@ -549,7 +608,8 @@ class Workbench(RosterMixin, WorkflowMixin):
     # --- conversion + gates ----------------------------------------------------------------
     @staticmethod
     def _pose_steps(cdef: dict) -> list[str] | None:
-        if not cdef.get("pose_guide") or cdef["frames"] != 8:
+        # the per-frame wording and G9's expected signals describe a walk cycle; other motions only get the guide image
+        if not str(cdef.get("pose_guide") or "").startswith("walk") or cdef["frames"] != 8:
             return None
         from .imaging.poseguide import pose_text
 
@@ -557,7 +617,7 @@ class Workbench(RosterMixin, WorkflowMixin):
 
     @staticmethod
     def _pose_expected(cdef: dict, direction: str):
-        if not cdef.get("pose_guide"):
+        if not str(cdef.get("pose_guide") or "").startswith("walk"):
             return None
         from .imaging.poseguide import expected_signals
 

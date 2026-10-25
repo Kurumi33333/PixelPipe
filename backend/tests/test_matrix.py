@@ -115,7 +115,8 @@ def test_real_generation_is_disabled_in_tests():
 
 
 def test_views_are_redrawn_from_the_sheet_and_gate_the_motions(client, monkeypatch, reserve):
-    """Order of work: design sheet -> four views (own fixed prompt, sheet as the only reference) -> motions (view of their direction)."""
+    """Order of work: design sheet -> four views (one draw of all four from the sheet, cut into the four cells) -> motions (view of
+    their direction)."""
     import time
 
     monkeypatch.setenv("PIXELPIPE_FAKE_GENERATION", "synthetic")
@@ -131,7 +132,7 @@ def test_views_are_redrawn_from_the_sheet_and_gate_the_motions(client, monkeypat
 
     # the view prompt is fixed wording: the sheet is the reference, no character text in it
     prompt = client.get(f"{P}/specs/{views[0]['spec_id']}").json()["prompt"]
-    assert "design sheet" in prompt and "lantern keeper" not in prompt and "ONE single pixel-art character" in prompt
+    assert "design sheet" in prompt and "lantern keeper" not in prompt and "four times in one row" in prompt
     walk = next(c for c in d["cells"] if c["clip"] == "walk")
     mp = client.get(f"{P}/specs/{walk['spec_id']}").json()["prompt"]
     assert "lantern keeper" not in mp and "the character in the reference image" in mp
@@ -142,9 +143,9 @@ def test_views_are_redrawn_from_the_sheet_and_gate_the_motions(client, monkeypat
         time.sleep(0.3)
     assert client.post(f"{P}/characters/vw/sheets/{sheets[0]}/approve").json()["sheet_id"] == sheets[0]
 
-    # sheet picked: only the four views are fillable, the motions wait for their view
+    # sheet picked: only the four views are fillable, the motions wait for their view; the four views are ONE draw
     r = client.post(f"{P}/characters/vw/fill", json={"per_cell": 1}).json()
-    assert r["cells"] == 4 and r["draws"] == 4
+    assert r["cells"] == 4 and r["draws"] == 1
     deadline = time.time() + 180
     while time.time() < deadline:
         d = client.get(f"{P}/characters/vw").json()
@@ -153,10 +154,23 @@ def test_views_are_redrawn_from_the_sheet_and_gate_the_motions(client, monkeypat
         time.sleep(0.5)
     views = [c for c in d["cells"] if c["clip"] == "view"]
     assert all(c["status"] == "review" for c in views), views
+    sets = client.get(f"{P}/characters/vw/view-sets").json()
+    assert len(sets) == 1 and sorted(sets[0]["views"]) == ["e", "n", "s", "w"]
 
-    # approving the front view opens exactly the four front-facing... south motions, nothing else
+    # approving the front view alone opens exactly the south motions, nothing else
     front = next(c for c in views if c["direction"] == "s")
-    assert client.post(f"{P}/candidates/{front['show_candidate']['id']}/approve", json={"force": True}).status_code == 200
+    assert client.post(f"{P}/candidates/{front['show_candidate']['id']}/approve?force=true").status_code == 200
     r = client.post(f"{P}/characters/vw/fill", json={"per_cell": 1}).json()
     south_motions = [c for c in d["cells"] if c["clip"] != "view" and c["direction"] == "s"]
     assert r["cells"] == len(south_motions) > 0
+
+    # adopting the whole row fills the other three views too
+    d = client.post(f"{P}/candidates/{sets[0]['views']['n']['id']}/approve-set").json()
+    assert all(c["status"] == "approved" for c in d["cells"] if c["clip"] == "view")
+
+    # a motion's references: its own view and its pose guide, nothing else
+    from pixelpipe.workbench import get_workbench
+
+    wb = get_workbench("t_echo")
+    refs = wb._refs(wb.spec(next(c for c in d["cells"] if c["clip"] == "attack" and c["direction"] == "n")["spec_id"]))
+    assert [r.name for r in refs] == ["view_n_ref.png", "attack_n_4x2.png"]

@@ -124,16 +124,16 @@ def compile_sheet_prompt(project: Project, character: dict, source: str = "") ->
 
 
 REFERENCE_LINE = "\n- Reference: the first attached image is this character's approved reference for the direction you draw (a single still). Draw exactly this character (same colours, outfit, accessories, proportions) turned that way; do not copy its pose or layout."
-# The four-view assets (§59.18): each view is redrawn on its own from the approved design sheet. Fixed wording, no character text:
-# the sheet is the only source of the look.
-VIEW_NAMES = {"s": "front", "n": "back", "e": "side (profile)", "w": "side (profile)"}
+# The four-view assets (§59.18, §59.20): one draw redraws all four views from the approved design sheet in one row, then the
+# image is cut into the four view cells. Fixed wording, no character text: the sheet is the only source of the look.
+VIEW_ORDER = ["s", "w", "e", "n"]   # left to right in the drawn row (the same order as the design sheet)
 VIEW_TEMPLATE = """{header}
 
-Image content: ONE single pixel-art character for a 2D game, redrawn from a reference.
-- Reference: the attached image is this character's approved design sheet; it shows the same character in four views. Take the {view_name} view out of it and draw that one view again as a single, clean, full-body character: exactly the same design (face, hair, outfit, carried items, colours, proportions), {direction}. Do not copy the sheet's layout and do not draw any other view.
-- Pose: neutral relaxed standing pose, arms down, both feet on one baseline.
+Image content: the four views of ONE pixel-art character for a 2D game, redrawn clean from a reference.
+- Reference: the attached image is this character's approved design sheet. Draw exactly the same character (face, hair, outfit, carried items, colours, proportions) four times in one row, in this order, left to right: 1) front view, exactly facing the viewer 2) side view, in profile, facing the LEFT edge of the image 3) side view, in profile, facing the RIGHT edge of the image 4) back view, exactly facing away. Strict views, never a three-quarter turn.
+- Pose: the same neutral relaxed standing pose in every view, arms down, both feet on one shared baseline; all four exactly the same height.
 - Style: {style_tags}.{negative}{camera}
-- Layout: exactly one character, centered, fully inside the image with a wide empty margin on every side (the figure about half of the image height), nothing else in the picture. Large, clearly visible pixel blocks (a low-resolution look), the same pixel size everywhere.
+- Layout: the four figures evenly spaced with wide empty space between and around them, each about half of the image height, nothing else in the picture. Large, clearly visible pixel blocks (a low-resolution look), the same pixel size in all four.
 - Background: solid flat {chroma_name} {chroma_hex} everywhere, no gradient, no shadows on the ground, no text, no labels, no grid lines, no borders.
 - Image aspect: landscape, roughly {aspect}.
 """
@@ -147,21 +147,17 @@ POSE_LEGS_LINE = ("\n- Leg guide: the LAST attached image is a guide laid out li
                   "every cell, copied from the character reference, facing the same way, with the same width and the same shapes; the arms only swing "
                   "slightly with the steps and the body moves up and down by a pixel. Draw the character about half of the cell height, with large, clearly "
                   "visible pixel blocks, the same size in every cell. The grey legs are ONLY a reference: do not draw them or their grey colour.")
-ANCHOR_LINE = ("\n- Pixel reference: the second attached image is an approved animation of this same character, enlarged. Draw the character "
-               "at that same size, with the same face, hair, outfit details, palette, outline and shading; only the pose and facing change. "
-               "Do not copy its pose or layout.")
-
 
 def compile_prompt(project: Project, character: dict, clip: dict, direction: str, avoid: list[str] | None = None,
                    reference: bool = False, static: bool = False, block_px: int = 6, view: str | None = None,
-                   anchor: bool = False, pose_guide: bool = False, pose_steps: list[str] | None = None, pose_legs: bool = False) -> str:
+                   pose_guide: bool = False, pose_steps: list[str] | None = None, pose_legs: bool = False) -> str:
     cols, rows = project.sheet_layout(clip["frames"])
     w, h = project.gen["canvas"]
-    if clip.get("view"):   # one still view of the four-view asset set
+    if clip.get("view"):   # the four-view set: one prompt for all four view cells
         key = project.gen["chroma_key"].upper()
         neg = (character["bible"].get("sheet_negative") or "").strip()
         return VIEW_TEMPLATE.format(
-            header=HEADER, view_name=VIEW_NAMES[direction], direction=DIRECTIONS[direction], style_tags=project.style_text,
+            header=HEADER, style_tags=project.style_text,
             negative=(chr(10) + f"- Never add: {neg}.") if neg else "",
             camera=(chr(10) + "- Camera: " + project.art["view"]) if project.art.get("view") else "",
             chroma_name=CHROMA_NAMES.get(key, "flat"), chroma_hex=key, aspect=f"{w // _gcd(w, h)}:{h // _gcd(w, h)}")
@@ -187,7 +183,7 @@ def compile_prompt(project: Project, character: dict, clip: dict, direction: str
         header=HEADER,
         character=motion_character_text(character),
         view=(("\n- Camera: " + project.art["view"]) if project.art.get("view") else "") + (REFERENCE_LINE if reference else "")
-        + (ANCHOR_LINE if anchor and reference else "") + ((POSE_LEGS_LINE if pose_legs else POSE_LINE) if pose_guide else "")
+        + ((POSE_LEGS_LINE if pose_legs else POSE_LINE) if pose_guide else "")
         + (("\n- Pose of each frame (the character's own left and right): " + " ".join(f"Frame {i + 1}: {t}." for i, t in enumerate(pose_steps))) if pose_guide and pose_steps else ""),
         avoid=("\n- Fix from the last review: " + "; ".join(avoid) + ".") if avoid else "",
         style_tags=project.style_text,

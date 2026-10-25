@@ -193,6 +193,15 @@ export interface Candidate {
   created_at: string
 }
 
+/** One drawn four-view row (§59.20): a single draw of all four views, cut into the four view cells (keyed by direction). */
+export interface ViewSet {
+  key: string
+  generation_id: number
+  engine: Engine | null
+  created_at: string
+  views: Record<string, Candidate>
+}
+
 export type Engine = 'codex' | 'nanobanana'
 export const ENGINE_LABEL: Record<Engine, string> = { codex: 'Codex', nanobanana: 'Nano Banana' }
 
@@ -281,6 +290,8 @@ export const api = {
   reject: (pid: string, cid: number, reasons: string[]) => req<Candidate>('POST', `${P(pid)}/candidates/${cid}/reject`, { reasons }),
   reprocess: (pid: string, cid: number) => req<Candidate>('POST', `${P(pid)}/candidates/${cid}/reprocess`),
   approve: (pid: string, cid: number) => req<{ path: string; replaced: number[] }>('POST', `${P(pid)}/candidates/${cid}/approve`),
+  approveSet: (pid: string, cid: number) => req<CharacterDetail>('POST', `${P(pid)}/candidates/${cid}/approve-set`),
+  viewSets: (pid: string, cid: string) => req<ViewSet[]>('GET', `${P(pid)}/characters/${cid}/view-sets`),
   unapprove: (pid: string, cid: number, restore?: number) => req<Candidate>('POST', `${P(pid)}/candidates/${cid}/unapprove`, { restore: restore ?? null }),
   unreject: (pid: string, cid: number) => req<Candidate>('POST', `${P(pid)}/candidates/${cid}/unreject`),
   exportUnity: (pid: string, assets_dir: string) => req<{ written: string[]; skipped: string[] }>('POST', `${P(pid)}/export/unity`, { assets_dir }),
@@ -292,7 +303,6 @@ export const api = {
   file: (pid: string, cid: number, name: string, bust = '') => `${P(pid)}/candidates/${cid}/file/${name}${bust ? `?v=${bust}` : ''}`,
 }
 
-/** Flow video helper for one spec: the prompt, the first-frame image to paste into Flow, and the imported video's 8-frame reference grid (if any). */
 
 export const DIR_LABEL: Record<string, string> = { s: '南（正面）', n: '北（背面）', e: '东（右）', w: '西（左）' }
 export const DIR_SHORT: Record<string, string> = { s: '正面', n: '背面', e: '右', w: '左' }

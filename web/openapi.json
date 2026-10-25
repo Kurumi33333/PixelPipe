@@ -1424,6 +1424,53 @@
         "summary": "Approve"
       }
     },
+    "/api/projects/{pid}/candidates/{cid}/approve-set": {
+      "post": {
+        "description": "Adopt the whole four-view row this cut belongs to.",
+        "operationId": "approve_view_set_api_projects__pid__candidates__cid__approve_set_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "title": "Cid",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Approve View Set"
+      }
+    },
     "/api/projects/{pid}/candidates/{cid}/file/{name}": {
       "get": {
         "description": "sheet.png, preview.gif, frames/NN.png or raw.png of one candidate.",
@@ -2390,6 +2437,52 @@
           }
         },
         "summary": "Reject Sheet"
+      }
+    },
+    "/api/projects/{pid}/characters/{cid}/view-sets": {
+      "get": {
+        "operationId": "view_sets_api_projects__pid__characters__cid__view_sets_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "title": "Cid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "View Sets"
       }
     },
     "/api/projects/{pid}/export/unity": {

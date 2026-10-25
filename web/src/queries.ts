@@ -52,6 +52,14 @@ export const useCharacter = (pid: string, cid: string) =>
     refetchInterval: q => (q.state.data?.cells.some(c => c.status === 'drawing') || q.state.data?.sheets.some(s => s.status === 'queued' || s.status === 'running') ? 2000 : false),
   })
 
+/** The drawn four-view rows of a character; polled while a row is being drawn or cut. */
+export const useViewSets = (pid: string, cid: string, drawing: boolean) =>
+  useQuery({
+    queryKey: ['project', pid, 'character', cid, 'view-sets'],
+    queryFn: () => api.viewSets(pid, cid),
+    refetchInterval: q => (drawing || q.state.data?.some(s => Object.values(s.views).some(c => c.report == null)) ? 2000 : false),
+  })
+
 /** Review inbox across characters. */
 export const useReview = (pid: string) =>
   useQuery({ queryKey: ['project', pid, 'review'], queryFn: () => api.review(pid), refetchInterval: 5000 })
@@ -83,7 +91,12 @@ export function useCharacterMutations(pid: string, cid: string) {
     onError,
   })
   const rejectSheet = useMutation({ mutationFn: (sid: number) => api.rejectSheet(pid, cid, sid), onSuccess: refresh, onError })
-  return { updateBible, fill, drawSheets, approveSheet, rejectSheet }
+  const approveSet = useMutation({
+    mutationFn: (candidate: number) => api.approveSet(pid, candidate),
+    onSuccess: () => { refresh(); toast.add({ title: '四面已采用', description: '各方向的动作现在可以抽了', type: 'success' }) },
+    onError,
+  })
+  return { updateBible, fill, drawSheets, approveSheet, rejectSheet, approveSet }
 }
 
 export const useWorld = (pid: string) => useQuery({ queryKey: ['project', pid, 'world'], queryFn: () => api.world(pid) })
