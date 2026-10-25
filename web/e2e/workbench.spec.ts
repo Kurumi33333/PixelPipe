@@ -422,7 +422,7 @@ test('world + roster: write the world → paste a setting document → entries p
   await page.reload()
   await expect(entries).toHaveCount(2)
   await entries.first().getByRole('checkbox').click()
-  await page.getByRole('button', { name: '出设计稿', exact: true }).click()
+  await page.locator('aside').getByRole('button', { name: '出设计稿', exact: true }).click()
   await expect(entries.first()).toHaveAttribute('data-stage', 'confirmed')
   await expect(entries.nth(1)).toHaveAttribute('data-stage', 'new')
 

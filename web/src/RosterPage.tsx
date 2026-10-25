@@ -97,10 +97,10 @@ export function RosterPage({ pid }: { pid: string }) {
   const awaitingSheet = roster.filter(e => e.stage === 'confirmed')
   const [building, setBuilding] = useState(false)
   /** One step for the user: the selected entries get a drafted, confirmed spec and their design sheets are queued. */
-  async function buildAndDraw() {
+  async function buildAndDraw(ids: string[] = sel) {
     setBuilding(true)
     try {
-      const res = await m.build.mutateAsync({ ids: sel, confirm: true })
+      const res = await m.build.mutateAsync({ ids, confirm: true })
       if (res.created.length) await m.sheets.mutateAsync({ n: 2, ids: res.created })
       setPicked(new Set())
     } finally { setBuilding(false) }
@@ -168,7 +168,7 @@ export function RosterPage({ pid }: { pid: string }) {
                     <span>已选 {sel.length} / 未出稿 {unbuilt.length}</span>
                     <button type="button" className="hover:text-foreground" onClick={() => setPicked(sel.length ? new Set() : new Set(unbuilt.map(e => e.id)))}>{sel.length ? '清除选择' : '全选未出稿'}</button>
                   </div>
-                  <Button onClick={buildAndDraw} disabled={!sel.length || building}
+                  <Button onClick={() => buildAndDraw()} disabled={!sel.length || building}
                     title="Agent 起草设定并确认，再为每个排队抽 2 张设计稿（消耗生图额度）。设计稿定下来的资产才算入库。">
                     {spin(building, <ImagesIcon data-icon="inline-start" />)}出设计稿
                   </Button>
@@ -255,7 +255,7 @@ export function RosterPage({ pid }: { pid: string }) {
       {roster.length === 0 && <p className="py-8 text-center text-sm text-muted-foreground">还没有条目。先上传世界观文档，再点「分析世界观」让 Agent 列出资产。</p>}
       <ul className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-3" data-testid="roster-list">
         {shown.map(e => (
-          <Entry key={e.id} pid={pid} e={e} templates={templates} on={picked.has(e.id)} onPick={v => toggle(e.id, v)} m={m}
+          <Entry key={e.id} pid={pid} e={e} templates={templates} on={picked.has(e.id)} onPick={v => toggle(e.id, v)} onDraw={() => buildAndDraw([e.id])} drawing={building} m={m}
             onRemove={() => plan('remove', '', [e.id])} onZoom={(src, title) => setZoom({ src, title })} />
         ))}
       </ul>
@@ -325,8 +325,9 @@ function CatalogDialog({ pid, open, onClose }: { pid: string; open: boolean; onC
   )
 }
 
-function Entry({ pid, e, templates, on, onPick, m, onRemove, onZoom }: {
+function Entry({ pid, e, templates, on, onPick, onDraw, drawing, m, onRemove, onZoom }: {
   pid: string; e: RosterEntry; templates: Record<string, { label: string }>; on: boolean; onPick: (v: boolean) => void
+  onDraw: () => void; drawing: boolean
   m: ReturnType<typeof useRosterMutations>; onRemove: () => void; onZoom: (src: string, title: string) => void
 }) {
   const built = e.stage !== 'new'
@@ -335,7 +336,10 @@ function Entry({ pid, e, templates, on, onPick, m, onRemove, onZoom }: {
   return (
     <li className={cn(stack('sm'), 'rounded-lg border bg-card p-2')} data-testid="roster-entry" data-stage={e.stage} data-category={e.category ?? ''}>
       {built ? <SheetPreview pid={pid} e={e} onZoom={onZoom} /> : (
-        <div className="grid aspect-[3/2] place-items-center rounded-md bg-muted text-xs text-muted-foreground">还没出设计稿</div>
+        <div className={cn(stack('xs'), 'aspect-[3/2] items-center justify-center rounded-md bg-muted text-xs text-muted-foreground')}>
+          <span>还没出设计稿</span>
+          <Button size="sm" onClick={onDraw} disabled={drawing}>{drawing ? <Spinner data-icon="inline-start" /> : <DicesIcon data-icon="inline-start" />}出设计稿</Button>
+        </div>
       )}
       <div className={row('sm', { align: 'center' })}>
         {!built && <Checkbox checked={on} onCheckedChange={v => onPick(!!v)} aria-label={`选择 ${e.name}`} />}
