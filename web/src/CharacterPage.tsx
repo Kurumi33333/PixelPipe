@@ -1,16 +1,15 @@
 // Character page: the closed loop of handbook §21/§23 — ① character design (bible + design sheet) ② fill the
 // matrix ③ review ④ export — plus the asset matrix (clip rows x direction columns).
 import { Link } from '@tanstack/react-router'
-import { CheckIcon, DicesIcon, InboxIcon, SparklesIcon, UploadIcon, WandSparklesIcon } from 'lucide-react'
+import { CheckIcon, DicesIcon, InboxIcon, SparklesIcon, UploadIcon } from 'lucide-react'
 import { motion } from 'motion/react'
 import { useEffect, useMemo, useState } from 'react'
 import { useDefaultLayout } from 'react-resizable-panels'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
-import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
-import { Kbd } from '@/components/ui/kbd'
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -33,7 +32,7 @@ export function CharacterPage({ pid, cid }: { pid: string; cid: string }) {
 
   const { approved, total, review, drawing } = ch.progress
   // Characters that already have approved clips (made before design sheets existed) are past the design step.
-  const designed = (ch.bible_status === 'confirmed' && !!ch.sheet_id) || approved > 0
+  const designed = !!ch.sheet_id || approved > 0
   const step = !designed ? 1 : approved < total ? (review ? 3 : 2) : 4
 
   return (
@@ -118,108 +117,15 @@ function Steps({ step }: { step: number }) {
 }
 
 // --- ① design: bible ------------------------------------------------------------------------------------
-const lines = (v?: string[]) => (v ?? []).join('\n')
-const splitLines = (v: string) => v.split('\n').map(s => s.trim()).filter(Boolean)
-const paletteText = (v?: { name: string; hex: string }[]) => (v ?? []).map(c => `${c.name} ${c.hex}`.trim()).join('\n')
-const parsePalette = (v: string) => splitLines(v).flatMap(l => {
-  const m = l.match(/^(.*?)\s*(#[0-9a-fA-F]{6})$/)
-  return m ? [{ name: m[1].trim(), hex: m[2].toUpperCase() }] : []
-})
-
-function bibleForm(b: CharacterDetail['bible']) {
-  return {
-    desc: b.description ?? '', feats: lines(b.key_features), forb: (b.forbidden ?? []).join(', '),
-    prop: b.proportions ?? '', outfit: lines(b.outfit), acc: lines(b.accessories), pal: paletteText(b.palette),
-  }
-}
-
 function BibleCard({ pid, ch }: { pid: string; ch: CharacterDetail }) {
-  const m = useCharacterMutations(pid, ch.id)
-  const b = ch.bible
-  const [f, setF] = useState(() => bibleForm(b))
-  const saved = JSON.stringify(bibleForm(b))
-  useEffect(() => setF(bibleForm(b)), [saved]) // eslint-disable-line react-hooks/exhaustive-deps
-  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLTextAreaElement | HTMLInputElement>) => setF(p => ({ ...p, [k]: e.target.value }))
-  const fields = () => ({
-    description: f.desc.trim(),
-    key_features: splitLines(f.feats),
-    forbidden: f.forb.split(/[,，\n]/).map(s => s.trim()).filter(Boolean),
-    proportions: f.prop.trim(),
-    outfit: splitLines(f.outfit),
-    accessories: splitLines(f.acc),
-    palette: parsePalette(f.pal),
-  })
-  const confirmed = ch.bible_status === 'confirmed'
-  const dirty = JSON.stringify(f) !== saved
-  const confirmNow = () => { if (f.desc.trim() && !m.updateBible.isPending) m.updateBible.mutate({ fields: fields(), confirm: true }) }
-  // Agent 补全 replaces the saved draft: don't throw away unsaved typing without asking.
-  const draft = () => {
-    if (dirty && !window.confirm('有未保存的修改，Agent 补全会覆盖它们。继续吗？')) return
-    m.draftBible.mutate()
-  }
-  // Ctrl/⌘+Enter confirms from inside any of the fields.
-  const onFieldKey = (e: React.KeyboardEvent) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); confirmNow() } }
-  const swatches = parsePalette(f.pal)
-
   return (
     <Card className="min-h-0 flex-1">
       <CardHeader>
-        <CardTitle title="设计稿的提示词默认就是资产在世界观里的原文；详细设定只给动画用。">文字设定</CardTitle>
-        <CardAction className={row('xs', { align: 'center' })}>
-          {dirty && <Badge variant="outline" className="text-warn">未保存</Badge>}
-          {confirmed ? <Badge variant="secondary" className="bg-pass/15 text-pass">已确认</Badge> : <Badge variant="outline">草稿</Badge>}
-        </CardAction>
+        <CardTitle title="设计稿和动画的提示词默认就是资产在世界观里的原文；正向 / 负向提示词只是额外的提示。">文字设定</CardTitle>
       </CardHeader>
       <CardContent className={cn(stack('md'), 'min-h-0 flex-1 overflow-y-auto')}>
         <SheetPrompts pid={pid} ch={ch} />
-        <details className="text-sm">
-          <summary className="cursor-pointer text-muted-foreground">详细设定（动画用，定稿后可由 Agent 补全）</summary>
-        <FieldGroup className="mt-3 gap-3" onKeyDown={onFieldKey}>
-          <Field>
-            <FieldLabel htmlFor="bible-desc">描述（风格和关键特征）</FieldLabel>
-            <Textarea id="bible-desc" rows={2} value={f.desc} onChange={set('desc')} placeholder="a young academy mage in a blue hooded robe" />
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="bible-feats">关键特征（每行一条，每帧都必须一致）</FieldLabel>
-            <Textarea id="bible-feats" rows={2} value={f.feats} onChange={set('feats')} />
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="bible-prop">身高与比例（如 3 头身、大头短四肢）</FieldLabel>
-            <Input id="bible-prop" value={f.prop} onChange={set('prop')} />
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="bible-outfit">服装（每行一件：款式、材质、颜色）</FieldLabel>
-            <Textarea id="bible-outfit" rows={3} value={f.outfit} onChange={set('outfit')} />
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="bible-acc">装饰与道具（每行一件，写明在哪一侧）</FieldLabel>
-            <Textarea id="bible-acc" rows={2} value={f.acc} onChange={set('acc')} />
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="bible-pal">调色板（每行：名称 #RRGGBB）</FieldLabel>
-            <Textarea id="bible-pal" rows={4} value={f.pal} onChange={set('pal')} />
-            {swatches.length > 0 && (
-              <div className={row('xs', { wrap: true })} aria-hidden>
-                {swatches.map(c => <span key={c.hex + c.name} title={`${c.name} ${c.hex}`} className="size-4 rounded-sm border" style={{ background: c.hex }} />)}
-              </div>
-            )}
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="bible-forb">禁止出现（逗号分隔）</FieldLabel>
-            <Input id="bible-forb" value={f.forb} onChange={set('forb')} />
-          </Field>
-        </FieldGroup>
-        </details>
       </CardContent>
-      <CardFooter className={row('sm', { wrap: true })}>
-          <Button variant="secondary" onClick={draft} disabled={m.draftBible.isPending}>
-            {m.draftBible.isPending ? <Spinner data-icon="inline-start" /> : <WandSparklesIcon data-icon="inline-start" />}Agent 补全
-          </Button>
-          <Button variant="ghost" onClick={() => m.updateBible.mutate({ fields: fields(), confirm: false })} disabled={!dirty}>保存</Button>
-          <Button onClick={confirmNow} disabled={!f.desc.trim() || (confirmed && !dirty)}>
-            <CheckIcon data-icon="inline-start" />确认设定 <Kbd>Ctrl</Kbd><Kbd>↵</Kbd>
-          </Button>
-      </CardFooter>
     </Card>
   )
 }
@@ -294,7 +200,7 @@ function FillCard({ pid, ch }: { pid: string; ch: CharacterDetail }) {
             <FieldLabel htmlFor="per-cell">每格抽</FieldLabel>
             <Input id="per-cell" type="number" min={1} max={8} value={perCell} onChange={e => setPerCell(Math.max(1, Math.min(8, +e.target.value || 1)))} />
           </Field>
-          <Button onClick={() => m.fill.mutate({ per_cell: perCell })} disabled={!open || m.fill.isPending || ch.bible_status !== 'confirmed'}>
+          <Button onClick={() => m.fill.mutate({ per_cell: perCell })} disabled={!open || m.fill.isPending}>
             <SparklesIcon data-icon="inline-start" />填满 {open} 格（{draws} 张）
           </Button>
         </div>

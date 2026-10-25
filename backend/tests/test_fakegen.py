@@ -253,12 +253,11 @@ def test_world_and_persistent_roster(client, monkeypatch):
     assert next(e for e in r if e["id"] == a["id"])["name"] == "甲改"
     assert client.patch(f"{P}/roster/{a['id']}", json={"fields": {"template": "nope"}}).status_code == 400
 
-    # an entry without a design spec gets one drafted when it is built; built entries cannot be removed or edited
+    # no design spec is drafted when an entry is built; built entries cannot be removed or edited
     built = client.post(f"{P}/roster/build", json={"ids": [a["id"]], "confirm": True}).json()
     assert built["created"] == [a["id"]]
     e = next(e for e in client.get(f"{P}/roster").json() if e["id"] == a["id"])
     assert e["stage"] == "confirmed" and e["character_id"] == a["id"]
-    assert client.get(f"{P}/characters/{a['id']}").json()["bible"]["palette"]
     assert client.patch(f"{P}/roster/{a['id']}", json={"fields": {"name": "x"}}).status_code == 400
     assert client.post(f"{P}/roster/plan", json={"mode": "remove", "ids": [a["id"]]}).status_code == 400
     assert client.get(f"{P}/characters/{a['id']}").json()["roster_source"]["idea"] == a["idea"]

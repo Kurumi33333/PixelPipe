@@ -62,7 +62,7 @@ async function fromRoster(page: Page, line: string, name: string, template: stri
   await page.reload()
   // built: the name turns into a link to the asset (and the checkbox goes away)
   const built = page.getByTestId('roster-entry').filter({ has: page.getByRole('link', { name, exact: true }) })
-  await expect(built).toHaveAttribute('data-stage', 'draft')
+  await expect(built).toHaveAttribute('data-stage', 'confirmed')
   await built.getByRole('link', { name, exact: true }).click()
 }
 
@@ -84,12 +84,8 @@ test('character flow: template → bible → matrix cell → import → order ed
   await expect(page.locator('[data-testid=matrix-cell][data-status=empty]')).toHaveCount(16)
   await expect(page.getByText('已采用 0/16')).toBeVisible()
 
-  // ① bible: agent draft (fake agent in e2e), then confirm
-  await page.getByRole('button', { name: 'Agent 补全' }).click()
-  await expect(page.getByLabel('描述')).toHaveValue('法师: young academy mage in a blue robe')
-  await page.getByRole('button', { name: '确认设定' }).click()
-  // the 已确认 badge sits in the 文字设定 tab
-  await expect(page.getByText('已确认', { exact: true })).toBeAttached()
+  // ① text setting: the world text is the preset prompt; sheets can be drawn straight away
+  await expect(page.getByText('young academy mage in a blue robe').first()).toBeVisible()
   await expect(page.getByRole('button', { name: /抽设计稿/ })).toBeEnabled()
 
   // ② open a cell (walk · 正面) and import two existing sheets (no quota)
@@ -233,8 +229,6 @@ test('closed loop with simulated generation: fill → queue → review inbox →
   await expect(page).toHaveURL(/\/p\/e2e\/c\/sprout$/)
   await expect(page.getByTestId('matrix-cell')).toHaveCount(2)
 
-  await page.getByRole('button', { name: 'Agent 补全' }).click()
-  await page.getByRole('button', { name: '确认设定' }).click()
   // ② design sheet (§23): draw two offline, pick one; animation prompts then carry the sheet as reference
   await page.getByRole('button', { name: /抽设计稿（2 张）/ }).click()
   // the sheets are reviewed in the roster overview; approve the first one through the API here
@@ -430,7 +424,7 @@ test('world + roster: write the world → paste a setting document → entries p
   await entries.first().getByRole('link', { name: '阿澈' }).click()
   await expect(page).toHaveURL(/\/p\/e2e\/c\/[a-z0-9_]+$/)
   await expect(page.getByRole('heading', { name: /阿澈/ })).toBeVisible()
-  await expect(page.getByText('资产设定集原文')).toBeAttached()
+  await expect(page.getByText('资产原文（预置提示词）')).toBeAttached()
 })
 
 test('workflow overview: nodes render with state, and clicking one opens its page', async ({ page }) => {

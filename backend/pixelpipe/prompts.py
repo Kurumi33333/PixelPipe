@@ -93,9 +93,18 @@ def design_lines(bible: dict) -> list[str]:
     return out
 
 
+def never_add(bible: dict, default: str) -> str:
+    """The forbidden list plus the negative prompt typed on the character page."""
+    items = [*(bible.get("forbidden") or []), *[x.strip() for x in re.split(r"[,，" + chr(10) + "]", bible.get("sheet_negative") or "") if x.strip()]]
+    return ", ".join(items) or default
+
+
 def character_text(character: dict) -> str:
     bible = character["bible"]
-    text = bible.get("description") or character["name"]
+    hint = (bible.get("sheet_prompt") or "").strip()
+    text = bible.get("description") or hint or (bible.get("idea") or "").strip() or character["name"]
+    if hint and hint not in text:   # the positive prompt is an extra hint for every picture of this asset
+        text = f"{text}; {hint}"
     feats = bible.get("key_features") or []
     text = f"{text}; keep identical in every frame: {', '.join(feats)}" if feats else text
     extra = design_lines(bible)
@@ -166,7 +175,7 @@ def compile_prompt(project: Project, character: dict, clip: dict, direction: str
         default_view = "three-quarter top-down view like a classic 16-bit RPG: seen from slightly above, the front face and a little of the roof or crown visible."
         return ENV_TEMPLATE.format(
             header=HEADER, character=character_text(character), style_tags=project.style_text,
-            forbidden=", ".join(bible.get("forbidden", [])) or "people, animals, text",
+            forbidden=never_add(bible, "people, animals, text"),
             view_text=view or project.art.get("env_view") or default_view,
             avoid=("\n- Fix from the last review: " + "; ".join(avoid) + ".") if avoid else "",
             reference=ENV_REFERENCE_LINE if reference else "",
@@ -186,7 +195,7 @@ def compile_prompt(project: Project, character: dict, clip: dict, direction: str
         + (("\n- Pose of each frame (the character's own left and right): " + " ".join(f"Frame {i + 1}: {t}." for i, t in enumerate(pose_steps))) if pose_guide and pose_steps else ""),
         avoid=("\n- Fix from the last review: " + "; ".join(avoid) + ".") if avoid else "",
         style_tags=project.style_text,
-        forbidden=", ".join(bible.get("forbidden", [])) or "extra props, extra characters",
+        forbidden=never_add(bible, "extra props, extra characters"),
         clip_prompt=clip.get("prompt") or CLIP_PROMPTS.get(clip["clip"], clip["clip"]),
         direction=DIRECTIONS[direction],
         frames=clip["frames"],
