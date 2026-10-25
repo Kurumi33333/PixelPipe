@@ -28,7 +28,7 @@ from .wb_flow import FlowMixin
 from .wb_roster import RosterMixin, asset_category
 from .wb_workflow import WorkflowMixin
 
-BIBLE_FIELDS = ("name", "description", "key_features", "forbidden", "idea", "proportions", "outfit", "accessories", "palette", "category")
+BIBLE_FIELDS = ("name", "description", "key_features", "forbidden", "idea", "proportions", "outfit", "accessories", "palette", "category", "sheet_prompt", "sheet_negative")
 REJECT_TAGS = ["不顺", "像踏步", "半步/单侧", "换人了", "比例不对", "画大了", "道具错", "有残留", "其他"]
 
 
@@ -351,7 +351,8 @@ class Workbench(RosterMixin, FlowMixin, WorkflowMixin):
         run_dir = self.p.runs_dir / f"sheet_{sid:05d}"
         self.db.update("sheets", sid, status="running", run_dir=str(run_dir))
         try:
-            prompt = compile_sheet_prompt(self.p, ch)
+            src = self.db.one("SELECT idea, source FROM roster WHERE character_id = ?", ch["id"]) or {}
+            prompt = compile_sheet_prompt(self.p, ch, src.get("source") or src.get("idea") or "")
             if fakegen.enabled():
                 meta = fakegen.generate_sheet(prompt, run_dir)
             else:

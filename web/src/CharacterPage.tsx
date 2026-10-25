@@ -232,13 +232,19 @@ function BibleCard({ pid, ch }: { pid: string; ch: CharacterDetail }) {
 function SheetCard({ pid, ch }: { pid: string; ch: CharacterDetail }) {
   const m = useCharacterMutations(pid, ch.id)
   const [n, setN] = useState(2)
+  const [pos, setPos] = useState(ch.bible.sheet_prompt ?? '')
+  const [neg, setNeg] = useState(ch.bible.sheet_negative ?? '')
+  const saveSheetPrompts = () => {
+    if (pos.trim() !== (ch.bible.sheet_prompt ?? '') || neg.trim() !== (ch.bible.sheet_negative ?? ''))
+      m.updateBible.mutate({ fields: { sheet_prompt: pos.trim(), sheet_negative: neg.trim() }, confirm: false })
+  }
   const ready = ch.bible_status === 'confirmed'
   const shown = ch.sheets.filter(s => s.pick !== 'rejected')
   return (
     <Card className="min-h-0 flex-1">
       <CardHeader>
         <CardTitle>设定集</CardTitle>
-        <CardDescription>按设定生成三视图 + 3/4 视角 + 调色板的设定稿，选定一张后，所有动作都以它为参考。</CardDescription>
+        <CardDescription>出正面 / 左侧 / 右侧 / 背面四视角的设计稿，选定一张后，所有动作都以它为参考。</CardDescription>
         <CardAction>{ch.sheet_id ? <Badge variant="secondary" className="bg-pass/15 text-pass">已定稿</Badge> : null}</CardAction>
       </CardHeader>
       <CardContent className={cn(stack('md'), 'min-h-0 flex-1 overflow-y-auto')}>
@@ -251,6 +257,16 @@ function SheetCard({ pid, ch }: { pid: string; ch: CharacterDetail }) {
             <DicesIcon data-icon="inline-start" />抽设定集（{n} 张）
           </Button>
         </div>
+        <Field>
+          <FieldLabel htmlFor="sheet-pos">正向提示词</FieldLabel>
+          <Textarea id="sheet-pos" rows={3} value={pos} onChange={e => setPos(e.target.value)} onBlur={saveSheetPrompts}
+            placeholder={ch.roster_source?.source || ch.bible.idea || '留空则直接用世界观里这个角色的描述'} />
+          <Muted size="sm">留空就把世界观里这个角色的描述原样交给模型，不另加外观设定。</Muted>
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="sheet-neg">负向提示词（可留空）</FieldLabel>
+          <Input id="sheet-neg" value={neg} onChange={e => setNeg(e.target.value)} onBlur={saveSheetPrompts} />
+        </Field>
         {!ready && <Muted>先确认角色设定。</Muted>}
         {shown.map(s => (
           <figure key={s.id} data-testid="sheet-item" data-pick={s.pick}

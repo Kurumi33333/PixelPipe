@@ -93,6 +93,8 @@ export interface CharacterBible {
   outfit?: string[]
   accessories?: string[]
   palette?: { name: string; hex: string }[]
+  sheet_prompt?: string
+  sheet_negative?: string
 }
 
 // Response types come from the backend's OpenAPI schema (src/api.gen.ts, regenerate with `npm run gen:api`).
