@@ -3,6 +3,8 @@ import json
 import shutil
 import time
 
+import pytest
+
 from conftest import BENCH_RAW, FZ2_RAW
 
 P = "/api/projects/t_echo"
@@ -106,4 +108,22 @@ def test_real_generation_is_disabled_in_tests():
     from pixelpipe import generation
 
     with pytest.raises(RuntimeError, match="disabled"):
+        generation.generate("x", [], None, 1, None)
+
+
+def test_weekly_quota_guard_blocks_draws(client, monkeypatch):
+    from pixelpipe import generation
+
+    monkeypatch.setattr(generation, "quota_snapshot", lambda session_file=None: {"weekly_pct": 90.0})
+    monkeypatch.setenv("PIXELPIPE_WEEKLY_LIMIT_PCT", "85")
+    client.post(f"{P}/characters", json={"id": "capped", "name": "额度测试", "template": "small_creature"})
+    r = client.post(f"{P}/characters/capped/fill", json={"per_cell": 1})
+    assert r.status_code == 409 and "85" in r.json()["detail"]
+    assert client.get("/api/status").json()["weekly_limit_pct"] == 85
+
+    with pytest.raises(generation.QuotaExceeded):  # queued draws are re-checked when they start
+        generation.generate("x", [], None, 1, None)
+
+    monkeypatch.setenv("PIXELPIPE_WEEKLY_LIMIT_PCT", "95")
+    with pytest.raises(RuntimeError, match="disabled"):  # under the limit: the test safety net still holds
         generation.generate("x", [], None, 1, None)
