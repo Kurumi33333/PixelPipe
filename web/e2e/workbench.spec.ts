@@ -44,7 +44,7 @@ const orderOf = (page: Page) =>
 /** Assets only come out of the roster: reserve one there (fake Agent reads `名称（id/category）：idea`), approve, then build it as a draft. */
 async function fromRoster(page: Page, line: string, name: string, template: string) {
   await page.goto('/p/e2e/roster')
-  await page.getByRole('button', { name: /资产清单/ }).click()   // the roster is a step flow; adding lives in the last step
+  await page.getByRole('button', { name: /出设计稿并审核/ }).click()   // the roster is a step flow; adding lives in the last step
   await page.getByRole('button', { name: '追加资产' }).click()
   await page.getByRole('textbox', { name: '追加什么' }).fill(line)
   await page.getByRole('button', { name: '让 Agent 起草追加方案' }).click()
@@ -56,8 +56,10 @@ async function fromRoster(page: Page, line: string, name: string, template: stri
   const entry = page.getByTestId('roster-entry').filter({ has: pick })
   await entry.getByLabel('资产模板').selectOption({ label: template })
   await expect(entry.getByLabel('资产模板')).toHaveValue(/.+/)
-  await pick.click()
-  await page.getByRole('button', { name: '只创建，先看设定' }).click()
+  // the roster UI has one button (build + confirm + draw sheets); these flows start from a draft character, so build it through the API
+  const rows: { id: string; name: string }[] = await (await page.request.get('/api/projects/e2e/roster')).json()
+  await page.request.post('/api/projects/e2e/roster/build', { data: { ids: [rows.find(r => r.name === name)!.id], confirm: false } })
+  await page.reload()
   // built: the name turns into a link to the asset (and the checkbox goes away)
   const built = page.getByTestId('roster-entry').filter({ has: page.getByRole('link', { name, exact: true }) })
   await expect(built).toHaveAttribute('data-stage', 'draft')
@@ -357,7 +359,7 @@ test('world + roster: write the world → paste a setting document → entries p
   await expect(page.getByTestId('doc-page')).toHaveText(/第 2 \/ [2-9] 页/)
   // ③ roster: the Agent drafts an add proposal; nothing is stored until the diff is approved
   await page.goto('/p/e2e/roster')
-  await page.getByRole('button', { name: /资产清单/ }).click()   // the roster is a step flow; adding lives in the last step
+  await page.getByRole('button', { name: /出设计稿并审核/ }).click()   // the roster is a step flow; adding lives in the last step
   await page.getByRole('button', { name: '追加资产' }).click()
   await page.getByRole('textbox', { name: '追加什么' }).fill('# 阿澈：戴护目镜的年轻机械师\n\n小团子：一只会发光的云朵生物')
   await page.getByRole('button', { name: '让 Agent 起草追加方案' }).click()
@@ -402,7 +404,7 @@ test('world + roster: write the world → paste a setting document → entries p
   await page.getByRole('button', { name: /分析并审核世界观/ }).click()
   await page.getByRole('button', { name: /修改记录/ }).click()
   await page.getByTestId('proposal-history').getByRole('button', { name: '回滚' }).click()
-  await page.getByRole('button', { name: /资产清单/ }).click()
+  await page.getByRole('button', { name: /出设计稿并审核/ }).click()
   await expect(entries).toHaveCount(2)
   await page.getByRole('button', { name: '资产档案' }).click()
   await expect(page.getByTestId('catalog-md')).toContainText('小团子')
@@ -420,7 +422,7 @@ test('world + roster: write the world → paste a setting document → entries p
   await page.reload()
   await expect(entries).toHaveCount(2)
   await entries.first().getByRole('checkbox').click()
-  await page.getByRole('button', { name: '创建并出设计稿' }).click()
+  await page.getByRole('button', { name: '出设计稿', exact: true }).click()
   await expect(entries.first()).toHaveAttribute('data-stage', 'confirmed')
   await expect(entries.nth(1)).toHaveAttribute('data-stage', 'new')
 

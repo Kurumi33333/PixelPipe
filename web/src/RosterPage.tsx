@@ -21,7 +21,7 @@ import { useCharacterMutations, useProjectMutations, useRoster, useRosterCatalog
 import { Muted, PageTitle, ScrollColumn, Split, row, stack } from '@/components/layout'
 
 const STAGE: Record<RosterEntry['stage'], { label: string; cls?: string }> = {
-  new: { label: '未建' },
+  new: { label: '未出稿' },
   draft: { label: '设定草稿' },
   confirmed: { label: '待出设计稿' },
   designed: { label: '设计稿已定', cls: 'bg-pass/15 text-pass' },
@@ -31,7 +31,7 @@ const CATEGORY = CATEGORY_LABEL
 const catLabel = (c: string | null | undefined) => (c ? CATEGORY[c as AssetCategory] ?? c : '未分类')
 
 type Filter = 'all' | 'new' | 'review' | 'designed'
-const FILTERS: [Filter, string][] = [['all', '全部'], ['new', '未建'], ['review', '待定稿'], ['designed', '已定稿']]
+const FILTERS: [Filter, string][] = [['all', '全部'], ['new', '未出稿'], ['review', '待定稿'], ['designed', '已定稿']]
 const inFilter = (e: RosterEntry, f: Filter) =>
   f === 'all' || (f === 'new' ? e.stage === 'new' : f === 'designed' ? e.stage === 'designed' : e.stage !== 'new' && e.stage !== 'designed')
 
@@ -74,10 +74,11 @@ export function RosterPage({ pid }: { pid: string }) {
   const analyzeProposal = proposals.find(p => p.kind === 'analyze' && (p.status === 'pending' || p.status === 'applied'))
   const analyzed = roster.some(e => e.category) || !!analyzeProposal
   const applied = proposals.some(p => p.status === 'applied')
+  const designedCount = roster.filter(e => e.stage === 'designed').length
   const reviewed = pending.length === 0 && (applied || roster.some(e => e.category))
   const auto = !artDone ? 1 : pending.length || !analyzed ? 2 : 3
   const step = userStep ?? auto
-  const STEPS: [number, string, boolean][] = [[1, '美术规范', artDone], [2, '分析并审核世界观', reviewed], [3, '资产清单', roster.some(e => e.stage !== 'new')]]
+  const STEPS: [number, string, boolean][] = [[1, '美术规范', artDone], [2, '分析并审核世界观', reviewed], [3, '出设计稿并审核', roster.length > 0 && designedCount === roster.length]]
   const toggle = (id: string, on: boolean) => setPicked(p => { const n = new Set(p); if (on) n.add(id); else n.delete(id); return n })
   const planning = m.plan.isPending
 
@@ -89,16 +90,18 @@ export function RosterPage({ pid }: { pid: string }) {
   }
 
   const stepState = (n: number, done: boolean) =>
-    n === 2 && pending.length > 0 ? `待审核 ${pending.length}` : done ? '已完成' : step === n ? '进行中' : '未开始'
+    n === 2 && pending.length > 0 ? `待审核 ${pending.length}`
+      : n === 3 && roster.length > 0 && !done ? `已定稿 ${designedCount} / ${roster.length}`
+      : done ? '已完成' : step === n ? '进行中' : '未开始'
   const styleBusy = art.analyze.isPending
   const awaitingSheet = roster.filter(e => e.stage === 'confirmed')
   const [building, setBuilding] = useState(false)
-  /** Create the selected entries; with `draw`, confirm their specs and queue design sheets right away. */
-  async function buildAndDraw(draw: boolean) {
+  /** One step for the user: the selected entries get a drafted, confirmed spec and their design sheets are queued. */
+  async function buildAndDraw() {
     setBuilding(true)
     try {
-      const res = await m.build.mutateAsync({ ids: sel, confirm: draw })
-      if (draw && res.created.length) await m.sheets.mutateAsync({ n: 2, ids: res.created })
+      const res = await m.build.mutateAsync({ ids: sel, confirm: true })
+      if (res.created.length) await m.sheets.mutateAsync({ n: 2, ids: res.created })
       setPicked(new Set())
     } finally { setBuilding(false) }
   }
@@ -162,16 +165,12 @@ export function RosterPage({ pid }: { pid: string }) {
               {unbuilt.length > 0 && (
                 <>
                   <div className={cn(row('sm', { align: 'center' }), 'justify-between px-1 pt-2 text-xs text-muted-foreground')}>
-                    <span>已选 {sel.length} / 未建 {unbuilt.length}</span>
-                    <button type="button" className="hover:text-foreground" onClick={() => setPicked(sel.length ? new Set() : new Set(unbuilt.map(e => e.id)))}>{sel.length ? '清除选择' : '全选未建'}</button>
+                    <span>已选 {sel.length} / 未出稿 {unbuilt.length}</span>
+                    <button type="button" className="hover:text-foreground" onClick={() => setPicked(sel.length ? new Set() : new Set(unbuilt.map(e => e.id)))}>{sel.length ? '清除选择' : '全选未出稿'}</button>
                   </div>
-                  <Button onClick={() => buildAndDraw(true)} disabled={!sel.length || building}
-                    title="Agent 起草设定并直接确认，然后为每个排队抽 2 张设计稿（消耗生图额度）">
-                    {spin(building, <ImagesIcon data-icon="inline-start" />)}创建并出设计稿
-                  </Button>
-                  <Button variant="outline" onClick={() => buildAndDraw(false)} disabled={!sel.length || building}
-                    title="只创建并起草设定，停在「设定草稿」，等你看过设定再出设计稿">
-                    只创建，先看设定
+                  <Button onClick={buildAndDraw} disabled={!sel.length || building}
+                    title="Agent 起草设定并确认，再为每个排队抽 2 张设计稿（消耗生图额度）。设计稿定下来的资产才算入库。">
+                    {spin(building, <ImagesIcon data-icon="inline-start" />)}出设计稿
                   </Button>
                   <Button variant="outline" className="text-fail" onClick={async () => { await plan('remove', '', sel); setPicked(new Set()) }} disabled={!sel.length || planning}>
                     <Trash2Icon data-icon="inline-start" />从设定集删除（Agent 起草）
@@ -181,7 +180,7 @@ export function RosterPage({ pid }: { pid: string }) {
               {awaitingSheet.length > 0 && (
                 <Button variant="outline" className="mt-2" onClick={() => m.sheets.mutate({ n: 2, ids: awaitingSheet.map(e => e.id) })} disabled={m.sheets.isPending}
                   title="这些资产设定已确认、还没有设计稿：各排队抽 2 张（消耗生图额度）">
-                  {spin(m.sheets.isPending, <ImagesIcon data-icon="inline-start" />)}给 {awaitingSheet.length} 个待出设计稿的资产出稿
+                  {spin(m.sheets.isPending, <ImagesIcon data-icon="inline-start" />)}补出 {awaitingSheet.length} 个待出的设计稿
                 </Button>
               )}
             </>
@@ -193,7 +192,7 @@ export function RosterPage({ pid }: { pid: string }) {
   return (
     <ScrollColumn>
       <Split rail={rail}>
-        <PageTitle>资产设定集 <span className="text-sm font-normal text-muted-foreground">{roster.length} 项 · 未建 {unbuilt.length}{races.length > 0 && ` · ${races.length} 个种族/势力`}</span></PageTitle>
+        <PageTitle>资产设定集 <span className="text-sm font-normal text-muted-foreground">{roster.length} 项 · 未出稿 {unbuilt.length}{races.length > 0 && ` · ${races.length} 个种族/势力`}</span></PageTitle>
         {step === 1 && <Card><CardContent><ArtSpecPanel style={art.style} loading={art.loading} /></CardContent></Card>}
         {step === 2 && (
           <Card>
