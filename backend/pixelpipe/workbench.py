@@ -25,7 +25,6 @@ from .imaging.edit import apply_edit, clean_edits
 from .imaging.gates import LOCOMOTION, gate_profile, identity_from_frames, run_all, run_static
 from .prompts import compile_prompt, compile_sheet_prompt, rework_hints
 from .store import Store, now
-from .wb_flow import FlowMixin
 from .wb_roster import RosterMixin, asset_category
 from .wb_workflow import WorkflowMixin
 
@@ -74,7 +73,7 @@ def queue_size() -> int:
     return _jobs.qsize()
 
 
-class Workbench(RosterMixin, FlowMixin, WorkflowMixin):
+class Workbench(RosterMixin, WorkflowMixin):
     def __init__(self, project: Project):
         self.p = project
         self.db = Store(project)
@@ -230,6 +229,8 @@ class Workbench(RosterMixin, FlowMixin, WorkflowMixin):
         sheets = [{k: s[k] for k in ("id", "status", "pick", "error", "created_at")}
                   for s in self.db.all("SELECT * FROM sheets WHERE character_id = ? ORDER BY id", cid)]
         src = self.db.one("SELECT idea, source FROM roster WHERE character_id = ?", cid)
+        for c in cells:
+            c["ready"] = self.cell_ready({**ch, "cells": cells}, c)
         return {
             **ch, "sheets": sheets, "roster_source": src, "cells": cells, "clip_labels": labels, "template_label": t.get("label"),
             "draws_per_cell": t.get("draws_per_cell", 4), "anchor_slot": anchor,
@@ -264,15 +265,12 @@ class Workbench(RosterMixin, FlowMixin, WorkflowMixin):
             gens += self.draw(c["spec_id"], n)
         return {"cells": len(cells), "draws": len(gens), "generations": gens}
 
-    @staticmethod
-    def cell_ready(d: dict, cell: dict) -> bool:
-        """The order of work: views need the approved design sheet, motions need the approved view of their direction."""
-        views = {c["direction"] for c in d["cells"] if c["clip"] == "view"}
-        if cell["clip"] == "view":
+    def cell_ready(self, d: dict, cell: dict) -> bool:
+        """The order of work: views and props need the approved design sheet, motions need the approved view of their direction."""
+        if cell["clip"] == "view" or self.p.cls(d["asset_class"]).get("static"):
             return d["sheet_id"] is not None
-        if not views:
-            return True
-        return any(c["clip"] == "view" and c["direction"] == cell["direction"] and c["status"] == "approved" for c in d["cells"])
+        views = [c for c in d["cells"] if c["clip"] == "view"]
+        return not views or any(c["direction"] == cell["direction"] and c["status"] == "approved" for c in views)
 
     def set_anchor(self, cid: str, candidate_id: int) -> dict:
         """The approved identity-anchor pick of this character (§21.2 ③)."""
@@ -325,8 +323,6 @@ class Workbench(RosterMixin, FlowMixin, WorkflowMixin):
         a = self._anchor(spec["character_id"])
         if refs and a and a["spec_id"] != spec["id"]:   # the prompt calls it the second image
             refs.append(self._anchor_ref(spec["character_id"]))
-        if self.video_ref_path(spec["id"]).is_file():   # the motion reference video's frames are the last image (the prompt says so)
-            refs.append(self.video_ref_path(spec["id"]))
         if spec["clip_def"].get("pose_guide"):   # the pose guide is always the last image (the prompt says so)
             from .imaging.poseguide import guide_path
 
@@ -481,13 +477,11 @@ class Workbench(RosterMixin, FlowMixin, WorkflowMixin):
                    for r in (row["reject_reasons"] or [])]
         s["rework_hints"] = rework_hints(reasons)
         cls = self.p.cls(self.character(s["character_id"])["asset_class"])
-        s["video_ref"] = self.video_ref_path(sid).is_file()
         s["prompt"] = compile_prompt(self.p, self.character(s["character_id"]), s["clip_def"], s["direction"], s["rework_hints"],
                                      reference=self._sheet_ref(s["character_id"]) is not None,
                                      anchor=bool((a := self._anchor(s["character_id"])) and a["spec_id"] != sid),
                                      static=bool(cls.get("static")), block_px=cls.get("block_hint_px", 6), view=cls.get("view"),
-                                     pose_guide=bool(s["clip_def"].get("pose_guide")), video_ref=s["video_ref"],
-                                     pose_legs=str(s["clip_def"].get("pose_guide") or "").endswith("_legs"),
+                                     pose_guide=bool(s["clip_def"].get("pose_guide")), pose_legs=str(s["clip_def"].get("pose_guide") or "").endswith("_legs"),
                                      pose_steps=self._pose_steps(s["clip_def"]))
         return s
 
@@ -501,8 +495,9 @@ class Workbench(RosterMixin, FlowMixin, WorkflowMixin):
     # --- gacha -------------------------------------------------------------------------
     def draw(self, spec_id: int, n: int, engine: str = "codex") -> list[int]:
         s = self.spec(spec_id)
-        if s["clip_def"].get("view") and not self.character(s["character_id"])["sheet_id"]:
-            raise ValueError("pick the design sheet first: the four views are redrawn from it")
+        ch = self.character(s["character_id"])
+        if (s["clip_def"].get("view") or self.p.cls(ch["asset_class"]).get("static")) and not ch["sheet_id"]:
+            raise ValueError("pick the design sheet first: views and props are redrawn from it")
         if engine not in generation.ENGINES:
             raise ValueError(f"unknown engine {engine}")
         ids = [self.db.insert("generations", spec_id=spec_id, status="queued", engine=engine) for _ in range(n)]

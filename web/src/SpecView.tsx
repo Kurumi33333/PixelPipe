@@ -162,7 +162,7 @@ export function SpecView({ pid, sid }: { pid: string; sid: number }) {
           <EmptyHeader>
             <EmptyMedia variant="icon"><ImagesIcon /></EmptyMedia>
             <EmptyTitle>还没有候选</EmptyTitle>
-            <EmptyDescription>点"抽卡"，或者导入一张已有的图。</EmptyDescription>
+            <EmptyDescription>点"抽卡"。</EmptyDescription>
           </EmptyHeader>
         </Empty>
       )}

@@ -800,60 +800,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/projects/{pid}/specs/{sid}/flow": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Flow
-         * @description Prompt + first-frame image for making the walk video in Google Flow.
-         */
-        get: operations["flow_api_projects__pid__specs__sid__flow_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/projects/{pid}/specs/{sid}/flow_ref.png": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Flow Ref */
-        get: operations["flow_ref_api_projects__pid__specs__sid__flow_ref_png_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/projects/{pid}/specs/{sid}/flow_sheet.png": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Flow Sheet */
-        get: operations["flow_sheet_api_projects__pid__specs__sid__flow_sheet_png_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/projects/{pid}/specs/{sid}/import": {
         parameters: {
             query?: never;
@@ -865,40 +811,6 @@ export interface paths {
         put?: never;
         /** Import Raw */
         post: operations["import_raw_api_projects__pid__specs__sid__import_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/projects/{pid}/specs/{sid}/video": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Import Video */
-        post: operations["import_video_api_projects__pid__specs__sid__video_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/projects/{pid}/specs/{sid}/video_ref.png": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Video Ref */
-        get: operations["video_ref_api_projects__pid__specs__sid__video_ref_png_get"];
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1124,16 +1036,6 @@ export interface components {
         };
         /** ImportRaw */
         ImportRaw: {
-            /** Path */
-            path: string;
-        };
-        /** ImportVideo */
-        ImportVideo: {
-            /**
-             * Direct
-             * @default false
-             */
-            direct: boolean;
             /** Path */
             path: string;
         };
@@ -3099,102 +3001,6 @@ export interface operations {
             };
         };
     };
-    flow_api_projects__pid__specs__sid__flow_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                pid: string;
-                sid: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    flow_ref_api_projects__pid__specs__sid__flow_ref_png_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                pid: string;
-                sid: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    flow_sheet_api_projects__pid__specs__sid__flow_sheet_png_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                pid: string;
-                sid: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     import_raw_api_projects__pid__specs__sid__import_post: {
         parameters: {
             query?: never;
@@ -3210,74 +3016,6 @@ export interface operations {
                 "application/json": components["schemas"]["ImportRaw"];
             };
         };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    import_video_api_projects__pid__specs__sid__video_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                pid: string;
-                sid: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ImportVideo"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    video_ref_api_projects__pid__specs__sid__video_ref_png_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                pid: string;
-                sid: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {
