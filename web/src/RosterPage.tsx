@@ -389,6 +389,9 @@ function SheetPreview({ pid, e, onZoom }: { pid: string; e: RosterEntry; onZoom:
             </button>
           : <div className="grid size-full place-items-center text-xs text-white/60">{busy ? <Spinner className="text-white/70" /> : '还没有设计稿'}</div>}
         {approved && <Badge className="absolute left-1.5 top-1.5 bg-pass text-background">已定稿</Badge>}
+        {!approved && current?.check && current.check !== 'pass' && (
+          <Badge className="absolute left-1.5 top-1.5 bg-warn text-background" title={current.check_note ?? undefined}>尺寸不一致</Badge>
+        )}
         {busy > 0 && current && <span className={cn(row('xs', { align: 'center' }), 'absolute right-1.5 top-1.5 rounded bg-black/60 px-1.5 py-0.5 text-[11px] text-white')}><Spinner className="size-3" />生成中 {busy}</span>}
       </div>
       <div className={row('xs', { align: 'center' })}>

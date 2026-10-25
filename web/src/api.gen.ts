@@ -1416,6 +1416,10 @@ export interface components {
         };
         /** SheetRef */
         SheetRef: {
+            /** Check */
+            check?: ("pass" | "warn" | "fail") | null;
+            /** Check Note */
+            check_note?: string | null;
             /** Id */
             id: number;
             /**

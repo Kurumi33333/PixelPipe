@@ -69,6 +69,23 @@ def g4_baseline(frames) -> tuple[str, dict]:
     return _v(fs <= 1 and hs <= 2, warn=fs <= 2), {"feet_spread": fs, "head_x_spread": round(hs, 2)}
 
 
+def g10_frames(conv: Conversion, cfg: dict) -> tuple[str, dict]:
+    """Per-frame audit (handbook §59): a frame drawn at another size or with far more / less body than its siblings is a bad frame.
+    Height is the native height as drawn (before it was evened out); area is the number of body pixels in the final frame."""
+    hs = np.array(conv.raw_heights or [h for _, h in conv.native_sizes], float)
+    areas = np.array([(f[..., 3] > 0).sum() for f in conv.frames], float)
+    if len(hs) < 3 or not areas.all():
+        return "skip", {}
+    hdev = np.abs(hs / np.median(hs) - 1)
+    adev = np.abs(areas / np.median(areas) - 1)
+    hw, hf = cfg.get("frame_height_dev", (0.06, 0.12))
+    aw, af = cfg.get("frame_area_dev", (0.2, 0.35))
+    bad = [i + 1 for i in range(len(hs)) if hdev[i] > hw or adev[i] > aw]
+    worst = bool((hdev > hf).any() or (adev > af).any())
+    return ("fail" if worst else "warn" if bad else "pass"), {
+        "bad_frames": bad, "height_dev": round(float(hdev.max()), 3), "area_dev": round(float(adev.max()), 3)}
+
+
 def leg_signal(f: np.ndarray) -> np.ndarray:
     img = Image.fromarray(f, "RGBA")
     c = Image.new("RGBA", img.size, (0, 0, 0, 255))
@@ -293,6 +310,7 @@ def run_all(sheet: Image.Image, conv: Conversion, project, cls: dict, layout, ex
         "G6_size": g6_size(conv, cls, own_height),
         "G7_identity": g7_identity(conv, identity, cfg),
         "G9_pose": g9_pose(conv.frames, pose[0], pose[1]) if pose is not None else ("skip", {}),
+        "G10_frames": g10_frames(conv, cfg),
         "G8_gait": g8_gait(conv.frames, order["order"], front_view, cfg, profile == LOCOMOTION) if profile != ONESHOT and cfg.get("gait", True) else ("skip", {}),
     }
     for k in list(gates):

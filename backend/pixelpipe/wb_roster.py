@@ -89,8 +89,9 @@ class RosterMixin:
         stage = "new" if not ch else "designed" if ch["sheet_id"] else "confirmed" if ch["bible_status"] == "confirmed" else "draft"
         # a built entry sits on the same shelf as its asset in the sidebar, whatever the roster row says
         category = asset_category(ch["asset_class"], ch["bible"] or {}) if ch else r.get("category")
-        sheets = [{"id": s["id"], "status": s["status"], "pick": s["pick"]}
-                  for s in self.db.all("SELECT id, status, pick FROM sheets WHERE character_id = ? AND pick != 'rejected' ORDER BY id", r["character_id"])] if ch else []
+        sheets = [{"id": s["id"], "status": s["status"], "pick": s["pick"], "check": ((s["meta"] or {}).get("check") or {}).get("verdict"),
+                   "check_note": ((s["meta"] or {}).get("check") or {}).get("note")}
+                  for s in self.db.all("SELECT id, status, pick, meta FROM sheets WHERE character_id = ? AND pick != 'rejected' ORDER BY id", r["character_id"])] if ch else []
         return {**r, "category": category, "spec": r["spec"] or {}, "stage": stage, "sheet_id": ch["sheet_id"] if ch else None, "sheets": sheets}
 
     def roster(self) -> list[dict]:

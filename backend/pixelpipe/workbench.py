@@ -18,6 +18,7 @@ from PIL import Image
 
 from . import agent, fakegen, generation
 from .config import REPO_ROOT, Project, load_project
+from .imaging.sheetcheck import check_sheet
 from .imaging.convert import convert_sheet, mirror_half, preview_gif, sheet_image
 from .imaging.edit import apply_edit, clean_edits
 from .imaging.gates import LOCOMOTION, gate_profile, identity_from_frames, run_all, run_static
@@ -358,7 +359,18 @@ class Workbench(RosterMixin, FlowMixin, WorkflowMixin):
         except Exception as e:
             self.db.update("sheets", sid, status="failed", error=str(e))
             return
-        self.db.update("sheets", sid, status=meta["status"], meta=meta, raw_path=(meta["images"] or [None])[0])
+        raw = (meta["images"] or [None])[0]
+        if meta["status"] == "done" and raw:   # §59: measure the four views, even them out to one size on one baseline
+            try:
+                report, norm = check_sheet(Image.open(raw), self.p.chroma_rgb())
+                meta["check"] = report
+                if norm is not None:
+                    dst = Path(raw).with_name("sheet_norm.png")
+                    norm.save(dst)
+                    meta["raw_image"], raw = raw, str(dst)
+            except Exception as e:   # a failed measurement never loses the drawing
+                meta["check"] = {"verdict": "warn", "note": f"尺寸检查失败：{e}"}
+        self.db.update("sheets", sid, status=meta["status"], meta=meta, raw_path=raw)
 
     def import_sheet(self, cid: str, src: Path, approve: bool = True) -> dict:
         """Use an existing picture (a concept board crop, hand-drawn art ...) as the design sheet: no quota."""

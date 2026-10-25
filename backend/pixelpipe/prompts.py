@@ -41,14 +41,14 @@ ENV_REFERENCE_LINE = "\n- Reference: the attached image is this prop's approved 
 
 # Tool-default clip wording (structure only, no numbers). Projects can override.
 CLIP_PROMPTS = {
-    "idle": "idle breathing loop: subtle breathing, a gentle sway of hair and cape, feet stay planted; the last frame flows back into the first",
-    "walk": "walk cycle: one complete, even cycle, a full step with one foot then an equally big full step with the other foot, arms swinging alternately with the steps; the last frame flows naturally back into the first so it loops seamlessly",
-    "run": "run cycle: one complete, even running cycle with both legs, arms pumping alternately, slight forward lean; loops seamlessly",
-    "battle_idle": "battle-ready stance loop: weapon ready, subtle breathing and weight shift; loops seamlessly",
-    "attack": "basic attack: wind-up, swing, follow-through and recovery, a complete readable motion",
+    "idle": "idle loop: subtle breathing, feet stay planted; the last frame flows back into the first",
+    "walk": "walk cycle: one even cycle, a full step with each foot, arms swinging alternately, small natural motion; loops seamlessly",
+    "run": "run cycle: one even cycle with both legs, arms pumping alternately; loops seamlessly",
+    "battle_idle": "battle-ready stance loop: subtle breathing and weight shift; loops seamlessly",
+    "attack": "basic attack: wind-up, swing, follow-through, recovery",
     "hurt": "getting hit: flinch back and recover",
-    "dash": "quick forward dash with a burst of speed",
-    "move": "movement loop for a creature: complete, even cycle that loops seamlessly",
+    "dash": "quick forward dash",
+    "move": "movement loop for a creature: even cycle that loops seamlessly",
 }
 
 DIRECTIONS = {
@@ -104,10 +104,10 @@ def character_text(character: dict) -> str:
 SHEET_TEMPLATE = """{header}
 
 Image content: a pixel-art character design sheet for a 2D game.
-- Character (identical in every view): {character}.
-- Style: {style_tags}. Flat shading with one highlight and one shadow tone, no gradients, no dithering, no blur. Every figure is drawn at the same pixel scale.
+- Character (the same in every view): {character}.
+- Style: {style_tags}.
 - Never add: {forbidden}.
-- Layout: the SAME character four times in one row, evenly spaced, all the same height (about 55% of the image height), standing on one shared baseline in a neutral relaxed pose, in this order: 1) front view 2) three-quarter view (camera slightly above, the game's main view: top of the head and shoulders visible, character upright) 3) left side view 4) back view. Below the row, a strip of small square colour swatches showing the palette used.
+- Layout: the SAME character four times in one row, evenly spaced, each drawn the same size and standing on one shared baseline in a neutral relaxed pose, in this order: 1) front view 2) facing left 3) facing right 4) back view. Draw them as the game's camera sees them.{camera}
 - Background: solid flat {chroma_name} {chroma_hex} everywhere, no text, no labels, no frame, no grid lines.
 - Image aspect: landscape, roughly {aspect}.
 """
@@ -120,6 +120,7 @@ def compile_sheet_prompt(project: Project, character: dict) -> str:
         header=HEADER, character=character_text(character), style_tags=project.style_text,
         forbidden=", ".join(character["bible"].get("forbidden", [])) or "extra props, extra characters",
         chroma_name=CHROMA_NAMES.get(key, "flat"), chroma_hex=key, aspect=f"{w // _gcd(w, h)}:{h // _gcd(w, h)}",
+        camera=(" Camera: " + project.art["view"]) if project.art.get("view") else "",
     )
 
 

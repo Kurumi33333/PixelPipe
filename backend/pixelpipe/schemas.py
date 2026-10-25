@@ -31,6 +31,8 @@ class SheetRef(Out):
     id: int
     status: str
     pick: Literal["pending", "approved", "rejected"]
+    check: Literal["pass", "warn", "fail"] | None = None
+    check_note: str | None = None
 
 
 class Orphan(Out):
