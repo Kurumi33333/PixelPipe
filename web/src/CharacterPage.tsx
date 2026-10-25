@@ -1,7 +1,7 @@
 // Character page: the closed loop of handbook §21/§23 — ① character design (bible + design sheet) ② fill the
 // matrix ③ review ④ export — plus the asset matrix (clip rows x direction columns).
 import { Link } from '@tanstack/react-router'
-import { CheckIcon, DicesIcon, InboxIcon, SparklesIcon, UploadIcon, WandSparklesIcon, XIcon } from 'lucide-react'
+import { CheckIcon, DicesIcon, InboxIcon, SparklesIcon, UploadIcon, WandSparklesIcon } from 'lucide-react'
 import { motion } from 'motion/react'
 import { useEffect, useMemo, useState } from 'react'
 import { useDefaultLayout } from 'react-resizable-panels'
@@ -18,9 +18,9 @@ import { Spinner } from '@/components/ui/spinner'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
-import { api, CELL_LABEL, DIR_SHORT, type Cell, type CellStatus, type CharacterDetail } from './api'
+import { CELL_LABEL, DIR_SHORT, type Cell, type CellStatus, type CharacterDetail } from './api'
 import { PixelPlayer, useFramesById } from './pixel'
-import { useCharacter, useCharacterMutations } from './queries'
+import { useCharacter, useCharacterMutations, useSetConcurrency, useStatus } from './queries'
 import { Muted, PageTitle, row, stack } from '@/components/layout'
 
 const DIR_ORDER = ['s', 'n', 'e', 'w']
@@ -70,16 +70,16 @@ export function CharacterPage({ pid, cid }: { pid: string; cid: string }) {
   )
 }
 
-type SetupTab = 'bible' | 'sheet' | 'fill'
+type SetupTab = 'bible' | 'fill'
 
 // The three setup cards share one fixed-size slot, so switching never changes the layout. The tab follows the
 // current step automatically; the others stay mounted so unsaved typing in 设定 survives a switch.
 function SetupTabs({ pid, ch, step }: { pid: string; ch: CharacterDetail; step: number }) {
-  const forStep: SetupTab = step === 1 ? (ch.bible_status === 'confirmed' ? 'sheet' : 'bible') : 'fill'
+  const forStep: SetupTab = step === 1 ? 'bible' : 'fill'
   const [tab, setTab] = useState<SetupTab>(forStep)
   useEffect(() => setTab(forStep), [forStep])
-  const done = (t: SetupTab) => (t === 'bible' ? ch.bible_status === 'confirmed' : t === 'sheet' ? !!ch.sheet_id : step === 4)
-  const items: [SetupTab, string][] = [['bible', '文字设定'], ['sheet', '设定集'], ['fill', '填满']]
+  const done = (t: SetupTab) => (t === 'bible' ? !!ch.sheet_id : step === 4)
+  const items: [SetupTab, string][] = [['bible', '文字设定'], ['fill', '填满']]
   return (
     <Tabs value={tab} onValueChange={v => setTab(v as SetupTab)} className="min-h-0">
       <TabsList className="w-full shrink-0">
@@ -88,7 +88,6 @@ function SetupTabs({ pid, ch, step }: { pid: string; ch: CharacterDetail; step: 
         ))}
       </TabsList>
       <TabsContent value="bible" keepMounted className="flex min-h-0 flex-col [&[hidden]]:hidden"><BibleCard pid={pid} ch={ch} /></TabsContent>
-      <TabsContent value="sheet" keepMounted className="flex min-h-0 flex-col [&[hidden]]:hidden"><SheetCard pid={pid} ch={ch} /></TabsContent>
       <TabsContent value="fill" keepMounted className="flex min-h-0 flex-col [&[hidden]]:hidden"><FillCard pid={pid} ch={ch} /></TabsContent>
     </Tabs>
   )
@@ -165,21 +164,17 @@ function BibleCard({ pid, ch }: { pid: string; ch: CharacterDetail }) {
   return (
     <Card className="min-h-0 flex-1">
       <CardHeader>
-        <CardTitle title="设定会写进每次生图的提示词（设定集和所有动作），让设计趋同。只需写想法，其余可由 Agent 补全。">文字设定</CardTitle>
+        <CardTitle title="设计稿的提示词默认就是资产在世界观里的原文；详细设定只给动画用。">文字设定</CardTitle>
         <CardAction className={row('xs', { align: 'center' })}>
           {dirty && <Badge variant="outline" className="text-warn">未保存</Badge>}
           {confirmed ? <Badge variant="secondary" className="bg-pass/15 text-pass">已确认</Badge> : <Badge variant="outline">草稿</Badge>}
         </CardAction>
       </CardHeader>
       <CardContent className={cn(stack('md'), 'min-h-0 flex-1 overflow-y-auto')}>
-        {b.idea && <p className="truncate rounded-md bg-muted px-2 py-1.5 text-xs text-muted-foreground" title={b.idea}>想法：{b.idea}</p>}
-        {ch.roster_source?.source && (
-          <details className="rounded-md border px-2 py-1.5 text-xs text-muted-foreground">
-            <summary className="cursor-pointer">资产设定集原文</summary>
-            <p className="mt-1 whitespace-pre-wrap">{ch.roster_source.source}</p>
-          </details>
-        )}
-        <FieldGroup className="gap-3" onKeyDown={onFieldKey}>
+        <SheetPrompts pid={pid} ch={ch} />
+        <details className="text-sm">
+          <summary className="cursor-pointer text-muted-foreground">详细设定（动画用，定稿后可由 Agent 补全）</summary>
+        <FieldGroup className="mt-3 gap-3" onKeyDown={onFieldKey}>
           <Field>
             <FieldLabel htmlFor="bible-desc">描述（风格和关键特征）</FieldLabel>
             <Textarea id="bible-desc" rows={2} value={f.desc} onChange={set('desc')} placeholder="a young academy mage in a blue hooded robe" />
@@ -214,6 +209,7 @@ function BibleCard({ pid, ch }: { pid: string; ch: CharacterDetail }) {
             <Input id="bible-forb" value={f.forb} onChange={set('forb')} />
           </Field>
         </FieldGroup>
+        </details>
       </CardContent>
       <CardFooter className={row('sm', { wrap: true })}>
           <Button variant="secondary" onClick={draft} disabled={m.draftBible.isPending}>
@@ -228,68 +224,51 @@ function BibleCard({ pid, ch }: { pid: string; ch: CharacterDetail }) {
   )
 }
 
-// --- ① design: sheet (§23) ---------------------------------------------------------------------------
-function SheetCard({ pid, ch }: { pid: string; ch: CharacterDetail }) {
+// The design-sheet prompt: the asset's own text from the world is the preset; a positive / negative prompt can replace / extend it.
+function SheetPrompts({ pid, ch }: { pid: string; ch: CharacterDetail }) {
   const m = useCharacterMutations(pid, ch.id)
+  const { data: status } = useStatus()
+  const setConc = useSetConcurrency()
   const [n, setN] = useState(2)
   const [pos, setPos] = useState(ch.bible.sheet_prompt ?? '')
   const [neg, setNeg] = useState(ch.bible.sheet_negative ?? '')
-  const saveSheetPrompts = () => {
+  const save = () => {
     if (pos.trim() !== (ch.bible.sheet_prompt ?? '') || neg.trim() !== (ch.bible.sheet_negative ?? ''))
       m.updateBible.mutate({ fields: { sheet_prompt: pos.trim(), sheet_negative: neg.trim() }, confirm: false })
   }
-  const ready = ch.bible_status === 'confirmed'
-  const shown = ch.sheets.filter(s => s.pick !== 'rejected')
+  const origin = ch.roster_source?.source || ch.bible.idea
   return (
-    <Card className="min-h-0 flex-1">
-      <CardHeader>
-        <CardTitle>设定集</CardTitle>
-        <CardDescription>出正面 / 左侧 / 右侧 / 背面四视角的设计稿，选定一张后，所有动作都以它为参考。</CardDescription>
-        <CardAction>{ch.sheet_id ? <Badge variant="secondary" className="bg-pass/15 text-pass">已定稿</Badge> : null}</CardAction>
-      </CardHeader>
-      <CardContent className={cn(stack('md'), 'min-h-0 flex-1 overflow-y-auto')}>
-        <div className={row('sm', { align: 'end' })}>
-          <Field className="w-24">
-            <FieldLabel htmlFor="sheet-n">抽几张</FieldLabel>
-            <Input id="sheet-n" type="number" min={1} max={8} value={n} onChange={e => setN(Math.max(1, Math.min(8, +e.target.value || 1)))} />
-          </Field>
-          <Button onClick={() => m.drawSheets.mutate(n)} disabled={!ready || m.drawSheets.isPending}>
-            <DicesIcon data-icon="inline-start" />抽设定集（{n} 张）
-          </Button>
+    <div className={stack('sm')}>
+      {origin && (
+        <div className={stack('xs')}>
+          <FieldLabel>资产原文（预置提示词）</FieldLabel>
+          <p className="whitespace-pre-wrap rounded-md bg-muted px-2 py-1.5 text-xs text-muted-foreground">{origin}</p>
         </div>
-        <Field>
-          <FieldLabel htmlFor="sheet-pos">正向提示词</FieldLabel>
-          <Textarea id="sheet-pos" rows={3} value={pos} onChange={e => setPos(e.target.value)} onBlur={saveSheetPrompts}
-            placeholder={ch.roster_source?.source || ch.bible.idea || '留空则直接用世界观里这个角色的描述'} />
-          <Muted size="sm">留空就把世界观里这个角色的描述原样交给模型，不另加外观设定。</Muted>
+      )}
+      <Field>
+        <FieldLabel htmlFor="sheet-pos">正向提示词</FieldLabel>
+        <Textarea id="sheet-pos" rows={3} value={pos} onChange={e => setPos(e.target.value)} onBlur={save} placeholder="留空就用上面的资产原文；填了就替换它" />
+      </Field>
+      <Field>
+        <FieldLabel htmlFor="sheet-neg">负向提示词</FieldLabel>
+        <Input id="sheet-neg" value={neg} onChange={e => setNeg(e.target.value)} onBlur={save} placeholder="可留空" />
+      </Field>
+      <div className={row('sm', { align: 'end', wrap: true })}>
+        <Field className="w-20">
+          <FieldLabel htmlFor="sheet-n">抽几张</FieldLabel>
+          <Input id="sheet-n" type="number" min={1} max={8} value={n} onChange={e => setN(Math.max(1, Math.min(8, +e.target.value || 1)))} />
         </Field>
-        <Field>
-          <FieldLabel htmlFor="sheet-neg">负向提示词（可留空）</FieldLabel>
-          <Input id="sheet-neg" value={neg} onChange={e => setNeg(e.target.value)} onBlur={saveSheetPrompts} />
+        <Field className="w-24">
+          <FieldLabel htmlFor="sheet-conc" title="同时出几张图（全局，最多 4）">同时出图</FieldLabel>
+          <Input id="sheet-conc" type="number" min={1} max={4} value={status?.concurrency ?? 2}
+            onChange={e => setConc.mutate(Math.max(1, Math.min(4, +e.target.value || 1)))} />
         </Field>
-        {!ready && <Muted>先确认角色设定。</Muted>}
-        {shown.map(s => (
-          <figure key={s.id} data-testid="sheet-item" data-pick={s.pick}
-            className={cn(stack('sm'), 'rounded-lg border p-1.5', s.pick === 'approved' && 'border-pass/60')}>
-            {s.status === 'done'
-              ? <a href={api.sheetImage(pid, s.id)} target="_blank" rel="noreferrer" title="点击看原图">
-                  <img src={api.sheetImage(pid, s.id)} alt={`设定集 #${s.id}`} className="pixel w-full rounded-md bg-stage" />
-                </a>
-              : s.status === 'queued' || s.status === 'running'
-                ? <div className="grid aspect-[3/2] place-items-center rounded-md bg-stage"><Spinner className="text-white/70" /></div>
-                : <p className="rounded-md bg-fail/10 p-2 text-xs text-fail">生成失败{s.error ? `：${s.error}` : ''}</p>}
-            {s.status === 'done' && (
-              <figcaption className={row('sm', { align: 'center' })}>
-                {s.pick === 'approved'
-                  ? <Badge variant="secondary" className="bg-pass/15 text-pass">已定稿</Badge>
-                  : <Button size="sm" onClick={() => m.approveSheet.mutate(s.id)} disabled={m.approveSheet.isPending}><CheckIcon data-icon="inline-start" />定稿</Button>}
-                <Button size="sm" variant="ghost" className="text-fail" onClick={() => m.rejectSheet.mutate(s.id)}><XIcon data-icon="inline-start" />淘汰</Button>
-              </figcaption>
-            )}
-          </figure>
-        ))}
-      </CardContent>
-    </Card>
+        <Button onClick={() => m.drawSheets.mutate(n)} disabled={m.drawSheets.isPending}>
+          <DicesIcon data-icon="inline-start" />抽设计稿（{n} 张）
+        </Button>
+      </div>
+      <Muted size="sm">抽出来的设计稿在「资产设定集」总览里选定稿。</Muted>
+    </div>
   )
 }
 

@@ -88,9 +88,9 @@ test('character flow: template → bible → matrix cell → import → order ed
   await page.getByRole('button', { name: 'Agent 补全' }).click()
   await expect(page.getByLabel('描述')).toHaveValue('法师: young academy mage in a blue robe')
   await page.getByRole('button', { name: '确认设定' }).click()
-  // the 已确认 badge sits in the 设定 tab, which auto-switches to 设定集 once confirmed
+  // the 已确认 badge sits in the 文字设定 tab
   await expect(page.getByText('已确认', { exact: true })).toBeAttached()
-  await expect(page.getByRole('button', { name: /抽设定集/ })).toBeEnabled()
+  await expect(page.getByRole('button', { name: /抽设计稿/ })).toBeEnabled()
 
   // ② open a cell (walk · 正面) and import two existing sheets (no quota)
   await page.getByRole('link', { name: '行走 · 正面：未开始' }).click()
@@ -225,7 +225,7 @@ test('character flow: template → bible → matrix cell → import → order ed
   fs.rmSync(out, { recursive: true, force: true })
 })
 
-test('closed loop with simulated generation: fill → queue → review inbox → approve all → export', async ({ page }) => {
+test('closed loop with simulated generation: fill → queue → review inbox → approve all → export', async ({ page, request }) => {
   await page.goto('/p/e2e')
   await expect(page.getByTestId('generation-mode')).toContainText('模拟生图')
 
@@ -236,12 +236,12 @@ test('closed loop with simulated generation: fill → queue → review inbox →
   await page.getByRole('button', { name: 'Agent 补全' }).click()
   await page.getByRole('button', { name: '确认设定' }).click()
   // ② design sheet (§23): draw two offline, pick one; animation prompts then carry the sheet as reference
-  await page.getByRole('button', { name: /抽设定集（2 张）/ }).click()
-  const sheets = page.getByTestId('sheet-item')
-  await expect(sheets).toHaveCount(2)
-  await expect(sheets.first().getByRole('img')).toBeVisible({ timeout: 60_000 })
-  await sheets.first().getByRole('button', { name: '定稿' }).click()
-  await expect(sheets.first()).toHaveAttribute('data-pick', 'approved')
+  await page.getByRole('button', { name: /抽设计稿（2 张）/ }).click()
+  // the sheets are reviewed in the roster overview; approve the first one through the API here
+  const sheetApi = 'http://127.0.0.1:8010/api/projects/e2e/characters/sprout'
+  await expect.poll(async () => ((await (await request.get(sheetApi)).json()).sheets as { status: string }[]).filter(s => s.status === 'done').length, { timeout: 60_000 }).toBe(2)
+  const first = ((await (await request.get(sheetApi)).json()).sheets as { id: number }[])[0]
+  await request.post(`${sheetApi}/sheets/${first.id}/approve`)
 
   // ③ the right column moves on to 填满 by itself
   await page.getByRole('tab', { name: /填满/ }).click()
