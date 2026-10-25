@@ -6,6 +6,7 @@ features, never pixel numbers. Projects may override a clip's wording with a
 """
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from .config import Project
@@ -104,28 +105,31 @@ def character_text(character: dict) -> str:
 SHEET_TEMPLATE = """{header}
 
 Image content: a pixel-art character design sheet for a 2D game.
-- Character (the same in every view): {character}. Invent the details (colours, clothing cut, face) yourself in keeping with the style; only the idea is fixed.
-- Style: {style_tags}.
-- Never add: {forbidden}.
-- Layout: the SAME character four times in one row, evenly spaced, each drawn the same size and standing on one shared baseline in a neutral relaxed pose, in this order, left to right: 1) front view, exactly facing the viewer 2) side view, in profile, facing the LEFT edge of the image 3) side view, in profile, facing the RIGHT edge of the image 4) back view, exactly facing away. Strict views, not three-quarter views. Draw them as the game's camera sees them.{camera}
+- Character, as the world describes it: {character}
+- Style: {style_tags}.{negative}
+- Layout: the SAME character four times in one row, evenly spaced, each drawn the same size and standing on one shared baseline in a neutral relaxed pose, in this order, left to right: 1) front view, exactly facing the viewer 2) side view, in profile, facing the LEFT edge of the image 3) side view, in profile, facing the RIGHT edge of the image 4) back view, exactly facing away. Strict views: the body turned exactly to the front, to the side, or to the back, never a three-quarter turn. Draw them as the game's camera sees them.{camera}
 - Background: solid flat {chroma_name} {chroma_hex} everywhere, no text, no labels, no colour swatches or palette strip, no frame, no grid lines.
 - Image aspect: landscape, roughly {aspect}.
 """
 
 
-def sheet_character_text(character: dict) -> str:
-    """The design sheet is where the look is decided, so it gets only the idea, not the detailed design lists (outfit, palette,
-    proportions): those would make every draw the same and leave the draw nothing to vary."""
+def sheet_character_text(character: dict, source: str = "") -> str:
+    """The design sheet is where the look is decided, so it gets only what the world says about the character (or what the user
+    typed as the positive prompt), never the detailed design lists: those would make every draw the same."""
     bible = character["bible"]
-    return bible.get("idea") or bible.get("description") or character["name"]
+    if (bible.get("sheet_prompt") or "").strip():
+        return bible["sheet_prompt"].strip()
+    text = re.sub(r"[（(][a-z0-9_]+(?:/[a-z]+)?[)）]", "", source or "").strip()
+    return text or bible.get("idea") or bible.get("description") or character["name"]
 
 
-def compile_sheet_prompt(project: Project, character: dict) -> str:
+def compile_sheet_prompt(project: Project, character: dict, source: str = "") -> str:
     w, h = project.gen["canvas"]
     key = project.gen["chroma_key"].upper()
+    neg = (character["bible"].get("sheet_negative") or "").strip()
     return SHEET_TEMPLATE.format(
-        header=HEADER, character=sheet_character_text(character), style_tags=project.style_text,
-        forbidden=", ".join(character["bible"].get("forbidden", [])) or "extra props, extra characters",
+        header=HEADER, character=sheet_character_text(character, source), style_tags=project.style_text,
+        negative=(chr(10) + f"- Never add: {neg}.") if neg else "",
         chroma_name=CHROMA_NAMES.get(key, "flat"), chroma_hex=key, aspect=f"{w // _gcd(w, h)}:{h // _gcd(w, h)}",
         camera=(" Camera: " + project.art["view"]) if project.art.get("view") else "",
     )
