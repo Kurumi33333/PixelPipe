@@ -1,12 +1,12 @@
 import { Link } from '@tanstack/react-router'
-import { BookOpenTextIcon, CheckIcon, ChevronDownIcon, DicesIcon, HistoryIcon, ImagesIcon, LinkIcon, PlusIcon, RefreshCwIcon, ScanSearchIcon, Trash2Icon, Undo2Icon, XIcon } from 'lucide-react'
-import { useState } from 'react'
+import { BookOpenTextIcon, CheckIcon, ChevronDownIcon, DicesIcon, HistoryIcon, ImagesIcon, LinkIcon, PlusIcon, RefreshCwIcon, ScanSearchIcon, SparklesIcon, Trash2Icon, Undo2Icon, XIcon } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -17,8 +17,8 @@ import { cn } from '@/lib/utils'
 import { api, CATEGORY_LABEL, type AssetCategory, type RosterEntry, type RosterProposal } from './api'
 import { ArtSpecPanel } from './ArtSpecPanel'
 import { KIND, ProposalDialog, STATUS } from './ProposalDialog'
-import { useCharacterMutations, useProjectMutations, useRoster, useRosterCatalog, useRosterMutations, useRosterOrphans, useRosterProposals, useTemplates } from './queries'
-import { Muted, ScrollColumn, Split, row, stack } from '@/components/layout'
+import { useCharacterMutations, useProjectMutations, useRoster, useRosterCatalog, useRosterMutations, useRosterOrphans, useRosterProposals, useTemplates, useArtStyle } from './queries'
+import { Muted, PageTitle, ScrollColumn, Split, row, stack } from '@/components/layout'
 
 const STAGE: Record<RosterEntry['stage'], { label: string; cls?: string }> = {
   new: { label: '未建' },
@@ -60,7 +60,7 @@ export function RosterPage({ pid }: { pid: string }) {
   const [catalogOpen, setCatalogOpen] = useState(false)
   const artKey = `pp.artOk.${pid}`
   const [artOk, setArtOk] = useState(() => { try { return localStorage.getItem(artKey) === '1' } catch { return false } })
-  const [styleReady, setStyleReady] = useState(false)
+  const art = useArtStyle(pid)
   const [userStep, setUserStep] = useState<number | null>(null)
 
   const unbuilt = roster.filter(e => e.stage === 'new')
@@ -91,119 +91,116 @@ export function RosterPage({ pid }: { pid: string }) {
 
   const stepState = (n: number, done: boolean) =>
     n === 2 && pending.length > 0 ? `待审核 ${pending.length}` : done ? '已完成' : step === n ? '进行中' : '未开始'
+  const styleBusy = art.analyze.isPending
+  const analyzing = planning && m.plan.variables?.mode === 'analyze'
+  const spin = (on: boolean, icon: ReactNode) => (on ? <Spinner data-icon="inline-start" /> : icon)
 
+  // Right column: global actions (always), the steps with their state, and the actions of the current step.
   const rail = (
-    <Card>
-      <CardContent className={stack('sm')}>
-        <h2 className="text-sm font-medium">步骤</h2>
-        <ol className={stack('xs')} aria-label="步骤">
-          {STEPS.map(([n, title, done]) => (
-            <li key={n}>
-              <button type="button" onClick={() => setUserStep(n)} aria-current={step === n ? 'step' : undefined}
-                className={cn(row('sm', { align: 'center' }), 'w-full rounded-lg border p-2.5 text-left text-sm transition-colors hover:bg-accent', step === n ? 'border-primary bg-accent' : 'bg-card')}>
-                <span className={cn('grid size-5 shrink-0 place-items-center rounded-full text-xs font-medium', done ? 'bg-pass text-background' : step === n ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground')}>
-                  {done ? <CheckIcon className="size-3" /> : n}
-                </span>
-                <span className={cn(stack('xs'), 'min-w-0')}>
-                  <span className="font-medium">{title}</span>
-                  <span className="text-xs text-muted-foreground">{stepState(n, done)}</span>
-                </span>
-              </button>
-            </li>
-          ))}
-        </ol>
-      </CardContent>
-    </Card>
+    <div className={stack('lg')}>
+      <Card>
+        <CardContent className={stack('xs')}>
+          <Button variant="ghost" className="justify-start" onClick={() => setCatalogOpen(true)}><BookOpenTextIcon data-icon="inline-start" />资产档案</Button>
+          <Button variant="ghost" className="justify-start" onClick={() => syncCharacters.mutate()} disabled={syncCharacters.isPending}
+            title="从 characters/*.json 读入已有资产；不在设定集里的会出现在「收编」提示里">
+            <RefreshCwIcon data-icon="inline-start" />从文件同步
+          </Button>
+          <Button variant="ghost" className="justify-start" onClick={() => m.sheets.mutate(2)} disabled={m.sheets.isPending}
+            title="为所有「设定已确认」且还没有设计稿的角色各抽 2 张设计稿">
+            <ImagesIcon data-icon="inline-start" />批量抽设计稿
+          </Button>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardContent>
+          <ol className={stack('xs')} aria-label="步骤">
+            {STEPS.map(([n, title, done]) => (
+              <li key={n}>
+                <button type="button" onClick={() => setUserStep(n)} aria-current={step === n ? 'step' : undefined}
+                  className={cn(row('sm', { align: 'center' }), 'w-full rounded-lg p-2 text-left text-sm transition-colors hover:bg-accent', step === n && 'bg-accent')}>
+                  <span className={cn('grid size-5 shrink-0 place-items-center rounded-full text-xs font-medium', done ? 'bg-pass text-background' : step === n ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground')}>
+                    {done ? <CheckIcon className="size-3" /> : n}
+                  </span>
+                  <span className={cn(stack('xs'), 'min-w-0')}>
+                    <span className="font-medium">{title}</span>
+                    <span className="text-xs text-muted-foreground">{stepState(n, done)}</span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ol>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardContent className={stack('xs')}>
+          {step === 1 && (
+            <>
+              <Button variant={art.style ? 'outline' : 'default'} onClick={() => art.analyze.mutate()} disabled={styleBusy}>
+                {spin(styleBusy, <SparklesIcon data-icon="inline-start" />)}{styleBusy ? '正在读世界观…' : art.style ? '重新分析画风' : '分析画风'}
+              </Button>
+              <Button disabled={!art.style && !artDone} onClick={() => { try { localStorage.setItem(artKey, '1') } catch { /* private mode */ } setArtOk(true); setUserStep(2) }}>
+                {artDone ? '已确认，下一步' : '确认，下一步'}
+              </Button>
+            </>
+          )}
+          {step === 2 && (
+            <>
+              {pending.map(pr => <Button key={pr.id} onClick={() => setReviewId(pr.id)}>审核提案 #{pr.id}（{KIND[pr.kind]}）</Button>)}
+              <Button variant={analyzed ? 'outline' : 'default'} onClick={() => plan('analyze')} disabled={planning}>
+                {spin(analyzing, <ScanSearchIcon data-icon="inline-start" />)}{analyzed ? '重新分析' : '分析世界观'}
+              </Button>
+            </>
+          )}
+          {step === 3 && <Button variant="outline" onClick={() => setAdding(a => !a)}><PlusIcon data-icon="inline-start" />追加资产</Button>}
+        </CardContent>
+      </Card>
+    </div>
   )
 
   return (
     <ScrollColumn>
-      <Card>
-        {/* on a phone the actions drop below the description instead of squeezing the title into a narrow column */}
-        <CardHeader className="max-sm:grid-cols-1!">
-          <CardTitle>资产设定集 <span className="text-sm font-normal text-muted-foreground">{roster.length} 项 · 未建 {unbuilt.length}{races.length > 0 && ` · ${races.length} 个种族/势力`}</span></CardTitle>
-          <CardDescription>
-            所有资产都从这里来：先让 Agent 通读世界观，列出人物、生物、建筑、植物、道具等全部资产并预留位置，再从这里创建、出设计稿。设定集里没有的东西不能直接建；要加就在这里追加：Agent 同时改资产清单和世界观文档本身（在合适的位置写入或删改设定，并更新文末的「资产档案」），先给你看差异，同意后才写入，并留备份可回滚。分类和左侧侧边栏的资产架一一对应。
-          </CardDescription>
-          <CardAction className={cn(row('sm', { align: 'center', wrap: true }), 'max-sm:col-start-1 max-sm:row-span-1 max-sm:row-start-3 max-sm:justify-self-start max-sm:pt-2')}>
-            <Button variant="outline" onClick={() => setCatalogOpen(true)}><BookOpenTextIcon data-icon="inline-start" />资产档案</Button>
-            <Button variant="ghost" size="icon" onClick={() => syncCharacters.mutate()} disabled={syncCharacters.isPending} aria-label="从文件同步"
-              title="从 characters/*.json 读入已有资产；不在设定集里的会出现在「收编」提示里">
-              <RefreshCwIcon />
-            </Button>
-            <Button variant="outline" onClick={() => m.sheets.mutate(2)} disabled={m.sheets.isPending}
-              title="为所有「设定已确认」且还没有设计稿的角色各抽 2 张设计稿">
-              <ImagesIcon data-icon="inline-start" />批量抽设计稿
-            </Button>
-          </CardAction>
-        </CardHeader>
-      </Card>
-
       <Split rail={rail}>
-        <Card>
-          <CardContent className={stack('md')}>
-          {step === 1 && (
-            <div className={stack('md')}>
-              <Muted size="sm">第一步：让 agent 读世界观，定下整体画风。画风是分析出来的，不是预设的；之后所有资产都按它来画。尺寸和动画表这类技术规格在左侧「制作规格」页。</Muted>
-              <ArtSpecPanel pid={pid} onReady={setStyleReady} />
-              <div><Button disabled={!styleReady && !artDone} onClick={() => { try { localStorage.setItem(artKey, '1') } catch { /* private mode */ } setArtOk(true); setUserStep(2) }}>
-                {artDone ? '已确认，下一步' : '规范没问题，下一步'}
-              </Button></div>
-            </div>
-          )}
-          {step === 2 && (
-            <div className={stack('md')}>
-              <Muted size="sm">第二步：让 Agent 通读世界观文档，列出人物、生物、建筑、植物、道具等全部资产，并标注类别和种族。它只是起草：提案会同时改资产清单和世界观文档，你看过差异、同意后才写入，并留备份可回滚。</Muted>
-              {analyzed && pending.length === 0 && (
-                <p className={cn(row('sm', { align: 'center' }), 'text-sm')}><CheckIcon className="size-4 text-pass" />已分析完成，结果已采用。</p>
-              )}
-              {pending.length > 0 && (
-                <div className={stack('sm')}>
-                  <p className="text-sm">已分析完成，有 {pending.length} 个提案等你审核：</p>
-                  <div className={row('sm', { wrap: true })}>{pending.map(pr => <Button key={pr.id} onClick={() => setReviewId(pr.id)}>审核提案 #{pr.id}（{KIND[pr.kind]}）</Button>)}</div>
-                </div>
-              )}
-              <div><Button variant={analyzed ? 'outline' : 'default'} onClick={() => plan('analyze')} disabled={planning}>
-                {planning && m.plan.variables?.mode === 'analyze' ? <Spinner data-icon="inline-start" /> : <ScanSearchIcon data-icon="inline-start" />}
-                {analyzed ? '重新分析' : '分析世界观'}
-              </Button></div>
-              {planning && <p className={cn(row('sm', { align: 'center' }), 'text-sm text-muted-foreground')} role="status"><Spinner />Agent 正在处理「{KIND[m.plan.variables!.mode]}」，读完整个世界观可能要几分钟…</p>}
+        <PageTitle>资产设定集 <span className="text-sm font-normal text-muted-foreground">{roster.length} 项 · 未建 {unbuilt.length}{races.length > 0 && ` · ${races.length} 个种族/势力`}</span></PageTitle>
+        {step === 1 && <Card><CardContent><ArtSpecPanel style={art.style} loading={art.loading} /></CardContent></Card>}
+        {step === 2 && (
+          <Card>
+            <CardContent className={stack('md')}>
+              {analyzing && <p className={cn(row('sm', { align: 'center' }), 'text-sm text-muted-foreground')} role="status"><Spinner />Agent 正在读完整个世界观，可能要几分钟…</p>}
+              {!analyzing && pending.length > 0 && <p className="text-sm">已分析完成，{pending.length} 个提案等你审核。</p>}
+              {!analyzing && pending.length === 0 && (analyzed
+                ? <p className={cn(row('sm', { align: 'center' }), 'text-sm')}><CheckIcon className="size-4 text-pass" />已分析完成，结果已采用。</p>
+                : <Muted size="sm">还没有分析。</Muted>)}
               {proposals.length > 0 && <History proposals={proposals} onOpen={setReviewId} m={m} />}
-            </div>
-          )}
-          {step === 3 && (
-            <div className={stack('md')}>
-              <Muted size="sm">第三步：在下面的清单里挑要做的资产创建。清单里没有的东西，用「追加资产」让 Agent 起草；勾选条目可以删除。</Muted>
-              <div><Button variant="outline" onClick={() => setAdding(a => !a)}><PlusIcon data-icon="inline-start" />追加资产</Button></div>
-              {orphans.length > 0 && (
-            <Alert data-testid="orphans">
-              <AlertDescription className={row('sm', { align: 'center', wrap: true })}>
-                <span className="min-w-0 flex-1 basis-64">
-                  有 <b>{orphans.length}</b> 个资产已经建好、在侧边栏里，但设定集里没有它们的条目（例如 {orphans.slice(0, 3).map(o => o.name).join('、')}）。
-                  收编后两边一致，原有进度不受影响。
-                </span>
-                {pendingAdopt
-                  ? <Button size="sm" onClick={() => setReviewId(pendingAdopt.id)}><LinkIcon data-icon="inline-start" />审核收编方案 #{pendingAdopt.id}</Button>
-                  : <Button size="sm" onClick={() => plan('adopt')} disabled={planning}><LinkIcon data-icon="inline-start" />起草收编方案</Button>}
-              </AlertDescription>
-            </Alert>
-          )}
-              {adding && (
-            <div className={cn(stack('sm'), 'rounded-lg bg-muted/30 p-3')}>
+            </CardContent>
+          </Card>
+        )}
+        {step === 3 && orphans.length > 0 && (
+          <Alert data-testid="orphans">
+            <AlertDescription className={row('sm', { align: 'center', wrap: true })}>
+              <span className="min-w-0 flex-1 basis-64">
+                有 <b>{orphans.length}</b> 个资产已经建好、在侧边栏里，但设定集里没有它们的条目（例如 {orphans.slice(0, 3).map(o => o.name).join('、')}）。
+                收编后两边一致，原有进度不受影响。
+              </span>
+              {pendingAdopt
+                ? <Button size="sm" onClick={() => setReviewId(pendingAdopt.id)}><LinkIcon data-icon="inline-start" />审核收编方案 #{pendingAdopt.id}</Button>
+                : <Button size="sm" onClick={() => plan('adopt')} disabled={planning}><LinkIcon data-icon="inline-start" />起草收编方案</Button>}
+            </AlertDescription>
+          </Alert>
+        )}
+        {step === 3 && adding && (
+          <Card>
+            <CardContent className={stack('sm')}>
               <Textarea aria-label="追加什么" rows={4} value={request} onChange={e => setRequest(e.target.value)}
                 placeholder={'描述要追加的资产，可以一次写多个：\n例如「再加一个北方雪原的猎人部族：猎人、萨满、雪狼，以及他们的兽皮帐篷」。'} />
               <div className={cn(row('sm', { align: 'center' }), 'justify-between')}>
                 <Muted>Agent 会补全类别、种族和设定，并更新世界观文档里的资产档案；已有的条目不会被覆盖。</Muted>
                 <Button onClick={async () => { await plan('add', request); setRequest(''); setAdding(false) }} disabled={!request.trim() || planning}>
-                  {planning && m.plan.variables?.mode === 'add' ? <Spinner data-icon="inline-start" /> : null}让 Agent 起草追加方案
+                  {spin(planning && m.plan.variables?.mode === 'add', null)}让 Agent 起草追加方案
                 </Button>
               </div>
-            </div>
-          )}
-            </div>
-          )}
-          </CardContent>
-        </Card>
+            </CardContent>
+          </Card>
+        )}
 
       {step === 3 && (
       <>
