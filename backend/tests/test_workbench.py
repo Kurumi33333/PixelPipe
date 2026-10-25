@@ -55,7 +55,7 @@ def test_layout_follows_frame_count(client):
 
 def test_bad_direction_rejected(client):
     client.post("/api/projects/t_echo/characters/sync")
-    r = client.post("/api/projects/t_echo/specs", json={"character_id": "adventurer", "clip": "attack", "direction": "s"})
+    r = client.post("/api/projects/t_echo/specs", json={"character_id": "adventurer", "clip": "attack", "direction": "up"})
     assert r.status_code == 400
 
 

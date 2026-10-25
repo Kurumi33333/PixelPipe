@@ -84,6 +84,11 @@ def never_add(bible: dict, default: str) -> str:
     return ", ".join(items) or default
 
 
+def motion_character_text(character: dict) -> str:
+    """Animation prompts name no design: the attached view is the look. Only the positive prompt, if any, rides along as a hint."""
+    return (character["bible"].get("sheet_prompt") or "").strip() or "the character in the reference image"
+
+
 def character_text(character: dict) -> str:
     """What the animation prompts say about the character: just the world text (or the positive prompt that replaces it).
     The look itself comes from the approved design sheet passed as a reference image, not from per-character detail lists."""
@@ -124,7 +129,20 @@ def compile_sheet_prompt(project: Project, character: dict, source: str = "") ->
     )
 
 
-REFERENCE_LINE = "\n- Reference: the attached image is this character's approved design sheet. Draw exactly this character (same colours, outfit, accessories, proportions); do not copy the sheet's layout."
+REFERENCE_LINE = "\n- Reference: the first attached image is this character's approved reference for the direction you draw (a single still). Draw exactly this character (same colours, outfit, accessories, proportions) turned that way; do not copy its pose or layout."
+# The four-view assets (§59.18): each view is redrawn on its own from the approved design sheet. Fixed wording, no character text:
+# the sheet is the only source of the look.
+VIEW_NAMES = {"s": "front", "n": "back", "e": "side (profile)", "w": "side (profile)"}
+VIEW_TEMPLATE = """{header}
+
+Image content: ONE single pixel-art character for a 2D game, redrawn from a reference.
+- Reference: the attached image is this character's approved design sheet; it shows the same character in four views. Take the {view_name} view out of it and draw that one view again as a single, clean, full-body character: exactly the same design (face, hair, outfit, carried items, colours, proportions), {direction}. Do not copy the sheet's layout and do not draw any other view.
+- Pose: neutral relaxed standing pose, arms down, both feet on one baseline.
+- Style: {style_tags}.{negative}{camera}
+- Layout: exactly one character, centered, fully inside the image with a wide empty margin on every side (the figure about half of the image height), nothing else in the picture. Large, clearly visible pixel blocks (a low-resolution look), the same pixel size everywhere.
+- Background: solid flat {chroma_name} {chroma_hex} everywhere, no gradient, no shadows on the ground, no text, no labels, no grid lines, no borders.
+- Image aspect: landscape, roughly {aspect}.
+"""
 POSE_LINE = ("\n- Pose guide: the LAST attached image is a pose guide laid out like the output grid: a grey mannequin in the exact pose of every frame "
              "(same cell, same order). Draw the character in each cell with that cell's pose: the same leg positions (which foot is forward, which is "
              "lifted), the same arm swing, the same height and facing direction. Keep the guide's small amplitude; do not exaggerate. Draw the character exactly as tall as the mannequin (about half of the cell height, wide empty space around it), with large, clearly visible pixel blocks (a low-resolution look), the same size in every cell. The mannequin is "
@@ -149,6 +167,14 @@ def compile_prompt(project: Project, character: dict, clip: dict, direction: str
                    anchor: bool = False, pose_guide: bool = False, video_ref: bool = False, pose_steps: list[str] | None = None, pose_legs: bool = False) -> str:
     cols, rows = project.sheet_layout(clip["frames"])
     w, h = project.gen["canvas"]
+    if clip.get("view"):   # one still view of the four-view asset set
+        key = project.gen["chroma_key"].upper()
+        neg = (character["bible"].get("sheet_negative") or "").strip()
+        return VIEW_TEMPLATE.format(
+            header=HEADER, view_name=VIEW_NAMES[direction], direction=DIRECTIONS[direction], style_tags=project.style_text,
+            negative=(chr(10) + f"- Never add: {neg}.") if neg else "",
+            camera=(chr(10) + "- Camera: " + project.art["view"]) if project.art.get("view") else "",
+            chroma_name=CHROMA_NAMES.get(key, "flat"), chroma_hex=key, aspect=f"{w // _gcd(w, h)}:{h // _gcd(w, h)}")
     if static:  # one environment prop, no animation (asset class with "static": true)
         key = project.gen["chroma_key"].upper()
         bible = character["bible"]
@@ -169,7 +195,7 @@ def compile_prompt(project: Project, character: dict, clip: dict, direction: str
     bible = character["bible"]
     return template.format(
         header=HEADER,
-        character=character_text(character),
+        character=motion_character_text(character),
         view=(("\n- Camera: " + project.art["view"]) if project.art.get("view") else "") + (REFERENCE_LINE if reference else "")
         + (ANCHOR_LINE if anchor and reference else "") + (VIDEO_REF_LINE if video_ref else "") + ((POSE_LEGS_LINE if pose_legs else POSE_LINE) if pose_guide else "")
         + (("\n- Pose of each frame (the character's own left and right): " + " ".join(f"Frame {i + 1}: {t}." for i, t in enumerate(pose_steps))) if pose_guide and pose_steps else ""),

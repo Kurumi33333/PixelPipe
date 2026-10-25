@@ -78,6 +78,8 @@ class Workbench(RosterMixin, FlowMixin, WorkflowMixin):
     def __init__(self, project: Project):
         self.p = project
         self.db = Store(project)
+        for c in self.db.all("SELECT id FROM characters WHERE template IS NOT NULL"):   # cells added to a template later (e.g. the four views) appear on old characters
+            self._instantiate(c["id"])
 
     # --- characters ------------------------------------------------------------------
     def sync_characters(self) -> list[dict]:
@@ -188,15 +190,6 @@ class Workbench(RosterMixin, FlowMixin, WorkflowMixin):
         self._write_character_file(cid)
         return self.character_detail(cid)
 
-    def draft_bible(self, cid: str) -> dict:
-        """Agent fills description / key features / forbidden from the idea (status: draft)."""
-        ch = self.character(cid)
-        t = self.p.cfg.get("asset_templates", {}).get(ch["template"] or "", {})
-        draft = agent.draft_bible(self.p, ch, t, ch["bible"].get("idea", ""), world=self._world(), image=self._sheet_ref(cid))
-        self.db.update("characters", cid, bible={**ch["bible"], **draft}, bible_status="draft")
-        self._write_character_file(cid)
-        return self.character_detail(cid)
-
     def _cell(self, spec: dict, anchor_id: int | None) -> dict:
         sid = spec["id"]
         cands = self.db.all("SELECT id, status, report, play_order FROM candidates WHERE spec_id = ? ORDER BY id", sid)
@@ -265,10 +258,21 @@ class Workbench(RosterMixin, FlowMixin, WorkflowMixin):
         if only_anchor and d["anchor_slot"]:
             a = d["anchor_slot"]
             cells = [c for c in d["cells"] if c["clip"] == a["clip"] and c["direction"] == a["direction"] and c["status"] in ("empty", "rework")]
+        cells = [c for c in cells if self.cell_ready(d, c)]
         gens = []
         for c in cells:
             gens += self.draw(c["spec_id"], n)
         return {"cells": len(cells), "draws": len(gens), "generations": gens}
+
+    @staticmethod
+    def cell_ready(d: dict, cell: dict) -> bool:
+        """The order of work: views need the approved design sheet, motions need the approved view of their direction."""
+        views = {c["direction"] for c in d["cells"] if c["clip"] == "view"}
+        if cell["clip"] == "view":
+            return d["sheet_id"] is not None
+        if not views:
+            return True
+        return any(c["clip"] == "view" and c["direction"] == cell["direction"] and c["status"] == "approved" for c in d["cells"])
 
     def set_anchor(self, cid: str, candidate_id: int) -> dict:
         """The approved identity-anchor pick of this character (§21.2 ③)."""
@@ -315,7 +319,9 @@ class Workbench(RosterMixin, FlowMixin, WorkflowMixin):
         return out
 
     def _refs(self, spec: dict) -> list[Path]:
-        refs = [r for r in (self._sheet_ref(spec["character_id"]),) if r]
+        # a view is redrawn from the design sheet; a motion starts from the approved view of its own direction (the sheet if there is none yet)
+        view = None if spec["clip_def"].get("view") else self._view_ref(spec["character_id"], spec["direction"])
+        refs = [r for r in (view or self._sheet_ref(spec["character_id"]),) if r]
         a = self._anchor(spec["character_id"])
         if refs and a and a["spec_id"] != spec["id"]:   # the prompt calls it the second image
             refs.append(self._anchor_ref(spec["character_id"]))
@@ -328,6 +334,22 @@ class Workbench(RosterMixin, FlowMixin, WorkflowMixin):
             refs.append(guide_path(self.p.root, spec["clip_def"]["pose_guide"], spec["direction"], tuple(self.p.gen["canvas"]), cols, rows,
                                    spec["clip_def"]["frames"]))
         return refs
+
+    def _view_ref(self, cid: str, direction: str) -> Path | None:
+        """The approved still of one view as a reference image: enlarged 4x on the chroma background so the model sees the pixel blocks."""
+        row = self.db.one("SELECT c.conv_dir FROM candidates c JOIN specs s ON s.id = c.spec_id "
+                          "WHERE s.character_id = ? AND s.clip = 'view' AND s.direction = ? AND c.status = 'approved'", cid, direction)
+        src = row and Path(row["conv_dir"], "frames", "01.png")
+        if not src or not src.is_file():
+            return None
+        out = self.p.approved_dir / cid / f"view_{direction}_ref.png"
+        if not out.is_file() or out.stat().st_mtime < src.stat().st_mtime:
+            f = Image.open(src).convert("RGBA")
+            img = Image.new("RGBA", (f.width + 16, f.height + 16), (*self.p.chroma_rgb(), 255))
+            img.alpha_composite(f, (8, 8))
+            out.parent.mkdir(parents=True, exist_ok=True)
+            img.convert("RGB").resize((img.width * 4, img.height * 4), Image.NEAREST).save(out)
+        return out
 
     # --- character design sheets (§23) -----------------------------------------------------------
     def draw_sheets(self, cid: str, n: int) -> list[int]:
@@ -478,7 +500,9 @@ class Workbench(RosterMixin, FlowMixin, WorkflowMixin):
 
     # --- gacha -------------------------------------------------------------------------
     def draw(self, spec_id: int, n: int, engine: str = "codex") -> list[int]:
-        self.spec(spec_id)
+        s = self.spec(spec_id)
+        if s["clip_def"].get("view") and not self.character(s["character_id"])["sheet_id"]:
+            raise ValueError("pick the design sheet first: the four views are redrawn from it")
         if engine not in generation.ENGINES:
             raise ValueError(f"unknown engine {engine}")
         ids = [self.db.insert("generations", spec_id=spec_id, status="queued", engine=engine) for _ in range(n)]
@@ -552,7 +576,7 @@ class Workbench(RosterMixin, FlowMixin, WorkflowMixin):
         cdef = spec["clip_def"]
         layout = self.p.sheet_layout(cdef["frames"])
         sheet = Image.open(cand["raw_path"])
-        static = bool(cls.get("static"))
+        static = bool(cls.get("static")) or bool(cdef.get("view"))   # a view is one still figure: converted and gated like a prop
         # the anchor clip is the character's identity: its colours become the locked palette and G7's yardstick
         anchor = self._anchor(ch["id"])
         identity = self._identity(ch["id"]) if anchor and anchor["id"] != cid and not static else None
@@ -726,6 +750,8 @@ class Workbench(RosterMixin, FlowMixin, WorkflowMixin):
             meta = json.loads(a.read_text(encoding="utf-8"))
             if not {"character", "clip", "direction"} <= meta.keys() or not (a.parent / "sheet.png").exists():
                 skipped.append(str(a.parent.relative_to(self.p.approved_dir)))
+                continue
+            if meta["clip"] == "view":   # the four views are references for the motions, not game assets
                 continue
             sheet = Image.open(a.parent / "sheet.png")
             n = len(meta["playback"]["order"])

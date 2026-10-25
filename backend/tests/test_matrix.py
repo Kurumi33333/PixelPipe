@@ -15,7 +15,7 @@ def _cell(detail, clip, direction):
 def test_templates_expand_to_slots(client):
     t = client.get(f"{P}/templates").json()
     assert set(t) == {"env_prop", "main_character", "small_creature"}
-    assert len(t["main_character"]["slots"]) == 16  # 3 clips x 4 dirs + 4 battle clips x east
+    assert len(t["main_character"]["slots"]) == 32  # the four views + 7 clips x 4 directions
     assert len(t["small_creature"]["slots"]) == 2
     assert len(t["env_prop"]["slots"]) == 1
 
@@ -28,7 +28,7 @@ def test_create_character_builds_matrix(client, tmp_projects, reserve):
     r = client.post(f"{P}/characters", json={"id": "hero", "name": "勇者", "template": "main_character", "idea": "a cheerful swordsman"})
     assert r.status_code == 200, r.text
     d = r.json()
-    assert d["progress"] == {"approved": 0, "total": 16, "review": 0, "drawing": 0}
+    assert d["progress"] == {"approved": 0, "total": 32, "review": 0, "drawing": 0}
     assert all(c["status"] == "empty" for c in d["cells"])
     assert d["clip_labels"]["walk"] == "行走" and d["anchor_slot"] == {"clip": "walk", "direction": "s"}
     saved = json.loads((tmp_projects / "t_echo" / "characters" / "hero.json").read_text(encoding="utf-8"))
@@ -40,8 +40,7 @@ def test_create_character_builds_matrix(client, tmp_projects, reserve):
 
 
 def test_bible_draft_and_confirm(client):
-    d = client.post(f"{P}/characters/hero/bible/draft").json()
-    assert d["bible_status"] == "draft" and d["bible"]["description"] and d["bible"]["key_features"]
+    assert client.post(f"{P}/characters/hero/bible/draft").status_code in (404, 405)   # no Agent drafting any more
     d = client.put(f"{P}/characters/hero/bible", json={"fields": {"sheet_prompt": "a young swordsman with a red scarf"}, "confirm": True}).json()
     assert d["bible_status"] == "confirmed" and d["bible"]["sheet_prompt"] == "a young swordsman with a red scarf"
     spec = client.get(f"{P}/specs/{_cell(d, 'walk', 's')['spec_id']}").json()
@@ -113,3 +112,51 @@ def test_real_generation_is_disabled_in_tests():
 
     with pytest.raises(RuntimeError, match="disabled"):
         generation.generate("x", [], None, 1, None)
+
+
+def test_views_are_redrawn_from_the_sheet_and_gate_the_motions(client, monkeypatch, reserve):
+    """Order of work: design sheet -> four views (own fixed prompt, sheet as the only reference) -> motions (view of their direction)."""
+    import time
+
+    monkeypatch.setenv("PIXELPIPE_FAKE_GENERATION", "synthetic")
+    monkeypatch.setenv("PIXELPIPE_FAKE_PROFILE", "good")
+    reserve("t_echo", "vw", "视角者")
+    d = client.post(f"{P}/characters", json={"id": "vw", "name": "视角者", "template": "main_character", "idea": "a lantern keeper in a grey coat"}).json()
+    views = [c for c in d["cells"] if c["clip"] == "view"]
+    assert sorted(c["direction"] for c in views) == ["e", "n", "s", "w"]
+
+    # without an approved sheet nothing can be filled, and a single view cannot be drawn
+    assert client.post(f"{P}/characters/vw/fill", json={"per_cell": 1}).json()["cells"] == 0
+    assert client.post(f"{P}/specs/{views[0]['spec_id']}/draw", json={"n": 1}).status_code == 400
+
+    # the view prompt is fixed wording: the sheet is the reference, no character text in it
+    prompt = client.get(f"{P}/specs/{views[0]['spec_id']}").json()["prompt"]
+    assert "design sheet" in prompt and "lantern keeper" not in prompt and "ONE single pixel-art character" in prompt
+    walk = next(c for c in d["cells"] if c["clip"] == "walk")
+    mp = client.get(f"{P}/specs/{walk['spec_id']}").json()["prompt"]
+    assert "lantern keeper" not in mp and "the character in the reference image" in mp
+
+    sheets = client.post(f"{P}/characters/vw/sheets", json={"n": 1}).json()["sheets"]
+    deadline = time.time() + 120
+    while time.time() < deadline and client.get(f"{P}/characters/vw").json()["sheets"][0]["status"] != "done":
+        time.sleep(0.3)
+    assert client.post(f"{P}/characters/vw/sheets/{sheets[0]}/approve").json()["sheet_id"] == sheets[0]
+
+    # sheet picked: only the four views are fillable, the motions wait for their view
+    r = client.post(f"{P}/characters/vw/fill", json={"per_cell": 1}).json()
+    assert r["cells"] == 4 and r["draws"] == 4
+    deadline = time.time() + 180
+    while time.time() < deadline:
+        d = client.get(f"{P}/characters/vw").json()
+        if all(c["status"] == "review" for c in d["cells"] if c["clip"] == "view"):
+            break
+        time.sleep(0.5)
+    views = [c for c in d["cells"] if c["clip"] == "view"]
+    assert all(c["status"] == "review" for c in views), views
+
+    # approving the front view opens exactly the four front-facing... south motions, nothing else
+    front = next(c for c in views if c["direction"] == "s")
+    assert client.post(f"{P}/candidates/{front['show_candidate']['id']}/approve", json={"force": True}).status_code == 200
+    r = client.post(f"{P}/characters/vw/fill", json={"per_cell": 1}).json()
+    south_motions = [c for c in d["cells"] if c["clip"] != "view" and c["direction"] == "s"]
+    assert r["cells"] == len(south_motions) > 0

@@ -64,11 +64,6 @@ export function useCharacterMutations(pid: string, cid: string) {
     onSuccess: (_d, v) => { refresh(); toast.add({ title: v.confirm ? '设定已确认' : '设定已保存', type: 'success' }) },
     onError,
   })
-  const draftBible = useMutation({
-    mutationFn: () => api.draftBible(pid, cid),
-    onSuccess: () => { refresh(); toast.add({ title: 'Agent 已补全设定', description: '检查一下，没问题就点"确认设定"', type: 'success' }) },
-    onError,
-  })
   const fill = useMutation({
     mutationFn: (v: { per_cell?: number }) => api.fill(pid, cid, v),
     onSuccess: r => {
@@ -84,11 +79,11 @@ export function useCharacterMutations(pid: string, cid: string) {
   })
   const approveSheet = useMutation({
     mutationFn: (sid: number) => api.approveSheet(pid, cid, sid),
-    onSuccess: () => { refresh(); toast.add({ title: '设定集已定稿', description: '之后的动作都会以它为参考', type: 'success' }) },
+    onSuccess: () => { refresh(); toast.add({ title: '设定集已定稿', description: '接下来画四面，再以四面为参考画动作', type: 'success' }) },
     onError,
   })
   const rejectSheet = useMutation({ mutationFn: (sid: number) => api.rejectSheet(pid, cid, sid), onSuccess: refresh, onError })
-  return { updateBible, draftBible, fill, drawSheets, approveSheet, rejectSheet }
+  return { updateBible, fill, drawSheets, approveSheet, rejectSheet }
 }
 
 export const useWorld = (pid: string) => useQuery({ queryKey: ['project', pid, 'world'], queryFn: () => api.world(pid) })

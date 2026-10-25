@@ -33,7 +33,10 @@ export function CharacterPage({ pid, cid }: { pid: string; cid: string }) {
   const { approved, total, review, drawing } = ch.progress
   // Characters that already have approved clips (made before design sheets existed) are past the design step.
   const designed = !!ch.sheet_id || approved > 0
-  const step = !designed ? 1 : approved < total ? (review ? 3 : 2) : 4
+  // order of work: design sheet → four views (redrawn from the sheet) → motions (from the view of their direction) → review → export
+  const views = ch.cells.filter(c => c.clip === 'view')
+  const viewsDone = views.every(c => c.status === 'approved')
+  const step = !designed ? 1 : !viewsDone ? 2 : approved < total ? (review ? 4 : 3) : 5
 
   return (
     <div className={cn(stack('lg'), 'h-full min-h-0')}>
@@ -77,7 +80,7 @@ function SetupTabs({ pid, ch, step }: { pid: string; ch: CharacterDetail; step: 
   const forStep: SetupTab = step === 1 ? 'bible' : 'fill'
   const [tab, setTab] = useState<SetupTab>(forStep)
   useEffect(() => setTab(forStep), [forStep])
-  const done = (t: SetupTab) => (t === 'bible' ? !!ch.sheet_id : step === 4)
+  const done = (t: SetupTab) => (t === 'bible' ? !!ch.sheet_id : step === 5)
   const items: [SetupTab, string][] = [['bible', '文字设定'], ['fill', '填满']]
   return (
     <Tabs value={tab} onValueChange={v => setTab(v as SetupTab)} className="h-full min-h-0">
@@ -92,7 +95,7 @@ function SetupTabs({ pid, ch, step }: { pid: string; ch: CharacterDetail; step: 
   )
 }
 
-const STEPS = ['角色设定', '填满资产', '审核', '导出']
+const STEPS = ['设计稿', '四面', '动作', '审核', '导出']
 
 function Steps({ step }: { step: number }) {
   return (
@@ -175,18 +178,25 @@ function SheetPrompts({ pid, ch }: { pid: string; ch: CharacterDetail }) {
 function FillCard({ pid, ch }: { pid: string; ch: CharacterDetail }) {
   const m = useCharacterMutations(pid, ch.id)
   const [perCell, setPerCell] = useState(ch.draws_per_cell)
-  const open = ch.cells.filter(c => c.status === 'empty' || c.status === 'rework').length
+  // same rule as the server (Workbench.cell_ready): views need the approved sheet, motions need the approved view of their direction
+  const hasViews = ch.cells.some(c => c.clip === 'view')
+  const viewOk = (d: string) => ch.cells.some(c => c.clip === 'view' && c.direction === d && c.status === 'approved')
+  const ready = (c: CharacterDetail['cells'][number]) => c.clip === 'view' ? !!ch.sheet_id : !hasViews || viewOk(c.direction)
+  const open = ch.cells.filter(c => (c.status === 'empty' || c.status === 'rework') && ready(c)).length
+  const waiting = ch.cells.filter(c => (c.status === 'empty' || c.status === 'rework') && !ready(c)).length
   const draws = open * perCell
   const complete = ch.progress.approved === ch.progress.total && ch.progress.total > 0
   return (
     <Card className="min-h-0 flex-1">
       <CardHeader>
         <CardTitle>一键填满</CardTitle>
-        <CardDescription>Agent 按模板逐格抽卡，Gate 自动筛掉不合格的，结果进入审核收件箱。已采用、待审或生成中的格子会跳过。</CardDescription>
+        <CardDescription>先画四面（从定稿的设计稿重绘），四面采用后，各方向的动作以对应的那一面为参考。Gate 自动筛掉不合格的，结果进入审核收件箱。已采用、待审或生成中的格子会跳过。</CardDescription>
       </CardHeader>
       <CardContent className={cn(stack('md'), 'min-h-0 flex-1 overflow-y-auto')}>
         {complete && <p className={cn(row('xs', { align: 'center' }), 'text-sm text-pass')}><CheckIcon className="size-4" />所有格子都已采用，可以导出。</p>}
-        {!complete && open === 0 && <Muted size="sm">没有需要抽卡的格子：剩下的在待审或生成中。</Muted>}
+        {!complete && open === 0 && <Muted size="sm">{waiting > 0
+          ? (!ch.sheet_id ? '先在「资产设定集」里选定设计稿，四面才能画。' : `还有 ${waiting} 格在等对应方向的那一面被采用（先去审核四面）。`)
+          : '没有需要抽卡的格子：剩下的在待审或生成中。'}</Muted>}
         {open > 0 && <>
         <div className={row('sm', { align: 'end' })}>
           <Field className="w-24">
@@ -199,7 +209,7 @@ function FillCard({ pid, ch }: { pid: string; ch: CharacterDetail }) {
         </div>
         <Muted>
           预计约 {draws} 分钟、约 {Math.max(1, Math.round(draws / 20))}% 周额度（按每 1% 约 20 张估算）。
-          {!ch.sheet_id && ' 建议先定稿设定集。'}
+          {waiting > 0 && ` 另有 ${waiting} 格要等四面采用后才能画。`}
         </Muted>
         </>}
         {ch.progress.review > 0 && (

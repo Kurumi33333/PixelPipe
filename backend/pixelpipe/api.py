@@ -293,14 +293,6 @@ def update_bible(pid: str, cid: str, body: Bible):
     return _call(wb(pid).update_bible, cid, body.fields, body.confirm)
 
 
-@app.post("/api/projects/{pid}/characters/{cid}/bible/draft")
-def draft_bible(pid: str, cid: str):
-    try:
-        return _call(wb(pid).draft_bible, cid)
-    except RuntimeError as e:
-        raise HTTPException(502, f"agent failed: {e}") from e
-
-
 class Fill(BaseModel):
     per_cell: int | None = None
     only_anchor: bool = False
