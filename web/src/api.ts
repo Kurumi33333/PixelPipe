@@ -301,5 +301,5 @@ export const DIR_SHORT: Record<string, string> = { s: '正面', n: '背面', e: 
 export const CELL_LABEL: Record<CellStatus, string> = { empty: '未开始', drawing: '抽卡中', review: '待审', rework: '需返工', approved: '已采用' }
 export const GATE_LABEL: Record<string, string> = {
   G1_background: '背景', G2_layout: '布局', G3_grid: '网格', G4_baseline: '脚底',
-  G5_motion: '流畅', G5b_cycle: '左右完整', G6_size: '身高', G7_identity: '同一人', G8_gait: '步态', G9_pose: '姿势',
+  G5_motion: '流畅', G5b_cycle: '左右完整', G6_size: '身高', G7_identity: '同一人', G8_gait: '步态', G9_pose: '姿势', G10_frames: '逐帧',
 }

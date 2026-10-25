@@ -205,6 +205,7 @@ class Conversion:
     fits_class_cell: bool = True
     notes: list[str] = field(default_factory=list)
     native_pixels: np.ndarray | None = None   # (N, 3) sprite colours before palette snapping (identity gate)
+    raw_heights: list[int] | None = None      # native height of every frame as drawn, before any evening out (frame audit)
     raw_height: float | None = None           # median native height as drawn, before the size was evened out to the character's own
 
 
@@ -273,6 +274,7 @@ def convert_sheet(
     natives = [native_sprite(rgb[s], fg[s], px, py) for s in slices]
     notes: list[str] = []
     raw_height = None
+    raw_heights = [int(a.shape[0]) for _, a in natives]
     if equalize and not single:
         raw_height = float(np.median([a.shape[0] for _, a in natives]))
         natives, scales = equalize_heights(natives, target=target_height)
@@ -321,7 +323,7 @@ def convert_sheet(
     return Conversion(
         frames=frames, cell=(cw, ch), block_px=(px, py),
         native_sizes=[(a.shape[1], a.shape[0]) for _, a in snapped],
-        palette=palette, boxes=boxes, fits_class_cell=fits, notes=notes, native_pixels=native_pixels, raw_height=raw_height,
+        palette=palette, boxes=boxes, fits_class_cell=fits, notes=notes, native_pixels=native_pixels, raw_height=raw_height, raw_heights=raw_heights,
     )
 
 
