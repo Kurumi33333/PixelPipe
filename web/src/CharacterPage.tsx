@@ -81,14 +81,14 @@ function SetupTabs({ pid, ch, step }: { pid: string; ch: CharacterDetail; step: 
   const done = (t: SetupTab) => (t === 'bible' ? !!ch.sheet_id : step === 4)
   const items: [SetupTab, string][] = [['bible', '文字设定'], ['fill', '填满']]
   return (
-    <Tabs value={tab} onValueChange={v => setTab(v as SetupTab)} className="min-h-0">
+    <Tabs value={tab} onValueChange={v => setTab(v as SetupTab)} className="h-full min-h-0">
       <TabsList className="w-full shrink-0">
         {items.map(([t, label]) => (
           <TabsTrigger key={t} value={t}>{label}{done(t) && <CheckIcon className="text-pass" />}</TabsTrigger>
         ))}
       </TabsList>
-      <TabsContent value="bible" keepMounted className="flex min-h-0 flex-col [&[hidden]]:hidden"><BibleCard pid={pid} ch={ch} /></TabsContent>
-      <TabsContent value="fill" keepMounted className="flex min-h-0 flex-col [&[hidden]]:hidden"><FillCard pid={pid} ch={ch} /></TabsContent>
+      <TabsContent value="bible" keepMounted className="flex min-h-0 flex-1 flex-col [&[hidden]]:hidden"><BibleCard pid={pid} ch={ch} /></TabsContent>
+      <TabsContent value="fill" keepMounted className="flex min-h-0 flex-1 flex-col [&[hidden]]:hidden"><FillCard pid={pid} ch={ch} /></TabsContent>
     </Tabs>
   )
 }
