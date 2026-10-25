@@ -71,7 +71,9 @@ export function RosterPage({ pid }: { pid: string }) {
   const pending = proposals.filter(p => p.status === 'pending')
   const pendingAdopt = pending.find(p => p.kind === 'adopt')
   const artDone = artOk || roster.length > 0
-  const analyzed = roster.some(e => e.category)
+  // analysed once an analyze proposal is waiting for review or was applied (or the roster already carries categories)
+  const analyzeProposal = proposals.find(p => p.kind === 'analyze' && (p.status === 'pending' || p.status === 'applied'))
+  const analyzed = roster.some(e => e.category) || !!analyzeProposal
   const applied = proposals.some(p => p.status === 'applied')
   const auto = !artDone ? 1 : pending.length ? 3 : !analyzed ? 2 : 4
   const step = userStep ?? auto
@@ -133,9 +135,14 @@ export function RosterPage({ pid }: { pid: string }) {
           {step === 2 && (
             <Panel>
               <Muted size="sm">第二步：让 Agent 通读世界观文档，列出人物、生物、建筑、植物、道具等全部资产，并标注类别和种族。它只是起草，不会直接写入。</Muted>
-              <div><Button onClick={() => plan('analyze')} disabled={planning}>
+              {analyzed && (
+                <p className={cn(row('sm', { align: 'center' }), 'text-sm')}>
+                  <CheckIcon className="size-4 text-pass" />已分析完成。{analyzeProposal?.status === 'pending' ? '结果在第 3 步等你审核。' : '结果已采用。'}
+                </p>
+              )}
+              <div><Button variant={analyzed ? 'outline' : 'default'} onClick={() => plan('analyze')} disabled={planning}>
                 {planning && m.plan.variables?.mode === 'analyze' ? <Spinner data-icon="inline-start" /> : <ScanSearchIcon data-icon="inline-start" />}
-                {roster.some(e => e.category) ? '重新分析' : '分析世界观'}
+                {analyzed ? '重新分析' : '分析世界观'}
               </Button></div>
               {planning && <p className={cn(row('sm', { align: 'center' }), 'text-sm text-muted-foreground')} role="status"><Spinner />Agent 正在处理「{KIND[m.plan.variables!.mode]}」，读完整个世界观可能要几分钟…</p>}
             </Panel>
