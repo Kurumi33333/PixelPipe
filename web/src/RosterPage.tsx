@@ -392,24 +392,26 @@ function SheetPreview({ pid, e, onZoom }: { pid: string; e: RosterEntry; onZoom:
               <img src={api.sheetImage(pid, current.id)} alt={`${e.name} 设计稿 #${current.id}`} loading="lazy" className="pixel absolute inset-0 size-full object-contain" />
             </button>
           : <div className="grid size-full place-items-center text-xs text-white/60">{busy ? <Spinner className="text-white/70" /> : '还没有设计稿'}</div>}
-        {approved && <Badge className="absolute left-1.5 top-1.5 bg-pass text-background">已定稿</Badge>}
+        {approved && <Badge className="absolute right-1.5 top-1.5 bg-pass text-background">已定稿</Badge>}
         {current && !approved && (
-          <Button size="sm" className="absolute left-1.5 top-1.5" onClick={() => cm.approveSheet.mutate(current.id)} disabled={cm.approveSheet.isPending}><CheckIcon data-icon="inline-start" />定稿</Button>
-        )}
-        {!approved && current?.check && current.check !== 'pass' && (
-          <Badge className="absolute bottom-1.5 left-1.5 bg-warn text-background" title={current.check_note ?? undefined}>尺寸不一致</Badge>
+          <Button size="sm" className="absolute right-1.5 top-1.5" onClick={() => cm.approveSheet.mutate(current.id)} disabled={cm.approveSheet.isPending}><CheckIcon data-icon="inline-start" />定稿</Button>
         )}
         {current && (
-          <div className={cn(row('xs', { align: 'center' }), 'absolute right-1.5 top-1.5')}>
-            <Button size="sm" variant="secondary" className="text-fail" onClick={() => { cm.rejectSheet.mutate(current.id); setPickedId(null) }}
-              title="淘汰这张设计稿（已定稿的也会被撤销）"><XIcon data-icon="inline-start" />淘汰</Button>
-            <Button size="sm" variant="secondary" onClick={() => cm.drawSheets.mutate(2)} disabled={cm.drawSheets.isPending || e.stage === 'draft'}
-              title={e.stage === 'draft' ? '先去角色页确认文字设定' : '再抽 2 张设计稿，旧的保留'}>
-              <DicesIcon data-icon="inline-start" />重抽
-            </Button>
-          </div>
+          <Button size="sm" variant="secondary" className="absolute left-1.5 top-1.5 text-fail" onClick={() => { cm.rejectSheet.mutate(current.id); setPickedId(null) }}
+            title="淘汰这张设计稿（已定稿的也会被撤销）"><XIcon data-icon="inline-start" />淘汰</Button>
         )}
-        {busy > 0 && current && <span className={cn(row('xs', { align: 'center' }), 'absolute bottom-1.5 right-1.5 rounded bg-black/60 px-1.5 py-0.5 text-[11px] text-white')}><Spinner className="size-3" />生成中 {busy}</span>}
+        {current && (
+          <Button size="sm" variant="secondary" className="absolute bottom-1.5 right-1.5" onClick={() => cm.drawSheets.mutate(2)} disabled={cm.drawSheets.isPending || e.stage === 'draft'}
+            title={e.stage === 'draft' ? '先去角色页确认文字设定' : '再抽 2 张设计稿，旧的保留'}>
+            <DicesIcon data-icon="inline-start" />重抽
+          </Button>
+        )}
+        <div className={cn(stack('xs'), 'absolute bottom-1.5 left-1.5 items-start')}>
+          {!approved && current?.check && current.check !== 'pass' && (
+            <Badge className="bg-warn text-background" title={current.check_note ?? undefined}>尺寸不一致</Badge>
+          )}
+          {busy > 0 && current && <span className={cn(row('xs', { align: 'center' }), 'rounded bg-black/60 px-1.5 py-0.5 text-[11px] text-white')}><Spinner className="size-3" />生成中 {busy}</span>}
+        </div>
       </div>
       {done.length > 1 && (
         <div className={row('xs')}>
