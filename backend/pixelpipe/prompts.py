@@ -78,37 +78,17 @@ def rework_hints(reasons: list[str]) -> list[str]:
     return [REWORK_HINTS[r] for r in dict.fromkeys(reasons) if r in REWORK_HINTS]
 
 
-def design_lines(bible: dict) -> list[str]:
-    """The structured design (§23): proportions, outfit, accessories, palette. Stated the same way in every prompt."""
-    out = []
-    if bible.get("proportions"):
-        out.append(f"Proportions: {bible['proportions']}")
-    if bible.get("outfit"):
-        out.append("Outfit: " + "; ".join(bible["outfit"]))
-    if bible.get("accessories"):
-        out.append("Accessories and props: " + "; ".join(bible["accessories"]))
-    pal = [f"{c.get('name', '')} {c.get('hex', '')}".strip() for c in bible.get("palette") or []]
-    if pal:
-        out.append("Palette (use only these colours, plus one darker shade of each and a dark outline): " + ", ".join(pal))
-    return out
-
-
 def never_add(bible: dict, default: str) -> str:
-    """The forbidden list plus the negative prompt typed on the character page."""
-    items = [*(bible.get("forbidden") or []), *[x.strip() for x in re.split(r"[,，" + chr(10) + "]", bible.get("sheet_negative") or "") if x.strip()]]
+    """Only what the user typed as the negative prompt; the detailed forbidden list of old Agent drafts is not used."""
+    items = [x.strip() for x in re.split(r"[,，" + chr(10) + "]", bible.get("sheet_negative") or "") if x.strip()]
     return ", ".join(items) or default
 
 
 def character_text(character: dict) -> str:
+    """What the animation prompts say about the character: just the world text (or the positive prompt that replaces it).
+    The look itself comes from the approved design sheet passed as a reference image, not from per-character detail lists."""
     bible = character["bible"]
-    hint = (bible.get("sheet_prompt") or "").strip()
-    text = bible.get("description") or hint or (bible.get("idea") or "").strip() or character["name"]
-    if hint and hint not in text:   # the positive prompt is an extra hint for every picture of this asset
-        text = f"{text}; {hint}"
-    feats = bible.get("key_features") or []
-    text = f"{text}; keep identical in every frame: {', '.join(feats)}" if feats else text
-    extra = design_lines(bible)
-    return text + "".join(f". {x}" for x in extra)
+    return (bible.get("sheet_prompt") or "").strip() or (bible.get("idea") or "").strip() or bible.get("description") or character["name"]
 
 
 SHEET_TEMPLATE = """{header}
