@@ -24,10 +24,6 @@ function onError(e: unknown) {
 }
 
 // --- queries ------------------------------------------------------------------------
-export function useSetConcurrency() {
-  const qc = useQueryClient()
-  return useMutation({ mutationFn: (n: number) => api.setConcurrency(n), onSuccess: () => qc.invalidateQueries({ queryKey: qk.status }), onError })
-}
 export const useStatus = () => useQuery({ queryKey: qk.status, queryFn: api.status, refetchInterval: 5000 })
 export const useProjects = () => useQuery({ queryKey: qk.projects, queryFn: api.projects })
 export function useArtStyle(pid: string) {

@@ -48,53 +48,24 @@ def get_workbench(project_id: str) -> "Workbench":
         return _benches[project_id]
 
 
-MAX_WORKERS = 4
-_gate = threading.Condition()
-_limit = 2      # how many jobs run at once (adjustable at runtime, 1..MAX_WORKERS)
-_running = 0
+WORKERS = 4   # generations run four at a time; fixed, not user-adjustable
 
 
 def _worker_loop() -> None:
-    global _running
     while True:
         project_id, kind, row_id = _jobs.get()
-        with _gate:   # wait for a free slot: the limit can be changed while jobs are queued
-            _gate.wait_for(lambda: _running < _limit)
-            _running += 1
         try:
             wb = get_workbench(project_id)
             wb.run_sheet(row_id) if kind == "sheet" else wb.run_generation(row_id)
         except Exception:  # keep the worker alive; the error is stored on the generation
             traceback.print_exc()
         finally:
-            with _gate:
-                _running -= 1
-                _gate.notify_all()
             _jobs.task_done()
-
-
-def worker_count() -> int:
-    """How many generations run in parallel (1..4, default 2; env PIXELPIPE_WORKERS sets the start value)."""
-    return _limit
-
-
-def set_worker_count(n: int) -> int:
-    global _limit
-    with _gate:
-        _limit = max(1, min(MAX_WORKERS, int(n)))
-        _gate.notify_all()
-    return _limit
-
-
-try:
-    _limit = max(1, min(MAX_WORKERS, int(os.environ["PIXELPIPE_WORKERS"])))
-except (KeyError, ValueError):
-    pass
 
 
 def _ensure_worker() -> None:
     _workers[:] = [w for w in _workers if w.is_alive()]
-    while len(_workers) < MAX_WORKERS:
+    while len(_workers) < WORKERS:
         w = threading.Thread(target=_worker_loop, name=f"pixelpipe-gen-{len(_workers)}", daemon=True)
         w.start(); _workers.append(w)
 

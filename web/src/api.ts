@@ -205,7 +205,6 @@ export interface NanoUsage {
 export interface Status {
   queue: number
   /** how many generations run at once (1..4) */
-  concurrency: number
   quota: { five_hour_pct: number | null; weekly_pct: number | null } | null
   reject_tags: string[]
   /** image source behind the draw button: real Codex, offline simulator, or switched off */
@@ -233,7 +232,6 @@ const P = (pid: string) => `/api/projects/${encodeURIComponent(pid)}`
 
 export const api = {
   status: () => req<Status>('GET', '/api/status'),
-  setConcurrency: (concurrency: number) => req<{ concurrency: number }>('PUT', '/api/queue', { concurrency }),
   projects: () => req<ProjectSummary[]>('GET', '/api/projects'),
   createProject: (id: string, name: string, description = '') => req<{ id: string }>('POST', '/api/projects', { id, name, description }),
   project: (pid: string) => req<ProjectConfig>('GET', P(pid)),
