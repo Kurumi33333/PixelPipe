@@ -94,11 +94,10 @@ test('character flow: template → bible → matrix cell → import → order ed
   const sid = Number(page.url().split('/').pop())
   await expect(page.getByRole('heading', { name: /行走 · 南/ })).toBeVisible()
 
-  // import two existing sheets (no quota)
-  await page.getByRole('tab', { name: '导入已有的图' }).click()
+  // the UI has no import entry any more: seed two existing sheets through the API (no quota)
   for (const [i, p] of [BENCH, FZ2].entries()) {
-    await page.getByLabel('本机图片路径（不消耗额度）').fill(p)
-    await page.getByRole('button', { name: '导入', exact: true }).click()
+    await request.post(`http://127.0.0.1:8010/api/projects/e2e/specs/${sid}/import`, { data: { path: p } })
+    await page.reload()
     await expect(card(page, i + 1)).toBeVisible()
   }
   await expect(card(page, 1).getByText('通过', { exact: true }).first()).toBeVisible()
@@ -325,15 +324,6 @@ test('command palette navigates and switches theme', async ({ page }) => {
   await expect(page.locator('html')).toHaveClass(/dark/)
   await page.reload()
   await expect(page.locator('html')).toHaveClass(/dark/) // remembered
-})
-
-test('bad import path shows an error toast', async ({ page }) => {
-  await page.goto('/p/e2e/spec/1')
-  await page.getByRole('tab', { name: '导入已有的图' }).click()
-  await page.getByLabel('本机图片路径（不消耗额度）').fill('D:\\no\\such\\file.png')
-  await page.getByRole('button', { name: '导入', exact: true }).click()
-  await expect(page.getByText('操作失败')).toBeVisible()
-  await expect(page.getByText(/not a file/)).toBeVisible()
 })
 
 test('world + roster: write the world → paste a setting document → entries persist → build one with its full spec', async ({ page }) => {

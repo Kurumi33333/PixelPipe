@@ -131,7 +131,6 @@ export function useRosterMutations(pid: string) {
 
 export const useSpecs = (pid: string) => useQuery({ queryKey: qk.specs(pid), queryFn: () => api.specs(pid) })
 export const useSpec = (pid: string, sid: number) => useQuery({ queryKey: qk.spec(pid, sid), queryFn: () => api.spec(pid, sid) })
-export const useFlow = (pid: string, sid: number) => useQuery({ queryKey: [...qk.spec(pid, sid), 'flow'] as const, queryFn: () => api.flow(pid, sid) })
 
 /** Generations, polled only while some are still queued or running. */
 export const useGenerations = (pid: string) =>
@@ -194,15 +193,6 @@ export function useSpecMutations(pid: string, sid: number) {
     onSuccess: (r, v) => { refresh(); toast.add({ title: `已加入队列：${r.generations.length} 张（${ENGINE_LABEL[v.engine]}）`, description: v.engine === 'nanobanana' ? '每张约 2–3 分钟，完成后会出现在候选墙上' : '每张约 1 分钟，完成后会出现在候选墙上', type: 'success' }) },
     onError,
   })
-  const importRaw = useMutation({ mutationFn: (path: string) => api.importRaw(pid, sid, path), onSuccess: refresh, onError })
-  const importVideo = useMutation({
-    mutationFn: (v: { path: string; direct: boolean }) => api.importVideo(pid, sid, v.path, v.direct),
-    onSuccess: (r, v) => {
-      refresh()
-      toast.add({ title: '视频已导入', description: v.direct ? `周期 ${r.period} 帧，已生成候选 #${r.candidate}；抽卡也会用它做动作参考` : `周期 ${r.period} 帧；之后抽卡会用它做动作参考`, type: 'success' })
-    },
-    onError,
-  })
   const setOrder = useMutation({
     mutationFn: ({ cid, ...p }: { cid: number } & AnimationPayload) => api.setOrder(pid, cid, p),
     onMutate: v => patch(v.cid, c => ({ ...c, play_order: v.order, play_ms: v.durations ?? c.play_ms })),
@@ -235,7 +225,7 @@ export function useSpecMutations(pid: string, sid: number) {
     onError,
   })
   const reprocess = useMutation({ mutationFn: (cid: number) => api.reprocess(pid, cid), onSettled: refresh, onError })
-  return { draw, importRaw, importVideo, setOrder, reject, approve, reprocess, unreject, unapprove, withUndo }
+  return { draw, setOrder, reject, approve, reprocess, unreject, unapprove, withUndo }
 }
 
 export function useCreateProject() {

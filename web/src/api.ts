@@ -274,10 +274,6 @@ export const api = {
   createSpec: (pid: string, character_id: string, clip: string, direction: string) =>
     req<Spec>('POST', `${P(pid)}/specs`, { character_id, clip, direction }),
   draw: (pid: string, sid: number, n: number, engine: Engine = 'codex') => req<{ generations: number[] }>('POST', `${P(pid)}/specs/${sid}/draw`, { n, engine }),
-  importRaw: (pid: string, sid: number, path: string) => req<{ candidate: number }>('POST', `${P(pid)}/specs/${sid}/import`, { path }),
-  flow: (pid: string, sid: number) => req<FlowInfo>('GET', `${P(pid)}/specs/${sid}/flow`),
-  importVideo: (pid: string, sid: number, path: string, direct: boolean) =>
-    req<VideoImport>('POST', `${P(pid)}/specs/${sid}/video`, { path, direct }),
   candidates: (pid: string, sid: number) => req<Candidate[]>('GET', `${P(pid)}/specs/${sid}/candidates`),
   generations: (pid: string) => req<Generation[]>('GET', `${P(pid)}/generations`),
   setOrder: (pid: string, cid: number, p: AnimationPayload) => req<Candidate>('PUT', `${P(pid)}/candidates/${cid}/order`, p),
@@ -296,8 +292,6 @@ export const api = {
 }
 
 /** Flow video helper for one spec: the prompt, the first-frame image to paste into Flow, and the imported video's 8-frame reference grid (if any). */
-export interface FlowInfo { prompt: string; ref_image: string; sheet_image: string; video_ref: string | null }
-export interface VideoImport { video_ref: string; candidate: number | null; period: number }
 
 export const DIR_LABEL: Record<string, string> = { s: '南（正面）', n: '北（背面）', e: '东（右）', w: '西（左）' }
 export const DIR_SHORT: Record<string, string> = { s: '正面', n: '背面', e: '右', w: '左' }

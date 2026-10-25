@@ -1,5 +1,5 @@
 import { Link, useNavigate } from '@tanstack/react-router'
-import { ChevronLeftIcon, ColumnsIcon, DicesIcon, FileInputIcon, FilmIcon, ImagesIcon, XIcon } from 'lucide-react'
+import { ChevronLeftIcon, ColumnsIcon, DicesIcon, ImagesIcon, XIcon } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useState } from 'react'
 import { Badge } from '@/components/ui/badge'
@@ -16,7 +16,6 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { DIR_LABEL, ENGINE_LABEL, type Candidate, type Engine } from './api'
 import { CandidateCard } from './CandidateCard'
 import { CompareDialog } from './Compare'
-import { FlowVideoTab } from './FlowVideoTab'
 import { OrderEditor } from './OrderEditor'
 import { useCandidates, useCharacter, useCharacters, useGenerations, useSpec, useSpecMutations, useStatus } from './queries'
 import { specRoute } from './router'
@@ -52,16 +51,9 @@ export function SpecView({ pid, sid }: { pid: string; sid: number }) {
   // Wall filter by image backend, for side-by-side comparisons of the two engines.
   const [show, setShow] = useState<'all' | Engine>('all')
   const drawNow = () => m.draw.mutate({ n, engine })
-  const [path, setPath] = useState('')
   const [hideRejected, setHideRejected] = useState(false)
   const [sel, setSel] = useState<number[]>([])
   const [comparing, setComparing] = useState(false)
-
-  const importNow = () => {
-    const submitted = path
-    // Clear only if the user hasn't typed a new path while this import ran.
-    m.importRaw.mutate(submitted, { onSuccess: () => setPath(p => (p === submitted ? '' : p)) })
-  }
 
   const ms = spec?.clip_def?.ms ?? 120
   const ch = chars.find(c => c.id === spec?.character_id)
@@ -111,8 +103,6 @@ export function SpecView({ pid, sid }: { pid: string; sid: number }) {
       <Tabs defaultValue="draw">
         <TabsList>
           <TabsTrigger value="draw"><DicesIcon data-icon="inline-start" />抽卡</TabsTrigger>
-          <TabsTrigger value="import"><FileInputIcon data-icon="inline-start" />导入已有的图</TabsTrigger>
-          <TabsTrigger value="flow"><FilmIcon data-icon="inline-start" />Flow 视频</TabsTrigger>
           <TabsTrigger value="prompt">Prompt</TabsTrigger>
         </TabsList>
         <TabsContent value="draw">
@@ -136,21 +126,6 @@ export function SpecView({ pid, sid }: { pid: string; sid: number }) {
               {engine === 'nanobanana' ? '每张约 2–3 分钟，用 Antigravity 订阅额度' : '每张约 1 分钟，用 Codex 额度'}，所有项目共用一个队列
             </span>
           </div>
-        </TabsContent>
-        <TabsContent value="import">
-          <div className={row('sm', { align: 'end' })}>
-            <Field className="w-[480px]">
-              <FieldLabel htmlFor="import-path">本机图片路径（不消耗额度）</FieldLabel>
-              <Input id="import-path" placeholder="D:\...\raw.png" value={path} onChange={e => setPath(e.target.value)}
-                onKeyDown={e => { if (e.key === 'Enter' && path && !m.importRaw.isPending) importNow() }} />
-            </Field>
-            <Button variant="secondary" disabled={!path || m.importRaw.isPending} onClick={importNow}>
-              {m.importRaw.isPending && <Spinner data-icon="inline-start" />}导入
-            </Button>
-          </div>
-        </TabsContent>
-        <TabsContent value="flow">
-          <FlowVideoTab pid={pid} sid={sid} />
         </TabsContent>
         <TabsContent value="prompt">
           <pre className="max-h-72 overflow-auto rounded-md bg-card p-3 text-xs whitespace-pre-wrap text-muted-foreground">{spec?.prompt}</pre>
