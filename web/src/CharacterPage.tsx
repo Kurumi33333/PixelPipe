@@ -19,7 +19,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
 import { CELL_LABEL, DIR_SHORT, type Cell, type CellStatus, type CharacterDetail } from './api'
 import { PixelPlayer, useFramesById } from './pixel'
-import { useCharacter, useCharacterMutations, useSetConcurrency, useStatus } from './queries'
+import { useCharacter, useCharacterMutations } from './queries'
 import { Muted, PageTitle, row, stack } from '@/components/layout'
 
 const DIR_ORDER = ['s', 'n', 'e', 'w']
@@ -133,8 +133,6 @@ function BibleCard({ pid, ch }: { pid: string; ch: CharacterDetail }) {
 // The design-sheet prompt: the asset's own text from the world is the preset; a positive / negative prompt can replace / extend it.
 function SheetPrompts({ pid, ch }: { pid: string; ch: CharacterDetail }) {
   const m = useCharacterMutations(pid, ch.id)
-  const { data: status } = useStatus()
-  const setConc = useSetConcurrency()
   const [n, setN] = useState(2)
   const [pos, setPos] = useState(ch.bible.sheet_prompt ?? '')
   const [neg, setNeg] = useState(ch.bible.sheet_negative ?? '')
@@ -163,11 +161,6 @@ function SheetPrompts({ pid, ch }: { pid: string; ch: CharacterDetail }) {
         <Field className="w-20">
           <FieldLabel htmlFor="sheet-n">抽几张</FieldLabel>
           <Input id="sheet-n" type="number" min={1} max={8} value={n} onChange={e => setN(Math.max(1, Math.min(8, +e.target.value || 1)))} />
-        </Field>
-        <Field className="w-24">
-          <FieldLabel htmlFor="sheet-conc" title="同时出几张图（全局，最多 4）">同时出图</FieldLabel>
-          <Input id="sheet-conc" type="number" min={1} max={4} value={status?.concurrency ?? 2}
-            onChange={e => setConc.mutate(Math.max(1, Math.min(4, +e.target.value || 1)))} />
         </Field>
         <Button onClick={() => m.drawSheets.mutate(n)} disabled={m.drawSheets.isPending}>
           <DicesIcon data-icon="inline-start" />抽设计稿（{n} 张）

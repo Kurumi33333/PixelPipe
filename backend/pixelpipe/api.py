@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 
 from . import config, fakegen, generation, schemas
-from .workbench import REJECT_TAGS, get_workbench, queue_size, set_worker_count, worker_count
+from .workbench import REJECT_TAGS, get_workbench, queue_size
 
 app = FastAPI(title="PixelPipe", version="0.1.0")
 app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
@@ -44,18 +44,9 @@ def status():
     gen = "fake" if fakegen.enabled() else "disabled" if os.environ.get("PIXELPIPE_DISABLE_GENERATION") else "codex"
     from . import nanobanana
 
-    return {"queue": queue_size(), "concurrency": worker_count(), "quota": generation.quota_snapshot(), "reject_tags": REJECT_TAGS, "generation": gen,
+    return {"queue": queue_size(), "quota": generation.quota_snapshot(), "reject_tags": REJECT_TAGS, "generation": gen,
             "nanobanana": nanobanana.usage()}
 
-
-class QueueSettings(BaseModel):
-    concurrency: int
-
-
-@app.put("/api/queue")
-def set_queue(body: QueueSettings):
-    """How many generations run at once (1..4); applies to the whole queue, projects included."""
-    return {"concurrency": set_worker_count(body.concurrency)}
 
 
 class NewProject(BaseModel):
