@@ -859,6 +859,20 @@
       },
       "SheetBatch": {
         "properties": {
+          "ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ids"
+          },
           "n": {
             "default": 2,
             "title": "N",

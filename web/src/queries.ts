@@ -125,7 +125,7 @@ export function useRosterMutations(pid: string) {
       onSuccess: () => { refresh(); for (const k of ['roster-proposals', 'roster-catalog', 'world']) qc.invalidateQueries({ queryKey: ['project', pid, k] }) }, onError }),
     patch: useMutation({ mutationFn: (v: { id: string; fields: Parameters<typeof api.patchRoster>[2] }) => api.patchRoster(pid, v.id, v.fields), onSuccess: setRoster, onError }),
     build: useMutation({ mutationFn: (v: { ids: string[]; confirm: boolean }) => api.buildRoster(pid, v.ids, v.confirm), onSuccess: refresh, onError }),
-    sheets: useMutation({ mutationFn: (n: number) => api.rosterSheets(pid, n), onSuccess: refresh, onError }),
+    sheets: useMutation({ mutationFn: (v: { n: number; ids?: string[] }) => api.rosterSheets(pid, v.n, v.ids), onSuccess: refresh, onError }),
   }
 }
 
