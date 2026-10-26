@@ -134,6 +134,26 @@ def native_sprite(rgb: np.ndarray, fg: np.ndarray, px: float, py: float, core: f
     return out[crop], alpha[crop]
 
 
+def equalize_heights(natives: list[tuple[np.ndarray, np.ndarray]], dead_zone: float = 0.015, target: float | None = None):
+    """Every frame is drawn on its own, so the character's size drifts from cell to cell (a few % is common). Resample each native
+    sprite whose height is off the median by more than `dead_zone` to the edge of that band (nearest neighbour: pixels stay hard).
+    A small bob is real motion and stays untouched. Returns the sprites and the scale applied to each."""
+    hs = np.array([a.shape[0] for _, a in natives], float)
+    med = float(target) if target else float(np.median(hs))
+    out, scales = [], []
+    for (col, a), h in zip(natives, hs):
+        dev = h / med - 1
+        if abs(dev) <= dead_zone:
+            out.append((col, a)); scales.append(1.0); continue
+        target = med * (1 + np.sign(dev) * dead_zone)
+        f = target / h
+        nh, nw = max(1, int(round(h * f))), max(1, int(round(a.shape[1] * f)))
+        yi = np.minimum((np.arange(nh) / f).astype(int), a.shape[0] - 1)
+        xi = np.minimum((np.arange(nw) / f).astype(int), a.shape[1] - 1)
+        out.append((col[yi][:, xi], a[yi][:, xi])); scales.append(round(float(f), 3))
+    return out, scales
+
+
 # --- palette -------------------------------------------------------------------------
 def build_palette(pixels: np.ndarray, target: int, seed_colors: int = 128) -> np.ndarray:
     """Over-quantize, then merge the closest pair (population-weighted) until `target`
@@ -184,11 +204,40 @@ class Conversion:
     boxes: list[tuple[int, int, int, int]]
     fits_class_cell: bool = True
     notes: list[str] = field(default_factory=list)
+    native_pixels: np.ndarray | None = None   # (N, 3) sprite colours before palette snapping (identity gate)
+    raw_heights: list[int] | None = None      # native height of every frame as drawn, before any evening out (frame audit)
+    raw_height: float | None = None           # median native height as drawn, before the size was evened out to the character's own
+
+
+def mirror_half(frames: list[np.ndarray]) -> list[np.ndarray]:
+    """Second half of a front / back walk = the first half flipped left-right (a step with the other foot is the mirror image of the
+    first), each flipped frame re-centred on the head column of its source. Guarantees a complete, symmetric step and no size drift
+    between the halves."""
+    n = len(frames)
+    half = n // 2
+    out = list(frames)
+    for i in range(half):
+        src = frames[i]
+        flip = src[:, ::-1].copy()
+        cx_src = _head_cx(src[..., 3] > 127)
+        cx_flip = _head_cx(flip[..., 3] > 127)
+        dx = int(round(cx_src - cx_flip))
+        if dx:
+            flip = np.roll(flip, dx, axis=1)
+            if dx > 0:
+                flip[:, :dx] = 0
+            else:
+                flip[:, dx:] = 0
+        out[i + half] = flip
+    return out
 
 
 def _head_cx(a: np.ndarray) -> float:
     top = a[: max(1, int(a.shape[0] * 0.3))]
-    return float(np.nonzero(top)[1].mean())
+    cols = np.nonzero(top)[1]
+    if not cols.size:   # no head pixels in the top band (empty or very short frame): fall back to the whole sprite, then the middle
+        cols = np.nonzero(a)[1]
+    return float(cols.mean()) if cols.size else a.shape[1] / 2
 
 
 def convert_sheet(
@@ -197,10 +246,20 @@ def convert_sheet(
     expected_frames: int,
     colors: int = 32,
     class_cell: tuple[int, int] | None = None,
+    single: bool = False,
+    palette: np.ndarray | None = None,
+    equalize: bool = False,
+    target_height: float | None = None,
 ) -> Conversion:
+    """`palette` locks the colours: every pixel snaps to the character's identity palette (taken from its anchor clip)
+    instead of a palette built from this sheet, so hue drift between draws cannot reach the frames."""
     rgb = np.asarray(sheet.convert("RGB")).astype(int)
     fg = ~chroma_mask(rgb, key)
-    boxes = detect_sprites(fg)
+    if single:  # one object that may have gaps (foliage, windows): bounding box of everything that is not background
+        rows, cols = np.where(fg.sum(axis=1) > 2)[0], np.where(fg.sum(axis=0) > 2)[0]
+        boxes = [(int(cols[0]), int(rows[0]), int(cols[-1]) + 1, int(rows[-1]) + 1)] if len(rows) and len(cols) else []
+    else:
+        boxes = detect_sprites(fg)
     if len(boxes) != expected_frames:
         raise ValueError(f"expected {expected_frames} sprites, detected {len(boxes)}")
 
@@ -209,12 +268,21 @@ def convert_sheet(
     profs = [edge_profiles(rgb[s]) for s in slices]
     # Pseudo-pixels are square: fit ONE period on both axes' profiles (robust against
     # one axis locking onto a multiple), then refine each axis within +-3%.
-    joint = fit_period([p[0] for p in profs] + [p[1] for p in profs])
+    joint = fit_period([p[0] for p in profs] + [p[1] for p in profs], lo=2.0 if single else 3.0)
     px = fit_period([p[0] for p in profs], lo=joint * 0.97, hi=joint * 1.03, step=0.005)
     py = fit_period([p[1] for p in profs], lo=joint * 0.97, hi=joint * 1.03, step=0.005)
     natives = [native_sprite(rgb[s], fg[s], px, py) for s in slices]
+    notes: list[str] = []
+    raw_height = None
+    raw_heights = [int(a.shape[0]) for _, a in natives]
+    if equalize and not single:
+        raw_height = float(np.median([a.shape[0] for _, a in natives]))
+        natives, scales = equalize_heights(natives, target=target_height)
+        if any(x != 1.0 for x in scales):
+            notes.append("size drift evened out, per-frame scale " + ", ".join(f"{x:g}" for x in scales))
 
-    palette = build_palette(np.concatenate([c[a] for c, a in natives]), colors)
+    native_pixels = np.concatenate([c[a] for c, a in natives])
+    palette = np.asarray(palette, int) if palette is not None and len(palette) else build_palette(native_pixels, colors)
     snapped = []
     for col, a in natives:
         d = ((col[..., None, :].astype(int) - palette[None, None]) ** 2).sum(-1)
@@ -226,7 +294,7 @@ def convert_sheet(
     need_w = max(o + a.shape[1] for o, (_, a) in zip(offsets, snapped)) + 1
     need_h = max(a.shape[0] for _, a in snapped) + 1
 
-    notes, fits = [], True
+    fits = True
     if class_cell:
         cw, ch = class_cell
         if need_w > cw or need_h > ch:
@@ -244,14 +312,18 @@ def convert_sheet(
     for (col, a), ox in zip(snapped, offsets):
         rgba = np.zeros((ch, cw, 4), dtype=np.uint8)
         oy = ch - a.shape[0]
-        rgba[oy:oy + a.shape[0], ox:ox + a.shape[1], :3][a] = col[a]
-        rgba[oy:oy + a.shape[0], ox:ox + a.shape[1], 3][a] = 255
+        sx0, sx1 = max(0, -ox), min(a.shape[1], cw - ox)      # a sprite poking out of the cell is clipped, never an error
+        if sx1 <= sx0:
+            frames.append(rgba); continue
+        a2, col2 = a[:, sx0:sx1], col[:, sx0:sx1]
+        rgba[oy:oy + a.shape[0], ox + sx0:ox + sx1, :3][a2] = col2[a2]
+        rgba[oy:oy + a.shape[0], ox + sx0:ox + sx1, 3][a2] = 255
         frames.append(rgba)
 
     return Conversion(
         frames=frames, cell=(cw, ch), block_px=(px, py),
         native_sizes=[(a.shape[1], a.shape[0]) for _, a in snapped],
-        palette=palette, boxes=boxes, fits_class_cell=fits, notes=notes,
+        palette=palette, boxes=boxes, fits_class_cell=fits, notes=notes, native_pixels=native_pixels, raw_height=raw_height, raw_heights=raw_heights,
     )
 
 

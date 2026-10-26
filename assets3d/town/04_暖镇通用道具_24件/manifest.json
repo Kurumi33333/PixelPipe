@@ -1,0 +1,611 @@
+[
+  {
+    "id": 1,
+    "name": "01_阔叶树",
+    "triangles": 1148,
+    "variant_count": 3,
+    "variant_dimensions": {
+      "01a": [
+        2.338,
+        1.767,
+        4.85
+      ],
+      "01b": [
+        2.64,
+        1.995,
+        5.85
+      ],
+      "01c": [
+        2.941,
+        2.223,
+        6.85
+      ]
+    },
+    "group_dimensions": [
+      9.419,
+      2.223,
+      6.85
+    ],
+    "plinth_side": 9.719,
+    "open_edges": 0,
+    "contact_edges_from_closed_touching_shells": 0
+  },
+  {
+    "id": 2,
+    "name": "02_针叶树",
+    "triangles": 524,
+    "variant_count": 3,
+    "variant_dimensions": {
+      "02a": [
+        1.902,
+        2.0,
+        4.9
+      ],
+      "02b": [
+        2.473,
+        2.6,
+        6.37
+      ],
+      "02c": [
+        3.043,
+        3.2,
+        7.84
+      ]
+    },
+    "group_dimensions": [
+      8.918,
+      3.2,
+      7.84
+    ],
+    "plinth_side": 9.218,
+    "open_edges": 0,
+    "contact_edges_from_closed_touching_shells": 0
+  },
+  {
+    "id": 3,
+    "name": "03_枯树",
+    "triangles": 988,
+    "variant_count": 1,
+    "variant_dimensions": {
+      "03_枯树_Model": [
+        2.097,
+        0.534,
+        3.999
+      ]
+    },
+    "group_dimensions": [
+      2.097,
+      0.534,
+      3.999
+    ],
+    "plinth_side": 2.397,
+    "open_edges": 0,
+    "contact_edges_from_closed_touching_shells": 0
+  },
+  {
+    "id": 4,
+    "name": "04_灌木丛",
+    "triangles": 984,
+    "variant_count": 3,
+    "variant_dimensions": {
+      "04a": [
+        1.492,
+        1.04,
+        1.248
+      ],
+      "04b": [
+        1.492,
+        1.04,
+        1.344
+      ],
+      "04c": [
+        1.492,
+        1.04,
+        0.96
+      ]
+    },
+    "group_dimensions": [
+      5.376,
+      1.04,
+      1.344
+    ],
+    "plinth_side": 5.676,
+    "open_edges": 0,
+    "contact_edges_from_closed_touching_shells": 0
+  },
+  {
+    "id": 5,
+    "name": "05_花丛",
+    "triangles": 764,
+    "variant_count": 3,
+    "variant_dimensions": {
+      "05a": [
+        1.281,
+        0.878,
+        0.54
+      ],
+      "05b": [
+        1.281,
+        0.878,
+        0.54
+      ],
+      "05c": [
+        1.281,
+        0.878,
+        0.54
+      ]
+    },
+    "group_dimensions": [
+      4.544,
+      0.878,
+      0.54
+    ],
+    "plinth_side": 4.844,
+    "open_edges": 0,
+    "contact_edges_from_closed_touching_shells": 0
+  },
+  {
+    "id": 6,
+    "name": "06_草丛",
+    "triangles": 332,
+    "variant_count": 3,
+    "variant_dimensions": {
+      "06a": [
+        0.455,
+        0.479,
+        0.59
+      ],
+      "06b": [
+        0.617,
+        0.543,
+        0.597
+      ],
+      "06c": [
+        0.666,
+        0.684,
+        0.601
+      ]
+    },
+    "group_dimensions": [
+      2.514,
+      0.684,
+      0.601
+    ],
+    "plinth_side": 2.814,
+    "open_edges": 0,
+    "contact_edges_from_closed_touching_shells": 0
+  },
+  {
+    "id": 7,
+    "name": "07_树桩与原木",
+    "triangles": 644,
+    "variant_count": 1,
+    "variant_dimensions": {
+      "07_树桩与原木_Model": [
+        1.786,
+        0.858,
+        0.85
+      ]
+    },
+    "group_dimensions": [
+      1.786,
+      0.858,
+      0.85
+    ],
+    "plinth_side": 2.086,
+    "open_edges": 0,
+    "contact_edges_from_closed_touching_shells": 0
+  },
+  {
+    "id": 8,
+    "name": "08_岩石",
+    "triangles": 304,
+    "variant_count": 3,
+    "variant_dimensions": {
+      "08a": [
+        0.989,
+        0.8,
+        0.78
+      ],
+      "08b": [
+        1.78,
+        1.44,
+        1.3
+      ],
+      "08c": [
+        2.473,
+        2.0,
+        1.717
+      ]
+    },
+    "group_dimensions": [
+      6.342,
+      2.0,
+      1.717
+    ],
+    "plinth_side": 6.642,
+    "open_edges": 0,
+    "contact_edges_from_closed_touching_shells": 0
+  },
+  {
+    "id": 9,
+    "name": "09_碎石堆",
+    "triangles": 464,
+    "variant_count": 1,
+    "variant_dimensions": {
+      "09_碎石堆_Model": [
+        1.266,
+        0.983,
+        0.893
+      ]
+    },
+    "group_dimensions": [
+      1.266,
+      0.983,
+      0.893
+    ],
+    "plinth_side": 1.566,
+    "open_edges": 0,
+    "contact_edges_from_closed_touching_shells": 0
+  },
+  {
+    "id": 10,
+    "name": "10_泥土路块",
+    "triangles": 320,
+    "variant_count": 1,
+    "variant_dimensions": {
+      "10_泥土路块_Model": [
+        4.0,
+        4.0,
+        0.105
+      ]
+    },
+    "group_dimensions": [
+      4.0,
+      4.0,
+      0.105
+    ],
+    "plinth_side": 4.3,
+    "open_edges": 0,
+    "contact_edges_from_closed_touching_shells": 0
+  },
+  {
+    "id": 11,
+    "name": "11_石板路块",
+    "triangles": 1156,
+    "variant_count": 1,
+    "variant_dimensions": {
+      "11_石板路块_Model": [
+        4.0,
+        4.0,
+        0.1
+      ]
+    },
+    "group_dimensions": [
+      4.0,
+      4.0,
+      0.1
+    ],
+    "plinth_side": 4.3,
+    "open_edges": 0,
+    "contact_edges_from_closed_touching_shells": 0
+  },
+  {
+    "id": 12,
+    "name": "12_石阶",
+    "triangles": 436,
+    "variant_count": 1,
+    "variant_dimensions": {
+      "12_石阶_Model": [
+        2.058,
+        2.468,
+        1.265
+      ]
+    },
+    "group_dimensions": [
+      2.058,
+      2.468,
+      1.265
+    ],
+    "plinth_side": 2.768,
+    "open_edges": 0,
+    "contact_edges_from_closed_touching_shells": 6
+  },
+  {
+    "id": 13,
+    "name": "13_麻袋堆",
+    "triangles": 684,
+    "variant_count": 1,
+    "variant_dimensions": {
+      "13_麻袋堆_Model": [
+        1.36,
+        1.107,
+        1.13
+      ]
+    },
+    "group_dimensions": [
+      1.36,
+      1.107,
+      1.13
+    ],
+    "plinth_side": 1.66,
+    "open_edges": 0,
+    "contact_edges_from_closed_touching_shells": 0
+  },
+  {
+    "id": 14,
+    "name": "14_陶罐",
+    "triangles": 1096,
+    "variant_count": 3,
+    "variant_dimensions": {
+      "14a": [
+        0.84,
+        0.84,
+        0.71
+      ],
+      "14b": [
+        1.25,
+        0.84,
+        0.815
+      ],
+      "14c": [
+        0.84,
+        0.84,
+        1.035
+      ]
+    },
+    "group_dimensions": [
+      3.93,
+      0.84,
+      1.035
+    ],
+    "plinth_side": 4.23,
+    "open_edges": 0,
+    "contact_edges_from_closed_touching_shells": 0
+  },
+  {
+    "id": 15,
+    "name": "15_干草垛",
+    "triangles": 616,
+    "variant_count": 2,
+    "variant_dimensions": {
+      "15a": [
+        1.145,
+        1.47,
+        1.47
+      ],
+      "15b": [
+        1.0,
+        1.04,
+        1.04
+      ]
+    },
+    "group_dimensions": [
+      2.695,
+      1.47,
+      1.47
+    ],
+    "plinth_side": 2.995,
+    "open_edges": 0,
+    "contact_edges_from_closed_touching_shells": 0
+  },
+  {
+    "id": 16,
+    "name": "16_木桶堆",
+    "triangles": 1184,
+    "variant_count": 1,
+    "variant_dimensions": {
+      "16_木桶堆_Model": [
+        2.03,
+        0.76,
+        1.415
+      ]
+    },
+    "group_dimensions": [
+      2.03,
+      0.76,
+      1.415
+    ],
+    "plinth_side": 2.33,
+    "open_edges": 0,
+    "contact_edges_from_closed_touching_shells": 9
+  },
+  {
+    "id": 17,
+    "name": "17_木板条箱叠",
+    "triangles": 856,
+    "variant_count": 1,
+    "variant_dimensions": {
+      "17_木板条箱叠_Model": [
+        1.74,
+        0.817,
+        1.32
+      ]
+    },
+    "group_dimensions": [
+      1.74,
+      0.817,
+      1.32
+    ],
+    "plinth_side": 2.04,
+    "open_edges": 0,
+    "contact_edges_from_closed_touching_shells": 0
+  },
+  {
+    "id": 18,
+    "name": "18_圆木桌椅",
+    "triangles": 752,
+    "variant_count": 1,
+    "variant_dimensions": {
+      "18_圆木桌椅_Model": [
+        1.797,
+        1.2,
+        0.894
+      ]
+    },
+    "group_dimensions": [
+      1.797,
+      1.2,
+      0.894
+    ],
+    "plinth_side": 2.097,
+    "open_edges": 0,
+    "contact_edges_from_closed_touching_shells": 0
+  },
+  {
+    "id": 19,
+    "name": "19_告示牌",
+    "triangles": 596,
+    "variant_count": 3,
+    "variant_dimensions": {
+      "19a": [
+        1.262,
+        0.42,
+        1.922
+      ],
+      "19b": [
+        1.3,
+        0.42,
+        1.922
+      ],
+      "19c": [
+        1.3,
+        0.42,
+        1.922
+      ]
+    },
+    "group_dimensions": [
+      4.862,
+      0.42,
+      1.922
+    ],
+    "plinth_side": 5.162,
+    "open_edges": 0,
+    "contact_edges_from_closed_touching_shells": 0
+  },
+  {
+    "id": 20,
+    "name": "20_路灯",
+    "triangles": 496,
+    "variant_count": 1,
+    "variant_dimensions": {
+      "20_路灯_Model": [
+        1.252,
+        0.697,
+        3.0
+      ]
+    },
+    "group_dimensions": [
+      1.252,
+      0.697,
+      3.0
+    ],
+    "plinth_side": 1.552,
+    "open_edges": 0,
+    "contact_edges_from_closed_touching_shells": 0
+  },
+  {
+    "id": 21,
+    "name": "21_晾衣架",
+    "triangles": 540,
+    "variant_count": 1,
+    "variant_dimensions": {
+      "21_晾衣架_Model": [
+        2.7,
+        0.4,
+        1.91
+      ]
+    },
+    "group_dimensions": [
+      2.7,
+      0.4,
+      1.91
+    ],
+    "plinth_side": 3.0,
+    "open_edges": 0,
+    "contact_edges_from_closed_touching_shells": 0
+  },
+  {
+    "id": 22,
+    "name": "22_木篱笆段",
+    "triangles": 428,
+    "variant_count": 3,
+    "variant_dimensions": {
+      "22a": [
+        3.0,
+        0.2,
+        1.26
+      ],
+      "22b": [
+        3.18,
+        3.18,
+        1.26
+      ],
+      "22c": [
+        2.98,
+        0.205,
+        1.26
+      ]
+    },
+    "group_dimensions": [
+      10.46,
+      3.18,
+      1.26
+    ],
+    "plinth_side": 10.76,
+    "open_edges": 0,
+    "contact_edges_from_closed_touching_shells": 0
+  },
+  {
+    "id": 23,
+    "name": "23_石矮墙段",
+    "triangles": 720,
+    "variant_count": 3,
+    "variant_dimensions": {
+      "23a": [
+        3.0,
+        0.52,
+        0.705
+      ],
+      "23b": [
+        3.0,
+        2.79,
+        0.705
+      ],
+      "23c": [
+        3.12,
+        0.62,
+        0.72
+      ]
+    },
+    "group_dimensions": [
+      10.42,
+      2.84,
+      0.72
+    ],
+    "plinth_side": 10.72,
+    "open_edges": 0,
+    "contact_edges_from_closed_touching_shells": 0
+  },
+  {
+    "id": 24,
+    "name": "24_木桥",
+    "triangles": 644,
+    "variant_count": 1,
+    "variant_dimensions": {
+      "24_木桥_Model": [
+        4.0,
+        1.6,
+        1.29
+      ]
+    },
+    "group_dimensions": [
+      4.0,
+      1.6,
+      1.29
+    ],
+    "plinth_side": 4.3,
+    "open_edges": 0,
+    "contact_edges_from_closed_touching_shells": 0
+  }
+]

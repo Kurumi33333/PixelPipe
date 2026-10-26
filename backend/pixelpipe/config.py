@@ -25,6 +25,8 @@ DEFAULTS: dict = {
         "smooth_mean": 10.0, "smooth_max": 13.0, "hold_step": 3.0,
         # Cycle completeness (G5b).
         "cycle_amp_balance": 0.7, "cycle_dur_balance": 0.6,
+        # Gait continuity (G8); `gait_bands` overrides individual (warn, fail) bands. Off for the fake-art test projects.
+        "gait": True,
     },
     "classes": {},
     "animation_sets": {},
@@ -66,6 +68,16 @@ class Project:
         return self.root / "assets" / "approved"
 
     @property
+    def world_path(self) -> Path:
+        """The world-building document (handbook §25), plain text / markdown, versioned with the project."""
+        return self.root / "WORLD.md"
+
+    @property
+    def world_dir(self) -> Path:
+        """Uploaded world documents (md / txt / html: editable, roster changes are written back, §43) kept as originals; extracted text in world/.text/."""
+        return self.root / "world"
+
+    @property
     def characters_dir(self) -> Path:
         return self.root / "characters"
 
@@ -73,6 +85,18 @@ class Project:
     @property
     def art(self) -> dict:
         return self.cfg["art"]
+
+    @property
+    def style_text(self) -> str:
+        """The style line every prompt carries: art.style_tags plus the overall look the art-style agent wrote from the world
+        (local/art_style.json, handbook §58) when the project has one. Production specs are not part of it."""
+        text = self.art["style_tags"]
+        f = self.local / "art_style.json"
+        try:
+            summary = json.loads(f.read_text(encoding="utf-8")).get("summary", "").strip() if f.exists() else ""
+        except (OSError, ValueError):
+            summary = ""
+        return f"{text}. Overall look of this game: {summary}" if summary else text
 
     @property
     def gen(self) -> dict:

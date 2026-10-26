@@ -1,9 +1,10 @@
-// Sidebar footer (replaces sidebar-07 NavUser): generation queue and Codex quota.
-import { FlaskConicalIcon, GaugeIcon, ListOrderedIcon } from 'lucide-react'
+// Sidebar footer (replaces sidebar-07 NavUser): generation queue, Codex quota and Nano Banana usage.
+import { BananaIcon, FlaskConicalIcon, GaugeIcon, ListOrderedIcon } from 'lucide-react'
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar'
 import { useStatus } from '@/queries'
 
-const pct = (v: number | null | undefined) => (v == null ? '—' : `${v}%`)
+// The API reports used %; the sidebar shows what is left.
+const left = (used: number | null | undefined) => (used == null ? '—' : `${Math.round(Math.max(0, 100 - used) * 10) / 10}%`)
 
 export function NavStatus() {
   const { data: s } = useStatus()
@@ -32,14 +33,31 @@ export function NavStatus() {
       </SidebarMenuItem>
       <SidebarMenuItem>
         <SidebarMenuButton
-          tooltip={`额度 5 小时 ${pct(s?.quota?.five_hour_pct)} · 每周 ${pct(weekly)}${capped ? `（已达上限 ${s.weekly_limit_pct}%，暂停生图）` : ''}`}
+          tooltip={`剩余额度 5 小时 ${left(s?.quota?.five_hour_pct)} · 每周 ${left(weekly)}${capped ? `（已达上限 ${s.weekly_limit_pct}%，暂停生图）` : ''}`}
           className="cursor-default"
         >
           <GaugeIcon className={capped ? 'text-destructive' : undefined} />
-          <span>{capped ? '额度已满' : '额度'}</span>
-          <span className="ml-auto text-xs text-muted-foreground tabular-nums">5h {pct(s?.quota?.five_hour_pct)} · 周 {pct(s?.quota?.weekly_pct)}</span>
+          <span>{capped ? '额度已满' : 'Codex 剩余'}</span>
+          <span className="ml-auto text-xs text-muted-foreground tabular-nums">5h {left(s?.quota?.five_hour_pct)} · 周 {left(weekly)}</span>
         </SidebarMenuButton>
       </SidebarMenuItem>
+      {s?.nanobanana && (
+        <SidebarMenuItem>
+          <SidebarMenuButton
+            tooltip={s.nanobanana.available
+              ? `Nano Banana（Antigravity 订阅）本工具已用：5 小时 ${s.nanobanana.five_hour.images} 张 / ${s.nanobanana.five_hour.calls} 次，7 天 ${s.nanobanana.weekly.images} 张；平均 ${s.nanobanana.avg_s ?? '—'} 秒一张。官方剩余额度在 Antigravity 的 /usage 里看`
+              : '没找到 agy（Antigravity CLI），Nano Banana 不可用'}
+            className="cursor-default"
+            data-testid="nanobanana-usage"
+          >
+            <BananaIcon />
+            <span>Nano Banana 已用</span>
+            <span className="ml-auto text-xs text-muted-foreground tabular-nums">
+              {s.nanobanana.available ? `5h ${s.nanobanana.five_hour.images} · 周 ${s.nanobanana.weekly.images}` : '不可用'}
+            </span>
+          </SidebarMenuButton>
+        </SidebarMenuItem>
+      )}
     </SidebarMenu>
   )
 }

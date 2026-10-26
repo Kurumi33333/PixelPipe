@@ -1,0 +1,238 @@
+// The motions step (handbook §59.61), same bones as the design step: a rail of clips on the left (each with four dots, one per
+// direction), and the page is the picked clip — its four directions as big tiles (the picked one has the white border), and under
+// them the candidates of the picked direction as big looping tiles with their actions on the corners. Drawing is the floating
+// "抽 N 张" over the bottom-right corner; an adopted motion picks the next unfinished cell by itself.
+import { Link } from '@tanstack/react-router'
+import { CheckIcon, DicesIcon, ListOrderedIcon, RotateCwIcon, XIcon } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { DrawProgress } from '@/components/draw-progress'
+import { DrawControls, useDrawCount } from '@/components/draw-controls'
+import { Muted, row, stack } from '@/components/layout'
+import { OriginButton } from '@/components/origin-button'
+import { CHIP, Ring } from '@/components/tile'
+import { Workspace } from '@/components/workspace'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Spinner } from '@/components/ui/spinner'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { cn } from '@/lib/utils'
+import { CELL_LABEL, DIR_SHORT, ENGINE_LABEL, GATE_LABEL, type Candidate, type Cell, type CellStatus, type CharacterDetail, type Verdict } from './api'
+import { GateIssues, VERDICT_TEXT, VerdictBadge } from './common'
+import { PixelPlayer, frameBust, useFrames, useFramesById } from './pixel'
+import { currentEngine, useBulkDraw, useCandidates, useGenerations, useSpec, useSpecMutations, useStatus } from './queries'
+import { rank } from './SpecView'
+import { useNavigate } from '@tanstack/react-router'
+
+const DIR_ORDER = ['s', 'w', 'e', 'n']
+const STAGE_TILE = 'relative grid aspect-square w-full place-items-center overflow-hidden rounded-lg bg-stage'
+
+const DOT: Record<CellStatus, string> = {
+  empty: 'bg-muted-foreground/30', drawing: 'bg-primary animate-pulse', review: 'bg-warn', rework: 'bg-fail', approved: 'bg-pass',
+}
+
+export function MotionsStep({ pid, ch }: { pid: string; ch: CharacterDetail }) {
+  const motions = useMemo(() => ch.cells.filter(c => c.clip !== 'view'), [ch.cells])
+  const clips = useMemo(() => [...new Set(motions.map(c => c.clip))], [motions])
+  const dirs = useMemo(() => DIR_ORDER.filter(d => motions.some(c => c.direction === d)), [motions])
+  const firstOpen = (list: Cell[]) => list.find(c => c.status !== 'approved' && c.ready) ?? list.find(c => c.status !== 'approved')
+  const [picked, setPicked] = useState<number | null>(null)
+  const cell = motions.find(c => c.spec_id === picked) ?? firstOpen(motions) ?? motions[0] ?? null
+  const clip = cell?.clip ?? clips[0]
+  const row4 = motions.filter(c => c.clip === clip)
+
+  const bulk = useBulkDraw(pid)
+  const [n, step] = useDrawCount('pixelpipe.cellDrawN')
+  const engine = currentEngine()
+  const { data: status } = useStatus()
+  // what a bulk draw fills: cells that can be drawn now (their reference exists), have nothing adopted and nothing in flight
+  const open = (list: Cell[]) => list.filter(c => c.ready && c.status !== 'approved' && c.pending_draws === 0).map(c => c.spec_id)
+  const run = (list: Cell[]) => { const specs = open(list); if (specs.length) bulk.mutate({ specs, n }) }
+
+  const afterAdopted = (from: Cell) => {
+    const i = motions.findIndex(c => c.spec_id === from.spec_id)
+    const next = firstOpen([...motions.slice(i + 1), ...motions.slice(0, i)])
+    if (next) setPicked(next.spec_id)
+  }
+
+  const rail = (
+    <div className={cn(stack('xs'), 'min-h-0 w-44 shrink-0 border-r pr-3')} data-testid="motion-rail">
+      <div className={row('xs', { align: 'center' })}>
+        <Muted size="sm" className="flex-1">动作</Muted>
+        <Button size="icon-sm" variant="ghost" aria-label="抽全部可抽的格子" title={`抽全部可抽的格子（${open(motions).length} 格 × ${n} 张）`}
+          disabled={!open(motions).length || bulk.isPending} onClick={() => run(motions)}><DicesIcon /></Button>
+      </div>
+      <div className={cn(stack('xs'), 'min-h-0 flex-1 overflow-y-auto pb-8 pt-1')}>
+        {clips.map(k => {
+          const cells = motions.filter(c => c.clip === k)
+          const done = cells.filter(c => c.status === 'approved').length
+          return (
+            <button key={k} type="button" onClick={() => setPicked(firstOpen(cells)?.spec_id ?? cells[0].spec_id)} aria-pressed={k === clip}
+              aria-label={`${ch.clip_labels[k] ?? k}：${done}/${cells.length}`}
+              className={cn(stack('xs'), 'relative shrink-0 rounded-md px-2.5 py-2 text-left text-sm hover:bg-accent', k === clip && 'bg-accent')}>
+              <span className={cn(row('xs', { align: 'center' }), 'justify-between')}>
+                <span className={cn(k !== clip && 'text-muted-foreground')}>{ch.clip_labels[k] ?? k}</span>
+                <span className="text-[11px] tabular-nums text-muted-foreground">{done}/{cells.length}</span>
+              </span>
+              <span className={row('xs')}>
+                {DIR_ORDER.map(d => { const c = cells.find(x => x.direction === d); return c ? <span key={d} title={`${DIR_SHORT[d]}：${CELL_LABEL[c.status]}`} className={cn('size-1.5 rounded-full', DOT[c.status])} /> : null })}
+              </span>
+              <Ring className={k === clip ? 'ring-white' : 'ring-transparent'} />
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+
+  const why = cell && !cell.ready ? `先采用「${DIR_SHORT[cell.direction]}」那一面，这个方向的动作以它为参考。` : null
+  const controls = cell && (
+    <DrawControls n={n} step={step} unit="张" disabled={!cell.ready} hint={`${ENGINE_LABEL[engine]} · 队列 ${status?.queue ?? 0}`}
+      onDraw={() => bulk.mutate({ specs: [cell.spec_id], n })} busy={bulk.isPending} />
+  )
+
+  return (
+    <Workspace rail={rail} floating={controls} data-testid="motions-step">
+      {cell && (
+        <>
+          <section className={stack('sm')} aria-label={`${ch.clip_labels[clip] ?? clip}的四个方向`}>
+            <div className={cn(row('sm', { align: 'center', wrap: true }), 'justify-between')}>
+              <h2 className="text-sm font-medium" data-testid="active-cell">{ch.clip_labels[clip] ?? clip}</h2>
+              <Button size="sm" variant="ghost" disabled={!open(row4).length || bulk.isPending} onClick={() => run(row4)}>
+                <DicesIcon data-icon="inline-start" />这个动作的四个方向都抽（{open(row4).length} 格 × {n} 张）
+              </Button>
+            </div>
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(7.5rem,1fr))] gap-4">
+              {dirs.map(d => { const c = row4.find(x => x.direction === d); return c ? <DirTile key={d} pid={pid} cell={c} active={c.spec_id === cell.spec_id} onPick={() => setPicked(c.spec_id)} /> : null })}
+            </div>
+          </section>
+          <Wall key={cell.spec_id} pid={pid} cell={cell} title={`${ch.clip_labels[clip] ?? clip} · ${DIR_SHORT[cell.direction]}`} why={why} onAdopted={() => afterAdopted(cell)} />
+        </>
+      )}
+    </Workspace>
+  )
+}
+
+/** One direction of the picked clip: what is adopted there (or why not yet) — and the thing you click to work on it. */
+function DirTile({ pid, cell, active, onPick }: { pid: string; cell: Cell; active: boolean; onPick: () => void }) {
+  const sc = cell.show_candidate
+  const frames = useFramesById(pid, sc?.id ?? null, sc?.frames ?? 0)
+  const waiting = cell.status === 'empty' && !cell.ready
+  return (
+    <button type="button" onClick={onPick} aria-pressed={active} aria-label={`${DIR_SHORT[cell.direction]}：${CELL_LABEL[cell.status]}`}
+      data-testid="matrix-cell" data-status={cell.status}
+      className={cn(STAGE_TILE, 'cursor-pointer', cell.status === 'empty' && 'border-2 border-dashed border-foreground/30')}>
+      {sc?.play_order && frames.length
+        ? <PixelPlayer frames={frames} order={sc.play_order} ms={140} zoom={3} className="absolute inset-0 size-full object-contain p-1.5" />
+        : cell.status === 'drawing' ? <Spinner className="text-white/70" />
+          : <span className="px-2 text-center text-xs text-white/40">{waiting ? '先采用该方向的面' : '还没有'}</span>}
+      <Ring className={active ? 'ring-white' : cell.status === 'approved' ? 'ring-pass/60' : 'ring-transparent'} />
+      <span className={cn(CHIP, 'left-2 top-2 px-2 text-xs')}>{DIR_SHORT[cell.direction]}</span>
+      <span className={cn(CHIP, 'bottom-2 left-2 px-2 text-xs', cell.status === 'approved' && 'text-pass', cell.status === 'review' && 'text-warn')}>
+        {CELL_LABEL[cell.status]}{cell.status === 'review' && ` ${cell.to_review}`}{cell.status === 'drawing' && cell.pending_draws ? ` ${cell.pending_draws}` : ''}
+      </span>
+      {cell.is_anchor && <span className={cn(CHIP, 'bottom-2 right-2 px-2 text-xs')} title="锚点：其他片段以它为准保持同一人">锚点</span>}
+    </button>
+  )
+}
+
+/** The candidates of the picked cell, best first, as big looping tiles. */
+function Wall({ pid, cell, title, why, onAdopted }: { pid: string; cell: Cell; title: string; why: string | null; onAdopted: () => void }) {
+  const navigate = useNavigate()
+  const { data: gens = [] } = useGenerations(pid)
+  const pending = gens.filter(g => g.spec_id === cell.spec_id && (g.status === 'queued' || g.status === 'running'))
+  const { data: cands } = useCandidates(pid, cell.spec_id, pending.length > 0)
+  const { data: spec } = useSpec(pid, cell.spec_id)
+  const { data: status } = useStatus()
+  const m = useSpecMutations(pid, cell.spec_id, { onAdopted })
+  const sorted = [...(cands ?? [])].sort((a, b) => rank(a) - rank(b) || b.id - a.id)
+  return (
+    <section className={stack('sm')} aria-label={`${title}的候选`} data-testid="cell-candidates">
+      <div className={row('sm', { align: 'baseline' })}>
+        <h2 className="text-sm font-medium">候选</h2>
+        <Muted>{title}</Muted>
+        <Link to="/p/$pid/spec/$sid" params={{ pid, sid: String(cell.spec_id) }} className="text-xs text-muted-foreground hover:text-foreground">完整候选墙</Link>
+      </div>
+      {why && <Muted size="sm">{why}</Muted>}
+      {cands && !sorted.length && !pending.length && !why && <Muted size="sm">还没有候选。点右下角「抽」。</Muted>}
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,16rem),1fr))] gap-4">
+        {pending.map(g => (
+          <div key={g.id} className="relative grid aspect-square place-items-center rounded-lg border-2 border-dashed border-foreground/40 bg-stage text-white/70">
+            <DrawProgress status={g.status} progress={g.progress} label={`#${g.id} · `} />
+          </div>
+        ))}
+        {sorted.map(c => (
+          <CandidateTile key={c.id} pid={pid} cand={c} ms={spec?.clip_def?.ms ?? 120} tags={status?.reject_tags ?? []} m={m}
+            onEdit={() => navigate({ to: '/p/$pid/spec/$sid', params: { pid, sid: String(cell.spec_id) }, search: { edit: c.id } })} />
+        ))}
+      </div>
+    </section>
+  )
+}
+
+/** One candidate: the looping picture is the tile, its actions sit on the four corners (id / origin, reject, frame order, adopt). */
+function CandidateTile({ pid, cand, ms, tags, m, onEdit }: {
+  pid: string; cand: Candidate; ms: number; tags: string[]; m: ReturnType<typeof useSpecMutations>; onEdit: () => void
+}) {
+  const frames = useFrames(pid, cand, frameBust(cand))
+  const [rejecting, setRejecting] = useState(false)
+  const [reasons, setReasons] = useState<string[]>([])
+  const r = cand.report
+  const processing = !r
+  const failed = cand.status === 'error'
+  const approved = cand.status === 'approved'
+  return (
+    <div className={stack('xs')} data-testid="candidate-tile" data-status={cand.status}>
+      <div className={cn(STAGE_TILE, cand.status === 'rejected' && 'opacity-40')}>
+        {processing && <span className="flex items-center text-xs text-white/60"><Spinner className="mr-1.5" />转换中</span>}
+        {failed && <span className="px-3 text-center text-xs text-white/70">{r?.error}</span>}
+        {!processing && !failed && cand.play_order && <PixelPlayer frames={frames} order={cand.play_order} ms={ms} durations={cand.play_ms} zoom={3} className="absolute inset-0 size-full object-contain p-1.5" />}
+        {approved && <Ring className="ring-pass" />}
+        <div className={cn(CHIP, 'left-2 top-2')}>
+          <span className="px-1.5 text-xs">#{cand.id}</span>
+          <OriginButton origin={cand.origin} title={`候选 #${cand.id}`} />
+          {cand.engine === 'nanobanana' && <Badge variant="outline" className="mr-1 border-white/40 text-[10px] font-normal text-white" data-testid="engine-badge">Nano Banana</Badge>}
+        </div>
+        {!processing && cand.status !== 'rejected' && (
+          <div className={cn(CHIP, 'right-2 top-2')}>
+            <Button size="icon-sm" variant="ghost" aria-label={`淘汰 #${cand.id}`} title="淘汰这张" onClick={() => setRejecting(true)}><XIcon /></Button>
+          </div>
+        )}
+        {!processing && (
+          <div className={cn(CHIP, 'bottom-2 left-2')}>
+            {!failed && <Button size="icon-sm" variant="ghost" aria-label="帧序" title="调帧序" onClick={onEdit}><ListOrderedIcon /></Button>}
+            <Button size="icon-sm" variant="ghost" aria-label="重新转换" title="用当前算法从原图重新转换" onClick={() => m.reprocess.mutate(cand.id)}><RotateCwIcon /></Button>
+          </div>
+        )}
+        {!processing && !failed && (
+          <div className={cn(CHIP, 'bottom-2 right-2')}>
+            {approved
+              ? <span className={cn(row('xs', { align: 'center' }), 'px-2 text-xs text-pass')}><CheckIcon className="size-3.5" />已采用</span>
+              : <Button size="sm" variant="ghost" disabled={m.approve.isPending} onClick={() => m.approve.mutate(cand.id)}><CheckIcon data-icon="inline-start" />采用</Button>}
+          </div>
+        )}
+        {rejecting && (
+          <div className={cn(stack('sm'), 'absolute inset-0 z-30 animate-in overflow-auto bg-black/85 p-3 text-white duration-150 fade-in')}>
+              <span className="text-xs">淘汰 #{cand.id}，原因（可不选）</span>
+              <ToggleGroup multiple variant="outline" size="sm" spacing={1} value={reasons} onValueChange={v => setReasons(v as string[])} className="flex-wrap" aria-label="淘汰原因">
+                {tags.map(t => <ToggleGroupItem key={t} value={t}>{t}</ToggleGroupItem>)}
+              </ToggleGroup>
+              <div className={row('xs')}>
+                <Button size="sm" variant="destructive" onClick={() => m.reject.mutate({ cid: cand.id, reasons }, { onSuccess: () => setRejecting(false) })}>确认淘汰</Button>
+                <Button size="sm" variant="ghost" className="text-white" onClick={() => setRejecting(false)}>取消</Button>
+              </div>
+          </div>
+        )}
+      </div>
+      {r?.overall && (
+        <div className={row('xs', { wrap: true, align: 'center' })}>
+          <VerdictBadge v={r.overall}>{VERDICT_TEXT[r.overall]}</VerdictBadge>
+          {r.gates && Object.entries(r.gates).map(([k, g]) => (
+            <VerdictBadge key={k} v={g.verdict as Verdict} detail={JSON.stringify(g, null, 1)}>{GATE_LABEL[k] ?? k}</VerdictBadge>
+          ))}
+        </div>
+      )}
+      <GateIssues report={r} />
+      {cand.reject_reasons?.length ? <p className="text-[11px] text-fail">淘汰原因：{cand.reject_reasons.join('、')}</p> : null}
+    </div>
+  )
+}

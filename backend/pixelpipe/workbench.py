@@ -6,8 +6,12 @@ one global serial queue because all projects share one Codex account and quota.
 from __future__ import annotations
 
 import json
+import os
 import queue
+import random
 import shutil
+import time
+import sqlite3
 import threading
 import traceback
 from pathlib import Path
@@ -15,23 +19,27 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from . import fakegen, generation
+from . import agent, fakegen, generation
 from .config import REPO_ROOT, Project, load_project
-from .imaging.convert import convert_sheet, preview_gif, sheet_image
+from .imaging.sheetcheck import check_sheet, split_views
+from .imaging.convert import convert_sheet, mirror_half, preview_gif, sheet_image
 from .imaging.edit import apply_edit, clean_edits
-from .imaging.gates import gate_profile, run_all
-from . import agent
-from .prompts import compile_prompt, rework_hints
+from .imaging.gates import LOCOMOTION, gate_profile, identity_from_frames, run_all, run_static
+from .prompts import VIEW_ORDER, compile_prompt, compile_sheet_prompt, compile_sheet_edit_prompt, pinned_looks, rework_hints, roll_variation, variation_text
 from .store import Store, now
+from .wb_roster import RosterMixin, asset_category
+from .wb_workflow import WorkflowMixin
 
-REJECT_TAGS = ["不顺", "像踏步", "半步/单侧", "换人了", "比例不对", "道具错", "有残留", "其他"]
+BIBLE_FIELDS = ("name", "description", "key_features", "forbidden", "idea", "proportions", "outfit", "accessories", "palette", "category", "sheet_prompt", "sheet_negative", "look")
+REJECT_TAGS = ["不顺", "像踏步", "半步/单侧", "换人了", "比例不对", "画大了", "道具错", "有残留", "其他"]
 
 
 # --- global generation queue ----------------------------------------------------------
-_jobs: "queue.Queue[tuple[str, int]]" = queue.Queue()
-_worker: threading.Thread | None = None
+_jobs: "queue.Queue[tuple[str, str, int]]" = queue.Queue()  # (project, "gen" | "sheet", row id)
+_workers: list[threading.Thread] = []
 _benches: dict[str, "Workbench"] = {}
 _lock = threading.Lock()
+_identity_cache: dict[str, tuple] = {}  # character -> ((anchor id, conv dir), identity from its frames)
 
 
 def get_workbench(project_id: str) -> "Workbench":
@@ -41,11 +49,15 @@ def get_workbench(project_id: str) -> "Workbench":
         return _benches[project_id]
 
 
+WORKERS = 4   # generations run four at a time; fixed, not user-adjustable
+
+
 def _worker_loop() -> None:
     while True:
-        project_id, gen_id = _jobs.get()
+        project_id, kind, row_id = _jobs.get()
         try:
-            get_workbench(project_id).run_generation(gen_id)
+            wb = get_workbench(project_id)
+            wb.run_sheet(row_id) if kind == "sheet" else wb.run_generation(row_id)
         except Exception:  # keep the worker alive; the error is stored on the generation
             traceback.print_exc()
         finally:
@@ -53,22 +65,59 @@ def _worker_loop() -> None:
 
 
 def _ensure_worker() -> None:
-    global _worker
-    if _worker is None or not _worker.is_alive():
-        _worker = threading.Thread(target=_worker_loop, name="pixelpipe-gen", daemon=True)
-        _worker.start()
+    _workers[:] = [w for w in _workers if w.is_alive()]
+    while len(_workers) < WORKERS:
+        w = threading.Thread(target=_worker_loop, name=f"pixelpipe-gen-{len(_workers)}", daemon=True)
+        w.start(); _workers.append(w)
 
 
 def queue_size() -> int:
     return _jobs.qsize()
 
 
-class Workbench:
+class Workbench(RosterMixin, WorkflowMixin):
     def __init__(self, project: Project):
         self.p = project
         self.db = Store(project)
+        for c in self.db.all("SELECT id FROM characters WHERE template IS NOT NULL"):   # cells added to a template later (e.g. the four views) appear on old characters
+            self._instantiate(c["id"])
 
     # --- characters ------------------------------------------------------------------
+    def _origin(self, run_dir: str | None, meta: dict | None, engine: str | None = None) -> dict:
+        """Where a picture came from: the prompt we compiled, what the image tool really received, how long it took."""
+        meta = meta or {}
+        f = Path(run_dir) / "prompt.md" if run_dir else None
+        sent = meta.get("sent_prompts") or []
+        return {"prompt": f.read_text(encoding="utf-8") if f and f.is_file() else None, "sent_prompt": sent[-1] if sent else None,
+                "verbatim": meta.get("prompt_verbatim"), "elapsed_s": meta.get("elapsed_s"), "engine": engine or meta.get("engine"),
+                "images": len(meta.get("images") or []), "variation": meta.get("variation") or None,
+                "look": meta.get("variation_parts") or None, "look_locked": meta.get("variation_locked") or [],
+                "edit_of": meta.get("edit_of"), "edit_change": meta.get("edit_change"), "variant_of": meta.get("variant_of")}
+
+    def _typical_s(self, table: str) -> float:
+        """How long a draw usually takes here: the median of the last finished ones (90 s until there are enough to say)."""
+        ts = sorted(t for r in self.db.all(f"SELECT meta FROM {table} WHERE status = 'done' ORDER BY id DESC LIMIT 20")
+                    if isinstance(t := (r["meta"] or {}).get("elapsed_s"), (int, float)) and t > 5)
+        return round(ts[len(ts) // 2], 1) if len(ts) >= 3 else 90.0
+
+    def _progress(self, row: dict, typical: float) -> dict:
+        """What the UI needs for an estimated progress bar: Codex reports no real percentage, only when the draw started."""
+        return {"started_at": (row.get("meta") or {}).get("started_at"), "typical_s": typical}
+
+    def generations_list(self) -> list[dict]:
+        typical = self._typical_s("generations")
+        rows = self.db.all("SELECT id, spec_id, status, error, created_at, meta FROM generations ORDER BY id DESC LIMIT 100")
+        return [{**{k: r[k] for k in ("id", "spec_id", "status", "error", "created_at")}, "progress": self._progress(r, typical)} for r in rows]
+
+    def _gen_origin(self, gen_id: int, cache: dict | None = None) -> dict:
+        if cache is not None and gen_id in cache:
+            return cache[gen_id]
+        g = self.db.one("SELECT run_dir, meta, engine FROM generations WHERE id = ?", gen_id) or {}
+        out = self._origin(g.get("run_dir"), g.get("meta"), g.get("engine"))
+        if cache is not None:
+            cache[gen_id] = out
+        return out
+
     def sync_characters(self) -> list[dict]:
         """Load characters/<id>.json files of the project into the store."""
         for f in sorted(self.p.characters_dir.glob("*.json")):
@@ -126,20 +175,43 @@ class Workbench:
         self._write_character_file(cid)
         return self.character_detail(cid)
 
+    def split_roster(self, text: str) -> list[dict]:
+        """Agent splits a whole setting document into per-character proposals (nothing is created yet)."""
+        import re
+
+        if not text.strip():
+            raise ValueError("the document is empty")
+        templates = self.p.cfg.get("asset_templates", {})
+        taken = {r["id"] for r in self.db.all("SELECT id FROM characters UNION SELECT id FROM roster")}
+        out = []
+        for c in agent.split_roster(self.p, text.strip(), templates, world=self._world()):
+            base = re.sub(r"[^a-z0-9_]+", "_", (c.get("id") or "").lower()).strip("_") or f"char_{len(out) + 1}"
+            cid, n = base, 2
+            while cid in taken:
+                cid, n = f"{base}_{n}", n + 1
+            taken.add(cid)
+            out.append({**c, "id": cid, "template": c["template"] if c.get("template") in templates else next(iter(templates))})
+        return out
+
+    def create_characters(self, items: list[dict], confirm: bool = False) -> dict:
+        """Create roster entries as characters with their full design spec (draft unless `confirm`)."""
+        created, errors = [], []
+        for it in items:
+            try:
+                self.reserved(it["id"])  # only what the roster has reserved can be built
+                self.create_character(it["id"], it["name"], it["template"], it.get("idea", ""))
+                self.db.update("roster", it["id"], character_id=it["id"])
+                self.update_bible(it["id"], {k: v for k, v in it.items() if k in BIBLE_FIELDS and k not in ("name", "idea")}, confirm)
+                created.append(it["id"])
+            except (ValueError, KeyError) as e:
+                errors.append({"id": it.get("id"), "error": str(e)})
+        return {"created": created, "errors": errors}
+
     def update_bible(self, cid: str, fields: dict, confirm: bool = False) -> dict:
         ch = self.character(cid)
-        bible = {**ch["bible"], **{k: v for k, v in fields.items() if k in ("name", "description", "key_features", "forbidden", "idea")}}
+        bible = {**ch["bible"], **{k: v for k, v in fields.items() if k in BIBLE_FIELDS}}
         self.db.update("characters", cid, bible=bible, name=bible["name"],
                        bible_status="confirmed" if confirm else ch["bible_status"])
-        self._write_character_file(cid)
-        return self.character_detail(cid)
-
-    def draft_bible(self, cid: str) -> dict:
-        """Agent fills description / key features / forbidden from the idea (status: draft)."""
-        ch = self.character(cid)
-        t = self.p.cfg.get("asset_templates", {}).get(ch["template"] or "", {})
-        draft = agent.draft_bible(self.p, ch, t, ch["bible"].get("idea", ""))
-        self.db.update("characters", cid, bible={**ch["bible"], **draft}, bible_status="draft")
         self._write_character_file(cid)
         return self.character_detail(cid)
 
@@ -148,7 +220,8 @@ class Workbench:
         cands = self.db.all("SELECT id, status, report, play_order FROM candidates WHERE spec_id = ? ORDER BY id", sid)
         gens = self.db.one("SELECT COUNT(*) n FROM generations WHERE spec_id = ? AND status IN ('queued','running')", sid)["n"]
         approved = next((c for c in cands if c["status"] == "approved"), None)
-        reviewable = [c for c in cands if c["status"] == "pending" and c["report"] and "overall" in c["report"]]
+        # once a cell has its pick, the other pending draws are spares (still listed on the spec page), not review work
+        reviewable = [] if approved else [c for c in cands if c["status"] == "pending" and c["report"] and "overall" in c["report"]]
         rank = {"pass": 0, "warn": 1, "fail": 2}
         reviewable.sort(key=lambda c: (rank.get(c["report"]["overall"], 3), c["report"]["order"]["mean_step"]))
         if approved:
@@ -179,33 +252,46 @@ class Workbench:
         labels = {c["clip"]: c.get("label", c["clip"]) for c in self.p.cfg["animation_sets"].get(aset, [])}
         t = self.p.cfg.get("asset_templates", {}).get(ch["template"] or "", {})
         anchor = t.get("identity_anchor")
+        typical = self._typical_s("sheets")
+        sheets = [{**{k: s[k] for k in ("id", "status", "pick", "error", "created_at")}, "origin": self._origin(s["run_dir"], s["meta"]),
+                   "progress": self._progress(s, typical)}
+                  for s in self.db.all("SELECT * FROM sheets WHERE character_id = ? ORDER BY id", cid)]
+        src = self.db.one("SELECT idea, source FROM roster WHERE character_id = ?", cid)
+        for c in cells:
+            c["ready"] = self.cell_ready({**ch, "cells": cells}, c)
+        # one draw makes all four views, so the view cells share their draws in flight (counted once in the progress)
+        views = [c for c in cells if c["clip"] == "view"]
+        view_draws = sum(c["pending_draws"] for c in views)
+        for c in views:
+            c["pending_draws"] = view_draws
+            if view_draws and c["status"] != "approved":
+                c["status"] = "drawing"
         return {
-            **ch, "cells": cells, "clip_labels": labels, "template_label": t.get("label"),
+            **ch, "sheets": sheets, "roster_source": src, "cells": cells, "clip_labels": labels, "template_label": t.get("label"),
             "draws_per_cell": t.get("draws_per_cell", 4), "anchor_slot": anchor,
             "progress": {"approved": sum(c["status"] == "approved" for c in cells), "total": len(cells),
-                         "review": sum(c["to_review"] for c in cells), "drawing": sum(c["pending_draws"] for c in cells)},
+                         "review": sum(c["to_review"] for c in cells),
+                         "drawing": sum(c["pending_draws"] for c in cells if c["clip"] != "view") + view_draws},
         }
 
     def list_characters(self) -> list[dict]:
         out = []
         for ch in self.db.all("SELECT id FROM characters ORDER BY created_at, id"):
             d = self.character_detail(ch["id"])
-            out.append({k: d[k] for k in ("id", "name", "template", "template_label", "asset_class", "bible_status", "progress", "anchor_candidate_id")})
+            # overview thumbnail: the anchor clip, else the first approved cell, else the first cell with a draw to review
+            shown = [c for c in d["cells"] if c["show_candidate"]]
+            pick = next((c for c in shown if c["status"] == "approved"), shown[0] if shown else None)
+            thumb = d["anchor_candidate_id"] or (pick and pick["show_candidate"]["id"])
+            out.append({**{k: d[k] for k in ("id", "name", "template", "template_label", "asset_class", "bible_status", "progress", "anchor_candidate_id", "sheet_id")},
+                        "thumb_candidate_id": thumb, "category": asset_category(d["asset_class"], d["bible"])})
         return out
 
-    def fill(self, cid: str, per_cell: int | None = None, only_anchor: bool = False) -> dict:
-        """Queue draws for every cell that has no approved asset, nothing in flight and
-        nothing waiting for review (§21.2 ④). `only_anchor` draws just the identity cell."""
-        d = self.character_detail(cid)
-        n = per_cell or d["draws_per_cell"]
-        cells = [c for c in d["cells"] if c["status"] in ("empty", "rework")]
-        if only_anchor and d["anchor_slot"]:
-            a = d["anchor_slot"]
-            cells = [c for c in d["cells"] if c["clip"] == a["clip"] and c["direction"] == a["direction"] and c["status"] in ("empty", "rework")]
-        gens = []
-        for c in cells:
-            gens += self.draw(c["spec_id"], n)
-        return {"cells": len(cells), "draws": len(gens), "generations": gens}
+    def cell_ready(self, d: dict, cell: dict) -> bool:
+        """The order of work: views and props need the approved design sheet, motions need the approved view of their direction."""
+        if cell["clip"] == "view" or self.p.cls(d["asset_class"]).get("static"):
+            return d["sheet_id"] is not None
+        views = [c for c in d["cells"] if c["clip"] == "view"]
+        return not views or any(c["direction"] == cell["direction"] and c["status"] == "approved" for c in views)
 
     def set_anchor(self, cid: str, candidate_id: int) -> dict:
         """The approved identity-anchor pick of this character (§21.2 ③)."""
@@ -216,14 +302,234 @@ class Workbench:
         if cand["status"] != "approved":
             self.approve(candidate_id)
         self.db.update("characters", cid, anchor_candidate_id=candidate_id)
+        self._anchor_ref(cid, rebuild=True)
         return self.character_detail(cid)
 
+    # --- identity anchor: later draws attach it, conversion locks its palette, G7 compares against it ------------------
+    def _anchor(self, cid: str) -> dict | None:
+        aid = self.character(cid)["anchor_candidate_id"]
+        cand = aid and self.db.one("SELECT * FROM candidates WHERE id = ?", aid)
+        return cand if cand and cand.get("conv_dir") and Path(cand["conv_dir"], "frames").is_dir() else None
+
+    def _identity(self, cid: str) -> dict | None:
+        a = self._anchor(cid)
+        if not a:
+            return None
+        key = (a["id"], a["conv_dir"])
+        if _identity_cache.get(cid, (None,))[0] != key:
+            _identity_cache[cid] = (key, identity_from_frames(self._frames(a)))
+        return _identity_cache[cid][1]
+
+    def _anchor_ref(self, cid: str, rebuild: bool = False) -> Path | None:
+        """The anchor clip as a reference image: its frames side by side on the chroma background, scaled up 4x so the
+        model sees the pixel clusters (the design sheet shows the character, this shows how it is drawn in pixels)."""
+        a = self._anchor(cid)
+        if not a:
+            return None
+        out = self.p.approved_dir / cid / "anchor_ref.png"
+        if rebuild or not out.is_file():
+            frames = self._frames(a)
+            h, w = frames[0].shape[:2]
+            img = Image.new("RGBA", (w * len(frames) + 8 * (len(frames) + 1), h + 16), (*self.p.chroma_rgb(), 255))
+            for i, f in enumerate(frames):
+                img.alpha_composite(Image.fromarray(f, "RGBA"), (8 + i * (w + 8), 8))
+            out.parent.mkdir(parents=True, exist_ok=True)
+            img.convert("RGB").resize((img.width * 4, img.height * 4), Image.NEAREST).save(out)
+        return out
+
+    def _refs(self, spec: dict) -> list[Path]:
+        # the four views are redrawn from the design sheet; a motion gets only the approved view of its own direction (the sheet when the
+        # template has no views) and the pose guide of the motion
+        view = None if spec["clip_def"].get("view") else self._view_ref(spec["character_id"], spec["direction"])
+        refs = [r for r in (view or self._sheet_ref(spec["character_id"]),) if r]
+        if spec["clip_def"].get("pose_guide"):   # the pose guide is always the last image (the prompt says so)
+            from .imaging.poseguide import guide_path
+
+            cols, rows = self.p.sheet_layout(spec["clip_def"]["frames"])
+            refs.append(guide_path(self.p.root, spec["clip_def"]["pose_guide"], spec["direction"], tuple(self.p.gen["canvas"]), cols, rows,
+                                   spec["clip_def"]["frames"]))
+        return refs
+
+    def _view_ref(self, cid: str, direction: str) -> Path | None:
+        """The approved still of one view as a reference image: enlarged 4x on the chroma background so the model sees the pixel blocks."""
+        row = self.db.one("SELECT c.conv_dir FROM candidates c JOIN specs s ON s.id = c.spec_id "
+                          "WHERE s.character_id = ? AND s.clip = 'view' AND s.direction = ? AND c.status = 'approved'", cid, direction)
+        src = row and Path(row["conv_dir"], "frames", "01.png")
+        if not src or not src.is_file():
+            return None
+        out = self.p.approved_dir / cid / f"view_{direction}_ref.png"
+        if not out.is_file() or out.stat().st_mtime < src.stat().st_mtime:
+            f = Image.open(src).convert("RGBA")
+            img = Image.new("RGBA", (f.width + 16, f.height + 16), (*self.p.chroma_rgb(), 255))
+            img.alpha_composite(f, (8, 8))
+            out.parent.mkdir(parents=True, exist_ok=True)
+            img.convert("RGB").resize((img.width * 4, img.height * 4), Image.NEAREST).save(out)
+        return out
+
+    # --- character design sheets (§23) -----------------------------------------------------------
+    def _look_skip(self, ch: dict) -> set[str] | None:
+        """Which look parameters a draw leaves out: None = all of them (the parameters describe a person, so a creature or a
+        prop is not given a sex, hair or a sword), otherwise the ones the world text already pins down."""
+        if not str(ch["asset_class"]).startswith("humanoid"):
+            return None
+        src = self.db.one("SELECT idea, source FROM roster WHERE character_id = ?", ch["id"]) or {}
+        return pinned_looks(f"{src.get('idea') or ''} {src.get('source') or ''}")
+
+    def draw_sheets(self, cid: str, n: int) -> list[int]:
+        """Queue n design-sheet draws for the character (one image each; pick the best, it becomes the reference)."""
+        ch = self.character(cid)
+        # The look is rolled here, one draw after the other, so a batch avoids repeats within itself: the draws run in parallel
+        # and none of them has saved its result yet when the next one starts.
+        look = ch["bible"].get("look") or {}
+        typed = (ch["bible"].get("sheet_prompt") or "").strip()   # a hand-typed positive prompt is the user's own wording: roll nothing
+        skip = self._look_skip(ch)
+        history = [(r["meta"] or {}).get("variation_parts") or {} for r in self.db.all(
+            "SELECT meta FROM sheets WHERE character_id = ? ORDER BY id", cid)]
+        ids = []
+        for _ in range(n):
+            parts = {} if typed or skip is None else roll_variation(random.Random(), history, look, skip)
+            history.append(parts)
+            ids.append(self.db.insert("sheets", character_id=cid, status="queued", meta={
+                "variation_parts": parts, "variation_locked": [k for k in parts if k in look]}))
+        for sid in ids:
+            _jobs.put((self.p.id, "sheet", sid))
+        _ensure_worker()
+        return ids
+
+    def draw_sheet_variants(self, cid: str, sid: int, n: int, reroll: list[str] | None = None) -> list[int]:
+        """Queue n text-only draws that keep the look of sheet `sid` (every parameter it used is locked) except the `reroll` ones.
+        Nothing of the old picture is attached: each draw is a fresh session, so there is no repaint and no context carried over."""
+        s = self.sheet(sid)
+        if s["character_id"] != cid:
+            raise ValueError("sheet belongs to another character")
+        parts = (s["meta"] or {}).get("variation_parts") or {}
+        locked = {k: v for k, v in parts.items() if k not in (reroll or [])}
+        history = [(r["meta"] or {}).get("variation_parts") or {} for r in self.db.all("SELECT meta FROM sheets WHERE character_id = ? ORDER BY id", cid)]
+        ids = []
+        for _ in range(n):
+            new = roll_variation(random.Random(), history, locked, self._look_skip(self.character(cid))) if parts else {}
+            history.append(new)
+            ids.append(self.db.insert("sheets", character_id=cid, status="queued", meta={
+                "variation_parts": new, "variation_locked": list(locked), "variant_of": sid}))
+        for i in ids:
+            _jobs.put((self.p.id, "sheet", i))
+        _ensure_worker()
+        return ids
+
+    def draw_sheet_edits(self, cid: str, sid: int, change: str, n: int) -> list[int]:
+        """Queue n edits of sheet `sid`: a fresh session gets the picture as its only reference plus one change sentence."""
+        s = self.sheet(sid)
+        if s["character_id"] != cid:
+            raise ValueError("sheet belongs to another character")
+        if not (change or "").strip():
+            raise ValueError("say what to change")
+        if not s["raw_path"] or not Path(s["raw_path"]).is_file():
+            raise ValueError("that sheet has no image")
+        ids = [self.db.insert("sheets", character_id=cid, status="queued", meta={
+            "edit_of": sid, "edit_change": change.strip(), "variation_parts": (s["meta"] or {}).get("variation_parts") or {}}) for _ in range(n)]
+        for i in ids:
+            _jobs.put((self.p.id, "sheet", i))
+        _ensure_worker()
+        return ids
+
+    def run_sheet(self, sid: int) -> None:
+        row = self.db.one("SELECT * FROM sheets WHERE id = ?", sid)
+        ch = self.character(row["character_id"])
+        run_dir = self.p.runs_dir / f"sheet_{sid:05d}"
+        self.db.update("sheets", sid, status="running", run_dir=str(run_dir), meta={**(row["meta"] or {}), "started_at": time.time()})
+        try:
+            src = self.db.one("SELECT idea, source FROM roster WHERE character_id = ?", ch["id"]) or {}
+            parts = (row["meta"] or {}).get("variation_parts") or {}   # rolled when the draw was queued
+            variation = variation_text(parts)
+            rmeta = row["meta"] or {}
+            refs: list[Path] = []
+            if rmeta.get("edit_of"):   # one change to an approved picture, drawn in a fresh session
+                parent = self.sheet(rmeta["edit_of"])["raw_path"]
+                refs = [Path(parent)]
+                variation = ""
+                prompt = compile_sheet_edit_prompt(self.p, rmeta["edit_change"])
+            else:
+                prompt = compile_sheet_prompt(self.p, ch, src.get("source") or src.get("idea") or "", variation)
+            if fakegen.enabled():
+                meta = fakegen.generate_sheet(prompt, run_dir)
+            else:
+                meta = generation.generate(prompt, refs, run_dir, self.p.gen["timeout_s"], REPO_ROOT)
+        except Exception as e:
+            self.db.update("sheets", sid, status="failed", error=str(e))
+            return
+        meta["variation"], meta["variation_parts"] = variation, parts
+        meta["variation_locked"] = (row["meta"] or {}).get("variation_locked") or []
+        for k in ("edit_of", "edit_change", "variant_of"):
+            if (row["meta"] or {}).get(k) is not None:
+                meta[k] = row["meta"][k]
+        raw = (meta["images"] or [None])[0]
+        if meta["status"] == "done" and raw:   # §59: measure the four views, even them out to one size on one baseline
+            try:
+                report, norm = check_sheet(Image.open(raw), self.p.chroma_rgb())
+                meta["check"] = report
+                if norm is not None:
+                    dst = Path(raw).with_name("sheet_norm.png")
+                    norm.save(dst)
+                    meta["raw_image"], raw = raw, str(dst)
+            except Exception as e:   # a failed measurement never loses the drawing
+                meta["check"] = {"verdict": "warn", "note": f"尺寸检查失败：{e}"}
+        self.db.update("sheets", sid, status=meta["status"], meta=meta, raw_path=raw)
+
+    def import_sheet(self, cid: str, src: Path, approve: bool = True) -> dict:
+        """Use an existing picture (a concept board crop, hand-drawn art ...) as the design sheet: no quota."""
+        self.character(cid)
+        src = Path(src)
+        if not src.is_file():
+            raise ValueError(f"not a file: {src}")
+        sid = self.db.insert("sheets", character_id=cid, status="done")
+        run_dir = self.p.runs_dir / f"sheet_{sid:05d}"
+        run_dir.mkdir(parents=True, exist_ok=True)
+        dst = run_dir / "raw_1.png"
+        Image.open(src).convert("RGB").save(dst)
+        self.db.update("sheets", sid, run_dir=str(run_dir), raw_path=str(dst), meta={"status": "done", "images": [str(dst)], "imported_from": str(src)})
+        return self.approve_sheet(cid, sid) if approve else self.character_detail(cid)
+
+    def sheet(self, sid: int) -> dict:
+        s = self.db.one("SELECT * FROM sheets WHERE id = ?", sid)
+        if not s:
+            raise KeyError(f"unknown sheet {sid}")
+        return s
+
+    def approve_sheet(self, cid: str, sid: int) -> dict:
+        """The character's reference design sheet: later animation draws attach this image."""
+        s = self.sheet(sid)
+        if s["character_id"] != cid or not s["raw_path"]:
+            raise ValueError("sheet has no image or belongs to another character")
+        self.db.update("sheets", sid, pick="approved")
+        for other in self.db.all("SELECT id FROM sheets WHERE character_id = ? AND pick = 'approved' AND id != ?", cid, sid):
+            self.db.update("sheets", other["id"], pick="pending")
+        dst = self.p.approved_dir / cid / "design_sheet.png"
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(s["raw_path"], dst)
+        self.db.update("characters", cid, sheet_id=sid)
+        return self.character_detail(cid)
+
+    def reject_sheet(self, cid: str, sid: int) -> dict:
+        self.sheet(sid)
+        self.db.update("sheets", sid, pick="rejected")
+        if self.character(cid)["sheet_id"] == sid:
+            self.db.update("characters", cid, sheet_id=None)
+            (self.p.approved_dir / cid / "design_sheet.png").unlink(missing_ok=True)
+        return self.character_detail(cid)
+
+    def _sheet_ref(self, cid: str) -> Path | None:
+        sid = self.character(cid)["sheet_id"]
+        raw = sid and self.sheet(sid)["raw_path"]
+        return Path(raw) if raw and Path(raw).is_file() else None
+
     def review_queue(self) -> list[dict]:
-        """Every converted, pending candidate across characters, best first per cell."""
+        """Every converted, pending candidate of a cell that has no approved pick yet, across characters, best first per cell."""
         rows = self.db.all(
-            "SELECT c.id, c.spec_id, c.report, c.play_order, c.play_ms, c.edits, c.created_at, s.character_id, s.clip, s.direction, ch.name AS character_name "
+            "SELECT c.id, c.spec_id, c.generation_id, c.report, c.play_order, c.play_ms, c.edits, c.created_at, s.character_id, s.clip, s.direction, ch.name AS character_name "
             "FROM candidates c JOIN specs s ON s.id = c.spec_id JOIN characters ch ON ch.id = s.character_id "
-            "WHERE c.status = 'pending' AND c.report IS NOT NULL ORDER BY s.character_id, s.id, c.id")
+            "WHERE c.status = 'pending' AND c.report IS NOT NULL "
+            "AND NOT EXISTS (SELECT 1 FROM candidates a WHERE a.spec_id = c.spec_id AND a.status = 'approved') "
+            "ORDER BY s.character_id, s.id, c.id")
         rows = [r for r in rows if "overall" in (r["report"] or {})]
         labels: dict[str, dict] = {}
         for r in rows:
@@ -232,6 +538,9 @@ class Workbench:
                 aset = (self.character(r["character_id"])["bible"] or {}).get("animation_set")
                 ch = labels[r["character_id"]] = {c["clip"]: c.get("label", c["clip"]) for c in self.p.cfg["animation_sets"].get(aset, [])}
             r["clip_label"] = ch.get(r["clip"], r["clip"])
+        cache: dict = {}
+        for r in rows:
+            r["origin"] = self._gen_origin(r["generation_id"], cache)
         rank = {"pass": 0, "warn": 1, "fail": 2}
         rows.sort(key=lambda r: (r["character_id"], r["spec_id"], rank.get(r["report"]["overall"], 3), (r["report"].get("order") or {}).get("mean_step", 99)))
         return rows
@@ -260,7 +569,12 @@ class Workbench:
         reasons = [r for row in self.db.all("SELECT reject_reasons FROM candidates WHERE spec_id = ? AND status = 'rejected'", sid)
                    for r in (row["reject_reasons"] or [])]
         s["rework_hints"] = rework_hints(reasons)
-        s["prompt"] = compile_prompt(self.p, self.character(s["character_id"]), s["clip_def"], s["direction"], s["rework_hints"])
+        cls = self.p.cls(self.character(s["character_id"])["asset_class"])
+        s["prompt"] = compile_prompt(self.p, self.character(s["character_id"]), s["clip_def"], s["direction"], s["rework_hints"],
+                                     reference=self._sheet_ref(s["character_id"]) is not None,
+                                     static=bool(cls.get("static")), block_px=cls.get("block_hint_px", 6), view=cls.get("view"),
+                                     pose_guide=bool(s["clip_def"].get("pose_guide")), pose_legs=str(s["clip_def"].get("pose_guide") or "").endswith("_legs"),
+                                     pose_steps=self._pose_steps(s["clip_def"]))
         return s
 
     def list_specs(self) -> list[dict]:
@@ -271,13 +585,20 @@ class Workbench:
         return rows
 
     # --- gacha -------------------------------------------------------------------------
-    def draw(self, spec_id: int, n: int) -> list[int]:
-        self.spec(spec_id)
-        if not fakegen.enabled():
+    def draw(self, spec_id: int, n: int, engine: str = "codex") -> list[int]:
+        s = self.spec(spec_id)
+        if engine == "codex" and not fakegen.enabled():
             generation.quota_guard()
-        ids = [self.db.insert("generations", spec_id=spec_id, status="queued") for _ in range(n)]
+        ch = self.character(s["character_id"])
+        if (s["clip_def"].get("view") or self.p.cls(ch["asset_class"]).get("static")) and not ch["sheet_id"]:
+            raise ValueError("pick the design sheet first: views and props are redrawn from it")
+        if engine not in generation.ENGINES:
+            raise ValueError(f"unknown engine {engine}")
+        if s["clip_def"].get("view"):   # the draws of the four-view set all hang on its first view
+            spec_id = self._view_specs(ch["id"]).get(VIEW_ORDER[0], s)["id"]
+        ids = [self.db.insert("generations", spec_id=spec_id, status="queued", engine=engine) for _ in range(n)]
         for gid in ids:
-            _jobs.put((self.p.id, gid))
+            _jobs.put((self.p.id, "gen", gid))
         _ensure_worker()
         return ids
 
@@ -285,14 +606,18 @@ class Workbench:
         g = self.db.one("SELECT * FROM generations WHERE id = ?", gen_id)
         spec = self.spec(g["spec_id"])
         run_dir = self.p.runs_dir / f"gen_{gen_id:05d}"
-        self.db.update("generations", gen_id, status="running", run_dir=str(run_dir))
+        self.db.update("generations", gen_id, status="running", run_dir=str(run_dir), meta={**(g["meta"] or {}), "started_at": time.time()})
+        view_set = bool(spec["clip_def"].get("view"))
         try:
-            if fakegen.enabled():  # offline loop: no Codex, no quota (fakegen.py)
+            if fakegen.enabled() and view_set:
+                meta = fakegen.generate_sheet(spec["prompt"], run_dir)
+            elif fakegen.enabled():  # offline loop: no Codex, no quota (fakegen.py)
                 band = self.p.cls(self.character(spec["character_id"])["asset_class"]).get("native_height_px")
                 meta = fakegen.generate(spec["prompt"], [], run_dir, self.p.gen["timeout_s"], REPO_ROOT,
                                         native_height=sum(band) // 2 if band else 66)
             else:
-                meta = generation.generate(spec["prompt"], [], run_dir, self.p.gen["timeout_s"], REPO_ROOT)
+                meta = generation.generate(spec["prompt"], self._refs(spec), run_dir, self.p.gen["timeout_s"], REPO_ROOT,
+                                           engine=g["engine"] or "codex")
         except generation.QuotaExceeded as e:  # leaves the cell open for a later fill
             self.db.update("generations", gen_id, status="skipped", error=str(e))
             return
@@ -300,8 +625,53 @@ class Workbench:
             self.db.update("generations", gen_id, status="failed", error=str(e))
             return
         self.db.update("generations", gen_id, status=meta["status"], meta=meta)
-        for raw in meta["images"]:
-            self._add_candidate(gen_id, spec["id"], Path(raw))
+        for k, raw in enumerate(meta["images"], 1):
+            if view_set:
+                self._add_view_set(gen_id, spec["character_id"], Path(raw), run_dir / f"set_{k}")
+            else:
+                self._add_candidate(gen_id, spec["id"], Path(raw))
+
+    # --- the four views (§59.20): one draw is a row of four views, cut into the four view cells ---------------------------
+    def _view_specs(self, cid: str) -> dict[str, dict]:
+        return {s["direction"]: s for s in self.db.all("SELECT * FROM specs WHERE character_id = ? AND clip = 'view'", cid)}
+
+    def _add_view_set(self, gen_id: int, cid: str, raw: Path, out: Path) -> list[int]:
+        specs = self._view_specs(cid)
+        out.mkdir(parents=True, exist_ok=True)
+        ids = []
+        for d, img in zip(VIEW_ORDER, split_views(Image.open(raw), self.p.chroma_rgb(), len(VIEW_ORDER))):
+            if d in specs:
+                img.save(out / f"view_{d}.png")
+                ids.append(self._add_candidate(gen_id, specs[d]["id"], out / f"view_{d}.png"))
+        return ids
+
+    def view_sets(self, cid: str) -> list[dict]:
+        """The drawn four-view rows of the character, newest first: each with its cut per direction."""
+        specs = {s["id"]: s["direction"] for s in self._view_specs(cid).values()}
+        if not specs:
+            return []
+        rows = self.db.all(f"SELECT c.*, g.engine AS engine FROM candidates c JOIN generations g ON g.id = c.generation_id "
+                           f"WHERE c.spec_id IN ({','.join('?' * len(specs))}) ORDER BY c.id", *specs)
+        sets: dict[str, dict] = {}
+        for r in rows:
+            key = str(Path(r["raw_path"]).parent)
+            st = sets.setdefault(key, {"key": key, "generation_id": r["generation_id"], "engine": r["engine"], "created_at": r["created_at"],
+                                       "views": {}})
+            st["views"][specs[r["spec_id"]]] = r
+        return sorted(sets.values(), key=lambda s: -min(v["id"] for v in s["views"].values()))
+
+    def approve_view_set(self, candidate_id: int) -> dict:
+        """Adopt a whole drawn row: every view cut of it goes into its cell (the reviewer has looked at them, gates do not block)."""
+        cand = self.candidate(candidate_id)
+        cid = self.spec(cand["spec_id"])["character_id"]
+        folder = str(Path(cand["raw_path"]).parent)
+        for s in self.view_sets(cid):
+            if s["key"] == folder:
+                for v in s["views"].values():
+                    if v["status"] not in ("approved", "error"):
+                        self.approve(v["id"], force=True)
+                break
+        return self.character_detail(cid)
 
     def import_raw(self, spec_id: int, raw: Path) -> int:
         """Register an existing sheet as a candidate (no generation cost). For tests and
@@ -324,6 +694,23 @@ class Workbench:
         return cid
 
     # --- conversion + gates ----------------------------------------------------------------
+    @staticmethod
+    def _pose_steps(cdef: dict) -> list[str] | None:
+        # the per-frame wording and G9's expected signals describe a walk cycle; other motions only get the guide image
+        if not str(cdef.get("pose_guide") or "").startswith("walk") or cdef["frames"] != 8:
+            return None
+        from .imaging.poseguide import pose_text
+
+        return pose_text(8, legs_only=str(cdef["pose_guide"]).endswith("_legs"))
+
+    @staticmethod
+    def _pose_expected(cdef: dict, direction: str):
+        if not str(cdef.get("pose_guide") or "").startswith("walk"):
+            return None
+        from .imaging.poseguide import expected_signals
+
+        return direction, expected_signals(direction, cdef["frames"])
+
     def process_candidate(self, cid: int) -> dict:
         cand = self.candidate(cid)
         spec = self.spec(cand["spec_id"])
@@ -332,10 +719,21 @@ class Workbench:
         cdef = spec["clip_def"]
         layout = self.p.sheet_layout(cdef["frames"])
         sheet = Image.open(cand["raw_path"])
-        conv = convert_sheet(sheet, self.p.chroma_rgb(), cdef["frames"], self.p.art["palette_colors"],
-                             tuple(cls["cell"]) if cls.get("cell") else None)
-        report = run_all(sheet, conv, self.p, cls, layout, cdef["frames"], front_view=spec["direction"] in ("s", "n"),
-                         profile=gate_profile(cdef))
+        static = bool(cls.get("static")) or bool(cdef.get("view"))   # a view is one still figure: converted and gated like a prop
+        # the anchor clip is the character's identity: its colours become the locked palette and G7's yardstick
+        anchor = self._anchor(ch["id"])
+        identity = self._identity(ch["id"]) if anchor and anchor["id"] != cid and not static else None
+        lock = identity["palette"] if identity is not None and self.p.art.get("lock_palette", True) else None
+        conv = convert_sheet(sheet, self.p.chroma_rgb(), cdef["frames"], cls.get("palette_colors") or self.p.art["palette_colors"],
+                             tuple(cls["cell"]) if cls.get("cell") else None, single=static, palette=lock,
+                             equalize=gate_profile(cdef) == LOCOMOTION,
+                             target_height=self._own_height(ch["id"], cid) if gate_profile(cdef) == LOCOMOTION else None)
+        if cdef.get("mirror_half") and spec["direction"] in ("s", "n") and len(conv.frames) % 2 == 0:
+            conv.frames = mirror_half(conv.frames)
+            conv.notes.append("second half mirrored from the first")
+        report = run_static(sheet, conv, self.p, cls, size_band=not cdef.get("view")) if static else run_all(
+            sheet, conv, self.p, cls, layout, cdef["frames"], front_view=spec["direction"] in ("s", "n"), profile=gate_profile(cdef),
+            identity=identity, pose=self._pose_expected(cdef, spec["direction"]), own_height=self._own_height(ch["id"], cid))
         report["conversion"] = {"cell": conv.cell, "block_px": conv.block_px, "native_sizes": conv.native_sizes, "notes": conv.notes}
 
         out = Path(cand["raw_path"]).parent / f"cand_{cid:05d}"
@@ -365,8 +763,21 @@ class Workbench:
             raise KeyError(f"unknown candidate {cid}")
         return c
 
+    def _own_height(self, character_id: str, exclude_cid: int) -> float | None:
+        """Median native height of the character's approved clips: the size every new draw of it should match."""
+        rows = self.db.all("SELECT c.id, c.report FROM candidates c JOIN specs s ON s.id = c.spec_id "
+                           "WHERE s.character_id = ? AND c.status = 'approved' AND c.id != ?", character_id, exclude_cid)
+        hs = [r["report"]["gates"]["G6_size"]["native_height"] for r in rows
+              if r["report"] and "G6_size" in r["report"].get("gates", {}) and "native_height" in r["report"]["gates"]["G6_size"]]
+        return float(np.median(hs)) if len(hs) >= 2 else None
+
     def list_candidates(self, spec_id: int) -> list[dict]:
-        return self.db.all("SELECT * FROM candidates WHERE spec_id = ? ORDER BY id", spec_id)
+        rows = self.db.all("SELECT c.*, g.engine AS engine FROM candidates c JOIN generations g ON g.id = c.generation_id "
+                           "WHERE c.spec_id = ? ORDER BY c.id", spec_id)
+        cache: dict = {}
+        for r in rows:
+            r["origin"] = self._gen_origin(r["generation_id"], cache)
+        return rows
 
     def set_order(self, cid: int, order: list[int]) -> dict:
         return self.set_animation(cid, order)
@@ -405,11 +816,19 @@ class Workbench:
         self.db.update("candidates", cid, status="rejected", reject_reasons=reasons)
         return self.candidate(cid)
 
-    def approve(self, cid: int, approved_by: str = "user") -> dict:
+    # Gates whose failure means the animation is broken (not just off-size): approval is refused unless forced.
+    BLOCKING_GATES = ("G1_background", "G2_layout", "G8_gait")
+
+    def approve(self, cid: int, approved_by: str = "user", force: bool = False) -> dict:
         """Promote a candidate into projects/<id>/assets/approved/<character>/<clip>_<dir>/ (§8.3)."""
         cand = self.candidate(cid)
         if cand["status"] == "error":
             raise ValueError("cannot approve a candidate that failed conversion")
+        gates = (cand.get("report") or {}).get("gates", {})
+        broken = [k for k in self.BLOCKING_GATES if gates.get(k, {}).get("verdict") == "fail"]
+        if broken and not force:
+            raise ValueError(f"candidate {cid} fails {', '.join(broken)}: " + "; ".join(
+                f"{k}: {gates[k].get('fails')}" for k in broken if gates[k].get("fails")) + " (pass force=True to approve anyway)")
         spec = self.spec(cand["spec_id"])
         cdef = spec["clip_def"]
         # One approved asset per cell: a new pick puts the previous one back into review.
@@ -458,7 +877,7 @@ class Workbench:
         self.db.update("candidates", cid, status="pending")
         self.db.update("specs", spec["id"], status="open")
         if restore is not None:
-            self.approve(restore)
+            self.approve(restore, force=True)
         return self.candidate(cid)
 
     def unreject(self, cid: int) -> dict:
@@ -478,6 +897,8 @@ class Workbench:
             meta = json.loads(a.read_text(encoding="utf-8"))
             if not {"character", "clip", "direction"} <= meta.keys() or not (a.parent / "sheet.png").exists():
                 skipped.append(str(a.parent.relative_to(self.p.approved_dir)))
+                continue
+            if meta["clip"] == "view":   # the four views are references for the motions, not game assets
                 continue
             sheet = Image.open(a.parent / "sheet.png")
             n = len(meta["playback"]["order"])
@@ -499,3 +920,53 @@ class Workbench:
             (out / f"{clip}.pixelpipe.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
             written.append(str(out / f"{clip}.png"))
         return {"written": written, "skipped": skipped}
+
+    # --- clear the library (§49) -----------------------------------------------------------
+    LIBRARY_TABLES = ("assets", "candidates", "generations", "sheets", "specs", "characters")   # children first (foreign keys)
+
+    def library_counts(self) -> dict:
+        n = {t: self.db.one(f"SELECT COUNT(*) n FROM {t}")["n"] for t in (*self.LIBRARY_TABLES, "roster", "roster_proposals")}
+        n["busy"] = (self.db.one("SELECT COUNT(*) n FROM generations WHERE status IN ('queued','running')")["n"]
+                     + self.db.one("SELECT COUNT(*) n FROM sheets WHERE status IN ('queued','running')")["n"])
+        return n
+
+    def clear_library(self, roster: bool = False) -> dict:
+        """Delete every character with its specs, draws, candidates, design sheets and approved assets (files and rows), after
+        zipping all of it, database included, into backups/library/. The roster entries stay, back to "listed, not built",
+        unless `roster` is set: then the roster and its proposals go too. World documents, project config, concept art and
+        guides are never touched, nor anything already exported to Unity."""
+        import zipfile
+
+        before = self.library_counts()
+        if before.pop("busy"):
+            raise ValueError("还有生成任务在排队或进行中，等它们结束再清空")
+        dirs = [d for d in (self.p.approved_dir, self.p.characters_dir, self.p.runs_dir, self.p.root / "videos") if d.is_dir()]
+        bdir = self.p.root / "backups" / "library"
+        bdir.mkdir(parents=True, exist_ok=True)
+        backup = bdir / f"{now().replace(':', '')}{'_roster' if roster else ''}.zip"
+        db_copy = bdir / "pixelpipe.db.tmp"
+        dst = sqlite3.connect(db_copy)
+        self.db.conn().backup(dst)
+        dst.close()
+        files = 0
+        with zipfile.ZipFile(backup, "w", zipfile.ZIP_STORED) as z:   # mostly PNGs: compressing buys little
+            z.write(db_copy, "local/pixelpipe.db")
+            for d in dirs:
+                for f in d.rglob("*"):
+                    if f.is_file():
+                        z.write(f, f.relative_to(self.p.root).as_posix())
+                        files += 1
+        db_copy.unlink()
+        for d in dirs:
+            for child in d.iterdir():
+                shutil.rmtree(child) if child.is_dir() else child.unlink()
+        with self.db.conn() as c:
+            for t in self.LIBRARY_TABLES:
+                c.execute(f"DELETE FROM {t}")
+            if roster:
+                c.execute("DELETE FROM roster_proposals")
+                c.execute("DELETE FROM roster")
+            else:
+                c.execute("UPDATE roster SET character_id = NULL")
+        removed = {t: before[t] for t in (*self.LIBRARY_TABLES, *(("roster", "roster_proposals") if roster else ()))}
+        return {"backup": str(backup), "files": files, "removed": removed}

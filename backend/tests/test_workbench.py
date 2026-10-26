@@ -22,7 +22,7 @@ def test_projects_listed(client):
 def test_prompt_is_fuzzy(client):
     s = _spec(client)
     prompt = s["prompt"]
-    assert "semi-chibi" in prompt and "walk cycle" in prompt and "facing the viewer" in prompt
+    assert "crisp hard-edged pixels" in prompt and "walk cycle" in prompt and "facing the viewer" in prompt
     assert "#FF00FF" in prompt and "Do NOT run any shell commands" in prompt
     # No pixel sizes in the prompt (principle 8); "1px outline" is a style term, not a size.
     import re
@@ -55,7 +55,7 @@ def test_layout_follows_frame_count(client):
 
 def test_bad_direction_rejected(client):
     client.post("/api/projects/t_echo/characters/sync")
-    r = client.post("/api/projects/t_echo/specs", json={"character_id": "adventurer", "clip": "attack", "direction": "s"})
+    r = client.post("/api/projects/t_echo/specs", json={"character_id": "adventurer", "clip": "attack", "direction": "up"})
     assert r.status_code == 400
 
 
@@ -114,7 +114,7 @@ def test_draw_uses_queue(client, monkeypatch):
     """Generation is stubbed (no Codex call, no quota)."""
     from pixelpipe import generation
 
-    def fake_generate(prompt, images, run_dir, timeout, workdir):
+    def fake_generate(prompt, images, run_dir, timeout, workdir, engine="codex"):
         run_dir.mkdir(parents=True, exist_ok=True)
         shutil.copy(BENCH_RAW, run_dir / "raw_1.png")
         return {"status": "done", "images": [str(run_dir / "raw_1.png")], "elapsed_s": 0.0}
@@ -135,7 +135,7 @@ def test_draw_uses_queue(client, monkeypatch):
 
 def test_undo_approve_and_reject(client, tmp_projects):
     s = _spec(client)
-    base = f"/api/projects/t_echo/candidates"
+    base = "/api/projects/t_echo/candidates"
     c1 = client.post(f"/api/projects/t_echo/specs/{s['id']}/import", json={"path": str(BENCH_RAW)}).json()["candidate"]
     c2 = client.post(f"/api/projects/t_echo/specs/{s['id']}/import", json={"path": str(BENCH_RAW)}).json()["candidate"]
     dst = tmp_projects / "t_echo" / "assets" / "approved" / "adventurer" / "walk_s"
@@ -192,3 +192,35 @@ def test_animation_edits_durations_and_export(client, tmp_projects):
     client.post("/api/projects/t_echo/export/unity", json={"assets_dir": str(unity)})
     man = json.loads((unity / "adventurer" / "walk_s.pixelpipe.json").read_text())
     assert [f["duration_ms"] for f in man["frames"]] == durs
+
+
+def test_anchor_locks_palette_and_identity_gate(client, tmp_path):
+    """After an anchor is set, later clips snap to its palette, attach it as a pixel reference, and G7 flags a recolour."""
+    import numpy as np
+    from PIL import Image
+
+    from pixelpipe.workbench import get_workbench
+
+    s = _spec(client)
+    a = client.post(f"/api/projects/t_echo/specs/{s['id']}/import", json={"path": str(BENCH_RAW)}).json()["candidate"]
+    wb = get_workbench("t_echo")
+    wb.set_anchor("adventurer", a)
+    assert (wb.p.approved_dir / "adventurer" / "anchor_ref.png").is_file()
+    anchor_cols = {tuple(c) for c in wb._identity("adventurer")["palette"]}
+
+    e = client.post("/api/projects/t_echo/specs", json={"character_id": "adventurer", "clip": "walk", "direction": "e"}).json()
+    same = wb.candidate(client.post(f"/api/projects/t_echo/specs/{e['id']}/import", json={"path": str(BENCH_RAW)}).json()["candidate"])
+    assert same["report"]["gates"]["G7_identity"]["verdict"] == "pass"
+    used = {tuple(p[:3]) for f in wb._frames(same) for p in f.reshape(-1, 4) if p[3]}
+    assert used <= anchor_cols   # palette lock
+
+    # the same sheet with the sprite recoloured (channels swapped, chroma background kept) is another character
+    rgb = np.asarray(Image.open(BENCH_RAW).convert("RGB")).copy()
+    key = np.array(wb.p.chroma_rgb())
+    fg = np.abs(rgb.astype(int) - key).sum(-1) > 90
+    rgb[fg] = rgb[fg][:, [2, 0, 1]]
+    Image.fromarray(rgb).save(tmp_path / "recolour.png")
+    other = wb.candidate(client.post(f"/api/projects/t_echo/specs/{e['id']}/import", json={"path": str(tmp_path / "recolour.png")}).json()["candidate"])
+    assert other["report"]["gates"]["G7_identity"]["verdict"] == "fail"
+    # the anchor's own clip is not compared with itself
+    assert wb.candidate(a)["report"]["gates"]["G7_identity"]["verdict"] == "skip"

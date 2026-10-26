@@ -1,7 +1,7 @@
 // Server state via TanStack Query. Query keys are always scoped by project id.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from '@/components/ui/toast'
-import { api, type AnimationPayload, type Candidate } from './api'
+import { api, ENGINE_LABEL, type AnimationPayload, type Candidate, type Engine, type RosterEntry, type RosterProposal } from './api'
 import { setUndo } from './undo'
 
 export const qk = {
@@ -26,6 +26,13 @@ function onError(e: unknown) {
 // --- queries ------------------------------------------------------------------------
 export const useStatus = () => useQuery({ queryKey: qk.status, queryFn: api.status, refetchInterval: 5000 })
 export const useProjects = () => useQuery({ queryKey: qk.projects, queryFn: api.projects })
+export function useArtStyle(pid: string) {
+  const qc = useQueryClient()
+  const style = useQuery({ queryKey: ['project', pid, 'art-style'], queryFn: () => api.artStyle(pid) })
+  const analyze = useMutation({ mutationFn: () => api.analyzeArtStyle(pid), onSuccess: d => qc.setQueryData(['project', pid, 'art-style'], d), onError })
+  return { style: style.data, loading: style.isLoading, analyze }
+}
+
 export const useProject = (pid: string) => useQuery({ queryKey: qk.project(pid), queryFn: () => api.project(pid) })
 /** Characters with matrix progress; polled while any of them has draws in flight. */
 export const useCharacters = (pid: string) =>
@@ -42,7 +49,15 @@ export const useCharacter = (pid: string, cid: string) =>
     queryKey: ['project', pid, 'character', cid],
     queryFn: () => api.character(pid, cid),
     enabled: !!cid,
-    refetchInterval: q => (q.state.data?.cells.some(c => c.status === 'drawing') ? 2000 : false),
+    refetchInterval: q => (q.state.data?.cells.some(c => c.status === 'drawing') || q.state.data?.sheets.some(s => s.status === 'queued' || s.status === 'running') ? 2000 : false),
+  })
+
+/** The drawn four-view rows of a character; polled while a row is being drawn or cut. */
+export const useViewSets = (pid: string, cid: string, drawing: boolean) =>
+  useQuery({
+    queryKey: ['project', pid, 'character', cid, 'view-sets'],
+    queryFn: () => api.viewSets(pid, cid),
+    refetchInterval: q => (drawing || q.state.data?.some(s => Object.values(s.views).some(c => c.report == null)) ? 2000 : false),
   })
 
 /** Review inbox across characters. */
@@ -57,35 +72,65 @@ export function useCharacterMutations(pid: string, cid: string) {
     onSuccess: (_d, v) => { refresh(); toast.add({ title: v.confirm ? '设定已确认' : '设定已保存', type: 'success' }) },
     onError,
   })
-  const draftBible = useMutation({
-    mutationFn: () => api.draftBible(pid, cid),
-    onSuccess: () => { refresh(); toast.add({ title: 'Agent 已补全设定', description: '检查一下，没问题就点"确认设定"', type: 'success' }) },
+  const drawSheets = useMutation({
+    mutationFn: (n: number) => api.drawSheets(pid, cid, n),
+    onSuccess: r => { refresh(); toast.add({ title: `已加入队列：${r.sheets.length} 张设定集`, description: '每张约 1 分钟', type: 'success' }) },
     onError,
   })
-  const fill = useMutation({
-    mutationFn: (v: { per_cell?: number; only_anchor?: boolean }) => api.fill(pid, cid, v),
-    onSuccess: r => {
-      refresh()
-      toast.add({ title: r.draws ? `已加入队列：${r.cells} 格 × 抽卡 = ${r.draws} 张` : '没有需要抽卡的格子', description: r.draws ? '每张约 1 分钟，生成完会进入审核收件箱' : undefined, type: 'success' })
-    },
+  const queued = (r: { sheets: number[] }, what: string) => { refresh(); toast.add({ title: `已加入队列：${r.sheets.length} 张${what}`, description: '全新会话，不带之前的上下文', type: 'success' }) }
+  const drawVariants = useMutation({ mutationFn: (v: { sid: number; n: number }) => api.drawSheetVariants(pid, cid, v.sid, v.n), onSuccess: r => queued(r, '变体'), onError })
+  const drawEdits = useMutation({ mutationFn: (v: { sid: number; change: string; n: number }) => api.drawSheetEdits(pid, cid, v.sid, v.change, v.n), onSuccess: r => queued(r, '修改稿'), onError })
+  const approveSheet = useMutation({
+    mutationFn: (sid: number) => api.approveSheet(pid, cid, sid),
+    onSuccess: () => { refresh(); toast.add({ title: '设定集已定稿', description: '接下来画四面，再以四面为参考画动作', type: 'success' }) },
     onError,
   })
-  const setAnchor = useMutation({
-    mutationFn: (candidateId: number) => api.setAnchor(pid, cid, candidateId),
-    onSuccess: () => { refresh(); toast.add({ title: '已设为身份锚', type: 'success' }) },
+  const rejectSheet = useMutation({ mutationFn: (sid: number) => api.rejectSheet(pid, cid, sid), onSuccess: refresh, onError })
+  const approveSet = useMutation({
+    mutationFn: (candidate: number) => api.approveSet(pid, candidate),
+    onSuccess: () => { refresh(); toast.add({ title: '四面已采用', description: '各方向的动作现在可以抽了', type: 'success' }) },
     onError,
   })
-  return { updateBible, draftBible, fill, setAnchor }
+  return { updateBible, drawSheets, drawVariants, drawEdits, approveSheet, rejectSheet, approveSet }
 }
 
-export function useCreateCharacter(pid: string) {
+export const useWorld = (pid: string) => useQuery({ queryKey: ['project', pid, 'world'], queryFn: () => api.world(pid) })
+/** The asset roster; polled while design sheets are being drawn. */
+export const useRoster = (pid: string) => useQuery({ queryKey: ['project', pid, 'roster'], queryFn: () => api.roster(pid),
+  refetchInterval: q => (q.state.data?.some(e => e.sheets.some(s => s.status === 'queued' || s.status === 'running')) ? 3000 : false) })
+
+export const useRosterOrphans = (pid: string) => useQuery({ queryKey: ['project', pid, 'roster-orphans'], queryFn: () => api.rosterOrphans(pid) })
+export const useRosterProposals = (pid: string) => useQuery({ queryKey: ['project', pid, 'roster-proposals'], queryFn: () => api.rosterProposals(pid) })
+export const useRosterCatalog = (pid: string, on: boolean) => useQuery({ queryKey: ['project', pid, 'roster-catalog'], queryFn: () => api.rosterCatalog(pid), enabled: on })
+
+export function useWorldMutations(pid: string) {
   const qc = useQueryClient()
-  return useMutation({
-    mutationFn: (v: { id: string; name: string; template: string; idea: string }) => api.createCharacter(pid, v),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['project', pid] }),
-    onError,
-  })
+  const set = (d: unknown) => qc.setQueryData(['project', pid, 'world'], d)
+  return {
+    save: useMutation({ mutationFn: (text: string) => api.saveWorld(pid, text), onSuccess: set, onError }),
+    addDoc: useMutation({ mutationFn: (v: { name: string; data: string }) => api.addWorldDoc(pid, v.name, v.data), onSuccess: set, onError }),
+    removeDoc: useMutation({ mutationFn: (name: string) => api.deleteWorldDoc(pid, name), onSuccess: set, onError }),
+  }
 }
+
+export function useRosterMutations(pid: string) {
+  const qc = useQueryClient()
+  const setRoster = (d: RosterEntry[]) => qc.setQueryData(['project', pid, 'roster'], d)
+  const refresh = () => {
+    qc.invalidateQueries({ queryKey: ['project', pid, 'roster'] })
+    qc.invalidateQueries({ queryKey: ['project', pid, 'roster-orphans'] })
+    qc.invalidateQueries({ queryKey: qk.characters(pid) })
+  }
+  return {
+    plan: useMutation({ mutationFn: (v: { mode: RosterProposal['kind']; request?: string; ids?: string[] }) => api.planRoster(pid, v.mode, v.request, v.ids),
+      onSuccess: () => qc.invalidateQueries({ queryKey: ['project', pid, 'roster-proposals'] }), onError }),
+    decide: useMutation({ mutationFn: (v: { id: number; action: 'apply' | 'reject' | 'rollback' }) => api.decideProposal(pid, v.id, v.action),
+      onSuccess: () => { refresh(); for (const k of ['roster-proposals', 'roster-catalog', 'world']) qc.invalidateQueries({ queryKey: ['project', pid, k] }) }, onError }),
+    patch: useMutation({ mutationFn: (v: { id: string; fields: Parameters<typeof api.patchRoster>[2] }) => api.patchRoster(pid, v.id, v.fields), onSuccess: setRoster, onError }),
+    build: useMutation({ mutationFn: (v: { ids: string[]; confirm: boolean }) => api.buildRoster(pid, v.ids, v.confirm), onSuccess: refresh, onError }),
+  }
+}
+
 export const useSpecs = (pid: string) => useQuery({ queryKey: qk.specs(pid), queryFn: () => api.specs(pid) })
 export const useSpec = (pid: string, sid: number) => useQuery({ queryKey: qk.spec(pid, sid), queryFn: () => api.spec(pid, sid) })
 
@@ -126,10 +171,18 @@ export function useProjectMutations(pid: string) {
     onSuccess: r => toast.add({ title: `已导出 ${r.written.length} 个片段`, description: r.skipped.length ? `跳过 ${r.skipped.length} 个非工作台格式的资产` : undefined, type: 'success' }),
     onError,
   })
-  return { syncCharacters, createSpec, exportUnity }
+  const clearLibrary = useMutation({
+    mutationFn: (roster: boolean) => api.clearLibrary(pid, roster),
+    onSuccess: r => {
+      qc.invalidateQueries({ queryKey: ['project', pid] })
+      toast.add({ title: `已清空资产库（${r.files} 个文件）`, description: `备份：${r.backup}`, type: 'success' })
+    },
+    onError,
+  })
+  return { syncCharacters, createSpec, exportUnity, clearLibrary }
 }
 
-export function useSpecMutations(pid: string, sid: number) {
+export function useSpecMutations(pid: string, sid: number, opts: { onAdopted?: () => void } = {}) {
   const qc = useQueryClient()
   // Candidates, specs, matrices, progress and the review inbox all live under ['project', pid].
   const refresh = () => qc.invalidateQueries({ queryKey: ['project', pid] })
@@ -138,11 +191,10 @@ export function useSpecMutations(pid: string, sid: number) {
     qc.setQueryData<Candidate[]>(qk.candidates(pid, sid), old => old?.map(c => (c.id === cid ? fn(c) : c)))
 
   const draw = useMutation({
-    mutationFn: (n: number) => api.draw(pid, sid, n),
-    onSuccess: r => { refresh(); toast.add({ title: `已加入队列：${r.generations.length} 张`, description: '每张约 1 分钟，完成后会出现在候选墙上', type: 'success' }) },
+    mutationFn: ({ n, engine }: { n: number; engine: Engine }) => api.draw(pid, sid, n, engine),
+    onSuccess: (r, v) => { refresh(); toast.add({ title: `已加入队列：${r.generations.length} 张（${ENGINE_LABEL[v.engine]}）`, description: v.engine === 'nanobanana' ? '每张约 2–3 分钟，完成后会出现在候选墙上' : '每张约 1 分钟，完成后会出现在候选墙上', type: 'success' }) },
     onError,
   })
-  const importRaw = useMutation({ mutationFn: (path: string) => api.importRaw(pid, sid, path), onSuccess: refresh, onError })
   const setOrder = useMutation({
     mutationFn: ({ cid, ...p }: { cid: number } & AnimationPayload) => api.setOrder(pid, cid, p),
     onMutate: v => patch(v.cid, c => ({ ...c, play_order: v.order, play_ms: v.durations ?? c.play_ms })),
@@ -171,11 +223,12 @@ export function useSpecMutations(pid: string, sid: number) {
     onSuccess: (r, cid) => {
       refresh()
       withUndo('已采用并晋升', () => unapprove.mutate({ cid, restore: r.replaced[0] }), r.path)
+      opts.onAdopted?.()
     },
     onError,
   })
   const reprocess = useMutation({ mutationFn: (cid: number) => api.reprocess(pid, cid), onSettled: refresh, onError })
-  return { draw, importRaw, setOrder, reject, approve, reprocess, unreject, unapprove, withUndo }
+  return { draw, setOrder, reject, approve, reprocess, unreject, unapprove, withUndo }
 }
 
 export function useCreateProject() {
@@ -183,6 +236,25 @@ export function useCreateProject() {
   return useMutation({
     mutationFn: (v: { id: string; name: string }) => api.createProject(v.id, v.name),
     onSuccess: () => qc.invalidateQueries({ queryKey: qk.projects }),
+    onError,
+  })
+}
+
+/** The engine picked on the full candidate wall (SpecView) is remembered there; every quick draw follows it. */
+export function currentEngine(): Engine {
+  try { return localStorage.getItem('pp.engine') === 'nanobanana' ? 'nanobanana' : 'codex' } catch { return 'codex' }
+}
+
+/** Draw into many cells with one click: one queue entry per spec (the same endpoint a single cell uses), n pictures each. */
+export function useBulkDraw(pid: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (v: { specs: number[]; n: number }) => {
+      const engine = currentEngine()
+      for (const sid of v.specs) await api.draw(pid, sid, v.n, engine)
+      return v
+    },
+    onSuccess: v => { qc.invalidateQueries({ queryKey: ['project', pid] }); toast.add({ title: `已加入队列：${v.specs.length} 格 × ${v.n} 张`, type: 'success' }) },
     onError,
   })
 }

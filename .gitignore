@@ -32,3 +32,38 @@ spikes/04-unity/UnityTest/Temp/
 spikes/04-unity/UnityTest/Logs/
 spikes/04-unity/UnityTest/UserSettings/
 spikes/04-unity/UnityTest/obj/
+
+# Playable demo project
+game/EchoDemo/Library/
+game/EchoDemo/Temp/
+game/EchoDemo/Logs/
+game/EchoDemo/UserSettings/
+game/EchoDemo/Obj/
+game/*.log
+game/Build/
+game/shots/
+game/*.log
+game/EchoDemo/Assets/Echo/Characters/
+game/Build3D/
+game/shots3d/
+projects/*/concept/materials/runs/
+projects/*/concept/kit_textures/runs/
+game/kit_preview.png
+game/house_preview.png
+game/EchoDemo/kit_bounds.txt
+
+# Tool-level local logs (Nano Banana usage)
+/local/
+
+# Regenerable experiment clutter: previews/ holds generated gifs/pngs (already-tracked
+# ones stay tracked; `git add -f` a new one if it is a deliberate deliverable)
+previews/*
+projects/echo/videos/
+projects/echo/guides/*_4x2.png
+projects/**/*.log
+spikes/**/*.log
+game/kit_preview*.png
+web/test-results/
+web/playwright-report/
+web/dist/
+projects/*/backups/

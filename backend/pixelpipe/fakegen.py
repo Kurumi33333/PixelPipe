@@ -56,9 +56,11 @@ def _profile(seed: int) -> str:
 
 # --- reading the compiled prompt (see prompts.DEFAULT_TEMPLATE) --------------------------
 def parse_prompt(prompt: str) -> dict:
-    frames = int(re.search(r"(\d+) frames", prompt).group(1))
-    cols, rows = map(int, re.search(r"(\d+) columns x (\d+) rows", prompt).groups())
-    key = re.search(r"#([0-9A-Fa-f]{6})", prompt)
+    m = re.search(r"(\d+) frames", prompt)
+    frames = int(m.group(1)) if m else 1   # a single still view names no frame count
+    m = re.search(r"(\d+) columns x (\d+) rows", prompt)
+    cols, rows = map(int, m.groups()) if m else (1, 1)
+    key = re.search(r"solid flat \w+ #([0-9A-Fa-f]{6})", prompt)  # not a palette colour from the bible
     low = prompt.lower()
     if "back / north" in low:
         direction = "n"
@@ -202,7 +204,31 @@ def _upscale(native: np.ndarray, period: float) -> np.ndarray:
     return native[yi][:, xi]
 
 
+def render_prop(prompt: str, seed: int, native_height: int = 70, period: float = 6.0) -> Image.Image:
+    """A blocky tree-like prop (trunk + crown, outlined) on the chroma background: stands in for an env_prop draw."""
+    m = re.search(r"solid flat \w+ #([0-9A-Fa-f]{6})", prompt)
+    key = tuple(int(m.group(1)[i:i + 2], 16) for i in (0, 2, 4)) if m else (255, 0, 255)
+    h = native_height
+    w = int(h * 0.8)
+    img = np.zeros((h, w, 3), np.uint8)
+    cx = w // 2
+    _blob(img, cx - 4, h * 6 // 10, cx + 4, h - 1, (110, 76, 52))
+    _blob(img, 3, 3, w - 3, h * 65 // 100, (60 + seed % 5 * 8, 140, 70))
+    _blob(img, 9, 9, w - 12, h // 4, (96, 176, 96))
+    mask = (img != 0).any(axis=2)
+    up = _upscale(np.dstack([img, mask * 255]).astype(np.uint8), period)
+    H, W = 1024, 1536
+    bg = np.empty((H, W, 3), np.uint8)
+    bg[:] = key
+    y0, x0 = (H - up.shape[0]) // 2, (W - up.shape[1]) // 2
+    mm = up[..., 3] > 0
+    bg[y0:y0 + up.shape[0], x0:x0 + up.shape[1]][mm] = up[..., :3][mm]
+    return Image.fromarray(bg, "RGB")
+
+
 def render_sheet(prompt: str, seed: int, profile: str, native_height: int = 66, period: float = 5.4) -> Image.Image:
+    if "environment prop" in prompt:
+        return render_prop(prompt, seed)
     spec = parse_prompt(prompt)
     ar = spec["aspect"]
     cw_, ch_ = (1536, 1536 * ar[1] // ar[0]) if ar[0] else (1536, 1024)
@@ -265,6 +291,27 @@ def generate(prompt: str, images: list[Path], run_dir: Path, timeout: int, workd
             meta = {"status": "done", "returncode": 0, "elapsed_s": 0.0, "thread_id": f"fake-{seed}",
                     "images": [str(dst)], "commands_attempted": 0, "quota_before": None, "quota_after": None,
                     "fake": True, "profile": profile}
+    (run_dir / "meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
+    return meta
+
+
+def generate_sheet(prompt: str, run_dir: Path) -> dict:
+    """Offline stand-in for a character design sheet: four figures in a row on the chroma background."""
+    run_dir.mkdir(parents=True, exist_ok=True)
+    (run_dir / "prompt.md").write_text(prompt, encoding="utf-8")
+    with _lock:
+        seed = next(_counter)
+    img = np.zeros((1024, 1536, 3), np.uint8)
+    img[:] = (255, 0, 255)
+    for i in range(4):
+        x0 = 130 + i * 340
+        _rect(img, x0 + 40, 250, x0 + 160, 370, (217, 160, 102))   # head
+        _rect(img, x0 + 20, 370, x0 + 180, 620, (43, 58, 103))     # cloak
+        _rect(img, x0 + 50, 620, x0 + 150, 700, (58, 42, 34))      # boots
+    dst = run_dir / "raw_1.png"
+    Image.fromarray(img, "RGB").save(dst)
+    meta = {"status": "done", "returncode": 0, "elapsed_s": 0.0, "thread_id": f"fake-sheet-{seed}", "images": [str(dst)],
+            "commands_attempted": 0, "quota_before": None, "quota_after": None, "fake": True}
     (run_dir / "meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
     return meta
 

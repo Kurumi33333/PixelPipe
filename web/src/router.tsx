@@ -1,13 +1,22 @@
 // Code-based TanStack Router: every project / spec / open editor has its own URL.
 //   /                        -> first project
-//   /p/$pid                  -> project overview (spec, export)
+//   /p/$pid                  -> project overview (characters, art spec)
+//   /p/$pid/export           -> export to Unity
+//   /p/$pid/workflow         -> pipeline overview graph (流程总览)
+//   /p/$pid/world           -> world-building document (design level 2)
+//   /p/$pid/roster           -> asset roster (design level 3)
 //   /p/$pid/c/$cid           -> character: bible, identity anchor, fill, asset matrix
 //   /p/$pid/review           -> review inbox across characters
 //   /p/$pid/spec/$sid?edit=7 -> spec page, optionally with the order editor of candidate 7
 import { createRootRoute, createRoute, createRouter, Navigate, Outlet } from '@tanstack/react-router'
 import { AppShell } from './AppShell'
 import { CharacterPage } from './CharacterPage'
+import { ExportPage } from './ExportPage'
+import { FormatPage } from './FormatSpec'
 import { Overview } from './Overview'
+import { RosterPage } from './RosterPage'
+import { WorldPage } from './WorldPage'
+import { WorkflowPage } from './WorkflowPage'
 import { useProjects } from './queries'
 import { ReviewPage } from './ReviewPage'
 import { SpecView } from './SpecView'
@@ -55,12 +64,57 @@ const characterRoute = createRoute({
   },
 })
 
+const workflowRoute = createRoute({
+  getParentRoute: () => projectRoute,
+  path: 'workflow',
+  component: function WorkflowRoute() {
+    const { pid } = workflowRoute.useParams()
+    return <WorkflowPage key={pid} pid={pid} />
+  },
+})
+
+const worldRoute = createRoute({
+  getParentRoute: () => projectRoute,
+  path: 'world',
+  component: function WorldRoute() {
+    const { pid } = worldRoute.useParams()
+    return <WorldPage key={pid} pid={pid} />
+  },
+})
+
+const rosterRoute = createRoute({
+  getParentRoute: () => projectRoute,
+  path: 'roster',
+  component: function RosterRoute() {
+    const { pid } = rosterRoute.useParams()
+    return <RosterPage key={pid} pid={pid} />
+  },
+})
+
 const reviewRoute = createRoute({
   getParentRoute: () => projectRoute,
   path: 'review',
   component: function ReviewRoute() {
     const { pid } = reviewRoute.useParams()
     return <ReviewPage pid={pid} />
+  },
+})
+
+const formatRoute = createRoute({
+  getParentRoute: () => projectRoute,
+  path: 'format',
+  component: function FormatRoute() {
+    const { pid } = formatRoute.useParams()
+    return <FormatPage key={pid} pid={pid} />
+  },
+})
+
+const exportRoute = createRoute({
+  getParentRoute: () => projectRoute,
+  path: 'export',
+  component: function ExportRoute() {
+    const { pid } = exportRoute.useParams()
+    return <ExportPage key={pid} pid={pid} />
   },
 })
 
@@ -76,7 +130,7 @@ export const specRoute = createRoute({
   },
 })
 
-const routeTree = rootRoute.addChildren([indexRoute, projectRoute.addChildren([overviewRoute, characterRoute, reviewRoute, specRoute])])
+const routeTree = rootRoute.addChildren([indexRoute, projectRoute.addChildren([overviewRoute, workflowRoute, worldRoute, rosterRoute, characterRoute, reviewRoute, formatRoute, exportRoute, specRoute])])
 
 export const router = createRouter({ routeTree, defaultPreload: 'intent' })
 

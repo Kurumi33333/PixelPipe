@@ -23,25 +23,32 @@
     "use_reference_image": false
   },
   "classes": {
-    "humanoid_adult": {"native_height_px": [60, 72], "cell": [64, 80], "pivot": "bottom_center"},
-    "humanoid_child": {"native_height_px": [44, 52], "cell": [64, 80], "pivot": "bottom_center"},
-    "humanoid_elder": {"native_height_px": [58, 68], "cell": [64, 80], "pivot": "bottom_center"},
-    "creature_small": {"native_height_px": [32, 64], "cell": [64, 64], "pivot": "bottom_center"},
-    "creature_medium": {"native_height_px": [64, 128], "cell": [128, 128], "pivot": "bottom_center"},
+    "humanoid_adult": {"native_height_px": [60, 64], "cell": [64, 64], "pivot": "bottom_center"},
+    "humanoid_child": {"native_height_px": [60, 64], "cell": [64, 64], "pivot": "bottom_center"},
+    "humanoid_elder": {"native_height_px": [60, 64], "cell": [64, 64], "pivot": "bottom_center"},
+    "creature_small": {"native_height_px": [28, 64], "cell": [64, 64], "pivot": "bottom_center"},
+    "creature_medium": {"native_height_px": [56, 128], "cell": [128, 128], "pivot": "bottom_center"},
     "creature_large": {"native_height_px": [128, 256], "cell": [256, 256], "pivot": "bottom_center"},
     "flying": {"cell": [64, 64], "pivot": "center", "skip_gates": ["G4_baseline"]},
     "echo_entity": {"pivot": "center", "skip_gates": ["G5_motion", "G5b_cycle"]},
-    "vfx": {"pivot": "center", "skip_gates": ["G4_baseline", "G5b_cycle", "G6_identity"]}
+    "vfx": {"pivot": "center", "skip_gates": ["G4_baseline", "G5b_cycle", "G6_identity"]},
+    "env_prop": {"static": true, "native_height_px": [24, 140], "pivot": "bottom_center", "palette_colors": 20},
+    "env_decal": {"static": true, "native_height_px": [12, 140], "pivot": "bottom_center", "palette_colors": 16, "view": "a perfectly straight-on front elevation, flat and orthographic like a sticker: no perspective, no top or side faces visible, as if mounted flat on a wall that faces the viewer."},
+    "env_prop_large": {"static": true, "block_hint_px": 3, "native_height_px": [100, 340], "pivot": "bottom_center", "palette_colors": 24}
   },
   "animation_sets": {
+    "env_static": [
+      {"clip": "still", "label": "静态", "frames": 1, "ms": 1000, "loop": true, "directions": ["s"]}
+    ],
     "humanoid_main": [
-      {"clip": "idle", "label": "待机", "frames": 6, "ms": 160, "loop": true, "directions": ["s", "n", "e", "w"]},
-      {"clip": "walk", "label": "行走", "frames": 8, "ms": 120, "loop": true, "directions": ["s", "n", "e", "w"]},
-      {"clip": "run", "label": "跑步", "frames": 8, "ms": 80, "loop": true, "directions": ["s", "n", "e", "w"]},
-      {"clip": "battle_idle", "label": "战斗待机", "frames": 6, "ms": 160, "loop": true, "directions": ["e"]},
-      {"clip": "attack", "label": "普通攻击", "frames": 8, "ms": 90, "loop": false, "directions": ["e"]},
-      {"clip": "hurt", "label": "受击", "frames": 3, "ms": 100, "loop": false, "directions": ["e"]},
-      {"clip": "dash", "label": "冲刺", "frames": 4, "ms": 70, "loop": false, "directions": ["e"]}
+      {"clip": "view", "label": "四面", "frames": 1, "ms": 1000, "loop": false, "view": true, "directions": ["s", "w", "e", "n"]},
+      {"clip": "idle", "label": "待机", "frames": 6, "ms": 160, "loop": true, "pose_guide": "idle", "directions": ["s", "n", "e", "w"], "prompt": "idle breathing loop: subtle breathing, a gentle sway of hair and cape, feet stay planted; the last frame flows back into the first. Draw the character SMALL in its cell: about half the cell height, with wide empty space above and around it (same character size as in a walk-cycle sheet)"},
+      {"clip": "walk", "label": "行走", "frames": 8, "ms": 120, "loop": true, "pose_guide": "walk_legs", "mirror_half": true, "directions": ["s", "n", "e", "w"]},
+      {"clip": "run", "label": "跑步", "frames": 8, "ms": 80, "loop": true, "pose_guide": "run", "directions": ["s", "n", "e", "w"]},
+      {"clip": "battle_idle", "label": "战斗待机", "frames": 6, "ms": 160, "loop": true, "pose_guide": "battle_idle", "directions": ["s", "n", "e", "w"]},
+      {"clip": "attack", "label": "普通攻击", "frames": 8, "ms": 90, "loop": false, "pose_guide": "attack", "directions": ["s", "n", "e", "w"]},
+      {"clip": "hurt", "label": "受击", "frames": 3, "ms": 100, "loop": false, "pose_guide": "hurt", "directions": ["s", "n", "e", "w"]},
+      {"clip": "dash", "label": "冲刺", "frames": 4, "ms": 70, "loop": false, "pose_guide": "dash", "directions": ["s", "n", "e", "w"]}
     ],
     "creature_basic": [
       {"clip": "idle", "label": "待机", "frames": 4, "ms": 180, "loop": true, "directions": ["e"], "mirror": ["w"]},
@@ -49,6 +56,30 @@
     ]
   },
   "asset_templates": {
+    "env_prop_large": {
+      "label": "大型环境道具",
+      "description": "大树、高塔等需要更多像素细节的静态资产：更小的像素块（约 3px），原生尺寸更大",
+      "asset_class": "env_prop_large",
+      "animation_set": "env_static",
+      "identity_anchor": {"clip": "still", "direction": "s"},
+      "draws_per_cell": 3
+    },
+    "env_decal": {
+      "label": "墙面贴花",
+      "description": "贴在 3D 建筑墙面上的正视平面件：招牌、花箱、藤蔓、壁灯等",
+      "asset_class": "env_decal",
+      "animation_set": "env_static",
+      "identity_anchor": {"clip": "still", "direction": "s"},
+      "draws_per_cell": 2
+    },
+    "env_prop": {
+      "label": "环境道具",
+      "description": "树木、房屋等环境静态资产：单张真像素图，不做动画",
+      "asset_class": "env_prop",
+      "animation_set": "env_static",
+      "identity_anchor": {"clip": "still", "direction": "s"},
+      "draws_per_cell": 3
+    },
     "main_character": {
       "label": "主要角色",
       "description": "主角和队友：探索 3 个动作 × 4 方向 + 战斗 4 个动作（静态头像以后加入）",
@@ -61,6 +92,30 @@
       "label": "小型生物",
       "description": "可捕捉的小型生物：待机 + 移动，向右生成、向左镜像",
       "asset_class": "creature_small",
+      "animation_set": "creature_basic",
+      "identity_anchor": {"clip": "idle", "direction": "e"},
+      "draws_per_cell": 4
+    },
+    "medium_creature": {
+      "label": "中型生物",
+      "description": "中型生物：待机 + 移动，向右生成、向左镜像",
+      "asset_class": "creature_medium",
+      "animation_set": "creature_basic",
+      "identity_anchor": {"clip": "idle", "direction": "e"},
+      "draws_per_cell": 4
+    },
+    "large_creature": {
+      "label": "大型生物",
+      "description": "大型生物 / Boss：待机 + 移动，向右生成、向左镜像",
+      "asset_class": "creature_large",
+      "animation_set": "creature_basic",
+      "identity_anchor": {"clip": "idle", "direction": "e"},
+      "draws_per_cell": 4
+    },
+    "flying_creature": {
+      "label": "飞行生物",
+      "description": "飞行或飘浮的生物：待机 + 移动，向右生成、向左镜像",
+      "asset_class": "flying",
       "animation_set": "creature_basic",
       "identity_anchor": {"clip": "idle", "direction": "e"},
       "draws_per_cell": 4

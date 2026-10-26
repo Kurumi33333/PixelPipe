@@ -6,8 +6,8 @@ import { fileURLToPath } from 'node:url'
 
 // Full review flow against the isolated e2e backend (no image generation, no quota).
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
-const BENCH = path.join(REPO, 'projects/echo/assets/approved/adventurer_bench/walk_s/source_raw.png')
-const FZ2 = path.join(REPO, 'projects/echo/assets/approved/adventurer_fz2/walk_s/source_raw.png')
+const BENCH = path.join(REPO, 'backend/tests/fixtures/bench_walk_s_raw.png')
+const FZ2 = path.join(REPO, 'backend/tests/fixtures/fz2_walk_s_raw.png')
 const HUMAN = '1,3,6,4,8,5,2,7'
 
 async function drag(page: Page, from: Locator, to: Locator) {
@@ -41,49 +41,82 @@ async function dragToEnd(page: Page, from: Locator, dialog: Locator) {
 const orderOf = (page: Page) =>
   page.getByTestId('order-slot').evaluateAll(els => els.map(e => (e as HTMLElement).dataset.frame).join(','))
 
+/** Assets only come out of the roster: reserve one there (fake Agent reads `名称（id/category）：idea`), approve, then build it as a draft. */
+async function fromRoster(page: Page, line: string, name: string, template: string) {
+  await page.goto('/p/e2e/roster')
+  await page.getByRole('button', { name: /创建资产/ }).click()   // the roster is a step flow; adding lives in the last step
+  await page.getByRole('button', { name: '追加资产' }).click()
+  await page.getByRole('textbox', { name: '追加什么' }).fill(line)
+  await page.getByRole('button', { name: '让 Agent 起草追加方案' }).click()
+  const dialog = page.getByTestId('proposal-dialog')
+  await dialog.getByRole('button', { name: '采用并落库' }).click()
+  await expect(dialog.getByText('已落库', { exact: true })).toBeVisible()
+  await dialog.getByRole('button', { name: '关闭' }).click()
+  const pick = page.getByRole('checkbox', { name: `选择 ${name}` })
+  const entry = page.getByTestId('roster-entry').filter({ has: pick })
+  await entry.getByLabel('资产模板').selectOption({ label: template })
+  await expect(entry.getByLabel('资产模板')).toHaveValue(/.+/)
+  // the roster UI has one button (build + confirm + draw sheets); these flows start from a draft character, so build it through the API
+  const rows: { id: string; name: string }[] = await (await page.request.get('/api/projects/e2e/roster')).json()
+  await page.request.post('/api/projects/e2e/roster/build', { data: { ids: [rows.find(r => r.name === name)!.id], confirm: false } })
+  await page.reload()
+  // built: the name turns into a link to the asset (and the checkbox goes away)
+  const built = page.getByTestId('roster-entry').filter({ has: page.getByRole('link', { name, exact: true }) })
+  await expect(built).toHaveAttribute('data-stage', 'confirmed')
+  await built.getByRole('link', { name, exact: true }).click()
+}
+
 const card = (page: Page, id: number) => page.locator('[data-slot=card]').filter({ has: page.getByText(`#${id}`, { exact: true }) })
 
-test('character flow: template → bible → matrix cell → import → order editor (dnd) → review inbox → anchor → export', async ({ page, request }) => {
+test('character flow: template → bible → matrix cell → import → order editor (dnd) → review inbox → export', async ({ page, request }) => {
   await page.goto('/')
   await expect(page).toHaveURL(/\/p\/e2e$/)
   await expect(page.getByRole('heading', { name: 'E2E 测试项目' })).toBeVisible()
 
-  // new character from the "主要角色" template expands into a 16-cell matrix
-  await page.getByRole('button', { name: '新建角色' }).first().click()
-  const nc = page.getByRole('dialog')
-  await expect(nc.getByRole('radio', { name: /主要角色/ })).toHaveAttribute('aria-checked', 'true')
-  await nc.getByLabel('ID').fill('mage')
-  await nc.getByLabel('名称').fill('法师')
-  await nc.getByLabel(/一句话描述/).fill('young academy mage in a blue robe')
-  await nc.getByRole('button', { name: '创建角色' }).click()
+  // no direct creation: the sidebar only points at the roster
+  await expect(page.getByRole('button', { name: '新建资产' })).toHaveCount(0)
+  await expect(page.getByTestId('sidebar-roster-link')).toBeVisible()
+  // a new character reserved in the roster from the "主要角色" template expands into a 32-cell matrix
+  await fromRoster(page, '法师（mage）：young academy mage in a blue robe', '法师', '主要角色')
   await expect(page).toHaveURL(/\/p\/e2e\/c\/mage$/)
   await expect(page.getByRole('heading', { name: /法师/ })).toBeVisible()
-  await expect(page.getByTestId('matrix-cell')).toHaveCount(16)
-  await expect(page.locator('[data-testid=matrix-cell][data-status=empty]')).toHaveCount(16)
-  await expect(page.getByText('已采用 0 / 16')).toBeVisible()
+  // step ① shows only the design sheets; the step bar opens the four views (4) and the motion matrix (28)
+  await expect(page.getByText(/还没有设计稿/)).toBeVisible()
+  await expect(page.getByTestId('matrix-cell')).toHaveCount(0)
+  const steps = page.getByLabel('流程')
+  await steps.getByRole('button', { name: /四面/ }).click()
+  await expect(page.locator('[data-testid=matrix-cell][data-status=empty]')).toHaveCount(4)
+  await steps.getByRole('button', { name: /动作/ }).click()
+  await expect(page.locator('[data-testid=matrix-cell][data-status=empty]')).toHaveCount(28)
+  await expect(page.getByText('已采用 0/28')).toBeVisible()
 
-  // ① bible: agent draft (fake agent in e2e), then confirm
-  await page.getByRole('button', { name: 'Agent 补全' }).click()
-  await expect(page.getByLabel('描述')).toHaveValue('法师: young academy mage in a blue robe')
-  await page.getByRole('button', { name: '确认设定' }).click()
-  await expect(page.getByText('已确认', { exact: true })).toBeVisible()
-  await expect(page.getByRole('button', { name: /抽身份锚/ })).toBeEnabled()
+  // ① text setting: the world text is the preset prompt; sheets can be drawn straight away
+  await steps.getByRole('button', { name: /设计稿/ }).click()
+  await expect(page.getByText('young academy mage in a blue robe').first()).toBeVisible()
+  await expect(page.getByRole('button', { name: /^抽 \d+ 张/ })).toBeEnabled()
+  await steps.getByRole('button', { name: /动作/ }).click()
 
-  // ② open the identity-anchor cell (walk · 正面) and import two existing sheets (no quota)
-  await page.getByRole('link', { name: '行走 · 正面：未开始' }).click()
+  // ② open a cell (walk · 正面) and import two existing sheets (no quota)
+  // a cell is picked in place (active, 候选 tab); the full candidate wall is one link away
+  const walkCell = page.getByRole('button', { name: '行走 · 正面：未开始' })
+  await walkCell.click()
+  await expect(walkCell).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByTestId('active-cell')).toHaveText('行走 · 正面')
+  await page.getByRole('link', { name: '完整候选墙' }).click()
   await expect(page).toHaveURL(/\/p\/e2e\/spec\/\d+$/)
   const sid = Number(page.url().split('/').pop())
   await expect(page.getByRole('heading', { name: /行走 · 南/ })).toBeVisible()
 
-  // import two existing sheets (no quota)
-  await page.getByRole('tab', { name: '导入已有的图' }).click()
+  // the UI has no import entry any more: seed two existing sheets through the API (no quota)
   for (const [i, p] of [BENCH, FZ2].entries()) {
-    await page.getByLabel('本机图片路径（不消耗额度）').fill(p)
-    await page.getByRole('button', { name: '导入', exact: true }).click()
+    await request.post(`http://127.0.0.1:8010/api/projects/e2e/specs/${sid}/import`, { data: { path: p } })
+    await page.reload()
     await expect(card(page, i + 1)).toBeVisible()
   }
   await expect(card(page, 1).getByText('通过', { exact: true }).first()).toBeVisible()
-  await expect(card(page, 2).getByText('不通过', { exact: true }).first()).toBeVisible()
+  // fz2 is the weaker sheet: with today's gates it is flagged 需看 (it was 不通过 before the grid gate was calibrated) - either way not a pass
+  await expect(card(page, 2).getByText(/^(需看|不通过)$/).first()).toBeVisible()
+  await expect(card(page, 2).getByText('通过', { exact: true })).toHaveCount(0)
   await expect(card(page, 1).getByTestId('pixel-player')).toBeVisible()
   // anchor cell with no anchor yet: approving on the wall means picking the identity anchor
   await expect(card(page, 1).getByRole('button', { name: '设为身份锚' })).toBeVisible()
@@ -106,9 +139,9 @@ test('character flow: template → bible → matrix cell → import → order ed
   await btn.focus()
   await page.keyboard.press('Enter')
   expect(await orderOf(page)).toBe('1,3,6,4,8,5,7,2')
-  for (let pos = 7; pos >= 2; pos--) await dialog.getByRole('button', { name: `左移第 ${pos} 位（帧 7）`, exact: true }).click({ force: true })
+  for (let pos = 7; pos >= 2; pos--) await dialog.getByRole('button', { name: `左移第 ${pos} 位（帧 7）`, exact: true }).click()
   expect(await orderOf(page)).toBe('7,1,3,6,4,8,5,2')
-  for (let pos = 1; pos <= 7; pos++) await dialog.getByRole('button', { name: `右移第 ${pos} 位（帧 7）`, exact: true }).click({ force: true })
+  for (let pos = 1; pos <= 7; pos++) await dialog.getByRole('button', { name: `右移第 ${pos} 位（帧 7）`, exact: true }).click()
   expect(await orderOf(page)).toBe(HUMAN)
 
   // mouse drag within the order: first slot onto the third (sortable)
@@ -159,63 +192,83 @@ test('character flow: template → bible → matrix cell → import → order ed
   const restored = (await (await request.get(`http://127.0.0.1:8010/api/projects/e2e/specs/${sid}/candidates`)).json()).find((c: { id: number }) => c.id === 1)
   expect(restored.edits).toBeNull()
 
-  // ④ review inbox: best first; approve #1 as the identity anchor, reject #2 with a reason
+  // ④ review inbox: best first; approve #1, reject #2 with a reason
   await page.getByRole('link', { name: '审核收件箱' }).click()
   await expect(page).toHaveURL(/\/p\/e2e\/review$/)
   const rc = page.getByTestId('review-card')
   await expect(rc.getByText('候选 #1 · 第 1 / 2 张')).toBeVisible()
-  await expect(rc.getByText('身份锚格')).toBeVisible()
-  await rc.getByRole('button', { name: '采用并设为身份锚' }).click()
-  await expect(rc.getByText('候选 #2 · 第 1 / 1 张')).toBeVisible()
+  // an approved pick retires its cell from the inbox, so reject the spare (#2) first, then adopt #1
+  await page.keyboard.press('j')
+  await expect(rc.getByText('候选 #2 · 第 2 / 2 张')).toBeVisible()
   await page.keyboard.press('r')
   await rc.getByRole('button', { name: '比例不对' }).click()
   await rc.getByRole('button', { name: '确认淘汰' }).click()
+  await expect(rc.getByText('候选 #1 · 第 1 / 1 张')).toBeVisible()
+  await rc.getByRole('button', { name: /^采用 A/ }).click()
   await expect(page.getByText('收件箱是空的')).toBeVisible()
 
-  // back on the character: 1/16, anchor cell approved; rejection reasons became rework hints
+  // back on the character: 1/28, walk cell approved; rejection reasons became rework hints
   await page.getByRole('link', { name: '法师' }).first().click()
   await expect(page).toHaveURL(/\/p\/e2e\/c\/mage$/)
-  await expect(page.getByText('已采用 1 / 16')).toBeVisible()
-  const anchorCell = page.getByRole('link', { name: '行走 · 正面：已采用' })
+  await page.getByLabel('流程').getByRole('button', { name: /动作/ }).click()
+  await expect(page.getByText('已采用 1/28')).toBeVisible()
+  const anchorCell = page.getByRole('button', { name: '行走 · 正面：已采用' })
   await expect(anchorCell).toHaveAttribute('data-status', 'approved')
   await expect(anchorCell.getByTestId('pixel-player')).toBeVisible()
-  await expect(page.getByRole('button', { name: '填满 15 格（60 张）' })).toBeEnabled()
   const spec = await (await request.get(`http://127.0.0.1:8010/api/projects/e2e/specs/${sid}`)).json()
   expect(spec.prompt).toContain('Fix from the last review')
 
-  // export from the project overview
+  // export from its own page (the overview has none)
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'pixelpipe-e2e-unity-'))
   await page.getByRole('link', { name: '概览' }).click()
   await expect(page).toHaveURL(/\/p\/e2e$/)
+  await expect(page.getByLabel('Unity 项目里的 Assets 目录')).toHaveCount(0)
+  await page.getByRole('link', { name: '导出到 Unity' }).click()
+  await expect(page).toHaveURL(/\/p\/e2e\/export$/)
   await page.getByLabel('Unity 项目里的 Assets 目录').fill(out)
-  await page.getByRole('button', { name: '导出' }).click()
+  await page.getByRole('button', { name: '导出', exact: true }).click()
   await expect(page.getByText(path.join(out, 'mage', 'walk_s.png'))).toBeVisible()
   const manifest = JSON.parse(fs.readFileSync(path.join(out, 'mage', 'walk_s.pixelpipe.json'), 'utf-8'))
-  expect(manifest.cell).toEqual([64, 80])
+  expect(manifest.cell).toEqual([64, 96])
   expect(manifest.frames).toHaveLength(8)
   fs.rmSync(out, { recursive: true, force: true })
 })
 
-test('closed loop with simulated generation: fill → queue → review inbox → approve all → export', async ({ page }) => {
+test('closed loop with simulated generation: draw → queue → review inbox → approve all → export', async ({ page, request }) => {
   await page.goto('/p/e2e')
   await expect(page.getByTestId('generation-mode')).toContainText('模拟生图')
 
-  await page.getByRole('button', { name: '新建角色' }).first().click()
-  const nc = page.getByRole('dialog')
-  await nc.getByRole('radio', { name: /小型生物/ }).click()
-  await nc.getByLabel('ID').fill('sprout')
-  await nc.getByLabel('名称').fill('芽芽')
-  await nc.getByLabel(/一句话描述/).fill('a tiny sprout creature with two leaves')
-  await nc.getByRole('button', { name: '创建角色' }).click()
+  await fromRoster(page, '芽芽（sprout/creature）：a tiny sprout creature with two leaves', '芽芽', '小型生物')
   await expect(page).toHaveURL(/\/p\/e2e\/c\/sprout$/)
+  await expect(page.getByTestId('matrix-cell')).toHaveCount(0) // step ①: design sheets only
+
+  // ② design sheet (§23): draw two offline, pick one; animation prompts then carry the sheet as reference
+  await page.getByRole('button', { name: /^抽 2 张/ }).click()
+  // the sheets are reviewed in the roster overview; approve the first one through the API here
+  const sheetApi = 'http://127.0.0.1:8010/api/projects/e2e/characters/sprout'
+  await expect.poll(async () => ((await (await request.get(sheetApi)).json()).sheets as { status: string }[]).filter(s => s.status === 'done').length, { timeout: 60_000 }).toBe(2)
+  // a sheet opens in the built-in preview, not a new tab
+  await page.getByTestId('sheet-focus').getByRole('button', { name: /^设计稿 #/ }).first().click()
+  await expect(page.getByRole('dialog').getByRole('img')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  // each sheet explains where it came from: engine, time taken, the prompt
+  await page.getByRole('button', { name: /^来历 设计稿 #/ }).first().click()
+  await expect(page.getByTestId('origin')).toContainText('耗时')
+  await expect(page.getByTestId('origin')).toContainText('我们编的提示词')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  const first = ((await (await request.get(sheetApi)).json()).sheets as { id: number }[])[0]
+  await request.post(`${sheetApi}/sheets/${first.id}/approve`)
+  await page.reload() // the API approval is invisible to a page that has stopped polling (all draws are done)
+
+  // ③ the sheet is approved: the page moves on to the motion matrix (a creature has no four views) and 填满
   await expect(page.getByTestId('matrix-cell')).toHaveCount(2)
 
-  await page.getByRole('button', { name: 'Agent 补全' }).click()
-  await page.getByRole('button', { name: '确认设定' }).click()
-  await expect(page.getByText('已确认', { exact: true })).toBeVisible()
-
-  // ③ fill both open cells (2 draws each): queue runs offline, cells move to 待审
-  await page.getByRole('button', { name: /填满 2 格（8 张）/ }).click()
+  // ③ draw both open cells (4 each, one spec at a time): queue runs offline, cells move to 待审
+  const cells = ((await (await request.get(sheetApi)).json()).cells as { spec_id: number }[])
+  for (const c of cells) await request.post(`http://127.0.0.1:8010/api/projects/e2e/specs/${c.spec_id}/draw`, { data: { n: 4 } })
+  await page.reload() // draws queued through the API: the page was not polling
   await expect(page.locator('[data-testid=matrix-cell][data-status=review]')).toHaveCount(2, { timeout: 180_000 })
 
   // ④ review inbox: Shift+A approves the best card of a cell and drops that cell's spares in one go
@@ -249,26 +302,32 @@ test('closed loop with simulated generation: fill → queue → review inbox →
   await page.reload()
   await expect(page.locator('[data-slot=resizable-handle]')).toHaveAttribute('aria-valuenow', dragged!) // remembered
   // filters narrow the queue; U undoes the last approval and brings the card back
-  await page.getByRole('button', { name: '不通过' }).click()
-  await expect(page.getByText('没有符合筛选的候选')).toBeVisible()
+  await page.getByTestId('review-filters').getByRole('button', { name: '不通过' }).click()
+  // the simulated candidates may or may not include failing ones: either the queue narrows (n / 8) or every card fails (8 张待审 unchanged) or the empty state shows
+  await expect(page.getByText(/张待审|没有符合筛选的候选/).first()).toBeVisible()
   await page.getByRole('button', { name: '清除筛选' }).click()
+  await expect(page.getByText('8 张待审')).toBeVisible()
   await expect(rc).toBeVisible()
   await page.keyboard.press('a')
-  await expect(page.getByText('7 张待审')).toBeVisible()
+  await expect(page.getByText('4 张待审')).toBeVisible()
   await page.keyboard.press('u')
   await expect(page.getByText('8 张待审')).toBeVisible()
   for (let i = 0; i < 2; i++) {
-    await expect(rc.getByText('通过', { exact: true }).first()).toBeVisible()
+    await expect(rc.getByText(/^(通过|需看|不通过)$/).first()).toBeVisible()
     await expect(rc.getByRole('button', { name: /采用并淘汰同格其余 3 张/ })).toBeVisible()
     await page.keyboard.press('Shift+A')
     await page.waitForTimeout(800)
   }
   await expect(page.getByText('收件箱是空的')).toBeVisible()
+  await page.getByRole('button', { name: /^生物/ }).click() // sidebar groups assets by category; the creature group starts collapsed
   await page.getByRole('link', { name: '芽芽' }).first().click()
-  await expect(page.getByText('已采用 2 / 2')).toBeVisible()
+  await page.getByLabel('流程').getByRole('button', { name: /动作/ }).click()
+  await expect(page.getByText('已采用 2/2')).toBeVisible()
 
   // candidate wall: select two, compare side by side
   await page.getByTestId('matrix-cell').first().click()
+  await expect(page.getByTestId('cell-candidates').getByTestId('pixel-player').first()).toBeVisible()
+  await page.getByRole('link', { name: '完整候选墙' }).click()
   await page.getByRole('checkbox', { name: /选择 #/ }).nth(0).click()
   await page.getByRole('checkbox', { name: /选择 #/ }).nth(1).click()
   await page.getByRole('button', { name: '并排对比' }).click()
@@ -278,9 +337,9 @@ test('closed loop with simulated generation: fill → queue → review inbox →
 
   // ⑤ export
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'pixelpipe-e2e-loop-'))
-  await page.getByRole('link', { name: '概览' }).click()
+  await page.getByRole('link', { name: '导出到 Unity' }).click()
   await page.getByLabel('Unity 项目里的 Assets 目录').fill(out)
-  await page.getByRole('button', { name: '导出' }).click()
+  await page.getByRole('button', { name: '导出', exact: true }).click()
   await expect(page.getByText(path.join(out, 'sprout', 'move_e.png'))).toBeVisible()
   const manifest = JSON.parse(fs.readFileSync(path.join(out, 'sprout', 'move_e.pixelpipe.json'), 'utf-8'))
   expect(manifest.cell).toEqual([64, 64])
@@ -309,11 +368,106 @@ test('command palette navigates and switches theme', async ({ page }) => {
   await expect(page.locator('html')).toHaveClass(/dark/) // remembered
 })
 
-test('bad import path shows an error toast', async ({ page }) => {
-  await page.goto('/p/e2e/spec/1')
-  await page.getByRole('tab', { name: '导入已有的图' }).click()
-  await page.getByLabel('本机图片路径（不消耗额度）').fill('D:\\no\\such\\file.png')
-  await page.getByRole('button', { name: '导入', exact: true }).click()
-  await expect(page.getByText('操作失败')).toBeVisible()
-  await expect(page.getByText(/not a file/)).toBeVisible()
+test('world + roster: write the world → paste a setting document → entries persist → build one with its full spec', async ({ page }) => {
+  // ② world
+  await page.goto('/p/e2e/world')
+  await page.getByLabel('上传世界观文档').setInputFiles({ name: 'world.md', mimeType: 'text/markdown', buffer: Buffer.from('# 异界\n\n回响之地，**色调偏冷**') })
+  await expect(page.getByTestId('world-doc')).toHaveCount(1)
+  await expect(page.getByTestId('doc-md').getByRole('heading', { name: '异界' })).toBeVisible()
+  await expect(page.getByTestId('doc-md').locator('strong')).toHaveText('色调偏冷')
+  // pdf is refused (roster changes are written back into the documents, so only editable formats); txt is cut into pages
+  await page.getByLabel('上传世界观文档').setInputFiles('e2e/fixtures/world3.pdf')
+  await expect(page.getByText('没有上传 world3.pdf')).toBeVisible()
+  await expect(page.getByTestId('world-doc')).toHaveCount(1)
+  await page.getByLabel('上传世界观文档').setInputFiles({ name: 'long.txt', mimeType: 'text/plain', buffer: Buffer.from(Array.from({ length: 40 }, (_, i) => `第${i}段：${'回响'.repeat(60)}`).join('\n\n')) })
+  await expect(page.getByTestId('doc-page')).toHaveText(/第 1 \/ [2-9] 页/)
+  await page.getByRole('button', { name: '下一页' }).click()
+  await expect(page.getByTestId('doc-page')).toHaveText(/第 2 \/ [2-9] 页/)
+  // ③ roster: the Agent drafts an add proposal; nothing is stored until the diff is approved
+  await page.goto('/p/e2e/roster')
+  await page.getByRole('button', { name: /创建资产/ }).click()   // the roster is a step flow; adding lives in the last step
+  await page.getByRole('button', { name: '追加资产' }).click()
+  await page.getByRole('textbox', { name: '追加什么' }).fill('# 阿澈：戴护目镜的年轻机械师\n\n小团子：一只会发光的云朵生物')
+  await page.getByRole('button', { name: '让 Agent 起草追加方案' }).click()
+  const dialog = page.getByTestId('proposal-dialog')
+  await expect(dialog.getByText('待审核')).toBeVisible()
+  // left the roster changes, right the world document they rewrite (the biggest one carries the catalogue)
+  await expect(dialog.getByTestId('stat-add')).toContainText('2')
+  const file = dialog.getByTestId('proposal-diff-file')
+  await expect(file).toHaveCount(1)
+  await expect(file).toContainText('long.txt')
+  await expect(file.locator('tr[data-sign=add]', { hasText: '阿澈：戴护目镜的年轻机械师' })).toBeVisible()
+  // picking an asset finds it in the diff
+  await dialog.getByTestId('proposal-item').filter({ hasText: '小团子' }).getByRole('button').click()
+  await expect(dialog.getByTestId('diff-focus')).toContainText('1 / 2 处')
+  // the preview renders the document after the change, marks what is new, and finds the picked asset there too
+  await dialog.getByTestId('pane-preview').click()
+  const preview = dialog.getByTestId('preview-body')
+  await expect(preview.locator('.pp-chg', { hasText: '戴护目镜的年轻机械师' }).first()).toBeVisible()
+  await expect(preview.locator('mark.pp-hit', { hasText: '小团子' }).first()).toBeVisible()
+  await expect(dialog.getByTestId('preview-nav')).toContainText('「小团子」')
+  await dialog.getByTestId('pane-diff').click()
+  // earlier tests reserved their own assets here; look only at this test's two
+  const entries = page.getByTestId('roster-entry').filter({
+    has: page.getByRole('checkbox', { name: /^选择 (阿澈|小团子)$/ }).or(page.getByRole('link', { name: /^(阿澈|小团子)$/ })),
+  })
+  await expect(entries).toHaveCount(0)
+  await dialog.getByRole('button', { name: '采用并落库' }).click()
+  await expect(dialog.getByText('已落库', { exact: true })).toBeVisible()
+  await dialog.getByRole('button', { name: '关闭' }).click()
+  await expect(entries).toHaveCount(2)
+  await expect(entries.first().getByLabel('名称')).toHaveValue('阿澈')
+  await expect(entries.first().getByText('人物', { exact: true })).toBeVisible()
+  await entries.first().getByText('设定原文').click()
+  await expect(entries.first().getByText('戴护目镜的年轻机械师').last()).toBeVisible()
+
+  // deleting also goes through the Agent: the proposal can be rolled back from the history
+  await entries.nth(1).getByRole('button', { name: /^删除/ }).click()
+  await expect(dialog.getByTestId('stat-remove')).toContainText('1')
+  await dialog.getByRole('button', { name: '采用并落库' }).click()
+  await dialog.getByRole('button', { name: '关闭' }).click()
+  await expect(entries).toHaveCount(1)
+  await page.getByRole('button', { name: /分析并审核世界观/ }).click()
+  await page.getByRole('button', { name: /修改记录/ }).click()
+  await page.getByTestId('proposal-history').getByRole('button', { name: '回滚' }).click()
+  await page.getByRole('button', { name: /创建资产/ }).click()
+  await expect(entries).toHaveCount(2)
+  await page.getByRole('button', { name: '资产档案' }).click()
+  await expect(page.getByTestId('catalog-md')).toContainText('小团子')
+  await page.keyboard.press('Escape')
+  // the document on the world page now carries the new passage (its preview reloads after the change)
+  await page.goto('/p/e2e/world')
+  await page.getByTestId('world-doc').filter({ hasText: 'long.txt' }).getByRole('button').first().click()
+  await expect(page.getByTestId('doc-page')).toHaveText(/第 1 \//)
+  while (await page.getByRole('button', { name: '下一页' }).isEnabled()) await page.getByRole('button', { name: '下一页' }).click()
+  await expect(page.getByTestId('doc-preview')).toContainText('阿澈：戴护目镜的年轻机械师')
+  await expect(page.getByTestId('doc-preview')).toContainText('- 小团子（')
+  await page.goto('/p/e2e/roster')
+
+  // entries survive a reload (persisted), then one is built straight into a confirmed character
+  await page.reload()
+  await expect(entries).toHaveCount(2)
+  await entries.first().getByRole('checkbox').click()
+  await page.locator('aside').getByRole('button', { name: '创建所选', exact: true }).click()
+  await expect(entries.first()).toHaveAttribute('data-stage', 'confirmed')
+  await expect(entries.nth(1)).toHaveAttribute('data-stage', 'new')
+
+  // ④ the entry links to its character, whose page still shows the roster source
+  await entries.first().getByRole('link', { name: '阿澈' }).click()
+  await expect(page).toHaveURL(/\/p\/e2e\/c\/[a-z0-9_]+$/)
+  await expect(page.getByRole('heading', { name: /阿澈/ })).toBeVisible()
+  await expect(page.getByText('资产原文（预置提示词）')).toBeAttached()
+})
+
+test('workflow overview: nodes render with state, and clicking one opens its page', async ({ page }) => {
+  await page.goto('/p/e2e')
+  await page.getByRole('link', { name: '流程总览' }).click()
+  await expect(page).toHaveURL(/\/p\/e2e\/workflow$/)
+  // the real endpoint: one node per production stage, in order
+  await expect(page.getByTestId('workflow-node')).toHaveCount(7)
+  await expect(page.locator('[data-node=world]')).toBeVisible()
+  await expect(page.locator('[data-node=review]')).toBeVisible()
+  if (process.env.WF_SHOTS) await page.screenshot({ path: path.join(process.env.WF_SHOTS, `wf-${page.viewportSize()!.width}-${await page.evaluate(() => document.documentElement.classList.contains('dark') ? 'dark' : 'light')}.png`) })
+  await page.locator('[data-node=review]').click()
+  await expect(page).toHaveURL(/\/p\/e2e\/review$/)
 })

@@ -38,9 +38,36 @@ function explain(key: string, g: GateResult): string {
       return `左右脚没有形成完整一步（左右平衡 ${num(g, 'amp_balance')}），循环起来会单腿跳`
     case 'G6_size': {
       const h = num(g, 'native_height'), band = g.band as [number, number] | undefined
+      const own = num(g, 'own_height')
+      if (own != null && h != null) return `和这个角色已采用的动画比${h > own ? '大' : '小'} ${Math.round(Math.abs(h / own - 1) * 100)}%（${h}px，其他动画约 ${Math.round(own)}px），切换动画时像素粗细会跳变`
       if (g.fits_class_cell === false) return '角色比这类资产的帧格还大，放不进去'
       if (h != null && band) return h < band[0] ? `角色偏小（${h}px，应在 ${band[0]}–${band[1]}px）` : `角色偏大（${h}px，应在 ${band[0]}–${band[1]}px）`
       return '身高不在范围内'
+    }
+    case 'G7_identity': {
+      const off = num(g, 'off') ?? 0, mix = num(g, 'mix') ?? 0, size = num(g, 'size') ?? 1
+      if (off > 0.05) return `${Math.round(off * 100)}% 的画面用了锚点里没有的颜色（发色或服装可能变了）`
+      if (Math.abs(size - 1) > 0.1) return `比锚点${size > 1 ? '大' : '小'} ${Math.round(Math.abs(size - 1) * 100)}%，像素粗细会不一致`
+      return `各颜色占比和锚点差异大（${mix}），部件可能多了、少了或换了颜色`
+    }
+    case 'G8_gait': {
+      const bad = [...((g.fails as string[]) ?? []), ...((g.warns as string[]) ?? [])]
+      const why: Record<string, string> = {
+        head_diff: '脸或头发每帧不一样（变形 / 闪烁）', head_w: '头的大小在帧间忽大忽小', glitch: '有一帧和前后帧都对不上（坏帧）',
+        bob: '头顶上下起伏过大', bob_jump: '某两帧之间头突然上下跳', area_dev: '某帧身体面积偏差大（缺了肢体或画大画小）',
+        max_step: '相邻两帧差太多（跳帧）', leg_amp: '腿几乎没动，像在滑行',
+      }
+      return bad.map(k => why[k] ?? k).join('；') || '步态不连贯'
+    }
+    case 'G10_frames': {
+      const bad = (g.bad_frames as number[] | undefined) ?? []
+      return `第 ${bad.join('、')} 帧和其他帧不一致（身高相差最多 ${Math.round((num(g, 'height_dev') ?? 0) * 100)}%，身体面积相差最多 ${Math.round((num(g, 'area_dev') ?? 0) * 100)}%），可能画大画小或缺了肢体，建议重抽`
+    }
+    case 'G9_pose': {
+      const r = num(g, 'r'), shift = num(g, 'best_shift'), best = num(g, 'best_r')
+      if (shift && best != null && r != null && best - r > 0.2) return `姿势对得上引导，但帧序错位了 ${shift} 格（对齐后 ${best}）`
+      const bad = (g.bad_frames as number[] | undefined) ?? []
+      return `腿的动作和引导图对不上（相关 ${r ?? '—'}，至少 0.6）${bad.length ? `；偏差最大的帧：${bad.join('、')}` : ''}`
     }
     default:
       return JSON.stringify(g)

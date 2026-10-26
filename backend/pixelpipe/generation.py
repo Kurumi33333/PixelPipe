@@ -6,8 +6,8 @@
 - 5h / weekly quota snapshots before and after (§5.2)
 - quota guard: refuse to start once weekly usage reaches PIXELPIPE_WEEKLY_LIMIT_PCT (§9.3)
 
-Swap this module to use another image backend; the rest of the pipeline only needs
-`generate(prompt, images, run_dir, timeout) -> dict(meta with 'images')`.
+Other backends plug in through `engine` (nanobanana.py: Nano Banana via the Antigravity CLI); the rest of the pipeline only
+needs `generate(prompt, images, run_dir, timeout, workdir, engine) -> dict(meta with 'images')`.
 """
 from __future__ import annotations
 
@@ -69,7 +69,58 @@ def _kill_tree(pid: int) -> None:
         os.kill(pid, 9)
 
 
-def generate(prompt: str, images: list[Path], run_dir: Path, timeout: int, workdir: Path) -> dict:
+ENGINES = ("codex", "nanobanana")
+
+
+VERBATIM = ("Call your built-in image generation tool exactly ONCE, then reply \"done\" and stop. The tool's `prompt` argument must be EXACTLY the text "
+            "between the markers below, character for character: do not translate, shorten, reorder or add anything (attach the reference "
+            "images the way the tool allows). The generated image may not be shown back to you; that is expected. Do NOT call the tool again, "
+            "do NOT retry. Do NOT run any shell commands, do NOT read, write, copy or move any files.\n<<<PROMPT\n{body}\nPROMPT>>>")
+
+
+def _body(prompt: str) -> str:
+    """The prompt templates start with a header addressed to the agent; the image tool is to receive only what follows it."""
+    return prompt.split("\n\n", 1)[1].strip() if prompt.startswith("Call your built-in") and "\n\n" in prompt else prompt.strip()
+
+
+def _js_arg(src: str) -> str:
+    """The value after `prompt:` in the agent's JavaScript call: a JSON-style "string" or a `template literal`."""
+    src = src.lstrip()
+    if src.startswith("`"):
+        out, i = [], 1
+        while i < len(src) and src[i] != "`":
+            if src[i] == "\\" and i + 1 < len(src):
+                i += 1
+            out.append(src[i])
+            i += 1
+        return "".join(out)
+    return json.JSONDecoder().raw_decode(src)[0]
+
+
+def sent_prompts(session: Path | None) -> list[str]:
+    """What the image tool really received: the `prompt` argument of every imagegen call in the Codex session log."""
+    out: list[str] = []
+    if not session:
+        return out
+    for line in session.read_text(encoding="utf-8", errors="replace").splitlines():
+        if "image_gen__imagegen" not in line:
+            continue
+        try:
+            p = json.loads(line).get("payload", {})
+            inp = p.get("input", "") if p.get("type") == "custom_tool_call" else ""
+            out.append(_js_arg(inp[inp.index("prompt:") + 7:]))
+        except (ValueError, AttributeError):
+            continue
+    return out
+
+
+def generate(prompt: str, images: list[Path], run_dir: Path, timeout: int, workdir: Path, engine: str = "codex",
+             codex_args: list[str] | None = None) -> dict:
+    if engine == "nanobanana":
+        from . import nanobanana
+        return nanobanana.generate(prompt, images, run_dir, timeout, workdir)
+    if engine != "codex":
+        raise ValueError(f"unknown engine {engine}")
     quota_guard()  # re-checked per call: a long fill can cross the limit midway
     if os.environ.get("PIXELPIPE_DISABLE_GENERATION"):
         # Safety net for tests / e2e: never spend real quota unless generation is stubbed.
@@ -79,7 +130,7 @@ def generate(prompt: str, images: list[Path], run_dir: Path, timeout: int, workd
     codex = shutil.which("codex") or shutil.which("codex.cmd")
     if not codex:
         raise RuntimeError("codex CLI not found on PATH")
-    cmd = [codex, "exec", "-C", str(workdir), "-s", "read-only", "--json", "--skip-git-repo-check"]
+    cmd = [codex, "exec", "-C", str(workdir), "-s", "read-only", "--json", "--skip-git-repo-check", *(codex_args or [])]
     for img in images:
         cmd += ["-i", str(Path(img).resolve())]
     cmd += ["-"]
@@ -89,7 +140,7 @@ def generate(prompt: str, images: list[Path], run_dir: Path, timeout: int, workd
     events = run_dir / "events.jsonl"
     with open(events, "w", encoding="utf-8") as ev, open(run_dir / "stderr.txt", "w", encoding="utf-8") as er:
         proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=ev, stderr=er, text=True, encoding="utf-8")
-        proc.stdin.write(prompt)
+        proc.stdin.write(VERBATIM.format(body=_body(prompt)))
         proc.stdin.close()
         try:
             proc.wait(timeout=timeout)
@@ -117,13 +168,17 @@ def generate(prompt: str, images: list[Path], run_dir: Path, timeout: int, workd
             shutil.copy(p, dst)
             out.append(str(dst))
     session = next((CODEX_HOME / "sessions").rglob(f"*{thread_id}*.jsonl"), None) if thread_id else None
+    sent = sent_prompts(session)
     meta = {
+        "engine": "codex",
         "status": status if out or status != "done" else "no_image",
         "returncode": proc.returncode,
         "elapsed_s": round(time.time() - t0, 1),
         "thread_id": thread_id,
         "images": out,
         "commands_attempted": commands,
+        "sent_prompts": sent,
+        "prompt_verbatim": bool(sent) and all(x.strip() == _body(prompt) for x in sent),
         "quota_before": before,
         "quota_after": quota_snapshot(session) if session else None,
     }
