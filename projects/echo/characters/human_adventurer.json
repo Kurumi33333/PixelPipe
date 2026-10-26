@@ -1,0 +1,84 @@
+{
+  "id": "human_adventurer",
+  "name": "人类·冒险者",
+  "template": "main_character",
+  "asset_class": "humanoid_adult",
+  "animation_set": "humanoid_main",
+  "idea": "一位出身平凡、怀着好奇心踏上旅途并不断成长的人类冒险者。",
+  "description": "A curious young human adventurer with a warm, humble, approachable semi-chibi look.",
+  "key_features": [
+    "Short tousled chestnut-brown hair",
+    "Warm peach skin and a friendly, alert expression",
+    "Cream linen tunic beneath a moss-green hoodless travel cloak",
+    "Slate-gray trousers and brown leather boots",
+    "Short sword in a dark scabbard at the left hip",
+    "Small ochre canvas satchel at the right hip"
+  ],
+  "forbidden": [
+    "Hats, helmets, or headwear",
+    "Armor plates or a shield",
+    "Bows, firearms, or extra weapons",
+    "Glowing markings or ornate magical effects",
+    "Extra characters, creatures, or pets"
+  ],
+  "category": "character",
+  "proportions": "About four heads tall, with a slightly large head, compact torso, short sturdy limbs, and small hands and feet.",
+  "outfit": [
+    "Simple short-sleeved split-hem tunic in soft linen, warm cream (#E8D5AE)",
+    "Thigh-length hoodless travel cloak with a plain open front, matte wool, moss green (#657B4E)",
+    "Straight-cut travel trousers in sturdy cloth, slate gray (#4B5260)",
+    "Plain fitted belt in worn leather, brown (#7A5037)",
+    "Practical ankle-high boots in worn leather, brown (#7A5037)"
+  ],
+  "accessories": [
+    "Short iron sword in a plain dark-brown scabbard, carried at the left hip; when drawn, held in the right hand (#9AA3A0, #4B362E)",
+    "Small ochre canvas map satchel with a simple flap, worn at the right hip (#B87945)"
+  ],
+  "palette": [
+    {
+      "name": "Warm peach skin",
+      "hex": "#D9A47D"
+    },
+    {
+      "name": "Chestnut-brown hair",
+      "hex": "#6F432D"
+    },
+    {
+      "name": "Warm cream linen",
+      "hex": "#E8D5AE"
+    },
+    {
+      "name": "Moss-green wool",
+      "hex": "#657B4E"
+    },
+    {
+      "name": "Slate-gray cloth",
+      "hex": "#4B5260"
+    },
+    {
+      "name": "Worn brown leather",
+      "hex": "#7A5037"
+    },
+    {
+      "name": "Ochre canvas",
+      "hex": "#B87945"
+    },
+    {
+      "name": "Dull iron",
+      "hex": "#9AA3A0"
+    },
+    {
+      "name": "Dark outline",
+      "hex": "#29272B"
+    }
+  ],
+  "look": {
+    "build": "瘦",
+    "ratio": "4 头身",
+    "hair_style": "长发",
+    "hair_color": "棕",
+    "age": "青年",
+    "skin": "中等",
+    "sex": "男"
+  }
+}

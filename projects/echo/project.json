@@ -5,7 +5,7 @@
   "description": "Pixel-art fantasy RPG: 3/4 top-down exploration and semi-auto tactical battles in the same view, creature collecting, life sim, Lovecraftian 'echo' anomalies.",
   "art": {
     "view": "three-quarter top-down view, like a classic 16-bit RPG: the camera is slightly above the character, so the top of the head and shoulders are visible and the character stands upright on the ground; not a side-on view, not a straight-down top view, not isometric",
-    "style_tags": "semi-chibi pixel art, cute, slightly big head but not super-deformed, crisp hard-edged pixels, limited palette, dark 1px outline, no anti-aliasing",
+    "style_tags": "pixel art, crisp hard-edged pixels, limited palette, dark 1px outline, no anti-aliasing",
     "tile_px": 32,
     "ppu": 32,
     "outline": "dark 1px",
@@ -42,7 +42,7 @@
     ],
     "humanoid_main": [
       {"clip": "view", "label": "四面", "frames": 1, "ms": 1000, "loop": false, "view": true, "directions": ["s", "w", "e", "n"]},
-      {"clip": "idle", "label": "待机", "frames": 6, "ms": 160, "loop": true, "pose_guide": "idle", "directions": ["s", "n", "e", "w"], "prompt": "idle breathing loop: subtle breathing, a gentle sway of hair and cape, feet stay planted; the last frame flows back into the first. Draw the character SMALL in its cell: about half the cell height, with wide empty space above and around it (same character size as in a walk-cycle sheet)"},
+      {"clip": "idle", "label": "待机", "frames": 6, "ms": 160, "loop": true, "pose_guide": "idle", "directions": ["s", "n", "e", "w"], "prompt": "idle breathing loop: subtle breathing, a gentle sway of any loose hair or cloth the character has, feet stay planted; the last frame flows back into the first. Draw the character SMALL in its cell: about half the cell height, with wide empty space above and around it (same character size as in a walk-cycle sheet)"},
       {"clip": "walk", "label": "行走", "frames": 8, "ms": 120, "loop": true, "pose_guide": "walk_legs", "mirror_half": true, "directions": ["s", "n", "e", "w"]},
       {"clip": "run", "label": "跑步", "frames": 8, "ms": 80, "loop": true, "pose_guide": "run", "directions": ["s", "n", "e", "w"]},
       {"clip": "battle_idle", "label": "战斗待机", "frames": 6, "ms": 160, "loop": true, "pose_guide": "battle_idle", "directions": ["s", "n", "e", "w"]},

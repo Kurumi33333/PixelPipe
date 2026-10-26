@@ -1,0 +1,31 @@
+{
+  "asset_id": "human_adventurer/view_e",
+  "project": "echo",
+  "status": "approved",
+  "approved_by": "user",
+  "approved_at": "2026-10-26T14:49:41+00:00",
+  "character": "human_adventurer",
+  "clip": "view",
+  "direction": "e",
+  "playback": {
+    "order": [
+      1
+    ],
+    "duration_ms": 1000,
+    "loop": false
+  },
+  "cell": [
+    50,
+    132
+  ],
+  "provenance": {
+    "candidate_id": 7,
+    "edited": false,
+    "generation_id": 1,
+    "prompt": "Call your built-in image generation tool exactly ONCE, then reply \"done\" and stop.\nThe generated image may not be shown back to you; that is expected. Do NOT call the tool again, do NOT retry.\nDo NOT run any shell commands, do NOT read, write, copy or move any files.\n\nImage content: the four views of ONE pixel-art character for a 2D game, redrawn clean from a reference.\n- Reference: the attached image is this character's approved design sheet. Draw exactly the same character (face, hair, outfit, carried items, colours, proportions) four times in one row, in this order, left to right: 1) front view, exactly facing the viewer 2) side view, in profile, facing the LEFT edge of the image 3) side view, in profile, facing the RIGHT edge of the image 4) back view, exactly facing away. Strict views, never a three-quarter turn.\n- Pose: the same neutral relaxed standing pose in every view, arms down, both feet on one shared baseline; all four exactly the same height.\n- Style: pixel art, crisp hard-edged pixels, limited palette, dark 1px outline, no anti-aliasing. Overall look of this game: 画面以亲切、清楚的像素形体描绘旅人、居民与生灵，建筑和古代器物则带着稳实、细致的几何感；明暗层次简洁，表面纹理像是用少量笔触轻轻刻画出来。整体像旅馆面包与黄昏商队般温暖平实，同时让遗迹和回响留有一丝难以解释的神秘，正适合这片先值得生活、再慢慢显露未知的大陆。.\n- Camera: three-quarter top-down view, like a classic 16-bit RPG: the camera is slightly above the character, so the top of the head and shoulders are visible and the character stands upright on the ground; not a side-on view, not a straight-down top view, not isometric\n- Layout: the four figures evenly spaced with wide empty space between and around them, each about half of the image height, nothing else in the picture. Large, clearly visible pixel blocks (a low-resolution look), the same pixel size in all four.\n- Background: solid flat magenta #FF00FF everywhere, no gradient, no shadows on the ground, no text, no labels, no grid lines, no borders.\n- Image aspect: landscape, roughly 3:2.\n",
+    "gates": {
+      "G1_background": "pass",
+      "G3_grid": "pass"
+    }
+  }
+}
