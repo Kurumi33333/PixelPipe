@@ -273,6 +273,8 @@ class Workbench:
     # --- gacha -------------------------------------------------------------------------
     def draw(self, spec_id: int, n: int) -> list[int]:
         self.spec(spec_id)
+        if not fakegen.enabled():
+            generation.quota_guard()
         ids = [self.db.insert("generations", spec_id=spec_id, status="queued") for _ in range(n)]
         for gid in ids:
             _jobs.put((self.p.id, gid))
@@ -291,6 +293,9 @@ class Workbench:
                                         native_height=sum(band) // 2 if band else 66)
             else:
                 meta = generation.generate(spec["prompt"], [], run_dir, self.p.gen["timeout_s"], REPO_ROOT)
+        except generation.QuotaExceeded as e:  # leaves the cell open for a later fill
+            self.db.update("generations", gen_id, status="skipped", error=str(e))
+            return
         except Exception as e:
             self.db.update("generations", gen_id, status="failed", error=str(e))
             return

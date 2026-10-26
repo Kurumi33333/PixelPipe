@@ -33,6 +33,8 @@ def _call(fn, *args):
         return fn(*args)
     except KeyError as e:
         raise HTTPException(404, str(e)) from e
+    except generation.QuotaExceeded as e:
+        raise HTTPException(409, str(e)) from e
     except (ValueError, OSError) as e:
         raise HTTPException(400, str(e)) from e
 
@@ -42,7 +44,8 @@ def _call(fn, *args):
 def status():
     # generation: which image source the draw button uses ("codex" = real, spends quota)
     gen = "fake" if fakegen.enabled() else "disabled" if os.environ.get("PIXELPIPE_DISABLE_GENERATION") else "codex"
-    return {"queue": queue_size(), "quota": generation.quota_snapshot(), "reject_tags": REJECT_TAGS, "generation": gen}
+    return {"queue": queue_size(), "quota": generation.quota_snapshot(),
+            "weekly_limit_pct": generation.weekly_limit_pct(), "reject_tags": REJECT_TAGS, "generation": gen}
 
 
 class NewProject(BaseModel):
