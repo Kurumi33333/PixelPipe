@@ -22,6 +22,7 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 import { PixelPlayer, frameBust, useFramesById } from './pixel'
 import { useCharacter, useReview, useSpecMutations, useStatus } from './queries'
 import { Muted, Page, PageTitle, row, stack } from '@/components/layout'
+import { OriginButton } from '@/components/origin-button'
 
 export function ReviewPage({ pid }: { pid: string }) {
   const { data: all } = useReview(pid)
@@ -39,7 +40,7 @@ export function ReviewPage({ pid }: { pid: string }) {
         <EmptyHeader>
           <EmptyMedia variant="icon"><InboxIcon /></EmptyMedia>
           <EmptyTitle>收件箱是空的</EmptyTitle>
-          <EmptyDescription>在角色页点「一键填满」，生成并通过 Gate 的候选会出现在这里。</EmptyDescription>
+          <EmptyDescription>在角色页的格子里抽图，生成并通过 Gate 的候选会出现在这里。</EmptyDescription>
         </EmptyHeader>
       </Empty>
     )
@@ -248,6 +249,7 @@ function ReviewCard({ pid, item, siblings, pos, total, onPrev, onNext, onDone }:
           )}
           <Button variant="secondary" onClick={editOrder}><ListOrderedIcon data-icon="inline-start" />帧序 <Kbd>E</Kbd></Button>
           <Button variant="ghost" className="text-fail" onClick={() => setRejecting(true)}><XIcon data-icon="inline-start" />淘汰 <Kbd>R</Kbd></Button>
+          <OriginButton origin={item.origin} title={`候选 #${item.id}`} />
         </CardFooter>
       )}
     </Card>

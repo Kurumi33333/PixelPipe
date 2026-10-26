@@ -22,7 +22,7 @@ def test_projects_listed(client):
 def test_prompt_is_fuzzy(client):
     s = _spec(client)
     prompt = s["prompt"]
-    assert "semi-chibi" in prompt and "walk cycle" in prompt and "facing the viewer" in prompt
+    assert "crisp hard-edged pixels" in prompt and "walk cycle" in prompt and "facing the viewer" in prompt
     assert "#FF00FF" in prompt and "Do NOT run any shell commands" in prompt
     # No pixel sizes in the prompt (principle 8); "1px outline" is a style term, not a size.
     import re

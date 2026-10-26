@@ -53,6 +53,48 @@ def _kill_tree(pid: int) -> None:
 ENGINES = ("codex", "nanobanana")
 
 
+VERBATIM = ("Call your built-in image generation tool exactly ONCE, then reply \"done\" and stop. The tool's `prompt` argument must be EXACTLY the text "
+            "between the markers below, character for character: do not translate, shorten, reorder or add anything (attach the reference "
+            "images the way the tool allows). The generated image may not be shown back to you; that is expected. Do NOT call the tool again, "
+            "do NOT retry. Do NOT run any shell commands, do NOT read, write, copy or move any files.\n<<<PROMPT\n{body}\nPROMPT>>>")
+
+
+def _body(prompt: str) -> str:
+    """The prompt templates start with a header addressed to the agent; the image tool is to receive only what follows it."""
+    return prompt.split("\n\n", 1)[1].strip() if prompt.startswith("Call your built-in") and "\n\n" in prompt else prompt.strip()
+
+
+def _js_arg(src: str) -> str:
+    """The value after `prompt:` in the agent's JavaScript call: a JSON-style "string" or a `template literal`."""
+    src = src.lstrip()
+    if src.startswith("`"):
+        out, i = [], 1
+        while i < len(src) and src[i] != "`":
+            if src[i] == "\\" and i + 1 < len(src):
+                i += 1
+            out.append(src[i])
+            i += 1
+        return "".join(out)
+    return json.JSONDecoder().raw_decode(src)[0]
+
+
+def sent_prompts(session: Path | None) -> list[str]:
+    """What the image tool really received: the `prompt` argument of every imagegen call in the Codex session log."""
+    out: list[str] = []
+    if not session:
+        return out
+    for line in session.read_text(encoding="utf-8", errors="replace").splitlines():
+        if "image_gen__imagegen" not in line:
+            continue
+        try:
+            p = json.loads(line).get("payload", {})
+            inp = p.get("input", "") if p.get("type") == "custom_tool_call" else ""
+            out.append(_js_arg(inp[inp.index("prompt:") + 7:]))
+        except (ValueError, AttributeError):
+            continue
+    return out
+
+
 def generate(prompt: str, images: list[Path], run_dir: Path, timeout: int, workdir: Path, engine: str = "codex",
              codex_args: list[str] | None = None) -> dict:
     if engine == "nanobanana":
@@ -78,7 +120,7 @@ def generate(prompt: str, images: list[Path], run_dir: Path, timeout: int, workd
     events = run_dir / "events.jsonl"
     with open(events, "w", encoding="utf-8") as ev, open(run_dir / "stderr.txt", "w", encoding="utf-8") as er:
         proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=ev, stderr=er, text=True, encoding="utf-8")
-        proc.stdin.write(prompt)
+        proc.stdin.write(VERBATIM.format(body=_body(prompt)))
         proc.stdin.close()
         try:
             proc.wait(timeout=timeout)
@@ -106,6 +148,7 @@ def generate(prompt: str, images: list[Path], run_dir: Path, timeout: int, workd
             shutil.copy(p, dst)
             out.append(str(dst))
     session = next((CODEX_HOME / "sessions").rglob(f"*{thread_id}*.jsonl"), None) if thread_id else None
+    sent = sent_prompts(session)
     meta = {
         "engine": "codex",
         "status": status if out or status != "done" else "no_image",
@@ -114,6 +157,8 @@ def generate(prompt: str, images: list[Path], run_dir: Path, timeout: int, workd
         "thread_id": thread_id,
         "images": out,
         "commands_attempted": commands,
+        "sent_prompts": sent,
+        "prompt_verbatim": bool(sent) and all(x.strip() == _body(prompt) for x in sent),
         "quota_before": before,
         "quota_after": quota_snapshot(session) if session else None,
     }

@@ -74,6 +74,14 @@ def project(pid: str):
     return wb(pid).p.cfg
 
 
+@app.get("/api/look-params", response_model=list[schemas.LookParam])
+def look_params():
+    """The look parameters a design-sheet draw can lock (handbook §59.32): the UI shows each as a row of chips."""
+    from .prompts import LOOK_PARAMS
+
+    return [{"key": k, "label": label, "options": [n for n, _ in opts]} for k, label, opts in LOOK_PARAMS]
+
+
 @app.get("/api/projects/{pid}/workflow", response_model=schemas.Workflow)
 def workflow(pid: str):
     """The whole pipeline as a graph: one node per stage with progress, state and a hint for the user's next step."""
@@ -244,17 +252,6 @@ def build_roster(pid: str, body: RosterBuild):
     return _call(wb(pid).roster_build, body.ids, body.confirm)
 
 
-class SheetBatch(BaseModel):
-    n: int = 2
-    ids: list[str] | None = None   # only these characters; all confirmed ones without a sheet when omitted
-
-
-@app.post("/api/projects/{pid}/roster/sheets")
-def roster_sheets(pid: str, body: SheetBatch):
-    """Queue design sheets for every confirmed character that has none."""
-    return {"characters": _call(wb(pid).draw_sheets_batch, body.n, body.ids)}
-
-
 class Roster(BaseModel):
     text: str
 
@@ -293,18 +290,6 @@ def update_bible(pid: str, cid: str, body: Bible):
     return _call(wb(pid).update_bible, cid, body.fields, body.confirm)
 
 
-class Fill(BaseModel):
-    per_cell: int | None = None
-    only_anchor: bool = False
-
-
-@app.post("/api/projects/{pid}/characters/{cid}/fill")
-def fill(pid: str, cid: str, body: Fill):
-    if body.per_cell is not None and not 1 <= body.per_cell <= 8:
-        raise HTTPException(400, "per_cell must be between 1 and 8")
-    return _call(wb(pid).fill, cid, body.per_cell, body.only_anchor)
-
-
 class Sheets(BaseModel):
     n: int = 2
 
@@ -314,6 +299,30 @@ def draw_sheets(pid: str, cid: str, body: Sheets):
     if not 1 <= body.n <= 8:
         raise HTTPException(400, "n must be between 1 and 8")
     return {"sheets": _call(wb(pid).draw_sheets, cid, body.n)}
+
+
+class SheetVariants(BaseModel):
+    n: int = 2
+    reroll: list[str] = []
+
+
+@app.post("/api/projects/{pid}/characters/{cid}/sheets/{sid}/variants")
+def draw_sheet_variants(pid: str, cid: str, sid: int, body: SheetVariants):
+    if not 1 <= body.n <= 8:
+        raise HTTPException(400, "n must be between 1 and 8")
+    return {"sheets": _call(wb(pid).draw_sheet_variants, cid, sid, body.n, body.reroll)}
+
+
+class SheetEdits(BaseModel):
+    change: str
+    n: int = 2
+
+
+@app.post("/api/projects/{pid}/characters/{cid}/sheets/{sid}/edits")
+def draw_sheet_edits(pid: str, cid: str, sid: int, body: SheetEdits):
+    if not 1 <= body.n <= 4:
+        raise HTTPException(400, "n must be between 1 and 4")
+    return {"sheets": _call(wb(pid).draw_sheet_edits, cid, sid, body.change, body.n)}
 
 
 class SheetImport(BaseModel):
@@ -410,7 +419,7 @@ def candidates(pid: str, sid: int):
 
 @app.get("/api/projects/{pid}/generations")
 def generations(pid: str):
-    return wb(pid).db.all("SELECT id, spec_id, status, error, created_at FROM generations ORDER BY id DESC LIMIT 100")
+    return wb(pid).generations_list()
 
 
 # --- review --------------------------------------------------------------------------------

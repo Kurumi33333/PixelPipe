@@ -5,7 +5,7 @@
   "description": "Pixel-art fantasy RPG: 3/4 top-down exploration and semi-auto tactical battles in the same view, creature collecting, life sim, Lovecraftian 'echo' anomalies.",
   "art": {
     "view": "three-quarter top-down view, like a classic 16-bit RPG: the camera is slightly above the character, so the top of the head and shoulders are visible and the character stands upright on the ground; not a side-on view, not a straight-down top view, not isometric",
-    "style_tags": "semi-chibi pixel art, cute, slightly big head but not super-deformed, crisp hard-edged pixels, limited palette, dark 1px outline, no anti-aliasing",
+    "style_tags": "pixel art, crisp hard-edged pixels, limited palette, dark 1px outline, no anti-aliasing",
     "tile_px": 32,
     "ppu": 32,
     "outline": "dark 1px",

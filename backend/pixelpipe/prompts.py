@@ -6,6 +6,7 @@ features, never pixel numbers. Projects may override a clip's wording with a
 """
 from __future__ import annotations
 
+import random
 import re
 from pathlib import Path
 
@@ -69,7 +70,7 @@ REWORK_HINTS = {
     "换人了": "every frame must show exactly the same character design",
     "比例不对": "keep the same body proportions as described in every frame",
     "画大了": "draw the character SMALL in its cell: about half the cell height, with wide empty space around it",
-    "道具错": "only the items listed for the character, nothing else",
+    "道具错": "carry only the items the reference image shows, nothing else",
     "有残留": "plain background only, no guide lines, text or leftover marks",
 }
 
@@ -85,8 +86,9 @@ def never_add(bible: dict, default: str) -> str:
 
 
 def motion_character_text(character: dict) -> str:
-    """Animation prompts name no design: the attached view is the look. Only the positive prompt, if any, rides along as a hint."""
-    return (character["bible"].get("sheet_prompt") or "").strip() or "the character in the reference image"
+    """Animation prompts name no design: the attached view is the only source of the look. The design-sheet prompt is not repeated:
+    it would duplicate the picture, and after a sheet edit (a new hair colour, say) the old words would fight the new image."""
+    return "the character in the reference image"
 
 
 SHEET_TEMPLATE = """{header}
@@ -111,16 +113,100 @@ def sheet_character_text(character: dict, source: str = "") -> str:
     return text or bible.get("idea") or bible.get("description") or character["name"]
 
 
-def compile_sheet_prompt(project: Project, character: dict, source: str = "") -> str:
+# The look parameters of a design-sheet draw (handbook §59.32). Each is either locked to one value by the user (bible["look"]) or
+# rolled per draw, avoiding what the character's last draws used. Without this the image model returns its one most typical figure
+# every time. (key, label, [(value shown in the UI, wording sent to the image model)]); the height of a figure IS its head ratio.
+LOOK_PARAMS: list[tuple[str, str, list[tuple[str, str]]]] = [
+    ("sex", "性别", [("男", "male"), ("女", "female")]),
+    ("age", "年龄", [("少年", "a teenager"), ("青年", "a young adult"), ("中年", "a middle-aged person"), ("老年", "an elderly person")]),
+    ("ratio", "头身比", [("2.5 头身", "about 2.5 heads tall, a very big head and tiny limbs"), ("3 头身", "about 3 heads tall, a big head and short limbs"),
+                       ("3.5 头身", "about 3.5 heads tall, slightly oversized head"), ("4 头身", "about 4 heads tall"),
+                       ("5 头身", "about 5 heads tall, nearly natural proportions"), ("6 头身", "about 6 heads tall, tall and long-legged")]),
+    ("build", "体型", [("瘦", "slim"), ("匀称", "average build"), ("壮实", "stocky and sturdy"), ("圆胖", "round and plump")]),
+    ("hair_style", "发型", [("短发", "short hair"), ("长发", "long loose hair"), ("马尾", "a ponytail"), ("辫子", "braided hair"), ("卷发", "curly hair"), ("光头", "a shaved head")]),
+    ("hair_color", "发色", [("黑", "black"), ("棕", "brown"), ("金", "blond"), ("红", "red"), ("灰白", "grey-white"), ("奇异色", "an unusual colour such as teal or violet")]),
+    ("skin", "肤色", [("偏浅", "fair skin"), ("中等", "tan skin"), ("偏深", "dark skin")]),
+    ("tone", "主色调", [("绿", "deep green"), ("橙", "rust orange"), ("蓝", "dusty blue"), ("黄", "mustard yellow"), ("紫", "plum purple"), ("红", "dark red"), ("米白", "off-white and tan")]),
+    ("outfit", "装束", [("轻甲", "light leather armour"), ("布袍", "a cloth robe"), ("旅行斗篷", "a travelling cloak over plain clothes"), ("工匠围裙", "a craftsman's apron"), ("猎人皮甲", "hunter's hide gear")]),
+    ("carry", "随身物", [("背包", "a large backpack"), ("长剑", "a longsword"), ("弓", "a bow and quiver"), ("法杖", "a wooden staff"), ("提灯", "a hand lantern"),
+                       ("书", "a book or scroll"), ("锤", "a hammer"), ("匕首", "a dagger"), ("空手", "empty hands, nothing carried")]),
+    ("face", "面部特征", [("胡子", "a beard"), ("疤痕", "a facial scar"), ("眼镜", "round glasses"), ("无特别", "a plain face")]),
+]
+LOOK_KEYS = [k for k, _, _ in LOOK_PARAMS]
+_EN = {k: dict(opts) for k, _, opts in LOOK_PARAMS}
+
+
+# What the world's own description of a character already pins down. Rolling such a parameter would contradict the text (a
+# "少女" drawn as an old man, a smith without any craftsman's gear), so the draw leaves it to the description. Keywords, not parsing:
+# a miss only means that parameter is rolled as before.
+LOOK_PINS: dict[str, str] = {
+    "sex": r"少女|女|姑娘|母|she|female|男|少年|父|he|male|man|boy",
+    "age": r"少女|少年|孩|童|青年|中年|老|长者|teen|young|elder|child",
+    "build": r"瘦|胖|壮|魁|矮|高大|slim|stocky|plump",
+    "hair_style": r"长发|短发|马尾|辫|卷发|光头|秃",
+    "hair_color": r"[金黑棕红银白灰紫青蓝绿]发|发色",
+    "outfit": r"铠|甲|袍|斗篷|披风|围裙|装束|服|衣|armou?r|robe|cloak|apron",
+    "carry": r"剑|杖|弓|锤|匕首|书|灯|背包|持|携|握|sword|staff|bow|hammer|lantern",
+    "face": r"胡|疤|眼镜|beard|scar|glasses",
+}
+
+
+def pinned_looks(text: str) -> set[str]:
+    """The look parameters the world text already decides (see LOOK_PINS)."""
+    return {k for k, pat in LOOK_PINS.items() if re.search(pat, text or "", re.I)}
+
+
+def roll_variation(rng: random.Random, avoid: list[dict] | None = None, locked: dict | None = None, skip: set[str] | None = None) -> dict:
+    """The look of one draw, {param: UI value}. A locked parameter keeps the user's value; the others are rolled, skipping what
+    the character's last draws used, so consecutive draws cannot land on the same sex / hair / colour by chance. `skip` names
+    parameters left out of the draw altogether (the world text decides them); a locked one is still kept."""
+    out = {}
+    for key, _, options in LOOK_PARAMS:
+        fixed = (locked or {}).get(key)
+        if key in (skip or ()) and fixed not in _EN[key]:
+            continue
+        if fixed in _EN[key]:
+            out[key] = fixed
+            continue
+        names = [n for n, _ in options]
+        used = {v.get(key) for v in (avoid or [])[-min(3, len(names) - 1):]}   # always leaves at least one option
+        out[key] = rng.choice([n for n in names if n not in used] or names)
+    return out
+
+
+def variation_text(v: dict) -> str:
+    return ", ".join(_EN[k][v[k]] for k in LOOK_KEYS if v.get(k) in _EN[k])
+
+
+def compile_sheet_prompt(project: Project, character: dict, source: str = "", variation: str = "") -> str:
     w, h = project.gen["canvas"]
     key = project.gen["chroma_key"].upper()
     neg = (character["bible"].get("sheet_negative") or "").strip()
     return SHEET_TEMPLATE.format(
-        header=HEADER, character=sheet_character_text(character, source), style_tags=project.style_text,
+        header=HEADER, character=sheet_character_text(character, source) + (f" This draw MUST clearly look like: {variation}." if variation else ""), style_tags=project.style_text,
         negative=(chr(10) + f"- Never add: {neg}.") if neg else "",
         chroma_name=CHROMA_NAMES.get(key, "flat"), chroma_hex=key, aspect=f"{w // _gcd(w, h)}:{h // _gcd(w, h)}",
         camera=(" Camera: " + project.art["view"]) if project.art.get("view") else "",
     )
+
+
+# One change to an approved design sheet, drawn in a fresh session with the sheet as the only reference (handbook §59.37): the
+# rest of the figure is asked to stay as it is, so a hair colour or a carried item can change without a new character.
+SHEET_EDIT_TEMPLATE = """{header}
+
+Image content: the same pixel-art character design sheet, redrawn with exactly ONE change.
+- Reference: the attached image is the approved design sheet. Draw exactly the same character four times in one row in the same order (front, side facing the LEFT edge, side facing the RIGHT edge, back), the same size, the same pixel grid and pixel size, the same palette, the same clothes, props and proportions on one shared baseline.
+- The ONE change: {change}. Every other detail stays exactly as in the reference.
+- Background: solid flat {chroma_name} {chroma_hex} everywhere, no text, no labels, no colour swatches, no frame, no grid lines.
+- Image aspect: landscape, roughly {aspect}.
+"""
+
+
+def compile_sheet_edit_prompt(project: Project, change: str) -> str:
+    w, h = project.gen["canvas"]
+    key = project.gen["chroma_key"].upper()
+    return SHEET_EDIT_TEMPLATE.format(header=HEADER, change=change.strip().rstrip("."), chroma_name=CHROMA_NAMES.get(key, "flat"),
+                                      chroma_hex=key, aspect=f"{w // _gcd(w, h)}:{h // _gcd(w, h)}")
 
 
 REFERENCE_LINE = "\n- Reference: the first attached image is this character's approved reference for the direction you draw (a single still). Draw exactly this character (same colours, outfit, accessories, proportions) turned that way; do not copy its pose or layout."
@@ -143,7 +229,7 @@ POSE_LINE = ("\n- Pose guide: the LAST attached image is a pose guide laid out l
              "ONLY a pose reference: do not draw it, its grey colour, outline or proportions; replace it completely with the character.")
 POSE_LEGS_LINE = ("\n- Leg guide: the LAST attached image is a guide laid out like the output grid. It shows ONLY the two legs and feet (dark and light grey) "
                   "of every frame (same cell, same order). Draw the character's legs and feet exactly like that in each cell: same stride, same foot "
-                  "positions, small amplitude. EVERYTHING ABOVE THE HIPS (head, face, hair, beard, shirt, apron, arms) must be the very same drawing in "
+                  "positions, small amplitude. EVERYTHING ABOVE THE HIPS (the whole upper body, head and arms included) must be the very same drawing in "
                   "every cell, copied from the character reference, facing the same way, with the same width and the same shapes; the arms only swing "
                   "slightly with the steps and the body moves up and down by a pixel. Draw the character about half of the cell height, with large, clearly "
                   "visible pixel blocks, the same size in every cell. The grey legs are ONLY a reference: do not draw them or their grey colour.")

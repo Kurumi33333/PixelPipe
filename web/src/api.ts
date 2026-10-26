@@ -97,6 +97,7 @@ export interface CharacterBible {
   palette?: { name: string; hex: string }[]
   sheet_prompt?: string
   sheet_negative?: string
+  look?: Record<string, string>
 }
 
 // Response types come from the backend's OpenAPI schema (src/api.gen.ts, regenerate with `npm run gen:api`).
@@ -117,8 +118,11 @@ export type Orphan = Schemas['Orphan']
 /** The pipeline as a graph for the workflow overview page. */
 export type Workflow = Schemas['Workflow']
 
+/** Where a picture came from (the prompt, what the image tool really received, time taken); `null` fields = not recorded. */
+export interface Origin { prompt: string | null; sent_prompt: string | null; verbatim: boolean | null; elapsed_s: number | null; engine: string | null; images: number; variation: string | null; look: Record<string, string> | null; look_locked: string[]; edit_of?: number | null; edit_change?: string | null; variant_of?: number | null }
+
 /** One character design sheet draw (handbook §23). */
-export interface SheetRow { id: number; status: string; pick: 'pending' | 'approved' | 'rejected'; error: string | null; created_at: string }
+export interface SheetRow { origin?: Origin; progress?: { started_at: number | null; typical_s: number }; id: number; status: string; pick: 'pending' | 'approved' | 'rejected'; error: string | null; created_at: string }
 
 export interface CharacterDetail extends CharacterSummary {
   bible: CharacterBible
@@ -137,6 +141,7 @@ export interface ReviewItem {
   play_order: number[]
   play_ms: number[] | null
   edits: Edits | null
+  origin?: Origin
   character_id: string
   character_name: string
   clip: string
@@ -190,6 +195,7 @@ export interface Candidate {
   reject_reasons: string[] | null
   /** which image backend drew it */
   engine?: Engine
+  origin?: Origin
   created_at: string
 }
 
@@ -223,7 +229,7 @@ export interface Status {
   nanobanana?: NanoUsage
 }
 
-export interface Generation { id: number; spec_id: number; status: string; error: string | null; engine?: Engine; created_at: string }
+export interface Generation { progress?: { started_at: number | null; typical_s: number }; id: number; spec_id: number; status: string; error: string | null; engine?: Engine; created_at: string }
 
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
   const r = await fetch(url, {
@@ -243,6 +249,7 @@ const P = (pid: string) => `/api/projects/${encodeURIComponent(pid)}`
 
 export const api = {
   status: () => req<Status>('GET', '/api/status'),
+  lookParams: () => req<Schemas['LookParam'][]>('GET', '/api/look-params'),
   projects: () => req<ProjectSummary[]>('GET', '/api/projects'),
   createProject: (id: string, name: string, description = '') => req<{ id: string }>('POST', '/api/projects', { id, name, description }),
   project: (pid: string) => req<ProjectConfig>('GET', P(pid)),
@@ -268,13 +275,12 @@ export const api = {
     req<RosterEntry[]>('PATCH', `${P(pid)}/roster/${id}`, { fields }),
   buildRoster: (pid: string, ids: string[], confirm: boolean) =>
     req<{ created: string[]; errors: { id: string; error: string }[] }>('POST', `${P(pid)}/roster/build`, { ids, confirm }),
-  rosterSheets: (pid: string, n: number, ids?: string[]) => req<{ characters: string[] }>('POST', `${P(pid)}/roster/sheets`, { n, ids }),
   character: (pid: string, cid: string) => req<CharacterDetail>('GET', `${P(pid)}/characters/${cid}`),
   updateBible: (pid: string, cid: string, fields: Partial<CharacterBible>, confirm: boolean) =>
     req<CharacterDetail>('PUT', `${P(pid)}/characters/${cid}/bible`, { fields, confirm }),
-  fill: (pid: string, cid: string, v: { per_cell?: number }) =>
-    req<{ cells: number; draws: number }>('POST', `${P(pid)}/characters/${cid}/fill`, v),
   drawSheets: (pid: string, cid: string, n: number) => req<{ sheets: number[] }>('POST', `${P(pid)}/characters/${cid}/sheets`, { n }),
+  drawSheetVariants: (pid: string, cid: string, sid: number, n: number) => req<{ sheets: number[] }>('POST', `${P(pid)}/characters/${cid}/sheets/${sid}/variants`, { n, reroll: [] }),
+  drawSheetEdits: (pid: string, cid: string, sid: number, change: string, n: number) => req<{ sheets: number[] }>('POST', `${P(pid)}/characters/${cid}/sheets/${sid}/edits`, { change, n }),
   approveSheet: (pid: string, cid: string, sid: number) => req<CharacterDetail>('POST', `${P(pid)}/characters/${cid}/sheets/${sid}/approve`),
   rejectSheet: (pid: string, cid: string, sid: number) => req<CharacterDetail>('POST', `${P(pid)}/characters/${cid}/sheets/${sid}/reject`),
   sheetImage: (pid: string, sid: number) => `${P(pid)}/sheets/${sid}/image`,
@@ -305,7 +311,7 @@ export const api = {
 
 
 export const DIR_LABEL: Record<string, string> = { s: '南（正面）', n: '北（背面）', e: '东（右）', w: '西（左）' }
-export const DIR_SHORT: Record<string, string> = { s: '正面', n: '背面', e: '右', w: '左' }
+export const DIR_SHORT: Record<string, string> = { s: '正面', n: '背面', e: '右侧', w: '左侧' }
 export const CELL_LABEL: Record<CellStatus, string> = { empty: '未开始', drawing: '抽卡中', review: '待审', rework: '需返工', approved: '已采用' }
 export const GATE_LABEL: Record<string, string> = {
   G1_background: '背景', G2_layout: '布局', G3_grid: '网格', G4_baseline: '脚底',

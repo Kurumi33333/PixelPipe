@@ -27,12 +27,13 @@ export function FormatPage({ pid }: { pid: string }) {
     groups.set(key, g)
   }
   const sized = [...groups.values()]
+  const human = cfg.classes.humanoid_adult   // the three people classes share one size (they are one bar above)
   const top = Math.max(1, ...sized.map(g => g.range[1]))
   const k = CHART_H / top
   return (
     <Page width="medium" data-testid="format-spec">
       <PageTitle>制作规格</PageTitle>
-      <Muted size="sm">出图和转换用的技术规格：每类资产画多大、动画表怎么排、背景色和颜色数。画风本身（风格词、视角、概念图）在「资产设定集」的第一步。</Muted>
+      <Muted size="sm">出图和转换用的技术规格：每类资产画多大、动画表怎么排、背景色和颜色数。画风本身（风格词和整体观感）在「资产设定集」的第一步。</Muted>
       <section className={stack('sm')}>
         <h3 className="text-sm font-medium">一个资产有多大</h3>
         <Muted>
@@ -66,7 +67,7 @@ export function FormatPage({ pid }: { pid: string }) {
         </div>
       </section>
 
-            <Muted>人形角色（成人、儿童、老人）统一锁定 64×64 的帧格、52–58 像素高，不做高度差异；人物之间靠造型、服饰和胖瘦来区分。</Muted>
+            {human && <Muted>人形角色（成人、儿童、老人）统一锁定 {human.cell?.join('×')} 的帧格、{human.native_height_px?.join('–')} 像素高，不做高度差异；人物之间靠造型、服饰和胖瘦来区分。</Muted>}
 
 <section className={stack('sm')}>
         <h3 className="text-sm font-medium">出图的规则</h3>

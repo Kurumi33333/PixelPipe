@@ -4,6 +4,26 @@
  */
 
 export interface paths {
+    "/api/look-params": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Look Params
+         * @description The look parameters a design-sheet draw can lock (handbook §59.32): the UI shows each as a row of chips.
+         */
+        get: operations["look_params_api_look_params_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects": {
         parameters: {
             query?: never;
@@ -344,23 +364,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/projects/{pid}/characters/{cid}/fill": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Fill */
-        post: operations["fill_api_projects__pid__characters__cid__fill_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/projects/{pid}/characters/{cid}/sheets": {
         parameters: {
             query?: never;
@@ -412,6 +415,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{pid}/characters/{cid}/sheets/{sid}/edits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Draw Sheet Edits */
+        post: operations["draw_sheet_edits_api_projects__pid__characters__cid__sheets__sid__edits_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{pid}/characters/{cid}/sheets/{sid}/reject": {
         parameters: {
             query?: never;
@@ -423,6 +443,23 @@ export interface paths {
         put?: never;
         /** Reject Sheet */
         post: operations["reject_sheet_api_projects__pid__characters__cid__sheets__sid__reject_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/characters/{cid}/sheets/{sid}/variants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Draw Sheet Variants */
+        post: operations["draw_sheet_variants_api_projects__pid__characters__cid__sheets__sid__variants_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -708,26 +745,6 @@ export interface paths {
         put?: never;
         /** Rollback Roster Proposal */
         post: operations["rollback_roster_proposal_api_projects__pid__roster_proposals__prid__rollback_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/projects/{pid}/roster/sheets": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Roster Sheets
-         * @description Queue design sheets for every confirmed character that has none.
-         */
-        post: operations["roster_sheets_api_projects__pid__roster_sheets_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1056,16 +1073,6 @@ export interface components {
             /** Assets Dir */
             assets_dir: string;
         };
-        /** Fill */
-        Fill: {
-            /**
-             * Only Anchor
-             * @default false
-             */
-            only_anchor: boolean;
-            /** Per Cell */
-            per_cell?: number | null;
-        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -1075,6 +1082,15 @@ export interface components {
         ImportRaw: {
             /** Path */
             path: string;
+        };
+        /** LookParam */
+        LookParam: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Options */
+            options: string[];
         };
         /** NewCharacter */
         NewCharacter: {
@@ -1316,10 +1332,10 @@ export interface components {
             /** Warnings */
             warnings: string[];
         };
-        /** SheetBatch */
-        SheetBatch: {
-            /** Ids */
-            ids?: string[] | null;
+        /** SheetEdits */
+        SheetEdits: {
+            /** Change */
+            change: string;
             /**
              * N
              * @default 2
@@ -1351,6 +1367,19 @@ export interface components {
             pick: "pending" | "approved" | "rejected";
             /** Status */
             status: string;
+        };
+        /** SheetVariants */
+        SheetVariants: {
+            /**
+             * N
+             * @default 2
+             */
+            n: number;
+            /**
+             * Reroll
+             * @default []
+             */
+            reroll: string[];
         };
         /** Sheets */
         Sheets: {
@@ -1451,6 +1480,26 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    look_params_api_look_params_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LookParam"][];
+                };
+            };
+        };
+    };
     projects_api_projects_get: {
         parameters: {
             query?: never;
@@ -2139,42 +2188,6 @@ export interface operations {
             };
         };
     };
-    fill_api_projects__pid__characters__cid__fill_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                pid: string;
-                cid: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["Fill"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     draw_sheets_api_projects__pid__characters__cid__sheets_post: {
         parameters: {
             query?: never;
@@ -2280,6 +2293,43 @@ export interface operations {
             };
         };
     };
+    draw_sheet_edits_api_projects__pid__characters__cid__sheets__sid__edits_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+                cid: string;
+                sid: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SheetEdits"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     reject_sheet_api_projects__pid__characters__cid__sheets__sid__reject_post: {
         parameters: {
             query?: never;
@@ -2292,6 +2342,43 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    draw_sheet_variants_api_projects__pid__characters__cid__sheets__sid__variants_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+                cid: string;
+                sid: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SheetVariants"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -2820,41 +2907,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RosterProposal"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    roster_sheets_api_projects__pid__roster_sheets_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                pid: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SheetBatch"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

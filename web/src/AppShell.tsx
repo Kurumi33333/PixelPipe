@@ -5,6 +5,7 @@ import { SearchIcon } from 'lucide-react'
 import { Fragment, useState, type ReactNode } from 'react'
 import { AppSidebar } from '@/components/app-sidebar'
 import { CommandMenu } from '@/components/command-menu'
+import { NextStep } from '@/components/next-step'
 import { NewProjectDialog } from '@/components/new-project-dialog'
 import { ThemeToggle } from '@/components/theme-toggle'
 import {
@@ -44,6 +45,7 @@ export function AppShell({ pid, children }: { pid: string; children?: ReactNode 
             <ThemeToggle />
           </div>
         </header>
+        {pid && <NextStep pid={pid} />}
         {fit
           ? <div className="min-h-0 flex-1 p-6">{children}</div>
           : <ScrollArea className="min-h-0 flex-1"><div className="p-6">{children}</div></ScrollArea>}

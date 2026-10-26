@@ -17,7 +17,7 @@ def test_workflow_graph(client):
     P = "/api/projects/t_echo"
     wf = client.get(f"{P}/workflow").json()
     ids = [n["id"] for n in wf["nodes"]]
-    assert ids == ["world", "roster", "bible", "sheets", "cells", "review", "export"]
+    assert ids == ["world", "roster", "sheets", "views", "cells", "review", "export"]
     assert wf["edges"] == [list(p) for p in zip(ids, ids[1:])]
     assert all(n["state"] in ("todo", "active", "done", "blocked") and n["hint"] for n in wf["nodes"])
     assert sum(n["state"] == "active" for n in wf["nodes"]) >= 1                  # there is always a next step to point at
