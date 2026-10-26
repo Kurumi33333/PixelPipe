@@ -1,5 +1,6 @@
 // App shell: shadcn sidebar-07 (collapsible to icons) + inset page with a header
 // (sidebar trigger, breadcrumb, command palette button, theme toggle).
+// The shell is exactly one viewport tall and never scrolls; pages scroll inside (components/page.tsx).
 import { Link, useMatchRoute, useNavigate, useParams } from '@tanstack/react-router'
 import { SearchIcon } from 'lucide-react'
 import { Fragment, useState, type ReactNode } from 'react'
@@ -16,7 +17,7 @@ import { Kbd } from '@/components/ui/kbd'
 import { Separator } from '@/components/ui/separator'
 import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar'
 import { DIR_LABEL } from './api'
-import { useCharacters, useProjects, useSpecs } from './queries'
+import { useCharacter, useCharacters, useProjects, useSpecs } from './queries'
 
 export function AppShell({ pid, children }: { pid: string; children?: ReactNode }) {
   const navigate = useNavigate()
@@ -25,10 +26,10 @@ export function AppShell({ pid, children }: { pid: string; children?: ReactNode 
   const [newChar, setNewChar] = useState(false)
 
   return (
-    <SidebarProvider className="h-full">
+    <SidebarProvider className="h-svh overflow-hidden">
       <AppSidebar pid={pid} onNewProject={() => setNewProject(true)} onNewCharacter={() => setNewChar(true)} />
-      <SidebarInset className="min-w-0">
-        <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-2 border-b bg-background/80 px-4 backdrop-blur">
+      <SidebarInset className="min-h-0 min-w-0 overflow-hidden">
+        <header className="flex h-14 shrink-0 items-center gap-2 border-b bg-background px-4">
           <SidebarTrigger className="-ml-1" />
           <Separator orientation="vertical" className="mr-2 data-vertical:h-4 data-vertical:self-auto" />
           <Crumbs pid={pid} />
@@ -40,7 +41,7 @@ export function AppShell({ pid, children }: { pid: string; children?: ReactNode 
             <ThemeToggle />
           </div>
         </header>
-        <div className="flex-1 p-6">{children}</div>
+        <div className="flex min-h-0 flex-1 flex-col">{children}</div>
       </SidebarInset>
 
       <CommandMenu pid={pid} open={cmdOpen} onOpenChange={setCmdOpen}
@@ -62,10 +63,11 @@ function Crumbs({ pid }: { pid: string }) {
   const spec = specs.find(s => String(s.id) === params.sid)
   const cid = spec?.character_id ?? params.cid
   const ch = cid ? chars.find(c => c.id === cid) : undefined
+  const { data: detail } = useCharacter(pid, spec?.character_id ?? '')
 
   const items: { label: string; link?: 'project' | 'character' }[] = [{ label: project?.name ?? pid, link: 'project' }]
   if (cid) items.push({ label: ch?.name ?? cid, link: 'character' })
-  if (spec) items.push({ label: `${spec.clip} · ${DIR_LABEL[spec.direction] ?? spec.direction}` })
+  if (spec) items.push({ label: `${detail?.clip_labels[spec.clip] ?? spec.clip} · ${DIR_LABEL[spec.direction] ?? spec.direction}` })
   if (match({ to: '/p/$pid/review', params: { pid } })) items.push({ label: '审核收件箱' })
 
   if (!pid) return null

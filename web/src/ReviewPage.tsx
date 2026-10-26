@@ -1,9 +1,11 @@
 // Review inbox (handbook §21 step ④): every gated candidate across characters, best first.
 // Keyboard: A approve · R reject · E frame order · J/K or ←/→ move. Acting advances to the next item.
-import { Link, useNavigate } from '@tanstack/react-router'
+// Layout: the head (title, shortcuts, filters) and the card's action bar stay put; the card body and the
+// queue scroll on their own. The frame editor opens here as a dialog, so the inbox position is never lost.
+import { Link } from '@tanstack/react-router'
 import { AnchorIcon, CheckIcon, ChevronLeftIcon, ChevronRightIcon, InboxIcon, ListOrderedIcon, XIcon } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useDefaultLayout } from 'react-resizable-panels'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { Badge } from '@/components/ui/badge'
@@ -14,12 +16,14 @@ import { Kbd } from '@/components/ui/kbd'
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { Page, PageBody, PageHead } from '@/components/page'
 import { cn } from '@/lib/utils'
-import { DIR_SHORT, GATE_LABEL, type ReviewItem, type Verdict } from './api'
+import { DIR_SHORT, GATE_LABEL, type Candidate, type ReviewItem, type Verdict } from './api'
 import { Choice, GateIssues, VERDICT_TEXT, VerdictBadge } from './common'
 import { runUndo } from './undo'
 import { PixelPlayer, frameBust, useFramesById } from './pixel'
-import { useCharacter, useCharacterMutations, useReview, useSpecMutations, useStatus } from './queries'
+import { OrderEditor } from './OrderEditor'
+import { useCharacter, useCharacterMutations, useReview, useSpec, useSpecMutations, useStatus } from './queries'
 
 export function ReviewPage({ pid }: { pid: string }) {
   const { data: all } = useReview(pid)
@@ -30,16 +34,21 @@ export function ReviewPage({ pid }: { pid: string }) {
   const isMobile = useIsMobile()
   // Card / queue split is draggable and remembered between visits.
   const layout = useDefaultLayout({ id: 'pixelpipe.review', storage: localStorage })
-  if (!items || !all) return <Skeleton className="h-96 w-full max-w-5xl" />
+  if (!items || !all) return <PageBody><Skeleton className="h-96 w-full max-w-5xl" /></PageBody>
   if (!all.length) {
     return (
-      <Empty className="max-w-3xl border">
-        <EmptyHeader>
-          <EmptyMedia variant="icon"><InboxIcon /></EmptyMedia>
-          <EmptyTitle>收件箱是空的</EmptyTitle>
-          <EmptyDescription>在角色页点「一键填满」，生成并通过 Gate 的候选会出现在这里。</EmptyDescription>
-        </EmptyHeader>
-      </Empty>
+      <Page>
+        <PageHead><h1 className="text-xl font-semibold">审核收件箱</h1></PageHead>
+        <PageBody>
+          <Empty className="max-w-3xl border">
+            <EmptyHeader>
+              <EmptyMedia variant="icon"><InboxIcon /></EmptyMedia>
+              <EmptyTitle>收件箱是空的</EmptyTitle>
+              <EmptyDescription>在角色页点「一键填满」，生成并通过 Gate 的候选会出现在这里。</EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+        </PageBody>
+      </Page>
     )
   }
   const chars = [...new Map(all.map(i => [i.character_id, i.character_name])).entries()]
@@ -49,18 +58,35 @@ export function ReviewPage({ pid }: { pid: string }) {
         <Choice className="w-40" ariaLabel="按角色筛选" value={who} onChange={setWho}
           items={[{ value: 'all', label: '全部角色' }, ...chars.map(([id, name]) => ({ value: id, label: name }))]} />
       )}
+      <span className="text-xs text-muted-foreground">Gate 结果</span>
       <ToggleGroup multiple variant="outline" size="sm" spacing={1} value={verdicts} onValueChange={v => setVerdicts(v as string[])} aria-label="按 Gate 结果筛选">
         {(['pass', 'warn', 'fail'] as const).map(v => <ToggleGroupItem key={v} value={v}>{VERDICT_TEXT[v]}</ToggleGroupItem>)}
       </ToggleGroup>
       {(who !== 'all' || verdicts.length > 0) && <Button size="sm" variant="ghost" onClick={() => { setWho('all'); setVerdicts([]) }}>清除筛选</Button>}
     </div>
   )
+  const head = (
+    <PageHead>
+      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
+        <div>
+          <h1 className="text-xl font-semibold">审核收件箱</h1>
+          <p className="text-sm text-muted-foreground">{items.length}{items.length !== all.length ? ` / ${all.length}` : ''} 张待审 · 按 Gate 结果排序，最好的在前</p>
+        </div>
+        <p className="flex max-w-full flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground max-md:hidden">
+          <Kbd>A</Kbd>采用 <Kbd>R</Kbd>淘汰 <Kbd>E</Kbd>帧序 <Kbd>J</Kbd><Kbd>K</Kbd>切换 <Kbd>⇧A</Kbd>采用并淘汰同格其余 <Kbd>U</Kbd>撤销
+        </p>
+      </div>
+      {filters}
+    </PageHead>
+  )
   if (!items.length) {
     return (
-      <div className="flex max-w-6xl flex-col gap-4">
-        {filters}
-        <Empty className="border"><EmptyHeader><EmptyTitle>没有符合筛选的候选</EmptyTitle><EmptyDescription>共有 {all.length} 张待审，放宽筛选条件看看。</EmptyDescription></EmptyHeader></Empty>
-      </div>
+      <Page>
+        {head}
+        <PageBody>
+          <Empty className="max-w-6xl border"><EmptyHeader><EmptyTitle>没有符合筛选的候选</EmptyTitle><EmptyDescription>共有 {all.length} 张待审，放宽筛选条件看看。</EmptyDescription></EmptyHeader></Empty>
+        </PageBody>
+      </Page>
     )
   }
   // Keep the position when the list refetches; fall back to the first item once the current one is handled.
@@ -74,48 +100,43 @@ export function ReviewPage({ pid }: { pid: string }) {
     const rest = items.filter(i => i.id !== item.id && !skip.includes(i.id))
     setCurrentId((rest.find(i => items.indexOf(i) > idx) ?? rest[0])?.id ?? null)
   }
+  const card = (
+    <AnimatePresence mode="wait" initial={false}>
+      <motion.div key={item.id} className="md:h-full" initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -12 }} transition={{ duration: 0.15 }}>
+        <ReviewCard pid={pid} item={item} siblings={siblings} pos={idx + 1} total={items.length} onPrev={() => go(-1)} onNext={() => go(1)} onDone={next} />
+      </motion.div>
+    </AnimatePresence>
+  )
+  const queue = <QueueList items={items} current={item.id} onPick={setCurrentId} />
 
   return (
-    <div className="flex max-w-6xl flex-col gap-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold">审核收件箱</h1>
-          <p className="text-sm text-muted-foreground">{items.length}{items.length !== all.length ? ` / ${all.length}` : ''} 张待审 · 按 Gate 结果排序，最好的在前</p>
-        </div>
-        <div className="order-last w-full">{filters}</div>
-        <p className="flex max-w-full flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">
-          <Kbd>A</Kbd>采用 <Kbd>R</Kbd>淘汰 <Kbd>E</Kbd>帧序 <Kbd>J</Kbd><Kbd>K</Kbd>切换 <Kbd>⇧A</Kbd>采用并淘汰同格其余 <Kbd>U</Kbd>撤销
-        </p>
-      </div>
-      {(() => {
-        const card = (
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.div key={item.id} initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -12 }} transition={{ duration: 0.15 }}>
-              <ReviewCard pid={pid} item={item} siblings={siblings} pos={idx + 1} total={items.length} onPrev={() => go(-1)} onNext={() => go(1)} onDone={next} />
-            </motion.div>
-          </AnimatePresence>
-        )
-        const queue = <QueueList items={items} current={item.id} onPick={setCurrentId} />
-        if (isMobile) return <div className="flex flex-col gap-4">{card}{queue}</div>
-        return (
-          <ResizablePanelGroup orientation="horizontal" defaultLayout={layout.defaultLayout} onLayoutChanged={layout.onLayoutChanged} className="gap-0">
+    <Page>
+      {head}
+      {isMobile ? (
+        <PageBody className="flex flex-col gap-4">{card}{queue}</PageBody>
+      ) : (
+        <PageBody fixed className="max-w-[1400px]">
+          <ResizablePanelGroup orientation="horizontal" defaultLayout={layout.defaultLayout} onLayoutChanged={layout.onLayoutChanged} className="h-full gap-0">
             <ResizablePanel id="card" minSize="40%" className="pr-4">{card}</ResizablePanel>
             <ResizableHandle withHandle />
             <ResizablePanel id="queue" defaultSize="26%" minSize={200} maxSize="45%" className="pl-4">{queue}</ResizablePanel>
           </ResizablePanelGroup>
-        )
-      })()}
-    </div>
+        </PageBody>
+      )}
+    </Page>
   )
 }
 
 function QueueList({ items, current, onPick }: { items: ReviewItem[]; current: number; onPick: (id: number) => void }) {
+  const list = useRef<HTMLDivElement>(null)
+  // Keep the current item visible as J/K moves through a long queue.
+  useEffect(() => { list.current?.querySelector('[aria-current=true]')?.scrollIntoView({ block: 'nearest' }) }, [current])
   return (
-    <Card size="sm">
-      <CardHeader><CardTitle>队列</CardTitle></CardHeader>
-      <CardContent className="flex max-h-[560px] flex-col gap-1 overflow-y-auto">
+    <Card size="sm" className="md:h-full">
+      <CardHeader><CardTitle>队列 <span className="font-normal text-muted-foreground">{items.length}</span></CardTitle></CardHeader>
+      <CardContent ref={list} className="flex flex-col gap-1 max-md:max-h-96 max-md:overflow-y-auto md:min-h-0 md:flex-1 md:overflow-y-auto md:overscroll-contain">
         {items.map(i => (
-          <button key={i.id} type="button" onClick={() => onPick(i.id)}
+          <button key={i.id} type="button" onClick={() => onPick(i.id)} aria-current={i.id === current}
             className={cn('flex items-center justify-between rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent', i.id === current && 'bg-accent')}>
             <span className="truncate">{i.character_name} · {i.clip_label} · {DIR_SHORT[i.direction] ?? i.direction}</span>
             {i.report.overall && <VerdictBadge v={i.report.overall}>{VERDICT_TEXT[i.report.overall]}</VerdictBadge>}
@@ -130,11 +151,15 @@ function ReviewCard({ pid, item, siblings, pos, total, onPrev, onNext, onDone }:
   pid: string; item: ReviewItem; siblings: ReviewItem[]; pos: number; total: number; onPrev: () => void; onNext: () => void
   onDone: (skip?: number[]) => void
 }) {
-  const navigate = useNavigate()
   const m = useSpecMutations(pid, item.spec_id)
   const { data: ch } = useCharacter(pid, item.character_id)
   const cm = useCharacterMutations(pid, item.character_id)
   const { data: status } = useStatus()
+  const { data: spec } = useSpec(pid, item.spec_id)
+  const ms = spec?.clip_def?.ms ?? 120
+  const [editing, setEditing] = useState(false)
+  // 4x needs ~370px of stage; on short screens drop to 3x so the sprite fits above the pinned action bar.
+  const zoom = useTallViewport() ? 4 : 3
   const r = item.report
   const frames = useFramesById(pid, item.id, r.conversion?.native_sizes.length ?? 0, frameBust(item))
   const [rejecting, setRejecting] = useState(false)
@@ -153,12 +178,14 @@ function ReviewCard({ pid, item, siblings, pos, total, onPrev, onNext, onDone }:
   })
   const anchor = () => cm.setAnchor.mutate(item.id, { onSuccess: () => onDone() })
   const reject = () => m.reject.mutate({ cid: item.id, reasons }, { onSuccess: () => { setRejecting(false); setReasons([]); onDone() } })
-  const editOrder = () => navigate({ to: '/p/$pid/spec/$sid', params: { pid, sid: String(item.spec_id) }, search: { edit: item.id } })
+  const editOrder = () => setEditing(true)
+  // The editor works on candidates; a review item is a pending one.
+  const cand: Candidate = { ...item, generation_id: 0, status: 'pending', reject_reasons: null, created_at: '' }
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       const t = e.target as HTMLElement
-      if (e.ctrlKey || e.metaKey || e.altKey || t.closest('input, textarea, [role=dialog]')) return
+      if (editing || e.ctrlKey || e.metaKey || e.altKey || t.closest('input, textarea, [role=dialog]')) return
       const k = e.key.toLowerCase()
       if (rejecting) { if (k === 'escape') setRejecting(false); return }
       if (busy) return
@@ -176,7 +203,7 @@ function ReviewCard({ pid, item, siblings, pos, total, onPrev, onNext, onDone }:
   })
 
   return (
-    <Card data-testid="review-card">
+    <Card data-testid="review-card" className="md:h-full">
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <Link to="/p/$pid/c/$cid" params={{ pid, cid: item.character_id }} className="hover:underline">{item.character_name}</Link>
@@ -190,9 +217,9 @@ function ReviewCard({ pid, item, siblings, pos, total, onPrev, onNext, onDone }:
           <Button size="icon-sm" variant="ghost" aria-label="下一张" onClick={onNext}><ChevronRightIcon /></Button>
         </CardAction>
       </CardHeader>
-      <CardContent className="flex flex-col gap-3">
-        <div className="grid min-h-[360px] place-items-center overflow-visible rounded-lg bg-stage py-6">
-          {frames.length ? <PixelPlayer frames={frames} order={item.play_order} ms={120} durations={item.play_ms} zoom={4} /> : <span className="text-white/50">…</span>}
+      <CardContent className="flex flex-col gap-3 md:min-h-0 md:flex-1 md:overflow-y-auto md:overscroll-contain">
+        <div className="grid min-h-[260px] shrink-0 grow place-items-center rounded-lg bg-stage py-6">
+          {frames.length ? <PixelPlayer frames={frames} order={item.play_order} ms={ms} durations={item.play_ms} zoom={zoom} /> : <span className="text-white/50">…</span>}
         </div>
         {r.gates && (
           <div className="flex flex-wrap gap-1">
@@ -226,7 +253,7 @@ function ReviewCard({ pid, item, siblings, pos, total, onPrev, onNext, onDone }:
         </AnimatePresence>
       </CardContent>
       {!rejecting && (
-        <CardFooter className="flex flex-wrap gap-2">
+        <CardFooter className="flex shrink-0 flex-wrap gap-2">
           <Button onClick={approve} disabled={busy}><CheckIcon data-icon="inline-start" />采用 <Kbd>A</Kbd></Button>
           {siblings.length > 0 && (
             <Button variant="secondary" onClick={approveClear} disabled={busy}>
@@ -240,6 +267,22 @@ function ReviewCard({ pid, item, siblings, pos, total, onPrev, onNext, onDone }:
           <Button variant="ghost" className="text-fail" onClick={() => setRejecting(true)}><XIcon data-icon="inline-start" />淘汰 <Kbd>R</Kbd></Button>
         </CardFooter>
       )}
+      {editing && (
+        <OrderEditor pid={pid} cand={cand} ms={ms} open onOpenChange={o => !o && setEditing(false)} saving={m.setOrder.isPending}
+          onSave={p => m.setOrder.mutate({ cid: item.id, ...p }, { onSuccess: () => setEditing(false) })} />
+      )}
     </Card>
   )
+}
+
+function useTallViewport() {
+  const q = '(min-height: 860px)'
+  const [tall, setTall] = useState(() => window.matchMedia(q).matches)
+  useEffect(() => {
+    const mql = window.matchMedia(q)
+    const on = () => setTall(mql.matches)
+    mql.addEventListener('change', on)
+    return () => mql.removeEventListener('change', on)
+  }, [])
+  return tall
 }
