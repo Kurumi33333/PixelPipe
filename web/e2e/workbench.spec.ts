@@ -118,6 +118,8 @@ test('character flow: template → bible → matrix cell → import → order ed
   await expect(card(page, 2).getByText(/^(需看|不通过)$/).first()).toBeVisible()
   await expect(card(page, 2).getByText('通过', { exact: true })).toHaveCount(0)
   await expect(card(page, 1).getByTestId('pixel-player')).toBeVisible()
+  // anchor cell with no anchor yet: approving on the wall means picking the identity anchor
+  await expect(card(page, 1).getByRole('button', { name: '设为身份锚' })).toBeVisible()
 
   // order editor: deep link, clear, drag pool frames in, reorder, remove, save
   await card(page, 1).getByRole('button', { name: '帧序' }).click()
@@ -274,6 +276,18 @@ test('closed loop with simulated generation: draw → queue → review inbox →
   const rc = page.getByTestId('review-card')
   await expect(rc).toBeVisible()
   await expect(page.getByText('8 张待审')).toBeVisible()
+  // short screen: the shell never scrolls, the action bar stays in view, the queue scrolls on its own
+  await page.setViewportSize({ width: 1280, height: 640 })
+  expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight)).toBe(true)
+  await expect(rc.getByRole('button', { name: /^采用/ }).first()).toBeInViewport()
+  await page.setViewportSize({ width: 1440, height: 960 })
+  // E opens the frame editor right here; closing it keeps the inbox position
+  await page.keyboard.press('e')
+  const editorTitle = page.getByText(/^候选 #\d+ · 动画编辑/)
+  await expect(editorTitle).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(editorTitle).toBeHidden()
+  await expect(page).toHaveURL(/\/p\/e2e\/review$/)
   // the card / queue split is a draggable separator whose position is remembered
   const handle = page.locator('[data-slot=resizable-handle]')
   await expect(handle).toBeVisible()

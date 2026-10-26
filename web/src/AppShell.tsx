@@ -17,7 +17,7 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 import { Separator } from '@/components/ui/separator'
 import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar'
 import { DIR_LABEL } from './api'
-import { useCharacters, useProjects, useSpecs } from './queries'
+import { useCharacter, useCharacters, useProjects, useSpecs } from './queries'
 import { row } from '@/components/layout'
 import { cn } from '@/lib/utils'
 
@@ -68,10 +68,11 @@ function Crumbs({ pid }: { pid: string }) {
   const spec = specs.find(s => String(s.id) === params.sid)
   const cid = spec?.character_id ?? params.cid
   const ch = cid ? chars.find(c => c.id === cid) : undefined
+  const { data: detail } = useCharacter(pid, spec?.character_id ?? '')
 
   const items: { label: string; link?: 'project' | 'character' }[] = [{ label: project?.name ?? pid, link: 'project' }]
   if (cid) items.push({ label: ch?.name ?? cid, link: 'character' })
-  if (spec) items.push({ label: `${spec.clip} · ${DIR_LABEL[spec.direction] ?? spec.direction}` })
+  if (spec) items.push({ label: `${detail?.clip_labels[spec.clip] ?? spec.clip} · ${DIR_LABEL[spec.direction] ?? spec.direction}` })
   if (match({ to: '/p/$pid/workflow', params: { pid } })) items.push({ label: '流程总览' })
   if (match({ to: '/p/$pid/review', params: { pid } })) items.push({ label: '审核收件箱' })
 

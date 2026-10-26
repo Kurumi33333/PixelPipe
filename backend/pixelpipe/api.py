@@ -33,6 +33,8 @@ def _call(fn, *args):
         return fn(*args)
     except KeyError as e:
         raise HTTPException(404, str(e)) from e
+    except generation.QuotaExceeded as e:
+        raise HTTPException(409, str(e)) from e
     except (ValueError, OSError) as e:
         raise HTTPException(400, str(e)) from e
 
@@ -45,7 +47,7 @@ def status():
     from . import nanobanana
 
     return {"queue": queue_size(), "quota": generation.quota_snapshot(), "reject_tags": REJECT_TAGS, "generation": gen,
-            "nanobanana": nanobanana.usage()}
+            "weekly_limit_pct": generation.weekly_limit_pct(), "nanobanana": nanobanana.usage()}
 
 
 

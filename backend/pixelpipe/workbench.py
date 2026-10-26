@@ -587,6 +587,8 @@ class Workbench(RosterMixin, WorkflowMixin):
     # --- gacha -------------------------------------------------------------------------
     def draw(self, spec_id: int, n: int, engine: str = "codex") -> list[int]:
         s = self.spec(spec_id)
+        if engine == "codex" and not fakegen.enabled():
+            generation.quota_guard()
         ch = self.character(s["character_id"])
         if (s["clip_def"].get("view") or self.p.cls(ch["asset_class"]).get("static")) and not ch["sheet_id"]:
             raise ValueError("pick the design sheet first: views and props are redrawn from it")
@@ -616,6 +618,9 @@ class Workbench(RosterMixin, WorkflowMixin):
             else:
                 meta = generation.generate(spec["prompt"], self._refs(spec), run_dir, self.p.gen["timeout_s"], REPO_ROOT,
                                            engine=g["engine"] or "codex")
+        except generation.QuotaExceeded as e:  # leaves the cell open for a later fill
+            self.db.update("generations", gen_id, status="skipped", error=str(e))
+            return
         except Exception as e:
             self.db.update("generations", gen_id, status="failed", error=str(e))
             return
