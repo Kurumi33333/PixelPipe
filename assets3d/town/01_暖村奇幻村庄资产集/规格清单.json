@@ -1,0 +1,170 @@
+[
+  {
+    "id": "01",
+    "name": "木梁茅草小屋",
+    "file": "01_木梁茅草小屋.glb",
+    "image": "01_木梁茅草小屋.png",
+    "triangles": 2308
+  },
+  {
+    "id": "02",
+    "name": "石砌灰泥小屋",
+    "file": "02_石砌灰泥小屋.glb",
+    "image": "02_石砌灰泥小屋.png",
+    "triangles": 2032
+  },
+  {
+    "id": "03",
+    "name": "宽敞农庄",
+    "file": "03_宽敞农庄.glb",
+    "image": "03_宽敞农庄.png",
+    "triangles": 2372
+  },
+  {
+    "id": "04",
+    "name": "双层木梁民居",
+    "file": "04_双层木梁民居.glb",
+    "image": "04_双层木梁民居.png",
+    "triangles": 2520
+  },
+  {
+    "id": "05",
+    "name": "乡村面包房",
+    "file": "05_乡村面包房.glb",
+    "image": "05_乡村面包房.png",
+    "triangles": 2184
+  },
+  {
+    "id": "06",
+    "name": "药剂师小屋",
+    "file": "06_药剂师小屋.glb",
+    "image": "06_药剂师小屋.png",
+    "triangles": 2520
+  },
+  {
+    "id": "07",
+    "name": "石砌礼拜堂",
+    "file": "07_石砌礼拜堂.glb",
+    "image": "07_石砌礼拜堂.png",
+    "triangles": 1860
+  },
+  {
+    "id": "08",
+    "name": "木构谷仓",
+    "file": "08_木构谷仓.glb",
+    "image": "08_木构谷仓.png",
+    "triangles": 1804
+  },
+  {
+    "id": "09",
+    "name": "村庄瞭望塔",
+    "file": "09_村庄瞭望塔.glb",
+    "image": "09_村庄瞭望塔.png",
+    "triangles": 1676
+  },
+  {
+    "id": "10",
+    "name": "乡村集市场摊",
+    "file": "10_乡村集市场摊.glb",
+    "image": "10_乡村集市场摊.png",
+    "triangles": 1596
+  },
+  {
+    "id": "11",
+    "name": "石砌茅草水井",
+    "file": "11_石砌茅草水井.glb",
+    "image": "11_石砌茅草水井.png",
+    "triangles": 2428
+  },
+  {
+    "id": "12",
+    "name": "木制手推车",
+    "file": "12_木制手推车.glb",
+    "image": "12_木制手推车.png",
+    "triangles": 1508
+  },
+  {
+    "id": "13",
+    "name": "铁箍木桶",
+    "file": "13_铁箍木桶.glb",
+    "image": "13_铁箍木桶.png",
+    "triangles": 2632
+  },
+  {
+    "id": "14",
+    "name": "加固货箱",
+    "file": "14_加固货箱.glb",
+    "image": "14_加固货箱.png",
+    "triangles": 2556
+  },
+  {
+    "id": "15",
+    "name": "村庄围栏段",
+    "file": "15_村庄围栏段.glb",
+    "image": "15_村庄围栏段.png",
+    "triangles": 1896
+  },
+  {
+    "id": "16",
+    "name": "木制院门",
+    "file": "16_木制院门.glb",
+    "image": "16_木制院门.png",
+    "triangles": 1732
+  },
+  {
+    "id": "17",
+    "name": "暖光街道灯柱",
+    "file": "17_暖光街道灯柱.glb",
+    "image": "17_暖光街道灯柱.png",
+    "triangles": 2736
+  },
+  {
+    "id": "18",
+    "name": "空白木路牌",
+    "file": "18_空白木路牌.glb",
+    "image": "18_空白木路牌.png",
+    "triangles": 2328
+  },
+  {
+    "id": "19",
+    "name": "木制长椅",
+    "file": "19_木制长椅.glb",
+    "image": "19_木制长椅.png",
+    "triangles": 1840
+  },
+  {
+    "id": "20",
+    "name": "低拱石桥",
+    "file": "20_低拱石桥.glb",
+    "image": "20_低拱石桥.png",
+    "triangles": 3344
+  },
+  {
+    "id": "21",
+    "name": "古代石神龛",
+    "file": "21_古代石神龛.glb",
+    "image": "21_古代石神龛.png",
+    "triangles": 2476
+  },
+  {
+    "id": "22",
+    "name": "风化古拱门",
+    "file": "22_风化古拱门.glb",
+    "image": "22_风化古拱门.png",
+    "triangles": 1560
+  },
+  {
+    "id": "23",
+    "name": "带棚柴薪架",
+    "file": "23_带棚柴薪架.glb",
+    "image": "23_带棚柴薪架.png",
+    "triangles": 1680
+  },
+  {
+    "id": "24",
+    "name": "手泵石水槽",
+    "file": "24_手泵石水槽.glb",
+    "image": "24_手泵石水槽.png",
+    "triangles": 1564
+  }
+]
