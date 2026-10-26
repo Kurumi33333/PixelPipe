@@ -5,8 +5,8 @@ import {
 import { SortableContext, arrayMove, horizontalListSortingStrategy, useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import {
-  ChevronLeftIcon, ChevronRightIcon, EraserIcon, ListRestartIcon, PauseIcon, PlayIcon, Redo2Icon, SkipBackIcon, SkipForwardIcon,
-  SparklesIcon, Undo2Icon, XIcon,
+  ChevronLeftIcon, ChevronRightIcon, EraserIcon, ListRestartIcon, PauseIcon, PencilIcon, PlayIcon, Redo2Icon, SkipBackIcon,
+  SkipForwardIcon, SparklesIcon, Undo2Icon, XIcon,
 } from 'lucide-react'
 import type * as React from 'react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -160,8 +160,8 @@ export function OrderEditor({ pid, cand, ms, open, onOpenChange, onSave, saving,
 
   return (
     <Dialog open={open} onOpenChange={requestClose}>
-      <DialogContent className="max-h-[calc(100%-2rem)] overflow-y-auto sm:max-w-[min(72rem,calc(100%-2rem))]">
-        <DialogHeader>
+      <DialogContent className="flex max-h-[calc(100%-2rem)] flex-col overflow-hidden sm:max-w-[min(72rem,calc(100%-2rem))]">
+        <DialogHeader className="shrink-0">
           <DialogTitle className="flex flex-wrap items-center gap-2">
             候选 #{cand.id} · 动画编辑
             {nav && (
@@ -179,8 +179,9 @@ export function OrderEditor({ pid, cand, ms, open, onOpenChange, onSave, saving,
 
         <DndContext sensors={sensors} collisionDetection={collision} onDragStart={onDragStart} onDragEnd={onDragEnd}
           onDragCancel={() => setDragging(null)}>
-          <div className="flex gap-6">
-            <div className="flex w-[330px] shrink-0 flex-col items-center gap-3">
+          {/* Only this middle part scrolls; title and the save bar stay visible. The preview column stays put too. */}
+          <div className="-mx-4 flex min-h-0 flex-1 gap-6 overflow-hidden px-4">
+            <div className="flex w-[330px] shrink-0 flex-col items-center gap-3 overflow-y-auto">
               <PixelPlayer frames={frames} order={order.length ? order : [1]} ms={Math.round(ms / speed)} durations={order.length ? scaled : undefined}
                 zoom={5} onion={onion} highlight={onPos} playing={playing} seek={seek} guides={guides ? { baseline, centerX: frameW(frames[0]) / 2 } : null} />
               <div className="flex items-center gap-1">
@@ -193,7 +194,7 @@ export function OrderEditor({ pid, cand, ms, open, onOpenChange, onSave, saving,
                 <Label className="text-xs text-muted-foreground">预览速度 ×{speed.toFixed(2)}（只影响预览）</Label>
                 <Slider min={0.25} max={2} step={0.05} value={speed} onValueChange={v => setSpeed(Array.isArray(v) ? v[0] : v)} aria-label="预览速度" />
               </div>
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 self-start">
+              <div className="relative flex flex-wrap items-center gap-x-4 gap-y-1 self-start overflow-hidden p-0.5">
                 <span className="flex items-center gap-2">
                   <Checkbox id="onion" checked={onion} onCheckedChange={v => setOnion(v === true)} />
                   <Label htmlFor="onion" className="text-xs text-muted-foreground">洋葱皮</Label>
@@ -205,7 +206,7 @@ export function OrderEditor({ pid, cand, ms, open, onOpenChange, onSave, saving,
               </div>
             </div>
 
-            <Tabs value={tab} onValueChange={setTab} className="min-w-0 flex-1">
+            <Tabs value={tab} onValueChange={setTab} className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain pb-1">
               <TabsList>
                 <TabsTrigger value="order">顺序与时长</TabsTrigger>
                 <TabsTrigger value="retouch">像素修正{Object.values(edits).some(e => !isEmptyEdit(e)) ? ' ●' : ''}</TabsTrigger>
@@ -236,7 +237,7 @@ export function OrderEditor({ pid, cand, ms, open, onOpenChange, onSave, saving,
           <DragOverlay>{dragging != null && <FrameThumb img={frames[dragging - 1]} label={String(dragging)} active />}</DragOverlay>
         </DndContext>
 
-        <DialogFooter className="flex-wrap gap-2 sm:justify-between">
+        <DialogFooter className="shrink-0 flex-wrap gap-2 sm:justify-between">
           <div className="flex flex-wrap gap-2">
             <Button variant="ghost" size="icon" aria-label="撤销" title="撤销 (Ctrl+Z)" disabled={!past.length} onClick={undo}><Undo2Icon /></Button>
             <Button variant="ghost" size="icon" aria-label="重做" title="重做 (Ctrl+Shift+Z)" disabled={!future.length} onClick={redo}><Redo2Icon /></Button>
@@ -314,7 +315,7 @@ function PoolZone({ total, frames, used, onAppend, onRetouch }: {
   const { setNodeRef, isOver } = useDroppable({ id: 'pool' })
   return (
     <section className="flex flex-col gap-1.5">
-      <h3 className="text-xs text-muted-foreground">全部帧（生成顺序；拖进上方，或点击追加到末尾；双击去修正）</h3>
+      <h3 className="text-xs text-muted-foreground">全部帧（生成顺序；拖进上方或点击追加到末尾；悬停后点铅笔去修正这一帧）</h3>
       <div ref={setNodeRef} className={cn('flex flex-wrap gap-2 rounded-md p-2', isOver && 'bg-fail/10')} data-testid="pool-zone">
         {Array.from({ length: total }, (_, i) => <PoolFrame key={i} f={i + 1} img={frames[i]} used={used(i + 1)} onAppend={onAppend} onRetouch={onRetouch} />)}
       </div>
@@ -326,10 +327,14 @@ function PoolFrame({ f, img, used, onAppend, onRetouch }: {
   f: number; img?: Frame; used: number; onAppend: (f: number) => void; onRetouch: (f: number) => void
 }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: `pool-${f}` })
+  const stop = (e: React.PointerEvent) => e.stopPropagation()
   return (
-    <div ref={setNodeRef} className={cn('relative touch-none', isDragging && 'opacity-40', used === 0 && 'opacity-50')} {...attributes} {...listeners}
-      data-testid="pool-frame" data-frame={f} data-used={used} onDoubleClick={() => onRetouch(f)}>
+    <div ref={setNodeRef} className={cn('group relative touch-none', isDragging && 'opacity-40', used === 0 && 'opacity-50')} {...attributes} {...listeners}
+      data-testid="pool-frame" data-frame={f} data-used={used}>
       <FrameThumb img={img} label={String(f)} onClick={() => onAppend(f)} />
+      <div className="absolute top-1 right-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
+        <Button size="icon-xs" variant="secondary" aria-label={`修正第 ${f} 帧`} onPointerDown={stop} onClick={() => onRetouch(f)}><PencilIcon /></Button>
+      </div>
       <span className={cn('absolute right-1 bottom-1 rounded px-1 text-[10px]', used === 0 ? 'bg-warn/80 text-black' : 'bg-background/80 text-muted-foreground')}>
         {used === 0 ? '未用' : `×${used}`}
       </span>

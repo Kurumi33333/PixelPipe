@@ -13,6 +13,7 @@ import { Kbd } from '@/components/ui/kbd'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Spinner } from '@/components/ui/spinner'
 import { Textarea } from '@/components/ui/textarea'
+import { Page, PageBody, PageHead, Pane } from '@/components/page'
 import { cn } from '@/lib/utils'
 import { CELL_LABEL, DIR_SHORT, type Cell, type CellStatus, type CharacterDetail } from './api'
 import { PixelPlayer, useFramesById } from './pixel'
@@ -22,41 +23,45 @@ const DIR_ORDER = ['s', 'n', 'e', 'w']
 
 export function CharacterPage({ pid, cid }: { pid: string; cid: string }) {
   const { data: ch } = useCharacter(pid, cid)
-  if (!ch) return <Skeleton className="h-96 w-full max-w-5xl" />
+  if (!ch) return <PageBody><Skeleton className="h-96 w-full max-w-5xl" /></PageBody>
 
   const { approved, total, review, drawing } = ch.progress
   const anchorCell = ch.anchor_slot && ch.cells.find(c => c.clip === ch.anchor_slot!.clip && c.direction === ch.anchor_slot!.direction)
   const step = ch.bible_status !== 'confirmed' ? 1 : !ch.anchor_candidate_id ? 2 : approved < total ? (review ? 4 : 3) : 5
 
   return (
-    <div className="flex max-w-6xl flex-col gap-5">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="flex flex-col gap-1">
-          <h1 className="flex items-center gap-2 text-xl font-semibold">
-            {ch.name}
-            {ch.template_label && <Badge variant="secondary">{ch.template_label}</Badge>}
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            已采用 {approved} / {total}{review ? ` · 待审 ${review}` : ''}{drawing ? ` · 生成中 ${drawing}` : ''}
-          </p>
+    <Page>
+      <PageHead>
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div className="flex flex-col gap-1">
+            <h1 className="flex items-center gap-2 text-xl font-semibold">
+              {ch.name}
+              {ch.template_label && <Badge variant="secondary">{ch.template_label}</Badge>}
+            </h1>
+            <p className="text-sm text-muted-foreground">
+              已采用 {approved} / {total}{review ? ` · 待审 ${review}` : ''}{drawing ? ` · 生成中 ${drawing}` : ''}
+            </p>
+          </div>
+          <div className="h-2 w-72 overflow-hidden rounded-full bg-muted" role="progressbar" aria-label="资产完成度"
+            aria-valuemin={0} aria-valuemax={total} aria-valuenow={approved}>
+            <div className="h-full rounded-full bg-pass transition-[width]" style={{ width: `${total ? (approved / total) * 100 : 0}%` }} />
+          </div>
         </div>
-        <div className="h-2 w-72 overflow-hidden rounded-full bg-muted" role="progressbar" aria-label="资产完成度"
-          aria-valuemin={0} aria-valuemax={total} aria-valuenow={approved}>
-          <div className="h-full rounded-full bg-pass transition-[width]" style={{ width: `${total ? (approved / total) * 100 : 0}%` }} />
-        </div>
-      </div>
+        <Steps step={step} />
+      </PageHead>
 
-      <Steps step={step} />
-
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <Matrix pid={pid} ch={ch} />
-        <div className="flex flex-col gap-5">
+      {/* Wide screens: matrix and the step cards scroll independently, so the current step stays in view. */}
+      <PageBody className="flex flex-col gap-5 lg:grid lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-0 lg:overflow-hidden lg:p-0">
+        <Pane className="lg:py-6 lg:pr-3 lg:pl-6 max-lg:overflow-visible">
+          <Matrix pid={pid} ch={ch} />
+        </Pane>
+        <Pane className="flex flex-col gap-5 lg:py-6 lg:pr-6 lg:pl-3 max-lg:overflow-visible [&>*]:shrink-0">
           <BibleCard pid={pid} ch={ch} active={step === 1} />
           <AnchorCard pid={pid} ch={ch} cell={anchorCell ?? null} active={step === 2} />
           <FillCard pid={pid} ch={ch} active={step === 3 || step === 4} />
-        </div>
-      </div>
-    </div>
+        </Pane>
+      </PageBody>
+    </Page>
   )
 }
 
@@ -211,8 +216,11 @@ function FillCard({ pid, ch, active }: { pid: string; ch: CharacterDetail; activ
           </Button>
         </div>
         <p className="text-xs text-muted-foreground">
-          预计约 {draws} 分钟、约 {Math.max(1, Math.round(draws / 20))}% 周额度（按每 1% 约 20 张估算）。
-          {!ch.anchor_candidate_id && ' 建议先选好身份锚。'}
+          {ch.bible_status !== 'confirmed'
+            ? '先确认角色设定。'
+            : !open
+              ? '没有需要抽卡的格子：都已采用、待审或正在生成。'
+              : <>预计约 {draws} 分钟、约 {Math.max(1, Math.round(draws / 20))}% 周额度（按每 1% 约 20 张估算）。{!ch.anchor_candidate_id && ' 建议先选好身份锚。'}</>}
         </p>
         {ch.progress.review > 0 && (
           <Button variant="secondary" render={<Link to="/p/$pid/review" params={{ pid }} />} nativeButton={false}>
