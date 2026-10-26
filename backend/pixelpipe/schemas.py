@@ -130,6 +130,12 @@ class WorkflowNode(Out):
     hint: str
 
 
+class LookParam(Out):
+    key: str
+    label: str
+    options: list[str]
+
+
 class Workflow(Out):
     nodes: list[WorkflowNode]
     edges: list[tuple[str, str]]

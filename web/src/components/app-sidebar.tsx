@@ -36,9 +36,9 @@ export function AppSidebar({ pid, onNewProject, ...props }: React.ComponentProps
                 </SidebarMenuButton>
               </SidebarMenuItem>
               <SidebarMenuItem>
-                <SidebarMenuButton tooltip="概览" isActive={!!match({ to: '/p/$pid', params: { pid } })}
+                <SidebarMenuButton tooltip="资产概览" isActive={!!match({ to: '/p/$pid', params: { pid } })}
                   render={<Link to="/p/$pid" params={{ pid }} />}>
-                  <LayoutDashboardIcon /><span>概览</span>
+                  <LayoutDashboardIcon /><span>资产概览</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
               <SidebarMenuItem>

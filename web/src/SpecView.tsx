@@ -1,3 +1,4 @@
+import { DrawProgress } from '@/components/draw-progress'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { ChevronLeftIcon, ColumnsIcon, DicesIcon, ImagesIcon, XIcon } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
@@ -172,7 +173,7 @@ export function SpecView({ pid, sid }: { pid: string; sid: number }) {
           {pending.map(g => (
             <motion.div key={`g${g.id}`} layout initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.96 }}>
               <Skeleton className="grid h-[420px] w-[260px] place-items-center text-xs text-muted-foreground">
-                <span className={row('sm', { align: 'center' })}><Spinner />生成 #{g.id} · {ENGINE_LABEL[g.engine ?? 'codex']} · {g.status === 'running' ? '进行中' : '排队中'}</span>
+                <DrawProgress status={g.status} progress={g.progress} label={`#${g.id} · ${ENGINE_LABEL[g.engine ?? 'codex']} · `} />
               </Skeleton>
             </motion.div>
           ))}

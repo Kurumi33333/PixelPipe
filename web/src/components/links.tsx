@@ -1,0 +1,44 @@
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { cn } from '@/lib/utils'
+
+/** Draws curves behind its children: from every `data-from="g"` element's right edge to the left edge of every `data-to="g"` one. */
+export function Links({ className, children, ...rest }: { className?: string; children: ReactNode } & React.ComponentProps<'div'>) {
+  const box = useRef<HTMLDivElement>(null)
+  const [paths, setPaths] = useState<string[]>([])
+  useLayoutEffect(() => {
+    const el = box.current
+    if (!el) return
+    const calc = () => {
+      const o = el.getBoundingClientRect()
+      const out: string[] = []
+      for (const f of el.querySelectorAll<HTMLElement>('[data-from]')) {
+        const a = f.getBoundingClientRect()
+        const x0 = a.right - o.left, y0 = a.top + a.height / 2 - o.top
+        for (const t of el.querySelectorAll<HTMLElement>(`[data-to="${f.dataset.from}"]`)) {
+          const b = t.getBoundingClientRect()
+          const x1 = b.left - o.left, y1 = b.top + b.height / 2 - o.top
+          const dx = Math.max(24, (x1 - x0) / 2)
+          out.push(`M${x0},${y0} C${x0 + dx},${y0} ${x1 - dx},${y1} ${x1},${y1}`)
+        }
+      }
+      setPaths(old => (old.join('|') === out.join('|') ? old : out))
+    }
+    calc()
+    let raf = 0
+    const t0 = performance.now()
+    const follow = () => { calc(); if (performance.now() - t0 < 700) raf = requestAnimationFrame(follow) }
+    raf = requestAnimationFrame(follow)
+    const ro = new ResizeObserver(calc)
+    ro.observe(el)
+    el.querySelectorAll('[data-from],[data-to]').forEach(n => ro.observe(n))
+    return () => { cancelAnimationFrame(raf); ro.disconnect() }
+  })
+  return (
+    <div ref={box} className={cn('relative', className)} {...rest}>
+      <svg className="pointer-events-none absolute inset-0 size-full overflow-visible text-foreground/35" aria-hidden>
+        {paths.map((d, i) => <path key={i} d={d} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" />)}
+      </svg>
+      {children}
+    </div>
+  )
+}

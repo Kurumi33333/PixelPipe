@@ -36,7 +36,10 @@ export function Overview({ pid }: { pid: string }) {
       </div>
 
       <CharacterGrid pid={pid} chars={chars} />
-      <ClearLibraryCard pid={pid} />
+      <details className={stack('sm')}>
+        <summary className="w-fit cursor-pointer text-xs text-muted-foreground">危险操作</summary>
+        <ClearLibraryCard pid={pid} />
+      </details>
     </Page>
   )
 }
@@ -75,7 +78,7 @@ function CharacterCard({ pid, c }: { pid: string; c: CharacterSummary }) {
     <li>
       <Link to="/p/$pid/c/$cid" params={{ pid, cid: c.id }} data-testid="character-card"
         className={cn(stack('sm'), 'rounded-lg border bg-card p-2 transition-colors hover:bg-accent', done && 'border-pass/50')}>
-        <div className="relative grid h-28 place-items-center overflow-hidden rounded-md bg-stage">
+        <div className={cn('relative grid h-28 place-items-center overflow-hidden rounded-md', !c.thumb_candidate_id && c.sheet_id ? 'bg-sheet-key' : 'bg-stage')}>
           {c.thumb_candidate_id
             ? <img src={api.file(pid, c.thumb_candidate_id, 'preview.gif')} alt="" loading="lazy" className="pixel absolute inset-0 size-full object-contain" />
             : c.sheet_id

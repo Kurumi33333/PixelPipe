@@ -271,13 +271,16 @@ def g7_identity(conv: Conversion, identity: dict | None, cfg: dict) -> tuple[str
     return verdict, {"off": round(off, 3), "mix": round(mix, 3), "size": round(size, 2)}
 
 
-def run_static(sheet: Image.Image, conv: Conversion, project, cls: dict) -> dict:
-    """Gates for a single static prop (environment asset): clean background, square pixel grid, size band."""
+def run_static(sheet: Image.Image, conv: Conversion, project, cls: dict, size_band: bool = True) -> dict:
+    """Gates for a single static prop (environment asset): clean background, square pixel grid, size band. A character view is a
+    reference drawn big (the four-view row), not a game frame, so it skips the size band (`size_band=False`)."""
     from .convert import chroma_mask
 
     rgb = np.asarray(sheet.convert("RGB")).astype(int)
     bg = chroma_mask(rgb, project.chroma_rgb())
-    gates = {"G1_background": g1_background(rgb, bg, conv.boxes), "G3_grid": g3_grid(conv), "G6_size": g6_size(conv, cls)}
+    gates = {"G1_background": g1_background(rgb, bg, conv.boxes), "G3_grid": g3_grid(conv)}
+    if size_band:
+        gates["G6_size"] = g6_size(conv, cls)
     verdicts = [v for v, _ in gates.values()]
     overall = "fail" if "fail" in verdicts else ("warn" if "warn" in verdicts else "pass")
     order = {"order": [1], "steps": [], "mean_step": 0.0, "max_step": 0.0, "cycle": {"complete": None}, "original_steps": []}

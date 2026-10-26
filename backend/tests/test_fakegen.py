@@ -91,13 +91,15 @@ def test_record_copies_real_runs(tmp_path, monkeypatch):
 
 
 def test_full_loop_without_codex(client, monkeypatch, tmp_path, reserve):
-    """Create -> fill (queue) -> convert + gates -> review -> approve every cell -> Unity export."""
+    """Create -> draw every cell -> convert + gates -> review -> approve every cell -> Unity export."""
     monkeypatch.setenv("PIXELPIPE_FAKE_GENERATION", "synthetic")
     monkeypatch.setenv("PIXELPIPE_FAKE_PROFILE", "good,merged")  # one keeper and one reject per cell
     reserve("t_echo", "sprout", "芽芽", "small_creature")
     assert client.post(f"{P}/characters", json={"id": "sprout", "name": "芽芽", "template": "small_creature"}).status_code == 200
-    r = client.post(f"{P}/characters/sprout/fill", json={"per_cell": 2}).json()
-    assert r["cells"] == 2 and r["draws"] == 4
+    cells = client.get(f"{P}/characters/sprout").json()["cells"]
+    assert len(cells) == 2
+    for c in cells:
+        assert len(client.post(f"{P}/specs/{c['spec_id']}/draw", json={"n": 2}).json()["generations"]) == 2
 
     deadline = time.time() + 240
     while time.time() < deadline:
@@ -263,12 +265,6 @@ def test_world_and_persistent_roster(client, monkeypatch):
     assert client.patch(f"{P}/roster/{a['id']}", json={"fields": {"name": "x"}}).status_code == 400
     assert client.post(f"{P}/roster/plan", json={"mode": "remove", "ids": [a["id"]]}).status_code == 400
     assert client.get(f"{P}/characters/{a['id']}").json()["roster_source"]["idea"] == a["idea"]
-
-    # batch design sheets: the confirmed character without a sheet gets queued once
-    monkeypatch.setattr("pixelpipe.workbench._jobs", __import__("queue").Queue())
-    monkeypatch.setattr("pixelpipe.workbench._ensure_worker", lambda: None)
-    assert a["id"] in client.post(f"{P}/roster/sheets", json={"n": 1}).json()["characters"]
-    assert a["id"] not in client.post(f"{P}/roster/sheets", json={"n": 1}).json()["characters"]
 
 
 def test_world_documents(client):

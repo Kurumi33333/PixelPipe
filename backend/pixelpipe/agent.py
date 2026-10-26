@@ -43,7 +43,7 @@ Write the character bible used in every image prompt for this character:
 - description: one English sentence, fuzzy style guidance (e.g. "a cheerful young ranger"), no pixel numbers.
 - key_features: 3-6 short visual traits that must be identical in every animation frame; name the side for one-sided items (e.g. "short sword on the left hip").
 - forbidden: things the model tends to add but must not (extra weapons, hats, shields, extra characters...).
-- proportions: body proportions in words (head-to-body ratio, limb length, hands/feet); fits the project's semi-chibi style.
+- proportions: body proportions in words (head-to-body ratio, limb length, hands/feet); fits the project's style.
 - outfit: each garment with cut, material and a hex colour. accessories: held items / ornaments with colour and side.
 - palette: 6-10 named colours with hex covering skin, hair, every garment and accessory; avoid reserved colours unless the idea needs them.
 This is the character design sheet spec: it is pasted into every image prompt so all drawings converge on one design.

@@ -131,28 +131,6 @@
         "title": "Export",
         "type": "object"
       },
-      "Fill": {
-        "properties": {
-          "only_anchor": {
-            "default": false,
-            "title": "Only Anchor",
-            "type": "boolean"
-          },
-          "per_cell": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Per Cell"
-          }
-        },
-        "title": "Fill",
-        "type": "object"
-      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -177,6 +155,32 @@
           "path"
         ],
         "title": "ImportRaw",
+        "type": "object"
+      },
+      "LookParam": {
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "options": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Options",
+            "type": "array"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "options"
+        ],
+        "title": "LookParam",
         "type": "object"
       },
       "NewCharacter": {
@@ -839,21 +843,11 @@
         "title": "RosterProposal",
         "type": "object"
       },
-      "SheetBatch": {
+      "SheetEdits": {
         "properties": {
-          "ids": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Ids"
+          "change": {
+            "title": "Change",
+            "type": "string"
           },
           "n": {
             "default": 2,
@@ -861,7 +855,10 @@
             "type": "integer"
           }
         },
-        "title": "SheetBatch",
+        "required": [
+          "change"
+        ],
+        "title": "SheetEdits",
         "type": "object"
       },
       "SheetImport": {
@@ -935,6 +932,25 @@
           "pick"
         ],
         "title": "SheetRef",
+        "type": "object"
+      },
+      "SheetVariants": {
+        "properties": {
+          "n": {
+            "default": 2,
+            "title": "N",
+            "type": "integer"
+          },
+          "reroll": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Reroll",
+            "type": "array"
+          }
+        },
+        "title": "SheetVariants",
         "type": "object"
       },
       "Sheets": {
@@ -1207,6 +1223,29 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/look-params": {
+      "get": {
+        "description": "The look parameters a design-sheet draw can lock (handbook §59.32): the UI shows each as a row of chips.",
+        "operationId": "look_params_api_look_params_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/LookParam"
+                  },
+                  "title": "Response Look Params Api Look Params Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Look Params"
+      }
+    },
     "/api/projects": {
       "get": {
         "operationId": "projects_api_projects_get",
@@ -2161,62 +2200,6 @@
         "summary": "Update Bible"
       }
     },
-    "/api/projects/{pid}/characters/{cid}/fill": {
-      "post": {
-        "operationId": "fill_api_projects__pid__characters__cid__fill_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "pid",
-            "required": true,
-            "schema": {
-              "title": "Pid",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "cid",
-            "required": true,
-            "schema": {
-              "title": "Cid",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Fill"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Fill"
-      }
-    },
     "/api/projects/{pid}/characters/{cid}/sheets": {
       "post": {
         "operationId": "draw_sheets_api_projects__pid__characters__cid__sheets_post",
@@ -2384,6 +2367,71 @@
         "summary": "Approve Sheet"
       }
     },
+    "/api/projects/{pid}/characters/{cid}/sheets/{sid}/edits": {
+      "post": {
+        "operationId": "draw_sheet_edits_api_projects__pid__characters__cid__sheets__sid__edits_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "title": "Cid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "sid",
+            "required": true,
+            "schema": {
+              "title": "Sid",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SheetEdits"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Draw Sheet Edits"
+      }
+    },
     "/api/projects/{pid}/characters/{cid}/sheets/{sid}/reject": {
       "post": {
         "operationId": "reject_sheet_api_projects__pid__characters__cid__sheets__sid__reject_post",
@@ -2437,6 +2485,71 @@
           }
         },
         "summary": "Reject Sheet"
+      }
+    },
+    "/api/projects/{pid}/characters/{cid}/sheets/{sid}/variants": {
+      "post": {
+        "operationId": "draw_sheet_variants_api_projects__pid__characters__cid__sheets__sid__variants_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "title": "Cid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "sid",
+            "required": true,
+            "schema": {
+              "title": "Sid",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SheetVariants"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Draw Sheet Variants"
       }
     },
     "/api/projects/{pid}/characters/{cid}/view-sets": {
@@ -3167,54 +3280,6 @@
           }
         },
         "summary": "Rollback Roster Proposal"
-      }
-    },
-    "/api/projects/{pid}/roster/sheets": {
-      "post": {
-        "description": "Queue design sheets for every confirmed character that has none.",
-        "operationId": "roster_sheets_api_projects__pid__roster_sheets_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "pid",
-            "required": true,
-            "schema": {
-              "title": "Pid",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SheetBatch"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Roster Sheets"
       }
     },
     "/api/projects/{pid}/roster/{rid}": {

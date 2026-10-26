@@ -1,5 +1,6 @@
-import { Link } from '@tanstack/react-router'
-import { BookOpenTextIcon, CheckIcon, ChevronDownIcon, DicesIcon, HistoryIcon, ImagesIcon, LinkIcon, PlusIcon, RefreshCwIcon, ScanSearchIcon, SparklesIcon, Trash2Icon, Undo2Icon, XIcon } from 'lucide-react'
+import { Link, useNavigate } from '@tanstack/react-router'
+import { ImageZoom, type Zoom } from '@/components/image-zoom'
+import { BookOpenTextIcon, CheckIcon, ChevronDownIcon, DicesIcon, HistoryIcon, ImagesIcon, LinkIcon, PlusIcon, RefreshCwIcon, ScanSearchIcon, SparklesIcon, Trash2Icon, Undo2Icon } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -17,23 +18,24 @@ import { cn } from '@/lib/utils'
 import { api, CATEGORY_LABEL, type AssetCategory, type RosterEntry, type RosterProposal } from './api'
 import { ArtSpecPanel } from './ArtSpecPanel'
 import { KIND, ProposalDialog, STATUS } from './ProposalDialog'
-import { useCharacterMutations, useProjectMutations, useRoster, useRosterCatalog, useRosterMutations, useRosterOrphans, useRosterProposals, useTemplates, useArtStyle } from './queries'
+import { useProjectMutations, useRoster, useRosterCatalog, useRosterMutations, useRosterOrphans, useRosterProposals, useTemplates, useArtStyle } from './queries'
 import { Muted, PageTitle, ScrollColumn, Split, row, stack } from '@/components/layout'
 
-const STAGE: Record<RosterEntry['stage'], { label: string; cls?: string }> = {
+/** The three words a card and the filter share, read from the sheets that are really there (rejected draws are not listed): no sheet yet, a sheet waiting for a pick, a picked one. */
+type Phase = 'new' | 'review' | 'designed'
+const PHASE: Record<Phase, { label: string; cls?: string }> = {
   new: { label: '未出稿' },
-  draft: { label: '设定草稿' },
-  confirmed: { label: '待出设计稿' },
-  designed: { label: '设计稿已定', cls: 'bg-pass/15 text-pass' },
+  review: { label: '待定稿' },
+  designed: { label: '已定稿', cls: 'bg-pass/15 text-pass' },
 }
+const phaseOf = (e: RosterEntry): Phase => (e.stage === 'designed' ? 'designed' : e.sheets.some(s => s.status === 'done') ? 'review' : 'new')
 
 const CATEGORY = CATEGORY_LABEL
 const catLabel = (c: string | null | undefined) => (c ? CATEGORY[c as AssetCategory] ?? c : '未分类')
 
-type Filter = 'all' | 'new' | 'review' | 'designed'
-const FILTERS: [Filter, string][] = [['all', '全部'], ['new', '未出稿'], ['review', '待定稿'], ['designed', '已定稿']]
-const inFilter = (e: RosterEntry, f: Filter) =>
-  f === 'all' || (f === 'new' ? e.stage === 'new' : f === 'designed' ? e.stage === 'designed' : e.stage !== 'new' && e.stage !== 'designed')
+type Filter = 'all' | Phase
+const FILTERS: [Filter, string][] = [['all', '全部'], ['new', PHASE.new.label], ['review', PHASE.review.label], ['designed', PHASE.designed.label]]
+const inFilter = (e: RosterEntry, f: Filter) => f === 'all' || phaseOf(e) === f
 
 /** Category tabs, in the sidebar's shelf order; entries the Agent has not classified yet get their own tab instead of a guess. */
 type CatTab = AssetCategory | 'none' | 'all'
@@ -52,7 +54,7 @@ export function RosterPage({ pid }: { pid: string }) {
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [filter, setFilter] = useState<Filter>('all')
   const [cat, setCat] = useState<CatTab>('all')
-  const [zoom, setZoom] = useState<{ title: string; src: string } | null>(null)
+  const [zoom, setZoom] = useState<Zoom | null>(null)
   const [adding, setAdding] = useState(false)
   const [request, setRequest] = useState('')
   const [reviewId, setReviewId] = useState<number | null>(null)
@@ -78,7 +80,7 @@ export function RosterPage({ pid }: { pid: string }) {
   const reviewed = pending.length === 0 && (applied || roster.some(e => e.category))
   const auto = !artDone ? 1 : pending.length || !analyzed ? 2 : 3
   const step = userStep ?? auto
-  const STEPS: [number, string, boolean][] = [[1, '美术规范', artDone], [2, '分析并审核世界观', reviewed], [3, '出设计稿并审核', roster.length > 0 && designedCount === roster.length]]
+  const STEPS: [number, string, boolean][] = [[1, '美术规范', artDone], [2, '分析并审核世界观', reviewed], [3, '创建资产', roster.length > 0 && designedCount === roster.length]]
   const toggle = (id: string, on: boolean) => setPicked(p => { const n = new Set(p); if (on) n.add(id); else n.delete(id); return n })
   const planning = m.plan.isPending
 
@@ -94,15 +96,15 @@ export function RosterPage({ pid }: { pid: string }) {
       : n === 3 && roster.length > 0 && !done ? `已定稿 ${designedCount} / ${roster.length}`
       : done ? '已完成' : step === n ? '进行中' : '未开始'
   const styleBusy = art.analyze.isPending
-  const awaitingSheet = roster.filter(e => e.stage === 'confirmed')
+  const navigate = useNavigate()
   const [building, setBuilding] = useState(false)
-  /** One step for the user: the selected entries get a drafted, confirmed spec and their design sheets are queued. */
-  async function buildAndDraw(ids: string[] = sel) {
+  /** The selected entries get a drafted, confirmed spec and become characters. Drawing happens on the character page, never here. */
+  async function create(ids: string[] = sel, open = false) {
     setBuilding(true)
     try {
       const res = await m.build.mutateAsync({ ids, confirm: true })
-      if (res.created.length) await m.sheets.mutateAsync({ n: 2, ids: res.created })
       setPicked(new Set())
+      if (open && res.created[0]) navigate({ to: '/p/$pid/c/$cid', params: { pid, cid: res.created[0] } })
     } finally { setBuilding(false) }
   }
   const analyzing = planning && m.plan.variables?.mode === 'analyze'
@@ -165,23 +167,17 @@ export function RosterPage({ pid }: { pid: string }) {
               {unbuilt.length > 0 && (
                 <>
                   <div className={cn(row('sm', { align: 'center' }), 'justify-between px-1 pt-2 text-xs text-muted-foreground')}>
-                    <span>已选 {sel.length} / 未出稿 {unbuilt.length}</span>
-                    <button type="button" className="hover:text-foreground" onClick={() => setPicked(sel.length ? new Set() : new Set(unbuilt.map(e => e.id)))}>{sel.length ? '清除选择' : '全选未出稿'}</button>
+                    <span>已选 {sel.length} / 可选 {unbuilt.length}</span>
+                    <button type="button" className="hover:text-foreground" onClick={() => setPicked(sel.length ? new Set() : new Set(unbuilt.map(e => e.id)))}>{sel.length ? '清除选择' : '全选'}</button>
                   </div>
-                  <Button onClick={() => buildAndDraw()} disabled={!sel.length || building}
-                    title="Agent 起草设定并确认，再为每个排队抽 2 张设计稿（消耗生图额度）。设计稿定下来的资产才算入库。">
-                    {spin(building, <ImagesIcon data-icon="inline-start" />)}出设计稿
+                  <Button onClick={() => create()} disabled={!sel.length || building}
+                    title="Agent 起草设定并确认，建成角色。出设计稿、抽卡都在角色页（工作台）里做。">
+                    {spin(building, <ImagesIcon data-icon="inline-start" />)}创建所选
                   </Button>
                   <Button variant="outline" className="text-fail" onClick={async () => { await plan('remove', '', sel); setPicked(new Set()) }} disabled={!sel.length || planning}>
                     <Trash2Icon data-icon="inline-start" />从设定集删除（Agent 起草）
                   </Button>
                 </>
-              )}
-              {awaitingSheet.length > 0 && (
-                <Button variant="outline" className="mt-2" onClick={() => m.sheets.mutate({ n: 2, ids: awaitingSheet.map(e => e.id) })} disabled={m.sheets.isPending}
-                  title="这些资产设定已确认、还没有设计稿：各排队抽 2 张（消耗生图额度）">
-                  {spin(m.sheets.isPending, <ImagesIcon data-icon="inline-start" />)}补出 {awaitingSheet.length} 个待出的设计稿
-                </Button>
               )}
             </>
           )}
@@ -192,7 +188,7 @@ export function RosterPage({ pid }: { pid: string }) {
   return (
     <ScrollColumn>
       <Split rail={rail}>
-        <PageTitle>资产设定集 <span className="text-sm font-normal text-muted-foreground">{roster.length} 项 · 未出稿 {unbuilt.length}{races.length > 0 && ` · ${races.length} 个种族/势力`}</span></PageTitle>
+        <PageTitle>资产设定集 <span className="text-sm font-normal text-muted-foreground">{roster.length} 项 · {PHASE.new.label} {roster.filter(e => phaseOf(e) === 'new').length}{races.length > 0 && ` · ${races.length} 个种族/势力`}</span></PageTitle>
         {step === 1 && <Card><CardContent><ArtSpecPanel style={art.style} loading={art.loading} /></CardContent></Card>}
         {step === 2 && (
           <Card>
@@ -255,7 +251,7 @@ export function RosterPage({ pid }: { pid: string }) {
       {roster.length === 0 && <p className="py-8 text-center text-sm text-muted-foreground">还没有条目。先上传世界观文档，再点「分析世界观」让 Agent 列出资产。</p>}
       <ul className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-3" data-testid="roster-list">
         {shown.map(e => (
-          <Entry key={e.id} pid={pid} e={e} templates={templates} on={picked.has(e.id)} onPick={v => toggle(e.id, v)} onDraw={() => buildAndDraw([e.id])} drawing={building} m={m}
+          <Entry key={e.id} pid={pid} e={e} templates={templates} on={picked.has(e.id)} onPick={v => toggle(e.id, v)} onCreate={() => create([e.id], true)} creating={building} m={m}
             onRemove={() => plan('remove', '', [e.id])} onZoom={(src, title) => setZoom({ src, title })} />
         ))}
       </ul>
@@ -267,12 +263,7 @@ export function RosterPage({ pid }: { pid: string }) {
       <ProposalDialog pid={pid} proposal={proposals.find(p => p.id === reviewId) ?? null} onClose={() => setReviewId(null)} m={m} />
       <CatalogDialog pid={pid} open={catalogOpen} onClose={() => setCatalogOpen(false)} />
 
-      <Dialog open={!!zoom} onOpenChange={o => { if (!o) setZoom(null) }}>
-        <DialogContent className="max-w-5xl sm:max-w-5xl">
-          <DialogHeader><DialogTitle>{zoom?.title}</DialogTitle></DialogHeader>
-          {zoom && <img src={zoom.src} alt={zoom.title} className="pixel max-h-[80vh] w-full rounded-md bg-stage object-contain" />}
-        </DialogContent>
-      </Dialog>
+      <ImageZoom zoom={zoom} onClose={() => setZoom(null)} />
     </ScrollColumn>
   )
 }
@@ -325,20 +316,20 @@ function CatalogDialog({ pid, open, onClose }: { pid: string; open: boolean; onC
   )
 }
 
-function Entry({ pid, e, templates, on, onPick, onDraw, drawing, m, onRemove, onZoom }: {
+function Entry({ pid, e, templates, on, onPick, onCreate, creating, m, onRemove, onZoom }: {
   pid: string; e: RosterEntry; templates: Record<string, { label: string }>; on: boolean; onPick: (v: boolean) => void
-  onDraw: () => void; drawing: boolean
+  onCreate: () => void; creating: boolean
   m: ReturnType<typeof useRosterMutations>; onRemove: () => void; onZoom: (src: string, title: string) => void
 }) {
   const built = e.stage !== 'new'
-  const st = STAGE[e.stage]
+  const st = PHASE[phaseOf(e)]
   const [name, setName] = useState(e.name)
   return (
     <li className={cn(stack('sm'), 'rounded-lg border bg-card p-2')} data-testid="roster-entry" data-stage={e.stage} data-category={e.category ?? ''}>
       {built ? <SheetPreview pid={pid} e={e} onZoom={onZoom} /> : (
         <div className={cn(stack('xs'), 'aspect-[3/2] items-center justify-center rounded-md bg-muted text-xs text-muted-foreground')}>
-          <span>还没出设计稿</span>
-          <Button size="sm" onClick={onDraw} disabled={drawing}>{drawing ? <Spinner data-icon="inline-start" /> : <DicesIcon data-icon="inline-start" />}出设计稿</Button>
+          <span>还没创建</span>
+          <Button size="sm" onClick={onCreate} disabled={creating}>{creating ? <Spinner data-icon="inline-start" /> : <DicesIcon data-icon="inline-start" />}创建并开始</Button>
         </div>
       )}
       <div className={row('sm', { align: 'center' })}>
@@ -375,54 +366,31 @@ function Entry({ pid, e, templates, on, onPick, onDraw, drawing, m, onRemove, on
   )
 }
 
-/** The design sheet of a built character: big preview, the other draws as thumbnails, approve / reject / redraw on this card only. */
+/** The design sheet of a built character, read-only: the picked one (else the newest draw). Picking, rejecting and redrawing happen in one place, the character page's first step. */
 function SheetPreview({ pid, e, onZoom }: { pid: string; e: RosterEntry; onZoom: (src: string, title: string) => void }) {
   const cid = e.character_id!
-  const cm = useCharacterMutations(pid, cid)
-  const [pickedId, setPickedId] = useState<number | null>(null)
   const done = e.sheets.filter(s => s.status === 'done')
   const busy = e.sheets.filter(s => s.status === 'queued' || s.status === 'running').length
-  const current = done.find(s => s.id === pickedId) ?? done.find(s => s.id === e.sheet_id) ?? done[done.length - 1]
+  const current = done.find(s => s.id === e.sheet_id) ?? done[done.length - 1]
   const approved = !!current && current.id === e.sheet_id
   return (
-    <div className={stack('xs')}>
-      <div className={cn('relative aspect-[3/2] overflow-hidden rounded-md bg-stage', approved && 'ring-2 ring-pass/60')}>
-        {current
-          ? <button type="button" className="absolute inset-0 block cursor-zoom-in" onClick={() => onZoom(api.sheetImage(pid, current.id), `${e.name} · 设计稿 #${current.id}`)} aria-label={`放大 ${e.name} 设计稿`}>
-              <img src={api.sheetImage(pid, current.id)} alt={`${e.name} 设计稿 #${current.id}`} loading="lazy" className="pixel absolute inset-0 size-full object-contain" />
-            </button>
-          : <div className="grid size-full place-items-center text-xs text-white/60">{busy ? <Spinner className="text-white/70" /> : '还没有设计稿'}</div>}
-        {approved && <Badge className="absolute right-1.5 top-1.5 bg-pass text-background">已定稿</Badge>}
-        {current && !approved && (
-          <Button size="sm" className="absolute right-1.5 top-1.5" onClick={() => cm.approveSheet.mutate(current.id)} disabled={cm.approveSheet.isPending}><CheckIcon data-icon="inline-start" />定稿</Button>
-        )}
-        {current && (
-          <Button size="sm" variant="secondary" className="absolute left-1.5 top-1.5 text-fail" onClick={() => { cm.rejectSheet.mutate(current.id); setPickedId(null) }}
-            title="淘汰这张设计稿（已定稿的也会被撤销）"><XIcon data-icon="inline-start" />淘汰</Button>
-        )}
-        {current && (
-          <Button size="sm" variant="secondary" className="absolute bottom-1.5 right-1.5" onClick={() => cm.drawSheets.mutate(2)} disabled={cm.drawSheets.isPending}
-            title={'再抽 2 张设计稿，旧的保留'}>
-            <DicesIcon data-icon="inline-start" />重抽
-          </Button>
-        )}
-        <div className={cn(stack('xs'), 'absolute bottom-1.5 left-1.5 items-start')}>
-          {!approved && current?.check && current.check !== 'pass' && (
-            <Badge className="bg-warn text-background" title={current.check_note ?? undefined}>尺寸不一致</Badge>
-          )}
-          {busy > 0 && current && <span className={cn(row('xs', { align: 'center' }), 'rounded bg-black/60 px-1.5 py-0.5 text-[11px] text-white')}><Spinner className="size-3" />生成中 {busy}</span>}
-        </div>
-      </div>
-      {done.length > 1 && (
-        <div className={row('xs')}>
-          {done.map(s => (
-            <button key={s.id} type="button" onClick={() => setPickedId(s.id)} aria-label={`看设计稿 #${s.id}`}
-              className={cn('h-9 w-14 overflow-hidden rounded border bg-stage', s.id === current?.id && 'ring-2 ring-primary', s.id === e.sheet_id && 'border-pass')}>
-              <img src={api.sheetImage(pid, s.id)} alt="" loading="lazy" className="pixel size-full object-contain" />
-            </button>
-          ))}
-        </div>
+    <div className={cn('relative aspect-[3/2] overflow-hidden rounded-md', current ? 'bg-sheet-key' : 'bg-stage')}>
+      {current
+        ? <button type="button" className="absolute inset-0 block cursor-zoom-in" onClick={() => onZoom(api.sheetImage(pid, current.id), `${e.name} · 设计稿 #${current.id}`)} aria-label={`放大 ${e.name} 设计稿`}>
+            <img src={api.sheetImage(pid, current.id)} alt={`${e.name} 设计稿 #${current.id}`} loading="lazy" className="pixel absolute inset-0 size-full object-contain" />
+          </button>
+        : <div className={cn(stack('xs'), 'size-full items-center justify-center text-xs text-white/60')}>
+            {busy ? <Spinner className="text-white/70" /> : (
+              <>
+                <span>还没有设计稿</span>
+                <Button size="sm" render={<Link to="/p/$pid/c/$cid" params={{ pid, cid }} />}>去工作台出设计稿</Button>
+              </>
+            )}
+          </div>}
+      {current && !approved && (
+        <Button size="sm" className="absolute right-1.5 top-1.5" render={<Link to="/p/$pid/c/$cid" params={{ pid, cid }} />}>去选定稿（{done.length} 张）</Button>
       )}
+      {busy > 0 && current && <span className={cn(row('xs', { align: 'center' }), 'absolute bottom-1.5 left-1.5 rounded bg-black/60 px-1.5 py-0.5 text-[11px] text-white')}><Spinner className="size-3" />生成中 {busy}</span>}
     </div>
   )
 }

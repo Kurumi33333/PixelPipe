@@ -13,6 +13,7 @@ import { GateIssues, VERDICT_TEXT, VerdictBadge } from './common'
 import { PixelPlayer, frameBust, useFrames } from './pixel'
 import type { useSpecMutations } from './queries'
 import { row, stack } from '@/components/layout'
+import { OriginButton } from '@/components/origin-button'
 
 /** One gacha candidate: looping preview, gates, approve / order / reject / reprocess. */
 export function CandidateCard({ pid, cand, ms, tags, mutations: m, onEdit, selected, onSelect }: {
@@ -40,6 +41,7 @@ export function CandidateCard({ pid, cand, ms, tags, mutations: m, onEdit, selec
         <CardTitle className={row('sm', { align: 'center' })}>
           {onSelect && <Checkbox checked={selected} onCheckedChange={v => onSelect(v === true)} aria-label={`选择 #${cand.id}`} />}
           #{cand.id}
+          <OriginButton origin={cand.origin} title={`候选 #${cand.id}`} />
           {cand.engine === 'nanobanana' && <Badge variant="outline" className="text-[10px] font-normal" data-testid="engine-badge">Nano Banana</Badge>}
         </CardTitle>
         <CardAction className={row('xs')}>

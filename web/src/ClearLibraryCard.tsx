@@ -21,7 +21,7 @@ export function ClearLibraryCard({ pid }: { pid: string }) {
     <Card className="max-w-3xl border-destructive/40">
       <CardHeader>
         <CardTitle>清空资产库</CardTitle>
-        <CardDescription>删除所有角色、生成记录和已采用的资产，重新开始。世界观文档、项目配置、概念图和已导出到 Unity 的文件不受影响。删除前会先整体备份成 zip。</CardDescription>
+        <CardDescription>删除所有角色、生成记录和已采用的资产，重新开始。世界观文档、项目配置和已导出到 Unity 的文件不受影响。删除前会先整体备份成 zip。</CardDescription>
       </CardHeader>
       <CardContent>
         <Button variant="destructive" onClick={() => { setRoster(false); setOpen(true) }}>

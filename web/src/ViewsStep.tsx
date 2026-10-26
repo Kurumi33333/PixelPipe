@@ -1,0 +1,174 @@
+// The four-views step (handbook §59.61), the design step's workbench again: the adopted four are the rail on the left (like the rail of
+// sheets), the approved design sheet is the reference pinned top-left, and every drawn set (one draw = all four views, cut apart) is a
+// row of four big tiles on the right, joined to the reference by a curve. Drawing is the floating "抽 N 组" over the bottom-right corner.
+import { CheckIcon, ImageOffIcon, XIcon } from 'lucide-react'
+import { useState } from 'react'
+import { DrawControls, useDrawCount } from '@/components/draw-controls'
+import { Links } from '@/components/links'
+import { Muted, row, stack } from '@/components/layout'
+import { CHIP, Ring } from '@/components/tile'
+import { Workspace } from '@/components/workspace'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
+import { Spinner } from '@/components/ui/spinner'
+import { cn } from '@/lib/utils'
+import { DIR_SHORT, ENGINE_LABEL, api, type Candidate, type Cell, type CharacterDetail } from './api'
+import { GateIssues, VERDICT_TEXT, VerdictBadge } from './common'
+import { PixelPlayer, frameBust, useFramesById } from './pixel'
+import { currentEngine, useCharacterMutations, useSpecMutations, useStatus, useViewSets } from './queries'
+
+const VIEW_ORDER = ['s', 'w', 'e', 'n']   // left to right in a drawn row, as on the design sheet
+const COLS = 'grid grid-cols-[repeat(auto-fit,minmax(7.5rem,1fr))] gap-4'
+
+export function ViewsStep({ pid, ch, onAdopted, onGoSheet }: { pid: string; ch: CharacterDetail; onAdopted: () => void; onGoSheet: () => void }) {
+  const views = VIEW_ORDER.map(d => ch.cells.find(c => c.clip === 'view' && c.direction === d)).filter((c): c is Cell => !!c)
+  const pending = Math.max(0, ...views.map(c => c.pending_draws))
+  const ready = views.some(c => c.ready)
+  const { data: sets } = useViewSets(pid, ch.id, pending > 0)
+  const cm = useCharacterMutations(pid, ch.id)
+  const m = useSpecMutations(pid, views[0]?.spec_id ?? 0)   // any of the four cells draws the whole row
+  const { data: status } = useStatus()
+  const [n, step] = useDrawCount('pixelpipe.viewDrawN')
+  const engine = currentEngine()
+  const [focus, setFocus] = useState<string | null>(null)   // the direction picked in the rail: it is marked in every drawn set
+
+  const rejectSet = async (cuts: Candidate[]) => {
+    const ids = cuts.filter(c => c.status === 'pending').map(c => c.id)
+    await Promise.all(ids.map(cid => m.reject.mutateAsync({ cid, reasons: [], quiet: true })))
+    m.withUndo(`已淘汰这组（${ids.length} 面）`, () => ids.forEach(cid => m.unreject.mutate(cid)))
+  }
+
+  const controls = (
+    <DrawControls n={n} step={step} unit="组" busy={m.draw.isPending}
+      hint={`${ENGINE_LABEL[engine]} · 队列 ${status?.queue ?? 0}`} onDraw={() => m.draw.mutate({ n, engine })} />
+  )
+
+  const rail = (
+    <div className={cn(stack('xs'), 'min-h-0 w-36 shrink-0 border-r pr-3')} data-testid="views-rail">
+      <div className={row('xs', { align: 'baseline' })}>
+        <Muted size="sm" className="flex-1">采用的四面</Muted>
+        <Muted className="tabular-nums">{views.filter(c => c.status === 'approved').length}/{views.length}</Muted>
+      </div>
+      <div className={cn(stack('sm'), 'min-h-0 flex-1 overflow-y-auto pb-8 pt-1')}>
+        {views.map(c => <AdoptedTile key={c.spec_id} pid={pid} cell={c} active={focus === c.direction} onPick={() => setFocus(focus === c.direction ? null : c.direction)} />)}
+      </div>
+    </div>
+  )
+
+  return (
+    <Workspace rail={rail} floating={ready ? controls : undefined} data-testid="views-step">
+      {!ready
+        ? (
+          <Empty className="border">
+            <EmptyHeader>
+              <EmptyMedia variant="icon"><ImageOffIcon /></EmptyMedia>
+              <EmptyTitle>先定稿设计稿</EmptyTitle>
+              <EmptyDescription>四面从定稿的设计稿一次抽出、自动裁切，没有定稿就没有参考。</EmptyDescription>
+            </EmptyHeader>
+            <Button variant="outline" onClick={onGoSheet}>去设计稿</Button>
+          </Empty>
+        )
+        : (
+          // the design sheet is the reference every set descends from: small, pinned top-left, joined to each set by a curve
+          <Links className="grid grid-cols-[14rem_minmax(0,1fr)] items-start gap-x-16" data-testid="views-family">
+            <div className={cn(stack('sm'), 'sticky top-0')}>
+              <div data-from="down" className="relative aspect-[3/2] overflow-hidden rounded-md bg-sheet-key" data-testid="views-reference">
+                {ch.sheet_id != null && <img src={api.sheetImage(pid, ch.sheet_id)} alt={`设计稿 #${ch.sheet_id}`} className="pixel size-full object-contain" />}
+                <Ring className="ring-foreground" />
+                <span className={cn(CHIP, 'left-1.5 top-1.5 px-1.5 text-xs')}>#{ch.sheet_id}</span>
+                <span className={cn(CHIP, 'bottom-1.5 right-1.5 px-2 text-xs text-pass')}>已定稿</span>
+              </div>
+              <Muted>这张设计稿是参考，右边是从它一次抽出的四面。</Muted>
+            </div>
+            <div className={stack('xl')} aria-label="抽出的组">
+              {Array.from({ length: pending }, (_, i) => (
+                <div key={i} data-to="down" className={COLS}>
+                  {VIEW_ORDER.map(d => (
+                    <div key={d} className="relative grid aspect-square place-items-center rounded-lg border-2 border-dashed border-foreground/40 bg-stage text-white/70">
+                      <span className={row('sm', { align: 'center' })}><Spinner />生成中</span>
+                    </div>
+                  ))}
+                </div>
+              ))}
+              {sets && !sets.length && !pending && (
+                <Muted size="sm">还没有抽过。点右下角「抽 {n} 组」，一次得到正、左、右、背四面。单独一面不满意，可以只采用其余几面，再抽一组补那一面。</Muted>
+              )}
+              {sets?.map((s, i) => {
+                const cuts = VIEW_ORDER.map(d => s.views[d]).filter(Boolean)
+                const all = cuts.length > 0 && cuts.every(c => c.status === 'approved')
+                const dead = cuts.every(c => c.status === 'rejected' || c.status === 'error')
+                return (
+                  <div key={s.key} className={cn(stack('xs'), dead && 'opacity-50')} data-testid="view-set">
+                    <div className={cn(row('sm', { align: 'center', wrap: true }), 'justify-between')}>
+                      <div className={row('sm', { align: 'center' })}>
+                        <span className="text-sm font-medium">第 {sets.length - i} 组</span>
+                        {s.engine === 'nanobanana' && <Badge variant="outline" className="text-[10px] font-normal">Nano Banana</Badge>}
+                        {all && <Badge variant="secondary" className="bg-pass/20 text-pass">已采用</Badge>}
+                      </div>
+                      <div className={row('xs')}>
+                        <Button size="sm" disabled={all || dead || cm.approveSet.isPending} onClick={() => cm.approveSet.mutate(cuts[0].id, { onSuccess: onAdopted })}>
+                          <CheckIcon data-icon="inline-start" />采用这组
+                        </Button>
+                        <Button size="sm" variant="ghost" className="text-fail" disabled={!cuts.some(c => c.status === 'pending')} onClick={() => rejectSet(cuts)}>
+                          <XIcon data-icon="inline-start" />淘汰这组
+                        </Button>
+                      </div>
+                    </div>
+                    <div data-to="down" className={COLS}>
+                      {VIEW_ORDER.map(d => s.views[d]
+                        ? <CutTile key={d} pid={pid} cand={s.views[d]} dir={d} focus={focus} onApprove={() => m.approve.mutate(s.views[d].id)} />
+                        : <div key={d} />)}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </Links>
+        )}
+    </Workspace>
+  )
+}
+
+const STAGE_TILE = 'relative grid aspect-square w-full place-items-center overflow-hidden rounded-lg bg-stage'
+
+function AdoptedTile({ pid, cell, active, onPick }: { pid: string; cell: Cell; active: boolean; onPick: () => void }) {
+  const sc = cell.show_candidate
+  const frames = useFramesById(pid, sc?.id ?? null, sc?.frames ?? 0)
+  const done = cell.status === 'approved'
+  return (
+    <button type="button" onClick={onPick} aria-pressed={active} aria-label={`${DIR_SHORT[cell.direction]}：${done ? '已采用' : '还没有'}，点一下在每组里标出这一面`}
+      className={cn(STAGE_TILE, 'shrink-0 cursor-pointer', !done && 'border-2 border-dashed border-foreground/30')} data-testid="adopted-view" data-status={cell.status}>
+      {sc?.play_order && frames.length
+        ? <PixelPlayer frames={frames} order={sc.play_order} ms={1000} zoom={4} className="absolute inset-0 size-full object-contain p-1.5" />
+        : <span className="text-xs text-white/40">还没有</span>}
+      <Ring className={active ? 'ring-white' : done ? 'ring-pass/60' : 'ring-transparent'} />
+      <span className={cn(CHIP, 'bottom-2 left-2 px-2 text-xs')}>{DIR_SHORT[cell.direction]}</span>
+    </button>
+  )
+}
+
+function CutTile({ pid, cand, dir, focus, onApprove }: { pid: string; cand: Candidate; dir: string; focus: string | null; onApprove: () => void }) {
+  const frames = useFramesById(pid, cand.report ? cand.id : null, 1, frameBust(cand))
+  const v = cand.report?.overall
+  const approved = cand.status === 'approved'
+  return (
+    <div className={stack('xs')}>
+    <div className={cn(STAGE_TILE, cand.status === 'rejected' && 'opacity-40', focus && focus !== dir && 'opacity-40')}>
+      {!cand.report ? <Spinner className="text-white/70" />
+        : cand.status === 'error' ? <span className="px-2 text-center text-xs text-white/60">转换失败</span>
+          : <PixelPlayer frames={frames} order={[1]} ms={1000} zoom={4} className="absolute inset-0 size-full object-contain p-1.5" />}
+      {(approved || focus === dir) && <Ring className={approved ? 'ring-pass' : 'ring-white'} />}
+      <span className={cn(CHIP, 'left-2 top-2 px-2 text-xs')}>{DIR_SHORT[dir]}</span>
+      {v && !approved && <span className="absolute right-2 top-2 z-10"><VerdictBadge v={v}>{VERDICT_TEXT[v]}</VerdictBadge></span>}
+      <div className={cn(CHIP, 'bottom-2 right-2')}>
+        {approved
+          ? <span className="px-2 text-xs text-pass">已采用</span>
+          : cand.status === 'pending' && <Button size="sm" variant="ghost" onClick={onApprove} aria-label={`只采用${DIR_SHORT[dir]}`}><CheckIcon data-icon="inline-start" />只用这面</Button>}
+      </div>
+    </div>
+    {/* why it did not pass, in words: one line per gate */}
+    <GateIssues report={cand.report} />
+    </div>
+  )
+}

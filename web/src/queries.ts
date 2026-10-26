@@ -72,19 +72,14 @@ export function useCharacterMutations(pid: string, cid: string) {
     onSuccess: (_d, v) => { refresh(); toast.add({ title: v.confirm ? '设定已确认' : '设定已保存', type: 'success' }) },
     onError,
   })
-  const fill = useMutation({
-    mutationFn: (v: { per_cell?: number }) => api.fill(pid, cid, v),
-    onSuccess: r => {
-      refresh()
-      toast.add({ title: r.draws ? `已加入队列：${r.cells} 格 × 抽卡 = ${r.draws} 张` : '没有需要抽卡的格子', description: r.draws ? '每张约 1 分钟，生成完会进入审核收件箱' : undefined, type: 'success' })
-    },
-    onError,
-  })
   const drawSheets = useMutation({
     mutationFn: (n: number) => api.drawSheets(pid, cid, n),
     onSuccess: r => { refresh(); toast.add({ title: `已加入队列：${r.sheets.length} 张设定集`, description: '每张约 1 分钟', type: 'success' }) },
     onError,
   })
+  const queued = (r: { sheets: number[] }, what: string) => { refresh(); toast.add({ title: `已加入队列：${r.sheets.length} 张${what}`, description: '全新会话，不带之前的上下文', type: 'success' }) }
+  const drawVariants = useMutation({ mutationFn: (v: { sid: number; n: number }) => api.drawSheetVariants(pid, cid, v.sid, v.n), onSuccess: r => queued(r, '变体'), onError })
+  const drawEdits = useMutation({ mutationFn: (v: { sid: number; change: string; n: number }) => api.drawSheetEdits(pid, cid, v.sid, v.change, v.n), onSuccess: r => queued(r, '修改稿'), onError })
   const approveSheet = useMutation({
     mutationFn: (sid: number) => api.approveSheet(pid, cid, sid),
     onSuccess: () => { refresh(); toast.add({ title: '设定集已定稿', description: '接下来画四面，再以四面为参考画动作', type: 'success' }) },
@@ -96,7 +91,7 @@ export function useCharacterMutations(pid: string, cid: string) {
     onSuccess: () => { refresh(); toast.add({ title: '四面已采用', description: '各方向的动作现在可以抽了', type: 'success' }) },
     onError,
   })
-  return { updateBible, fill, drawSheets, approveSheet, rejectSheet, approveSet }
+  return { updateBible, drawSheets, drawVariants, drawEdits, approveSheet, rejectSheet, approveSet }
 }
 
 export const useWorld = (pid: string) => useQuery({ queryKey: ['project', pid, 'world'], queryFn: () => api.world(pid) })
@@ -133,7 +128,6 @@ export function useRosterMutations(pid: string) {
       onSuccess: () => { refresh(); for (const k of ['roster-proposals', 'roster-catalog', 'world']) qc.invalidateQueries({ queryKey: ['project', pid, k] }) }, onError }),
     patch: useMutation({ mutationFn: (v: { id: string; fields: Parameters<typeof api.patchRoster>[2] }) => api.patchRoster(pid, v.id, v.fields), onSuccess: setRoster, onError }),
     build: useMutation({ mutationFn: (v: { ids: string[]; confirm: boolean }) => api.buildRoster(pid, v.ids, v.confirm), onSuccess: refresh, onError }),
-    sheets: useMutation({ mutationFn: (v: { n: number; ids?: string[] }) => api.rosterSheets(pid, v.n, v.ids), onSuccess: refresh, onError }),
   }
 }
 
@@ -188,7 +182,7 @@ export function useProjectMutations(pid: string) {
   return { syncCharacters, createSpec, exportUnity, clearLibrary }
 }
 
-export function useSpecMutations(pid: string, sid: number) {
+export function useSpecMutations(pid: string, sid: number, opts: { onAdopted?: () => void } = {}) {
   const qc = useQueryClient()
   // Candidates, specs, matrices, progress and the review inbox all live under ['project', pid].
   const refresh = () => qc.invalidateQueries({ queryKey: ['project', pid] })
@@ -229,6 +223,7 @@ export function useSpecMutations(pid: string, sid: number) {
     onSuccess: (r, cid) => {
       refresh()
       withUndo('已采用并晋升', () => unapprove.mutate({ cid, restore: r.replaced[0] }), r.path)
+      opts.onAdopted?.()
     },
     onError,
   })
@@ -241,6 +236,25 @@ export function useCreateProject() {
   return useMutation({
     mutationFn: (v: { id: string; name: string }) => api.createProject(v.id, v.name),
     onSuccess: () => qc.invalidateQueries({ queryKey: qk.projects }),
+    onError,
+  })
+}
+
+/** The engine picked on the full candidate wall (SpecView) is remembered there; every quick draw follows it. */
+export function currentEngine(): Engine {
+  try { return localStorage.getItem('pp.engine') === 'nanobanana' ? 'nanobanana' : 'codex' } catch { return 'codex' }
+}
+
+/** Draw into many cells with one click: one queue entry per spec (the same endpoint a single cell uses), n pictures each. */
+export function useBulkDraw(pid: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (v: { specs: number[]; n: number }) => {
+      const engine = currentEngine()
+      for (const sid of v.specs) await api.draw(pid, sid, v.n, engine)
+      return v
+    },
+    onSuccess: v => { qc.invalidateQueries({ queryKey: ['project', pid] }); toast.add({ title: `已加入队列：${v.specs.length} 格 × ${v.n} 张`, type: 'success' }) },
     onError,
   })
 }
