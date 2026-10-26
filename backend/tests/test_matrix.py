@@ -3,6 +3,8 @@ import json
 import shutil
 import time
 
+import pytest
+
 from conftest import BENCH_RAW, FZ2_RAW
 
 P = "/api/projects/t_echo"
@@ -367,3 +369,23 @@ def test_draw_progress_is_an_estimate_from_the_start_time(client, monkeypatch, r
     wb = get_workbench("t_echo")
     assert wb._typical_s("sheets") == 90.0                 # too few finished draws with a real duration: the default
     assert all("progress" in g for g in client.get(f"{P}/generations").json())
+
+
+def test_weekly_quota_guard_blocks_draws(client, monkeypatch, reserve):
+    from pixelpipe import generation
+
+    monkeypatch.setattr(generation, "quota_snapshot", lambda session_file=None: {"weekly_pct": 90.0})
+    monkeypatch.setenv("PIXELPIPE_WEEKLY_LIMIT_PCT", "85")
+    reserve("t_echo", "capped", "额度测试")
+    client.post(f"{P}/characters", json={"id": "capped", "name": "额度测试", "template": "small_creature"})
+    d = client.get(f"{P}/characters/capped").json()
+    r = client.post(f"{P}/specs/{d['cells'][0]['spec_id']}/draw", json={"n": 1})
+    assert r.status_code == 409 and "85" in r.json()["detail"]
+    assert client.get("/api/status").json()["weekly_limit_pct"] == 85
+
+    with pytest.raises(generation.QuotaExceeded):  # queued draws are re-checked when they start
+        generation.generate("x", [], None, 1, None)
+
+    monkeypatch.setenv("PIXELPIPE_WEEKLY_LIMIT_PCT", "95")
+    with pytest.raises(RuntimeError, match="disabled"):  # under the limit: the test safety net still holds
+        generation.generate("x", [], None, 1, None)

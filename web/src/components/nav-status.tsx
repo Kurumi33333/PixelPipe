@@ -8,6 +8,8 @@ const left = (used: number | null | undefined) => (used == null ? '—' : `${Mat
 
 export function NavStatus() {
   const { data: s } = useStatus()
+  const weekly = s?.quota?.weekly_pct
+  const capped = weekly != null && s != null && weekly >= s.weekly_limit_pct
   return (
     <SidebarMenu>
       {s?.generation && s.generation !== 'codex' && (
@@ -30,10 +32,13 @@ export function NavStatus() {
         </SidebarMenuButton>
       </SidebarMenuItem>
       <SidebarMenuItem>
-        <SidebarMenuButton tooltip={`剩余额度 5 小时 ${left(s?.quota?.five_hour_pct)} · 每周 ${left(s?.quota?.weekly_pct)}`} className="cursor-default">
-          <GaugeIcon />
-          <span>Codex 剩余</span>
-          <span className="ml-auto text-xs text-muted-foreground tabular-nums">5h {left(s?.quota?.five_hour_pct)} · 周 {left(s?.quota?.weekly_pct)}</span>
+        <SidebarMenuButton
+          tooltip={`剩余额度 5 小时 ${left(s?.quota?.five_hour_pct)} · 每周 ${left(weekly)}${capped ? `（已达上限 ${s.weekly_limit_pct}%，暂停生图）` : ''}`}
+          className="cursor-default"
+        >
+          <GaugeIcon className={capped ? 'text-destructive' : undefined} />
+          <span>{capped ? '额度已满' : 'Codex 剩余'}</span>
+          <span className="ml-auto text-xs text-muted-foreground tabular-nums">5h {left(s?.quota?.five_hour_pct)} · 周 {left(weekly)}</span>
         </SidebarMenuButton>
       </SidebarMenuItem>
       {s?.nanobanana && (

@@ -4,6 +4,7 @@
 - thread_id from the JSONL `thread.started` event -> PNGs from
   $CODEX_HOME/generated_images/<thread_id>/ are copied into the run folder
 - 5h / weekly quota snapshots before and after (§5.2)
+- quota guard: refuse to start once weekly usage reaches PIXELPIPE_WEEKLY_LIMIT_PCT (§9.3)
 
 Other backends plug in through `engine` (nanobanana.py: Nano Banana via the Antigravity CLI); the rest of the pipeline only
 needs `generate(prompt, images, run_dir, timeout, workdir, engine) -> dict(meta with 'images')`.
@@ -41,6 +42,24 @@ def quota_snapshot(session_file: Path | None = None) -> dict | None:
                     "five_hour_pct": (rl.get("primary") or {}).get("used_percent"),
                     "weekly_pct": (rl.get("secondary") or {}).get("used_percent")}
     return None
+
+
+class QuotaExceeded(RuntimeError):
+    pass
+
+
+def weekly_limit_pct() -> float:
+    return float(os.environ.get("PIXELPIPE_WEEKLY_LIMIT_PCT", "85"))
+
+
+def quota_guard() -> None:
+    """Raise QuotaExceeded when the weekly window is at or over the limit. Unknown usage
+    (no session log yet) does not block: the first real call is what creates the log."""
+    q = quota_snapshot()
+    pct = q and q.get("weekly_pct")
+    if pct is not None and pct >= weekly_limit_pct():
+        raise QuotaExceeded(f"每周额度已用 {pct:g}%，达到上限 {weekly_limit_pct():g}%，已暂停生图"
+                            "（调整 PIXELPIPE_WEEKLY_LIMIT_PCT 可放宽）")
 
 
 def _kill_tree(pid: int) -> None:
@@ -102,6 +121,7 @@ def generate(prompt: str, images: list[Path], run_dir: Path, timeout: int, workd
         return nanobanana.generate(prompt, images, run_dir, timeout, workdir)
     if engine != "codex":
         raise ValueError(f"unknown engine {engine}")
+    quota_guard()  # re-checked per call: a long fill can cross the limit midway
     if os.environ.get("PIXELPIPE_DISABLE_GENERATION"):
         # Safety net for tests / e2e: never spend real quota unless generation is stubbed.
         raise RuntimeError("real image generation is disabled (PIXELPIPE_DISABLE_GENERATION)")

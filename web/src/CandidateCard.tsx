@@ -1,4 +1,4 @@
-import { CheckIcon, ListOrderedIcon, RotateCwIcon, XIcon } from 'lucide-react'
+import { AnchorIcon, CheckIcon, ListOrderedIcon, RotateCwIcon, XIcon } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useState } from 'react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -16,7 +16,7 @@ import { row, stack } from '@/components/layout'
 import { OriginButton } from '@/components/origin-button'
 
 /** One gacha candidate: looping preview, gates, approve / order / reject / reprocess. */
-export function CandidateCard({ pid, cand, ms, tags, mutations: m, onEdit, selected, onSelect }: {
+export function CandidateCard({ pid, cand, ms, tags, mutations: m, onEdit, selected, onSelect, onAnchor }: {
   pid: string
   cand: Candidate
   ms: number
@@ -25,6 +25,8 @@ export function CandidateCard({ pid, cand, ms, tags, mutations: m, onEdit, selec
   onEdit: () => void
   selected?: boolean
   onSelect?: (v: boolean) => void
+  /** identity-anchor cell with no anchor yet: approving this one makes it the anchor */
+  onAnchor?: () => void
 }) {
   // Bust the image cache when the candidate is re-converted (its report changes).
   const frames = useFrames(pid, cand, frameBust(cand))
@@ -98,9 +100,15 @@ export function CandidateCard({ pid, cand, ms, tags, mutations: m, onEdit, selec
             <Button size="sm" variant="secondary" onClick={() => m.reprocess.mutate(cand.id)}><RotateCwIcon data-icon="inline-start" />重新转换</Button>
           ) : (
             <>
-              <Button size="sm" disabled={cand.status === 'approved' || m.approve.isPending} onClick={() => m.approve.mutate(cand.id)}>
-                <CheckIcon data-icon="inline-start" />采用
-              </Button>
+              {onAnchor ? (
+                <Button size="sm" title="采用这张，并把它作为这个角色的身份锚" onClick={onAnchor}>
+                  <AnchorIcon data-icon="inline-start" />设为身份锚
+                </Button>
+              ) : (
+                <Button size="sm" disabled={cand.status === 'approved' || m.approve.isPending} onClick={() => m.approve.mutate(cand.id)}>
+                  <CheckIcon data-icon="inline-start" />采用
+                </Button>
+              )}
               <Button size="sm" variant="secondary" onClick={onEdit}><ListOrderedIcon data-icon="inline-start" />帧序</Button>
               <Button size="sm" variant="ghost" className="text-fail" disabled={cand.status === 'rejected'} onClick={() => setRejecting(true)}>
                 <XIcon data-icon="inline-start" />淘汰
