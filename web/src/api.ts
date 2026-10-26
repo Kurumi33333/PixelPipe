@@ -145,6 +145,8 @@ export interface Candidate {
 export interface Status {
   queue: number
   quota: { five_hour_pct: number | null; weekly_pct: number | null } | null
+  /** draws are refused once quota.weekly_pct reaches this */
+  weekly_limit_pct: number
   reject_tags: string[]
   /** image source behind the draw button: real Codex, offline simulator, or switched off */
   generation: 'codex' | 'fake' | 'disabled'

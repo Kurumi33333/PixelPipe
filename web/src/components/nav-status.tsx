@@ -7,6 +7,8 @@ const pct = (v: number | null | undefined) => (v == null ? '—' : `${v}%`)
 
 export function NavStatus() {
   const { data: s } = useStatus()
+  const weekly = s?.quota?.weekly_pct
+  const capped = weekly != null && s != null && weekly >= s.weekly_limit_pct
   return (
     <SidebarMenu>
       {s?.generation && s.generation !== 'codex' && (
@@ -29,9 +31,12 @@ export function NavStatus() {
         </SidebarMenuButton>
       </SidebarMenuItem>
       <SidebarMenuItem>
-        <SidebarMenuButton tooltip={`额度 5 小时 ${pct(s?.quota?.five_hour_pct)} · 每周 ${pct(s?.quota?.weekly_pct)}`} className="cursor-default">
-          <GaugeIcon />
-          <span>额度</span>
+        <SidebarMenuButton
+          tooltip={`额度 5 小时 ${pct(s?.quota?.five_hour_pct)} · 每周 ${pct(weekly)}${capped ? `（已达上限 ${s.weekly_limit_pct}%，暂停生图）` : ''}`}
+          className="cursor-default"
+        >
+          <GaugeIcon className={capped ? 'text-destructive' : undefined} />
+          <span>{capped ? '额度已满' : '额度'}</span>
           <span className="ml-auto text-xs text-muted-foreground tabular-nums">5h {pct(s?.quota?.five_hour_pct)} · 周 {pct(s?.quota?.weekly_pct)}</span>
         </SidebarMenuButton>
       </SidebarMenuItem>
