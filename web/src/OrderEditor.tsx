@@ -20,7 +20,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { cn } from '@/lib/utils'
 import type { AnimationPayload, Candidate, Edits } from './api'
-import { applyEdit, footRow, frameW, isEmptyEdit, type Frame } from './frameEdit'
+import { applyEdit, footRow, frameH, frameW, isEmptyEdit, type Frame } from './frameEdit'
 import { FrameThumb, PixelPlayer, frameBust, useFrames } from './pixel'
 import { FrameRetouch } from './FrameRetouch'
 import { row, stack } from '@/components/layout'
@@ -87,6 +87,9 @@ export function OrderEditor({ pid, cand, ms, open, onOpenChange, onSave, saving,
   const frames = useMemo<Frame[]>(() => raw.map((f, i) => applyEdit(f, edits[String(i + 1)])), [raw, edits])
   const baseline = useMemo(() => Math.max(-1, ...order.map(f => (frames[f - 1] ? footRow(frames[f - 1]) : -1))), [frames, order.join(',')]) // eslint-disable-line react-hooks/exhaustive-deps
   const dirty = JSON.stringify(snap) !== JSON.stringify(initial)
+  // Largest integer zoom that fits the preview column (330 wide, at most 420 tall): frames range from 64x64 to 96x144 and up.
+  const thumbZoom = frames[0] ? Math.min(1, 96 / frameH(frames[0])) : 1   // thumbnails stay about 96 tall, so a 6-8 frame order fits one row
+  const fitZoom = frames[0] ? Math.max(1, Math.min(5, Math.floor(Math.min(330 / frameW(frames[0]), 420 / frameH(frames[0]))))) : 3
 
   // --- history ---------------------------------------------------------------------------
   const pushHistory = () => { setPast(p => [...p.slice(-99), snap]); setFuture([]) }
@@ -183,7 +186,7 @@ export function OrderEditor({ pid, cand, ms, open, onOpenChange, onSave, saving,
           <div className={row('xl')}>
             <div className={cn(stack('md', 'center'), 'w-[330px] shrink-0')}>
               <PixelPlayer frames={frames} order={order.length ? order : [1]} ms={Math.round(ms / speed)} durations={order.length ? scaled : undefined}
-                zoom={5} onion={onion} highlight={onPos} playing={playing} seek={seek} guides={guides ? { baseline, centerX: frameW(frames[0]) / 2 } : null} />
+                zoom={fitZoom} onion={onion} highlight={onPos} playing={playing} seek={seek} guides={guides ? { baseline, centerX: frameW(frames[0]) / 2 } : null} />
               <div className={row('xs', { align: 'center' })}>
                 <Button size="icon-sm" variant="secondary" aria-label="上一帧" onClick={() => step(-1)}><SkipBackIcon /></Button>
                 <Button size="icon-sm" aria-label={playing ? '暂停' : '播放'} onClick={() => setPlaying(p => !p)}>{playing ? <PauseIcon /> : <PlayIcon />}</Button>
@@ -194,7 +197,7 @@ export function OrderEditor({ pid, cand, ms, open, onOpenChange, onSave, saving,
                 <Label className="text-xs text-muted-foreground">预览速度 ×{speed.toFixed(2)}（只影响预览）</Label>
                 <Slider min={0.25} max={2} step={0.05} value={speed} onValueChange={v => setSpeed(Array.isArray(v) ? v[0] : v)} aria-label="预览速度" />
               </div>
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 self-start">
+              <div className={cn(row('md', { align: 'center', wrap: true }), 'self-start')}>
                 <span className={row('sm', { align: 'center' })}>
                   <Checkbox id="onion" checked={onion} onCheckedChange={v => setOnion(v === true)} />
                   <Label htmlFor="onion" className="text-xs text-muted-foreground">洋葱皮</Label>
@@ -212,7 +215,7 @@ export function OrderEditor({ pid, cand, ms, open, onOpenChange, onSave, saving,
                 <TabsTrigger value="retouch">像素修正{Object.values(edits).some(e => !isEmptyEdit(e)) ? ' ●' : ''}</TabsTrigger>
               </TabsList>
               <TabsContent value="order" className={stack('lg')}>
-                <OrderZone slots={slots} frames={frames} playPos={cur}
+                <OrderZone slots={slots} frames={frames} playPos={cur} zoom={thumbZoom}
                   onRemove={id => setSlots(s => s.filter(x => x.id !== id))}
                   onMove={(i, d) => setSlots(s => (i + d < 0 || i + d >= s.length ? s : arrayMove(s, i, i + d)))}
                   onMsFocus={pushHistory} onMs={(id, v) => update(s => ({ ...s, slots: s.slots.map(x => (x.id === id ? { ...x, ms: v } : x)) }))} />
@@ -224,7 +227,7 @@ export function OrderEditor({ pid, cand, ms, open, onOpenChange, onSave, saving,
                   <Button size="sm" variant="secondary" onClick={() => setSlots(s => s.map(x => ({ ...x, ms: Math.max(20, Math.min(5000, allMs)) })))}>应用到全部</Button>
                   <Button size="sm" variant="ghost" onClick={() => setSlots(s => s.map(x => ({ ...x, ms })))}>恢复默认 {ms}ms</Button>
                 </div>
-                <PoolZone total={total} frames={frames} used={used} onAppend={f => setSlots(s => [...s, slot(f, ms)])}
+                <PoolZone total={total} frames={frames} used={used} zoom={thumbZoom} onAppend={f => setSlots(s => [...s, slot(f, ms)])}
                   onRetouch={f => { setRetouchFrame(f); setTab('retouch') }} />
               </TabsContent>
               <TabsContent value="retouch">
@@ -234,7 +237,7 @@ export function OrderEditor({ pid, cand, ms, open, onOpenChange, onSave, saving,
               </TabsContent>
             </Tabs>
           </div>
-          <DragOverlay>{dragging != null && <FrameThumb img={frames[dragging - 1]} label={String(dragging)} active />}</DragOverlay>
+          <DragOverlay>{dragging != null && <FrameThumb img={frames[dragging - 1]} label={String(dragging)} zoom={thumbZoom} active />}</DragOverlay>
         </DndContext>
 
         <DialogFooter className="flex-wrap gap-2 sm:justify-between">
@@ -259,8 +262,8 @@ export function OrderEditor({ pid, cand, ms, open, onOpenChange, onSave, saving,
   )
 }
 
-function OrderZone({ slots, frames, playPos, onRemove, onMove, onMs, onMsFocus }: {
-  slots: Slot[]; frames: Frame[]; playPos: number; onRemove: (id: string) => void; onMove: (i: number, delta: -1 | 1) => void
+function OrderZone({ slots, frames, playPos, zoom, onRemove, onMove, onMs, onMsFocus }: {
+  slots: Slot[]; frames: Frame[]; playPos: number; zoom: number; onRemove: (id: string) => void; onMove: (i: number, delta: -1 | 1) => void
   onMs: (id: string, ms: number) => void; onMsFocus: () => void
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: 'order' })
@@ -269,10 +272,10 @@ function OrderZone({ slots, frames, playPos, onRemove, onMove, onMs, onMsFocus }
     <section className={stack('xs')}>
       <h3 className="text-xs text-muted-foreground">播放顺序（{slots.length} 帧 · 共 {total}ms）</h3>
       <div ref={setNodeRef} data-testid="order-zone"
-        className={cn(row('sm', { wrap: true }), 'min-h-[116px] rounded-md border border-dashed p-2', isOver && 'border-primary bg-primary/5')}>
+        className={cn(row('sm', { wrap: true }), 'min-h-[124px] rounded-md border border-dashed p-2', isOver && 'border-primary bg-primary/5')}>
         <SortableContext items={slots.map(s => s.id)} strategy={horizontalListSortingStrategy}>
           {slots.map((s, i) => (
-            <SortableFrame key={s.id} s={s} img={frames[s.frame - 1]} playing={i === playPos} index={i} count={slots.length}
+            <SortableFrame key={s.id} s={s} img={frames[s.frame - 1]} zoom={zoom} playing={i === playPos} index={i} count={slots.length}
               onRemove={() => onRemove(s.id)} onMove={d => onMove(i, d)} onMs={v => onMs(s.id, v)} onMsFocus={onMsFocus} />
           ))}
         </SortableContext>
@@ -282,8 +285,8 @@ function OrderZone({ slots, frames, playPos, onRemove, onMove, onMs, onMsFocus }
   )
 }
 
-function SortableFrame({ s, img, playing, index, count, onRemove, onMove, onMs, onMsFocus }: {
-  s: Slot; img?: Frame; playing: boolean; index: number; count: number
+function SortableFrame({ s, img, zoom, playing, index, count, onRemove, onMove, onMs, onMsFocus }: {
+  s: Slot; img?: Frame; zoom: number; playing: boolean; index: number; count: number
   onRemove: () => void; onMove: (delta: -1 | 1) => void; onMs: (ms: number) => void; onMsFocus: () => void
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: s.id })
@@ -301,36 +304,36 @@ function SortableFrame({ s, img, playing, index, count, onRemove, onMove, onMs, 
         <Button size="icon-xs" variant="secondary" aria-label={`右移第 ${index + 1} 位（帧 ${s.frame}）`} disabled={index === count - 1}
           onPointerDown={stop} onClick={() => onMove(1)}><ChevronRightIcon /></Button>
       </div>
-      <FrameThumb img={img} label={String(s.frame)} active={playing} />
+      <FrameThumb img={img} label={String(s.frame)} zoom={zoom} active={playing} />
       <input type="number" min={20} max={5000} step={10} value={s.ms} aria-label={`第 ${index + 1} 位（帧 ${s.frame}）时长 ms`}
         onPointerDown={stop} onFocus={onMsFocus} onChange={e => onMs(Math.max(20, Math.min(5000, +e.target.value || 20)))}
-        className="mt-1 h-6 w-full rounded border bg-background px-1 text-center text-[11px] tabular-nums" />
+        className="mt-1 h-6 w-0 min-w-full rounded border bg-background px-1 text-center text-[11px] tabular-nums" />
     </div>
   )
 }
 
-function PoolZone({ total, frames, used, onAppend, onRetouch }: {
-  total: number; frames: Frame[]; used: (f: number) => number; onAppend: (f: number) => void; onRetouch: (f: number) => void
+function PoolZone({ total, frames, used, zoom, onAppend, onRetouch }: {
+  total: number; frames: Frame[]; zoom: number; used: (f: number) => number; onAppend: (f: number) => void; onRetouch: (f: number) => void
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: 'pool' })
   return (
     <section className={stack('xs')}>
       <h3 className="text-xs text-muted-foreground">全部帧（生成顺序；拖进上方，或点击追加到末尾；双击去修正）</h3>
       <div ref={setNodeRef} className={cn(row('sm', { wrap: true }), 'rounded-md p-2', isOver && 'bg-fail/10')} data-testid="pool-zone">
-        {Array.from({ length: total }, (_, i) => <PoolFrame key={i} f={i + 1} img={frames[i]} used={used(i + 1)} onAppend={onAppend} onRetouch={onRetouch} />)}
+        {Array.from({ length: total }, (_, i) => <PoolFrame key={i} f={i + 1} img={frames[i]} zoom={zoom} used={used(i + 1)} onAppend={onAppend} onRetouch={onRetouch} />)}
       </div>
     </section>
   )
 }
 
-function PoolFrame({ f, img, used, onAppend, onRetouch }: {
-  f: number; img?: Frame; used: number; onAppend: (f: number) => void; onRetouch: (f: number) => void
+function PoolFrame({ f, img, zoom, used, onAppend, onRetouch }: {
+  f: number; img?: Frame; zoom: number; used: number; onAppend: (f: number) => void; onRetouch: (f: number) => void
 }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: `pool-${f}` })
   return (
     <div ref={setNodeRef} className={cn('relative touch-none', isDragging && 'opacity-40', used === 0 && 'opacity-50')} {...attributes} {...listeners}
       data-testid="pool-frame" data-frame={f} data-used={used} onDoubleClick={() => onRetouch(f)}>
-      <FrameThumb img={img} label={String(f)} onClick={() => onAppend(f)} />
+      <FrameThumb img={img} label={String(f)} zoom={zoom} onClick={() => onAppend(f)} />
       <span className={cn('absolute right-1 bottom-1 rounded px-1 text-[10px]', used === 0 ? 'bg-warn/80 text-black' : 'bg-background/80 text-muted-foreground')}>
         {used === 0 ? '未用' : `×${used}`}
       </span>
