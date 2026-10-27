@@ -83,7 +83,7 @@ export function ViewsStep({ pid, ch, clip = 'view', onAdopted, onGoSheet }: { pi
   )
 
   const tile = (c: Candidate, d: string) => (
-    <CutTile key={d} pid={pid} cand={c} dir={d} gv={gv} focus={focus} settled={done.has(d)} onApprove={() => m.approve.mutate(c.id)} busy={m.drawEdits.isPending} onDelete={() => del.one.mutate(c.id)} deleting={del.one.isPending}
+    <CutTile key={d} pid={pid} cand={c} dir={d} gv={gv} focus={focus} settled={!gv && done.has(d)} onApprove={() => m.approve.mutate(c.id)} busy={m.drawEdits.isPending} onDelete={() => del.one.mutate(c.id)} deleting={del.one.isPending}
       editing={br.isOpen(c.id)} onToggleEdit={() => br.toggle(c.id)} onEdit={change => m.drawEdits.mutate({ cid: c.id, change, n: 2, engine })} />
   )
   // what was made from one picture of a set hangs under that set (shared with the other steps: components/branching.tsx)
