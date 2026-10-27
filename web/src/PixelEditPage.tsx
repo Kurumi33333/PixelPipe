@@ -82,6 +82,7 @@ function PixelEditor({ pid, candId }: { pid: string; candId: number }) {
   const [size, setSize] = useState(1)   // square brush, [ and ] change it
   const [hover, setHover] = useState<[number, number] | null>(null)
   const [space, setSpace] = useState(false)   // hold Space to pan, like Photoshop
+  const [panning, setPanning] = useState(false)   // the middle button is down
   const pan = useRef<{ x: number; y: number; l: number; t: number } | null>(null)
   const anchor = useRef<{ px: number; py: number; cx: number; cy: number } | null>(null)
   const lastEnd = useRef<[number, number] | null>(null)   // Shift+click draws a line from here
@@ -107,7 +108,8 @@ function PixelEditor({ pid, candId }: { pid: string; candId: number }) {
   const zoom = zoomV || 8
   const zoomBy = (d: number, at?: { clientX: number; clientY: number }) => {
     const r = canvas.current?.getBoundingClientRect()
-    if (at && r && w) anchor.current = { px: (at.clientX - r.left) / zoom, py: (at.clientY - r.top) / zoom, cx: at.clientX, cy: at.clientY }
+    // the picture pixel under the cursor, measured on the canvas as it is drawn right now (never from a captured zoom value)
+    if (at && r && w) anchor.current = { px: ((at.clientX - r.left) / r.width) * w, py: ((at.clientY - r.top) / r.height) * h, cx: at.clientX, cy: at.clientY }
     setZoomV(z => Math.max(1, Math.min(48, (z || 8) + d)))
   }
   // keep the pixel under the cursor where it was when zooming
@@ -115,16 +117,18 @@ function PixelEditor({ pid, candId }: { pid: string; candId: number }) {
     const a = anchor.current, el = stage.current, r = canvas.current?.getBoundingClientRect()
     anchor.current = null
     if (!a || !el || !r) return
-    el.scrollLeft += r.left + a.px * zoom - a.cx
-    el.scrollTop += r.top + a.py * zoom - a.cy
+    el.scrollLeft += r.left + (a.px / w) * r.width - a.cx
+    el.scrollTop += r.top + (a.py / h) * r.height - a.cy
   }, [zoomV])  // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const el = stage.current
     if (!el) return
-    const wheel = (ev: WheelEvent) => { if (ev.shiftKey) return; ev.preventDefault(); zoomBy(ev.deltaY < 0 ? 1 : -1, ev) }
+    const wheel = (ev: WheelEvent) => { if (ev.shiftKey) return; ev.preventDefault(); zoomByRef.current(ev.deltaY < 0 ? 1 : -1, ev) }
     el.addEventListener('wheel', wheel, { passive: false })
     return () => el.removeEventListener('wheel', wheel)
   }, [w])
+  const zoomByRef = useRef(zoomBy)
+  useEffect(() => { zoomByRef.current = zoomBy })
   const shown = useMemo(() => (orig ? applyEdit(orig, showOrig ? undefined : edit) : undefined), [orig, edit, showOrig])
 
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -234,6 +238,7 @@ function PixelEditor({ pid, candId }: { pid: string; candId: number }) {
     if (ev.button > 1) return
     ev.preventDefault()
     ev.currentTarget.setPointerCapture(ev.pointerId)
+    setPanning(true)
     pan.current = { x: ev.clientX, y: ev.clientY, l: ev.currentTarget.scrollLeft, t: ev.currentTarget.scrollTop }
   }
   const panMove = (ev: React.PointerEvent<HTMLDivElement>) => {
@@ -285,10 +290,11 @@ function PixelEditor({ pid, candId }: { pid: string; candId: number }) {
 
   if (candQ.isError) return <Muted size="sm">找不到这张图。</Muted>
   const painted = edit.paint?.length ?? 0
+  const shownTool: Tool = space || panning ? 'hand' : tool   // Space / middle button temporarily switch to the hand, as in Photoshop
   const tools = (
     <div className={cn(stack('xs'), 'w-9 shrink-0')} role="toolbar" aria-label="工具" aria-orientation="vertical">
       {TOOLS.map(t => (
-        <Tip key={t.id} label={t.label} kbd={t.key} side="right"><Button size="icon-sm" variant={tool === t.id ? 'default' : 'ghost'} aria-pressed={tool === t.id} aria-label={t.label} onClick={() => setTool(t.id)}><t.icon /></Button></Tip>
+        <Tip key={t.id} label={t.label} kbd={t.key} side="right"><Button size="icon-sm" variant={shownTool === t.id ? 'default' : 'ghost'} aria-pressed={shownTool === t.id} aria-label={t.label} onClick={() => setTool(t.id)}><t.icon /></Button></Tip>
       ))}
     </div>
   )
@@ -316,7 +322,7 @@ function PixelEditor({ pid, candId }: { pid: string; candId: number }) {
       </div>
       <div className={cn(row('sm'), 'min-h-0 flex-1')}>
         {tools}
-        <div ref={stage} onPointerDown={panDown} onPointerMove={panMove} onPointerUp={() => { pan.current = null }} onPointerCancel={() => { pan.current = null }} onMouseDown={ev => { if (ev.button === 1) ev.preventDefault() }} onAuxClick={ev => ev.preventDefault()}
+        <div ref={stage} onPointerDown={panDown} onPointerMove={panMove} onPointerUp={() => { pan.current = null; setPanning(false) }} onPointerCancel={() => { pan.current = null; setPanning(false) }} onMouseDown={ev => { if (ev.button === 1) ev.preventDefault() }} onAuxClick={ev => ev.preventDefault()}
           style={{ cursor: space || tool === 'hand' ? 'grab' : undefined }} className="grid min-h-0 min-w-0 flex-1 place-items-center overflow-auto rounded-lg bg-stage p-3 [scrollbar-gutter:stable]">
           <canvas ref={canvas} width={w * zoom} height={h * zoom} style={{ width: w * zoom, height: h * zoom, touchAction: 'none', cursor: space || tool === 'hand' ? 'grab' : tool === 'pick' ? 'crosshair' : 'none' }}
             className="pixel m-auto block" data-testid="pixel-canvas" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onPointerLeave={() => setHover(null)} />
