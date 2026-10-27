@@ -47,6 +47,14 @@
   --echo: oklch(0.6 0.17 295);
   --stage: #3a4048;
   --sheet-key: #ff00ff;
+  /* motion + floating-hint tokens: every tooltip (ui/tooltip.tsx, the title= bridge) reads these, nothing hard-codes them */
+  --motion-fast: 120ms;
+  --motion-base: 200ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --tooltip: var(--foreground);
+  --tooltip-foreground: var(--background);
+  --tooltip-delay: 450ms;     /* hover time before the first hint opens */
+  --tooltip-handoff: 300ms;   /* moving to the next control within this opens its hint at once */
 }
 
 .dark {
@@ -96,6 +104,8 @@
   --color-fail: var(--fail);
   --color-echo: var(--echo);
   --color-stage: var(--stage);
+  --color-tooltip: var(--tooltip);
+  --color-tooltip-foreground: var(--tooltip-foreground);
   --color-sheet-key: var(--sheet-key);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);

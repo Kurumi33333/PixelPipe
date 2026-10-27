@@ -3,7 +3,7 @@
 > 通用的 AI 像素资产生产工作台，支持多个项目互相隔离。第一个项目：《异界回响》（[projects/echo](../projects/echo/PROJECT.md)）
 >
 > 状态：**规划 / 验证阶段**（Spike 1–1e'、2、3 已完成；端到端链路"生图 → 转换 → Gate → 挑选 → Unity"已经打通）
-> 版本：v0.195 · 最后更新：2026-10-27
+> 版本：v0.196 · 最后更新：2026-10-27
 
 本手册是项目的**唯一事实来源**。每次讨论有了新结论，就同步更新对应章节，并在[附录 C 变更记录](#附录-c变更记录)追加一条。最终目标是形成一份可以直接交付开发的完整手册。
 
@@ -118,6 +118,7 @@
 
 | 层 | 选择 | 理由 |
 |---|---|---|
+| 2026-10-27 | v0.196 | §68 设计令牌盘点；新增动效/提示令牌（`--motion-*`、`--ease-out`、`--tooltip*`）；全局提示统一：`title=` 由 `TitleTooltips` 接管成 shadcn Tooltip，`Tip` 带快捷键，两者同一套颜色、延迟、动画 |
 | 2026-10-27 | v0.195 | §67 精修弹窗加「抓手」工具（H，左键拖动画布；中键/空格只是临时激活）；悬停提示统一换成 shadcn Tooltip（`components/tip.tsx` 的 `Tip`，带快捷键标签，空间不够自动翻转），不再用浏览器自带 title；图块上的铅笔/魔棒也用它 |
 | 2026-10-27 | v0.194 | §67 精修弹窗：中键 / 空格拖动在整个舞台上都能平移（不只在图上），并屏蔽浏览器的中键自动滚动 |
 | 2026-10-27 | v0.193 | §67 精修操作逻辑照 PS：滚轮以光标为中心缩放、空格/中键拖动平移、[ ] 画笔大小（方形 1–16）、X 画笔橡皮互换、Alt 临时吸色、Shift 点击画直线、Ctrl+0 适合窗口、画笔轮廓预览。没有接入第三方像素编辑器（调色板锁定和精修数据格式要和后端一致） |
@@ -2838,6 +2839,22 @@ PixelPipe/
 - 已采用的图（左栏的 3/4 / 四面图块）也有「像素精修」入口，悬停显示，直接改已采用的那份。
 - 被精修过的图块角上加一个小标记「已精修」，和 AI 的来历（i 按钮）区分；精修页右栏的「还原」回到没精修的样子。
 - 一张图被精修后再点「改一处重抽」：以精修后的图为底，保留你的手工修改。
+
+## 68. 设计令牌与全局提示（v0.196）
+
+**现有令牌体系**（`web/src/index.css`）：
+- 颜色：shadcn 中性主题的语义令牌（background / foreground / card / popover / primary / secondary / muted / accent / destructive / border / input / ring / sidebar-*），用 oklch，亮暗两套；PixelPipe 自己加的状态色 `pass / warn / fail / echo`、像素预览舞台 `stage`、绿幕 `sheet-key`。
+- 圆角：`--radius` 派生 sm/md/lg/xl/2xl。
+- 间距与页面结构：`components/layout.tsx` 的五档 gap（§55），不是 CSS 变量。
+- 字体：`--font-sans`。
+- **此前没有**：动效令牌、提示（tooltip）专用令牌；动画时长、缓动、延迟散落在组件类名里。
+
+**v0.196 新增**：`--motion-fast`（120ms）、`--motion-base`（200ms）、`--ease-out`、`--tooltip` / `--tooltip-foreground`（默认取 foreground / background，亮暗自动反色）、`--tooltip-delay`（450ms，首次悬停延迟）、`--tooltip-handoff`（300ms，从一个控件移到下一个时立即出提示）。`lib/motion.ts` 的 `cssMs()` 让 JS 计时器读同一份令牌。
+
+**提示只有一套**：
+- `components/ui/tooltip.tsx`：颜色用 `bg-tooltip`，进出场用 CSS transition（透明度 + 缩放 + 朝锚点反方向 4px 位移，时长/缓动取令牌），`collisionPadding=8`、空间不够自动翻到对侧。
+- `components/tip.tsx` 的 `<Tip label kbd side>`：带快捷键标签的提示，需要指定首选方向时用。
+- `components/title-tooltips.tsx` 的 `<TitleTooltips />`（挂在 `main.tsx`）：把全站所有 `title="…"` 接管成同一个气泡（悬停/键盘聚焦时把 title 挪到 `data-tip`，避免浏览器自带气泡重复），所以新写的 `title` 自动有样式、延迟、动画；iframe 的 title 不处理。以后不再直接依赖浏览器原生提示。
 
 ## 附录 C：变更记录
 
