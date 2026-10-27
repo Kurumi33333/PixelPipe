@@ -513,8 +513,8 @@ def approve_view_set(pid: str, cid: int):
 
 
 @app.get("/api/projects/{pid}/characters/{cid}/view-sets")
-def view_sets(pid: str, cid: str):
-    return _call(wb(pid).view_sets, cid)
+def view_sets(pid: str, cid: str, clip: str = "view"):
+    return _call(wb(pid).view_sets, cid, clip)
 
 
 @app.post("/api/projects/{pid}/candidates/{cid}/unapprove")

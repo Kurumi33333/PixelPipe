@@ -27,7 +27,7 @@ from .imaging.sheetcheck import check_sheet, split_views
 from .imaging.convert import convert_sheet, mirror_half, preview_gif, shared_look, sheet_image
 from .imaging.edit import apply_edit, clean_edits
 from .imaging.gates import LOCOMOTION, gate_profile, identity_from_frames, run_all, run_static
-from .prompts import VIEW_ORDER, compile_prompt, compile_sheet_prompt, compile_sheet_edit_prompt, compile_candidate_edit_prompt, compile_game_view_prompt, pinned_looks, rework_hints, roll_variation, variation_text
+from .prompts import VIEW_ORDER, compile_prompt, compile_sheet_prompt, compile_sheet_edit_prompt, compile_candidate_edit_prompt, compile_game_view_prompt, compile_game_view_set_prompt, pinned_looks, rework_hints, roll_variation, variation_text
 from .store import Store, now
 from .wb_roster import RosterMixin, asset_category
 from .wb_workflow import WorkflowMixin
@@ -685,14 +685,24 @@ class Workbench(RosterMixin, WorkflowMixin):
         return ids
 
     def _draw_game_view(self, spec: dict, n: int, engine: str) -> list[int]:
-        """Queue n draws of one direction in the game camera: the adopted flat view of that direction is the picture to redraw."""
-        flat = self.db.one("SELECT c.* FROM candidates c JOIN specs s ON s.id = c.spec_id WHERE s.character_id = ? AND s.clip = 'view' "
-                           "AND s.direction = ? AND c.status = 'approved'", spec["character_id"], spec["direction"])
-        ref = flat and self._view_cut_ref(flat)
-        if not ref or not ref.is_file():
-            raise ValueError("adopt the flat view of this direction first: the game-camera view is drawn from it")
-        ids = [self.db.insert("generations", spec_id=spec["id"], status="queued", engine=engine,
-                              meta={"edit_change": "game camera", "edit_raw": str(ref), "edit_of": flat["id"]}) for _ in range(n)]
+        """Queue n draws of the game-camera set: the four adopted flat views side by side are the one picture to redraw, so the four
+        directions come out of one drawing (one hand, one proportion) and are cut apart, like the four views themselves."""
+        cid = spec["character_id"]
+        flats = {s["direction"]: self.db.one("SELECT c.* FROM candidates c WHERE c.spec_id = ? AND c.status = 'approved'", s["id"])
+                 for s in self._view_specs(cid).values()}
+        refs = [self._view_cut_ref(flats[d]) if flats.get(d) else None for d in VIEW_ORDER]
+        if not all(r and r.is_file() for r in refs):
+            raise ValueError("adopt all four flat views first: the game-camera views are drawn from them together")
+        imgs = [Image.open(r).convert("RGBA") for r in refs]
+        w, h = max(i.width for i in imgs), max(i.height for i in imgs)
+        row = Image.new("RGBA", (w * len(imgs), h), (*self.p.chroma_rgb(), 255))
+        for k, i in enumerate(imgs):   # each flat view in its own equal cell, on one baseline
+            row.alpha_composite(i, (k * w + (w - i.width) // 2, h - i.height))
+        ref = Path(refs[0]).with_name(f"gset_ref_{int(time.time())}.png")
+        row.save(ref)
+        spec_id = self._view_specs(cid, "gview").get(VIEW_ORDER[0], spec)["id"]   # all the draws hang on the first game view
+        ids = [self.db.insert("generations", spec_id=spec_id, status="queued", engine=engine,
+                              meta={"game_set": True, "edit_raw": str(ref)}) for _ in range(n)]
         for gid in ids:
             _jobs.put((self.p.id, "gen", gid))
         _ensure_worker()
@@ -738,6 +748,7 @@ class Workbench(RosterMixin, WorkflowMixin):
         self.db.update("generations", gen_id, status="running", run_dir=str(run_dir), meta={**(g["meta"] or {}), "started_at": time.time()})
         edit = (g["meta"] or {}).get("edit_raw")   # one change to one picture (a view cut or a motion sheet)
         view_set = bool(spec["clip_def"].get("view"))   # a drawn row of four views, cut apart
+        game_set = bool((g["meta"] or {}).get("game_set"))   # the four flat views redrawn together in the game camera
         try:
             if fakegen.enabled() and view_set:
                 meta = fakegen.generate_sheet(spec["prompt"], run_dir)
@@ -748,7 +759,8 @@ class Workbench(RosterMixin, WorkflowMixin):
             else:
                 prompt, refs = spec["prompt"], self._refs(spec)
                 if edit:   # the picture first; a view also gets the design sheet as the truth for what the change touches
-                    prompt = (compile_game_view_prompt(self.p, spec["direction"]) if spec["clip_def"].get("gview") and g["meta"].get("edit_change") == "game camera"
+                    prompt = (compile_game_view_set_prompt(self.p) if game_set
+                              else compile_game_view_prompt(self.p, spec["direction"]) if spec["clip_def"].get("gview") and g["meta"].get("edit_change") == "game camera"
                               else compile_candidate_edit_prompt(self.p, g["meta"]["edit_change"], spec["direction"] if view_set else None))
                     refs = [Path(edit), *([self._sheet_ref(spec["character_id"])] if view_set else [])]
                     refs = [r for r in refs if r]
@@ -759,12 +771,14 @@ class Workbench(RosterMixin, WorkflowMixin):
         except Exception as e:
             self.db.update("generations", gen_id, status="failed", error=str(e))
             return
-        for k_ in ("edit_change", "edit_raw", "edit_of"):
+        for k_ in ("edit_change", "edit_raw", "edit_of", "game_set"):
             if (g["meta"] or {}).get(k_) is not None:
                 meta[k_] = g["meta"][k_]
         self.db.update("generations", gen_id, status=meta["status"], meta=meta)
         for k, raw in enumerate(meta["images"], 1):
-            if view_set and edit:   # a single redrawn view: cropped to its figure, kept in its own folder (its own "set")
+            if game_set:
+                self._add_view_set(gen_id, spec["character_id"], Path(raw), run_dir / f"set_{k}", "gview")
+            elif view_set and edit:   # a single redrawn view: cropped to its figure, kept in its own folder (its own "set")
                 out = run_dir / f"set_{k}"
                 out.mkdir(parents=True, exist_ok=True)
                 cut = split_views(Image.open(raw), self.p.chroma_rgb(), 1)[0]
@@ -776,11 +790,11 @@ class Workbench(RosterMixin, WorkflowMixin):
                 self._add_candidate(gen_id, spec["id"], Path(raw))
 
     # --- the four views (§59.20): one draw is a row of four views, cut into the four view cells ---------------------------
-    def _view_specs(self, cid: str) -> dict[str, dict]:
-        return {s["direction"]: s for s in self.db.all("SELECT * FROM specs WHERE character_id = ? AND clip = 'view'", cid)}
+    def _view_specs(self, cid: str, clip: str = "view") -> dict[str, dict]:
+        return {s["direction"]: s for s in self.db.all("SELECT * FROM specs WHERE character_id = ? AND clip = ?", cid, clip)}
 
-    def _add_view_set(self, gen_id: int, cid: str, raw: Path, out: Path) -> list[int]:
-        specs = self._view_specs(cid)
+    def _add_view_set(self, gen_id: int, cid: str, raw: Path, out: Path, clip: str = "view") -> list[int]:
+        specs = self._view_specs(cid, clip)
         out.mkdir(parents=True, exist_ok=True)
         ids = []
         cuts = [(d, img) for d, img in zip(VIEW_ORDER, split_views(Image.open(raw), self.p.chroma_rgb(), len(VIEW_ORDER))) if d in specs]
@@ -790,9 +804,9 @@ class Workbench(RosterMixin, WorkflowMixin):
             ids.append(self._add_candidate(gen_id, specs[d]["id"], out / f"view_{d}.png"))
         return ids
 
-    def view_sets(self, cid: str) -> list[dict]:
-        """The drawn four-view rows of the character, newest first: each with its cut per direction."""
-        specs = {s["id"]: s["direction"] for s in self._view_specs(cid).values()}
+    def view_sets(self, cid: str, clip: str = "view") -> list[dict]:
+        """The drawn four-view rows of the character (clip 'gview': the game-camera rows), newest first: each with its cut per direction."""
+        specs = {s["id"]: s["direction"] for s in self._view_specs(cid, clip).values()}
         if not specs:
             return []
         rows = self.db.all(f"SELECT c.*, g.engine AS engine FROM candidates c JOIN generations g ON g.id = c.generation_id "
@@ -802,17 +816,19 @@ class Workbench(RosterMixin, WorkflowMixin):
         for r in rows:
             r["origin"] = self._gen_origin(r["generation_id"], cache)   # one draw: the same origin on its four cuts
             key = str(Path(r["raw_path"]).parent)
+            lone = r["origin"].get("edit_change") == "game camera"   # an old one-direction game-camera draw: a row with one cut, not an edit branch
             st = sets.setdefault(key, {"key": key, "generation_id": r["generation_id"], "engine": r["engine"], "created_at": r["created_at"],
-                                       "edit_change": r["origin"].get("edit_change"), "edit_of": r["origin"].get("edit_of"), "views": {}})
+                                       "edit_change": None if lone else r["origin"].get("edit_change"), "edit_of": None if lone else r["origin"].get("edit_of"), "views": {}})
             st["views"][specs[r["spec_id"]]] = r
         return sorted(sets.values(), key=lambda s: -min(v["id"] for v in s["views"].values()))
 
     def approve_view_set(self, candidate_id: int) -> dict:
         """Adopt a whole drawn row: every view cut of it goes into its cell (the reviewer has looked at them, gates do not block)."""
         cand = self.candidate(candidate_id)
-        cid = self.spec(cand["spec_id"])["character_id"]
+        spec = self.spec(cand["spec_id"])
+        cid = spec["character_id"]
         folder = str(Path(cand["raw_path"]).parent)
-        for s in self.view_sets(cid):
+        for s in self.view_sets(cid, spec["clip"]):
             if s["key"] == folder:
                 for v in s["views"].values():
                     if v["status"] not in ("approved", "error"):

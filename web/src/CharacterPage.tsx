@@ -51,7 +51,7 @@ export function CharacterPage({ pid, cid }: { pid: string; cid: string }) {
     : step === 'views'
       ? <ViewsStep pid={pid} ch={ch} onAdopted={afterViews} onGoSheet={() => go('sheet')} />
       : step === 'gview'
-        ? <MotionsStep pid={pid} ch={ch} scope="gview" />
+        ? <ViewsStep pid={pid} ch={ch} clip="gview" onAdopted={afterViews} onGoSheet={() => go('views')} />
       : step === 'export'
         ? <ExportStep pid={pid} approved={motions.filter(c => c.status === 'approved').length} total={motions.length} />
         : <MotionsStep pid={pid} ch={ch} />

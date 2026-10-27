@@ -2823,6 +2823,16 @@
               "title": "Cid",
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "clip",
+            "required": false,
+            "schema": {
+              "default": "view",
+              "title": "Clip",
+              "type": "string"
+            }
           }
         ],
         "responses": {

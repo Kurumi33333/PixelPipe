@@ -73,6 +73,31 @@ Image content: ONE pixel-art character, redrawn as the game's camera sees it.
 """
 
 
+GAME_VIEW_SET_TEMPLATE = """{header}
+
+Image content: ONE pixel-art character shown four times in a row, redrawn as the game's camera sees it.
+- Reference: the FIRST attached image is a row of four flat, straight-on views of ONE character, left to right: front, left side, right side, back. The SECOND attached image is the character's approved design sheet; it is the truth for any detail the first image hides.
+- Redraw the same row: the same four views in the same order, each the same character with the same face, hair, outfit, carried items, colours and proportions, but seen by the game's camera.
+- Camera: {camera}
+- Facing: every body keeps exactly the facing it has in the first image. The side views stay pure side views in profile; do NOT turn the shoulders or hips toward the viewer, only the camera moves up. The front view stays square to the viewer, the back view square away from it.
+- One character, four views: all four figures are the same height, the same head size, the same head-to-body ratio, body width, shoulder width and leg length as in the first image. The head (hair included) is only about one quarter of the figure's height, the legs about 45%; keep exactly those fractions in all four. Do NOT enlarge the head, shorten the legs or make the body wider or chubbier; every figure stays as slim as in the first image. The camera tilt is mild: it only adds a little of the top of the head and shoulders, it never squashes the body.
+- Keep it the same pixel art: the same pixel block size, hard edges, no anti-aliasing, the same small palette and outline style in all four. The camera is raised only about 20 degrees, so just a hint of the top of the head and shoulders shows; the legs stay as long as in the first image. Never a flat side-on drawing.
+- Layout: four figures in one row, evenly spaced, each centered in its own quarter of the image, standing on one common baseline, about half of the image height, wide empty space around and between them, none touching or overlapping.
+- Background: solid flat {chroma_name} {chroma_hex} everywhere, no text, no labels, no frame, no grid lines.
+- Image aspect: landscape, roughly {aspect}.
+"""
+
+
+def compile_game_view_set_prompt(project: Project) -> str:
+    """The four flat views redrawn together in the project's game camera: one picture, cut into four."""
+    w, h = project.gen["canvas"]
+    key = project.gen["chroma_key"].upper()
+    return GAME_VIEW_SET_TEMPLATE.format(
+        header=HEADER, chroma_name=CHROMA_NAMES.get(key, "flat"), chroma_hex=key,
+        camera=project.art.get("view") or "three-quarter top-down view like a classic 16-bit RPG: the camera is slightly above the character.",
+        aspect=f"{w // _gcd(w, h)}:{h // _gcd(w, h)}")
+
+
 def compile_game_view_prompt(project: Project, direction: str) -> str:
     """The flat view of one direction redrawn in the project's game camera (the step between the four views and the motions)."""
     w, h = project.gen["canvas"]

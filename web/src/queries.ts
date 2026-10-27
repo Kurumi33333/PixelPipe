@@ -53,10 +53,10 @@ export const useCharacter = (pid: string, cid: string) =>
   })
 
 /** The drawn four-view rows of a character; polled while a row is being drawn or cut. */
-export const useViewSets = (pid: string, cid: string, drawing: boolean) =>
+export const useViewSets = (pid: string, cid: string, drawing: boolean, clip: 'view' | 'gview' = 'view') =>
   useQuery({
-    queryKey: ['project', pid, 'character', cid, 'view-sets'],
-    queryFn: () => api.viewSets(pid, cid),
+    queryKey: ['project', pid, 'character', cid, 'view-sets', clip],
+    queryFn: () => api.viewSets(pid, cid, clip),
     refetchInterval: q => (drawing || q.state.data?.some(s => Object.values(s.views).some(c => c.report == null)) ? 2000 : false),
   })
 

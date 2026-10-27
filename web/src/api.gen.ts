@@ -2647,7 +2647,9 @@ export interface operations {
     };
     view_sets_api_projects__pid__characters__cid__view_sets_get: {
         parameters: {
-            query?: never;
+            query?: {
+                clip?: string;
+            };
             header?: never;
             path: {
                 pid: string;

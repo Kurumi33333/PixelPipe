@@ -305,7 +305,7 @@ export const api = {
   reprocess: (pid: string, cid: number) => req<Candidate>('POST', `${P(pid)}/candidates/${cid}/reprocess`),
   approve: (pid: string, cid: number) => req<{ path: string; replaced: number[] }>('POST', `${P(pid)}/candidates/${cid}/approve`),
   approveSet: (pid: string, cid: number) => req<CharacterDetail>('POST', `${P(pid)}/candidates/${cid}/approve-set`),
-  viewSets: (pid: string, cid: string) => req<ViewSet[]>('GET', `${P(pid)}/characters/${cid}/view-sets`),
+  viewSets: (pid: string, cid: string, clip: 'view' | 'gview' = 'view') => req<ViewSet[]>('GET', `${P(pid)}/characters/${cid}/view-sets?clip=${clip}`),
   unapprove: (pid: string, cid: number, restore?: number) => req<Candidate>('POST', `${P(pid)}/candidates/${cid}/unapprove`, { restore: restore ?? null }),
   deleteCandidate: (pid: string, cid: number) => req<{ deleted: number[] }>('DELETE', `${P(pid)}/candidates/${cid}`),
   purgeRejected: (pid: string, cid: string, scope: PurgeScope) => req<{ deleted: number[] }>('POST', `${P(pid)}/characters/${cid}/purge-rejected`, { scope }),

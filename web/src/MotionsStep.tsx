@@ -37,11 +37,8 @@ const DOT: Record<CellStatus, string> = {
   empty: 'bg-muted-foreground/30', drawing: 'bg-primary animate-pulse', review: 'bg-warn', rework: 'bg-fail', approved: 'bg-pass',
 }
 
-/** The motions, and (scope 'gview') the game-camera views: both are a wall of pictures drawn from what the step before adopted, so they
- *  are one page. */
-export function MotionsStep({ pid, ch, scope = 'motions' }: { pid: string; ch: CharacterDetail; scope?: 'motions' | 'gview' }) {
-  const gv = scope === 'gview'
-  const motions = useMemo(() => ch.cells.filter(c => gv ? c.clip === 'gview' : c.clip !== 'view' && c.clip !== 'gview'), [ch.cells, gv])
+export function MotionsStep({ pid, ch }: { pid: string; ch: CharacterDetail }) {
+  const motions = useMemo(() => ch.cells.filter(c => c.clip !== 'view' && c.clip !== 'gview'), [ch.cells])
   const clips = useMemo(() => [...new Set(motions.map(c => c.clip))], [motions])
   const dirs = useMemo(() => DIR_ORDER.filter(d => motions.some(c => c.direction === d)), [motions])
   const firstOpen = (list: Cell[]) => list.find(c => c.status !== 'approved' && c.ready) ?? list.find(c => c.status !== 'approved')
@@ -53,7 +50,7 @@ export function MotionsStep({ pid, ch, scope = 'motions' }: { pid: string; ch: C
   const bulk = useBulkDraw(pid)
   const del = useDeleteRejected(pid, ch.id)
   const rejectedCount = motions.reduce((n, c) => n + c.rejected, 0)
-  const purge = <PurgeRejected count={rejectedCount} step={gv ? '游戏视角' : '动作'} busy={del.purge.isPending} onConfirm={() => del.purge.mutate(gv ? 'gview' : 'motions')} />
+  const purge = <PurgeRejected count={rejectedCount} step="动作" busy={del.purge.isPending} onConfirm={() => del.purge.mutate('motions')} />
   const [n, step] = useDrawCount('pixelpipe.cellDrawN')
   const engine = currentEngine()
   const { data: status } = useStatus()
@@ -70,7 +67,7 @@ export function MotionsStep({ pid, ch, scope = 'motions' }: { pid: string; ch: C
   const rail = (
     <div className={cn(stack('xs'), 'min-h-0 w-44 shrink-0 border-r pr-3')} data-testid="motion-rail">
       <div className={row('xs', { align: 'center' })}>
-        <Muted size="sm" className="flex-1">{gv ? '游戏视角' : '动作'}</Muted>
+        <Muted size="sm" className="flex-1">动作</Muted>
         {purge}
         <Button size="icon-sm" variant="ghost" aria-label="抽全部可抽的格子" title={`抽全部可抽的格子（${open(motions).length} 格 × ${n} 张）`}
           disabled={!open(motions).length || bulk.isPending} onClick={() => run(motions)}><DicesIcon /></Button>
@@ -98,36 +95,18 @@ export function MotionsStep({ pid, ch, scope = 'motions' }: { pid: string; ch: C
     </div>
   )
 
-  // the game-camera views are four pictures like the four views: the rail holds the four directions (as the views step's rail holds the adopted four)
-  const dirRail = (
-    <div className={cn(stack('xs'), 'min-h-0 w-36 shrink-0 border-r pr-3')} data-testid="gview-rail">
-      <div className={row('xs', { align: 'center' })}>
-        <Muted size="sm" className="flex-1">游戏视角</Muted>
-        <Muted className="tabular-nums">{motions.filter(c => c.status === 'approved').length}/{motions.length}</Muted>
-        {purge}
-        <Button size="icon-sm" variant="ghost" aria-label="四个方向都抽" title={`四个方向都抽（${open(motions).length} 格 × ${n} 张）`}
-          disabled={!open(motions).length || bulk.isPending} onClick={() => run(motions)}><DicesIcon /></Button>
-      </div>
-      <div className={cn(stack('sm'), 'min-h-0 flex-1 overflow-y-auto pb-8 pt-1')}>
-        {dirs.map(d => { const c = row4.find(x => x.direction === d); return c ? <DirTile key={d} pid={pid} cell={c} active={cell != null && c.spec_id === cell.spec_id} onPick={() => setPicked(c.spec_id)} /> : null })}
-      </div>
-    </div>
-  )
-
-  const why = cell && !cell.ready
-    ? (gv ? `先采用「${DIR_SHORT[cell.direction]}」那一面的平面四面，游戏视角以它为底重画。` : `先采用「${dirLabel(cell.direction, ch.cells.some(c => c.clip === 'gview'))}」那一面，这个方向的动作以它为参考。`) : null
+  const why = cell && !cell.ready ? `先采用「${dirLabel(cell.direction, ch.cells.some(c => c.clip === 'gview'))}」那一面，这个方向的动作以它为参考。` : null
   const controls = cell && (
     <DrawControls n={n} step={step} unit="张" disabled={!cell.ready} hint={`${ENGINE_LABEL[engine]} · 队列 ${status?.queue ?? 0}`}
       onDraw={() => bulk.mutate({ specs: [cell.spec_id], n })} busy={bulk.isPending} />
   )
 
   return (
-    <Workspace rail={gv ? dirRail : rail} floating={controls} data-testid="motions-step">
+    <Workspace rail={rail} floating={controls} data-testid="motions-step">
       {cell && (
         <Links className="grid grid-cols-[11rem_minmax(0,1fr)] items-start gap-x-16" data-testid="motions-family">
           <MotionRefs pid={pid} ch={ch} cell={cell} />
           <div className={cn(stack('lg'), 'min-w-0')}>
-          {!gv && (
             <section className={stack('sm')} aria-label={`${ch.clip_labels[clip] ?? clip}的四个方向`}>
               <div className={cn(row('sm', { align: 'center', wrap: true }), 'justify-between')}>
                 <h2 className="text-sm font-medium" data-testid="active-cell">{ch.clip_labels[clip] ?? clip}</h2>
@@ -139,8 +118,7 @@ export function MotionsStep({ pid, ch, scope = 'motions' }: { pid: string; ch: C
                 {dirs.map(d => { const c = row4.find(x => x.direction === d); return c ? <DirTile key={d} pid={pid} cell={c} active={c.spec_id === cell.spec_id} onPick={() => setPicked(c.spec_id)} /> : null })}
               </div>
             </section>
-          )}
-          <Wall key={cell.spec_id} pid={pid} cell={cell} title={`${ch.clip_labels[clip] ?? clip} · ${dirLabel(cell.direction, gv)}`} why={why} onAdopted={() => afterAdopted(cell)} onDelete={id => del.one.mutate(id)} deleting={del.one.isPending} />
+          <Wall key={cell.spec_id} pid={pid} cell={cell} title={`${ch.clip_labels[clip] ?? clip} · ${DIR_SHORT[cell.direction]}`} why={why} onAdopted={() => afterAdopted(cell)} onDelete={id => del.one.mutate(id)} deleting={del.one.isPending} />
           </div>
         </Links>
       )}
@@ -152,8 +130,8 @@ export function MotionsStep({ pid, ch, scope = 'motions' }: { pid: string; ch: C
  *  and joined by curves to the candidates drawn from them (as the design sheet is in the views step). */
 function MotionRefs({ pid, ch, cell }: { pid: string; ch: CharacterDetail; cell: Cell }) {
   const { data: spec } = useSpec(pid, cell.spec_id)
-  // a motion is drawn from the game-camera view when the character has them, the game-camera view from the flat one
-  const refClip = cell.clip === 'gview' ? 'view' : ch.cells.some(c => c.clip === 'gview') ? 'gview' : 'view'
+  // a motion is drawn from the game-camera view when the character has them, else from the flat one
+  const refClip = ch.cells.some(c => c.clip === 'gview') ? 'gview' : 'view'
   const view = ch.cells.find(c => c.clip === refClip && c.direction === cell.direction)
   const vc = view?.status === 'approved' ? view.show_candidate : null
   const frames = useFramesById(pid, vc?.id ?? null, 1)
@@ -190,7 +168,7 @@ function MotionRefs({ pid, ch, cell }: { pid: string; ch: CharacterDetail; cell:
           </button>
         </>
       )}
-      <Muted>{cell.clip === 'gview' ? '每次抽图都以这一面的平面图为底，按游戏相机重画。点开可放大。' : '每次抽图都以这两样为参考：这一面的样子，和逐帧的姿势顺序（左到右、上到下）。点开可放大。'}</Muted>
+      <Muted>每次抽图都以这两样为参考：这一面的样子，和逐帧的姿势顺序（左到右、上到下）。点开可放大。</Muted>
       <Dialog open={open != null} onOpenChange={o => { if (!o) setOpen(null) }}>
         <DialogContent className="max-w-4xl sm:max-w-4xl">
           <DialogHeader><DialogTitle>{open === 'view' ? `采用的${dir}${refClip === 'gview' ? ' · 游戏视角' : ''}` : `${dir}的引导图`}</DialogTitle></DialogHeader>
@@ -242,7 +220,7 @@ function DirTile({ pid, cell, active, onPick }: { pid: string; cell: Cell; activ
   const frames = useFramesById(pid, sc?.id ?? null, sc?.frames ?? 0)
   const waiting = cell.status === 'empty' && !cell.ready
   return (
-    <button type="button" onClick={onPick} aria-pressed={active} aria-label={`${dirLabel(cell.direction, cell.clip === 'gview')}：${CELL_LABEL[cell.status]}`}
+    <button type="button" onClick={onPick} aria-pressed={active} aria-label={`${DIR_SHORT[cell.direction]}：${CELL_LABEL[cell.status]}`}
       data-testid="matrix-cell" data-status={cell.status}
       className={cn(STAGE_TILE, 'cursor-pointer', cell.status === 'empty' && 'border-2 border-dashed border-foreground/30')}>
       {sc?.play_order && frames.length
@@ -250,7 +228,7 @@ function DirTile({ pid, cell, active, onPick }: { pid: string; cell: Cell; activ
         : cell.status === 'drawing' ? <Spinner className="text-white/70" />
           : <span className="px-2 text-center text-xs text-white/40">{waiting ? '先采用该方向的面' : '还没有'}</span>}
       <Ring className={active ? 'ring-white' : cell.status === 'approved' ? 'ring-pass/60' : 'ring-transparent'} />
-      <span className={cn(CHIP, 'left-2 top-2 px-2 text-xs')}>{dirLabel(cell.direction, cell.clip === 'gview')}</span>
+      <span className={cn(CHIP, 'left-2 top-2 px-2 text-xs')}>{DIR_SHORT[cell.direction]}</span>
       <span className={cn(CHIP, 'bottom-2 left-2 px-2 text-xs', cell.status === 'approved' && 'text-pass', cell.status === 'review' && 'text-warn')}>
         {CELL_LABEL[cell.status]}{cell.status === 'review' && ` ${cell.to_review}`}{cell.status === 'drawing' && cell.pending_draws ? ` ${cell.pending_draws}` : ''}
       </span>
@@ -275,7 +253,7 @@ function Wall({ pid, cell, title, why, onAdopted, onDelete, deleting }: { pid: s
   const parentOf = (c: Candidate) => c.origin?.edit_of ?? null
   const roots = sorted.filter(c => !ids.has(parentOf(c) ?? -1))
   const tileOf = (c: Candidate) => (
-    <CandidateTile key={c.id} pid={pid} cand={c} still={cell.clip === 'gview'} onDelete={() => onDelete(c.id)} deleting={deleting} editing={br.isOpen(c.id)} onToggleEdit={() => br.toggle(c.id)} ms={spec?.clip_def?.ms ?? 120} tags={status?.reject_tags ?? []} m={m}
+    <CandidateTile key={c.id} pid={pid} cand={c} onDelete={() => onDelete(c.id)} deleting={deleting} editing={br.isOpen(c.id)} onToggleEdit={() => br.toggle(c.id)} ms={spec?.clip_def?.ms ?? 120} tags={status?.reject_tags ?? []} m={m}
       onEdit={() => navigate({ to: '/p/$pid/spec/$sid', params: { pid, sid: String(cell.spec_id) }, search: { edit: c.id } })} />
   )
   const branchOf = (c: Candidate, cls?: string): ReactNode => (
@@ -288,7 +266,7 @@ function Wall({ pid, cell, title, why, onAdopted, onDelete, deleting }: { pid: s
       <div data-to="mref" className={row('sm', { align: 'baseline' })}>
         <h2 className="text-sm font-medium">候选</h2>
         <Muted>{title}</Muted>
-        {cell.clip !== 'gview' && <Link to="/p/$pid/spec/$sid" params={{ pid, sid: String(cell.spec_id) }} className="text-xs text-muted-foreground hover:text-foreground">完整候选墙</Link>}
+        <Link to="/p/$pid/spec/$sid" params={{ pid, sid: String(cell.spec_id) }} className="text-xs text-muted-foreground hover:text-foreground">完整候选墙</Link>
       </div>
       {why && <Muted size="sm">{why}</Muted>}
       {cands && !sorted.length && !pending.length && !why && <Muted size="sm">还没有候选。点右下角「抽」。</Muted>}
@@ -310,8 +288,8 @@ function Wall({ pid, cell, title, why, onAdopted, onDelete, deleting }: { pid: s
 }
 
 /** One candidate: the looping picture is the tile, its actions sit on the four corners (id / origin, reject, frame order, adopt). */
-function CandidateTile({ pid, cand, still, onDelete, deleting, ms, tags, m, onEdit, editing, onToggleEdit }: {
-  pid: string; cand: Candidate; still: boolean; onDelete: () => void; deleting: boolean; editing: boolean; onToggleEdit: () => void; ms: number; tags: string[]; m: ReturnType<typeof useSpecMutations>; onEdit: () => void
+function CandidateTile({ pid, cand, onDelete, deleting, ms, tags, m, onEdit, editing, onToggleEdit }: {
+  pid: string; cand: Candidate; onDelete: () => void; deleting: boolean; editing: boolean; onToggleEdit: () => void; ms: number; tags: string[]; m: ReturnType<typeof useSpecMutations>; onEdit: () => void
 }) {
   const frames = useFrames(pid, cand, frameBust(cand))
   const [rejecting, setRejecting] = useState(false)
@@ -344,7 +322,7 @@ function CandidateTile({ pid, cand, still, onDelete, deleting, ms, tags, m, onEd
         )}
         {!processing && (
           <div className={cn(CHIP, 'bottom-2 left-2')}>
-            {!failed && !still && <Button size="icon-sm" variant="ghost" aria-label="帧序" title="调帧序" onClick={onEdit}><ListOrderedIcon /></Button>}
+            {!failed && <Button size="icon-sm" variant="ghost" aria-label="帧序" title="调帧序" onClick={onEdit}><ListOrderedIcon /></Button>}
             <Button size="icon-sm" variant="ghost" aria-label="重新转换" title="用当前算法从原图重新转换" onClick={() => m.reprocess.mutate(cand.id)}><RotateCwIcon /></Button>
             {!failed && <EditToggle active={editing} onClick={onToggleEdit} />}
           </div>
