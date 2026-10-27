@@ -1,12 +1,11 @@
 // Ctrl/Cmd+K command palette: jump to characters, cells and projects, run common actions.
 import { useNavigate } from '@tanstack/react-router'
-import { BoxesIcon, FilmIcon, InboxIcon, LayoutDashboardIcon, ListChecksIcon, MonitorIcon, MoonIcon, PlusIcon, RefreshCwIcon, RulerIcon, SunIcon, UploadIcon, UserRoundIcon } from 'lucide-react'
+import { BoxesIcon, InboxIcon, LayoutDashboardIcon, ListChecksIcon, MonitorIcon, MoonIcon, PlusIcon, RefreshCwIcon, RulerIcon, SunIcon, UploadIcon, UserRoundIcon } from 'lucide-react'
 import { useEffect } from 'react'
 import {
   Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator, CommandShortcut,
 } from '@/components/ui/command'
-import { DIR_LABEL } from '@/api'
-import { useCharacters, useProjectMutations, useProjects, useSpecs } from '@/queries'
+import { useCharacters, useProjectMutations, useProjects } from '@/queries'
 import { useTheme } from '@/theme'
 
 export function CommandMenu({ pid, open, onOpenChange, onNewProject }: {
@@ -18,7 +17,6 @@ export function CommandMenu({ pid, open, onOpenChange, onNewProject }: {
   const navigate = useNavigate()
   const { setTheme } = useTheme()
   const { data: projects = [] } = useProjects()
-  const { data: specs = [] } = useSpecs(pid)
   const { data: chars = [] } = useCharacters(pid)
   const { syncCharacters } = useProjectMutations(pid)
 
@@ -31,7 +29,6 @@ export function CommandMenu({ pid, open, onOpenChange, onNewProject }: {
   }, [open, onOpenChange])
 
   const run = (fn: () => void) => () => { onOpenChange(false); fn() }
-  const charName = (id: string) => chars.find(c => c.id === id)?.name ?? id
 
   return (
     <CommandDialog open={open} onOpenChange={onOpenChange} title="命令面板" description="搜索角色、资产格、项目或操作">
@@ -44,17 +41,6 @@ export function CommandMenu({ pid, open, onOpenChange, onNewProject }: {
               {chars.map(c => (
                 <CommandItem key={c.id} value={`character ${c.id} ${c.name}`} onSelect={run(() => navigate({ to: '/p/$pid/c/$cid', params: { pid, cid: c.id } }))}>
                   <UserRoundIcon />{c.name}<CommandShortcut>{c.progress.approved}/{c.progress.total}</CommandShortcut>
-                </CommandItem>
-              ))}
-            </CommandGroup>
-          )}
-          {pid && specs.some(s => s.clip !== 'view' && s.clip !== 'gview') && (
-            <CommandGroup heading="资产格">
-              {specs.filter(s => s.clip !== 'view' && s.clip !== 'gview').map(s => (   // the stills are worked on in their own steps, not on the cell page
-                <CommandItem key={s.id} value={`task ${s.id} ${charName(s.character_id)} ${s.clip} ${DIR_LABEL[s.direction] ?? s.direction}`}
-                  onSelect={run(() => navigate({ to: '/p/$pid/spec/$sid', params: { pid, sid: String(s.id) } }))}>
-                  <FilmIcon />{charName(s.character_id)} · {s.clip} · {DIR_LABEL[s.direction] ?? s.direction}
-                  {s.status === 'approved' && <CommandShortcut>已采用</CommandShortcut>}
                 </CommandItem>
               ))}
             </CommandGroup>

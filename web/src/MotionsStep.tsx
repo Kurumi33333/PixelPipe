@@ -2,7 +2,6 @@
 // direction), and the page is the picked clip — its four directions as big tiles (the picked one has the white border), and under
 // them the candidates of the picked direction as big looping tiles with their actions on the corners. Drawing is the floating
 // "抽 N 张" over the bottom-right corner; an adopted motion picks the next unfinished cell by itself.
-import { Link } from '@tanstack/react-router'
 import { CheckIcon, DicesIcon, ListOrderedIcon, RotateCwIcon, XIcon } from 'lucide-react'
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { DrawProgress } from '@/components/draw-progress'
@@ -25,8 +24,7 @@ import { CELL_LABEL, DIR_SHORT, ENGINE_LABEL, GATE_LABEL, type Candidate, type C
 import { GateIssues, VERDICT_TEXT, VerdictBadge } from './common'
 import { PixelPlayer, frameBust, useFrames, useFramesById } from './pixel'
 import { currentEngine, useBulkDraw, useCandidates, useGenerations, useSpec, useSpecMutations, useDeleteRejected, useStatus } from './queries'
-import { rank } from './SpecView'
-import { useNavigate } from '@tanstack/react-router'
+import { OrderDialog } from '@/components/order-dialog'
 
 const DIR_ORDER = ['s', 'w', 'e', 'n']
 // the game-camera views are named 3/4 (正面3/4) so they are never taken for the flat four views (正面)
@@ -239,7 +237,7 @@ function DirTile({ pid, cell, active, onPick }: { pid: string; cell: Cell; activ
 
 /** The candidates of the picked cell, best first, as big looping tiles. */
 function Wall({ pid, cell, title, why, onAdopted, onDelete, deleting }: { pid: string; cell: Cell; title: string; why: string | null; onAdopted: () => void; onDelete: (cid: number) => void; deleting: boolean }) {
-  const navigate = useNavigate()
+  const [ordering, setOrdering] = useState<number | null>(null)   // the candidate whose frame order is being edited
   const { data: gens = [] } = useGenerations(pid)
   const pending = gens.filter(g => g.spec_id === cell.spec_id && (g.status === 'queued' || g.status === 'running'))
   const { data: cands } = useCandidates(pid, cell.spec_id, pending.length > 0)
@@ -254,7 +252,7 @@ function Wall({ pid, cell, title, why, onAdopted, onDelete, deleting }: { pid: s
   const roots = sorted.filter(c => !ids.has(parentOf(c) ?? -1))
   const tileOf = (c: Candidate) => (
     <CandidateTile key={c.id} pid={pid} cand={c} onDelete={() => onDelete(c.id)} deleting={deleting} editing={br.isOpen(c.id)} onToggleEdit={() => br.toggle(c.id)} ms={spec?.clip_def?.ms ?? 120} tags={status?.reject_tags ?? []} m={m}
-      onEdit={() => navigate({ to: '/p/$pid/spec/$sid', params: { pid, sid: String(cell.spec_id) }, search: { edit: c.id } })} />
+      onEdit={() => setOrdering(c.id)} />
   )
   const branchOf = (c: Candidate, cls?: string): ReactNode => (
     <EditBranches className={cls}
@@ -266,7 +264,6 @@ function Wall({ pid, cell, title, why, onAdopted, onDelete, deleting }: { pid: s
       <div data-to="mref" className={row('sm', { align: 'baseline' })}>
         <h2 className="text-sm font-medium">候选</h2>
         <Muted>{title}</Muted>
-        <Link to="/p/$pid/spec/$sid" params={{ pid, sid: String(cell.spec_id) }} className="text-xs text-muted-foreground hover:text-foreground">完整候选墙</Link>
       </div>
       {why && <Muted size="sm">{why}</Muted>}
       {cands && !sorted.length && !pending.length && !why && <Muted size="sm">还没有候选。点右下角「抽」。</Muted>}
@@ -283,6 +280,7 @@ function Wall({ pid, cell, title, why, onAdopted, onDelete, deleting }: { pid: s
           </Fragment>
         ))}
       </Links>
+      {ordering && <OrderDialog pid={pid} sid={cell.spec_id} cid={ordering} onClose={() => setOrdering(null)} />}
     </section>
   )
 }
@@ -359,4 +357,12 @@ function CandidateTile({ pid, cand, onDelete, deleting, ms, tags, m, onEdit, edi
       {cand.reject_reasons?.length ? <p className="text-[11px] text-fail">淘汰原因：{cand.reject_reasons.join('、')}</p> : null}
     </Branchable>
   )
+}
+
+/** Wall order: approved first, then pass / warn / fail pending, errors, rejected last. */
+function rank(c: Candidate) {
+  if (c.status === 'approved') return 0
+  if (c.status === 'rejected') return 9
+  if (c.status === 'error') return 8
+  return { pass: 1, warn: 2, fail: 3, skip: 4 }[c.report?.overall ?? 'skip'] ?? 5
 }

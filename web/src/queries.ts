@@ -245,7 +245,7 @@ export function useCreateProject() {
   })
 }
 
-/** The engine picked on the full candidate wall (SpecView) is remembered there; every quick draw follows it. */
+/** The engine every quick draw uses (localStorage pp.engine, default codex). */
 export function currentEngine(): Engine {
   try { return localStorage.getItem('pp.engine') === 'nanobanana' ? 'nanobanana' : 'codex' } catch { return 'codex' }
 }

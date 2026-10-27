@@ -1,7 +1,8 @@
 // Review inbox (handbook §21 step ④): every gated candidate across characters, best first.
 // Keyboard: A approve · R reject · E frame order · J/K or ←/→ move. Acting advances to the next item.
-import { Link, useNavigate } from '@tanstack/react-router'
+import { Link } from '@tanstack/react-router'
 import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, InboxIcon, ListOrderedIcon, XIcon } from 'lucide-react'
+import { OrderDialog } from '@/components/order-dialog'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
 import { useDefaultLayout } from 'react-resizable-panels'
@@ -135,7 +136,6 @@ function ReviewCard({ pid, item, siblings, pos, total, onPrev, onNext, onDone }:
   pid: string; item: ReviewItem; siblings: ReviewItem[]; pos: number; total: number; onPrev: () => void; onNext: () => void
   onDone: (skip?: number[]) => void
 }) {
-  const navigate = useNavigate()
   const m = useSpecMutations(pid, item.spec_id)
   const { data: ch } = useCharacter(pid, item.character_id)
   const { data: status } = useStatus()
@@ -168,7 +168,8 @@ function ReviewCard({ pid, item, siblings, pos, total, onPrev, onNext, onDone }:
     },
   })
   const reject = () => m.reject.mutate({ cid: item.id, reasons }, { onSuccess: () => { setRejecting(false); setReasons([]); onDone() } })
-  const editOrder = () => navigate({ to: '/p/$pid/spec/$sid', params: { pid, sid: String(item.spec_id) }, search: { edit: item.id } })
+  const [ordering, setOrdering] = useState(false)
+  const editOrder = () => setOrdering(true)
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -252,6 +253,7 @@ function ReviewCard({ pid, item, siblings, pos, total, onPrev, onNext, onDone }:
           <OriginButton origin={item.origin} title={`候选 #${item.id}`} />
         </CardFooter>
       )}
+      {ordering && <OrderDialog pid={pid} sid={item.spec_id} cid={item.id} onClose={() => setOrdering(false)} />}
     </Card>
   )
 }

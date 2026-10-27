@@ -7,7 +7,6 @@
 //   /p/$pid/roster           -> asset roster (design level 3)
 //   /p/$pid/c/$cid           -> character: bible, identity anchor, fill, asset matrix
 //   /p/$pid/review           -> review inbox across characters
-//   /p/$pid/spec/$sid?edit=7 -> spec page, optionally with the order editor of candidate 7
 import { createRootRoute, createRoute, createRouter, Navigate, Outlet } from '@tanstack/react-router'
 import { AppShell } from './AppShell'
 import { CharacterPage } from './CharacterPage'
@@ -19,7 +18,6 @@ import { WorldPage } from './WorldPage'
 import { WorkflowPage } from './WorkflowPage'
 import { useProjects } from './queries'
 import { ReviewPage } from './ReviewPage'
-import { SpecView } from './SpecView'
 
 const LS_PROJECT = 'pixelpipe.project'
 export function rememberProject(pid: string) { try { localStorage.setItem(LS_PROJECT, pid) } catch { /* private mode */ } }
@@ -118,19 +116,7 @@ const exportRoute = createRoute({
   },
 })
 
-export const specRoute = createRoute({
-  getParentRoute: () => projectRoute,
-  path: 'spec/$sid',
-  validateSearch: (s: Record<string, unknown>): { edit?: number } => ({
-    edit: s.edit != null && !Number.isNaN(Number(s.edit)) ? Number(s.edit) : undefined,
-  }),
-  component: function SpecPage() {
-    const { pid, sid } = specRoute.useParams()
-    return <SpecView key={`${pid}-${sid}`} pid={pid} sid={Number(sid)} />
-  },
-})
-
-const routeTree = rootRoute.addChildren([indexRoute, projectRoute.addChildren([overviewRoute, workflowRoute, worldRoute, rosterRoute, characterRoute, reviewRoute, formatRoute, exportRoute, specRoute])])
+const routeTree = rootRoute.addChildren([indexRoute, projectRoute.addChildren([overviewRoute, workflowRoute, worldRoute, rosterRoute, characterRoute, reviewRoute, formatRoute, exportRoute])])
 
 export const router = createRouter({ routeTree, defaultPreload: 'intent' })
 
