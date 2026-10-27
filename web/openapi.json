@@ -3756,6 +3756,52 @@
         "summary": "Import Raw"
       }
     },
+    "/api/projects/{pid}/specs/{sid}/pose-guide": {
+      "get": {
+        "operationId": "pose_guide_api_projects__pid__specs__sid__pose_guide_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "sid",
+            "required": true,
+            "schema": {
+              "title": "Sid",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Pose Guide"
+      }
+    },
     "/api/projects/{pid}/templates": {
       "get": {
         "operationId": "templates_api_projects__pid__templates_get",

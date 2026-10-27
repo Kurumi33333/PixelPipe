@@ -395,6 +395,14 @@ class Draw(BaseModel):
     engine: str = "codex"   # codex / nanobanana
 
 
+@app.get("/api/projects/{pid}/specs/{sid}/pose-guide")
+def pose_guide(pid: str, sid: int):
+    f = _call(wb(pid).pose_guide_file, sid)
+    if f is None:
+        raise HTTPException(404, "this clip has no pose guide")
+    return FileResponse(f)
+
+
 @app.post("/api/projects/{pid}/specs/{sid}/draw")
 def draw(pid: str, sid: int, body: Draw):
     if not 1 <= body.n <= 16:

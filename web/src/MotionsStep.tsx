@@ -19,7 +19,7 @@ import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { cn } from '@/lib/utils'
-import { CELL_LABEL, DIR_SHORT, ENGINE_LABEL, GATE_LABEL, type Candidate, type Cell, type CellStatus, type CharacterDetail, type Verdict } from './api'
+import { CELL_LABEL, DIR_SHORT, ENGINE_LABEL, GATE_LABEL, type Candidate, type Cell, type CellStatus, type CharacterDetail, type Verdict, api } from './api'
 import { GateIssues, VERDICT_TEXT, VerdictBadge } from './common'
 import { PixelPlayer, frameBust, useFrames, useFramesById } from './pixel'
 import { currentEngine, useBulkDraw, useCandidates, useGenerations, useSpec, useSpecMutations, useStatus } from './queries'
@@ -96,7 +96,9 @@ export function MotionsStep({ pid, ch }: { pid: string; ch: CharacterDetail }) {
   return (
     <Workspace rail={rail} floating={controls} data-testid="motions-step">
       {cell && (
-        <>
+        <Links className="grid grid-cols-[11rem_minmax(0,1fr)] items-start gap-x-16" data-testid="motions-family">
+          <MotionRefs pid={pid} ch={ch} cell={cell} />
+          <div className={cn(stack('lg'), 'min-w-0')}>
           <section className={stack('sm')} aria-label={`${ch.clip_labels[clip] ?? clip}的四个方向`}>
             <div className={cn(row('sm', { align: 'center', wrap: true }), 'justify-between')}>
               <h2 className="text-sm font-medium" data-testid="active-cell">{ch.clip_labels[clip] ?? clip}</h2>
@@ -109,9 +111,39 @@ export function MotionsStep({ pid, ch }: { pid: string; ch: CharacterDetail }) {
             </div>
           </section>
           <Wall key={cell.spec_id} pid={pid} cell={cell} title={`${ch.clip_labels[clip] ?? clip} · ${DIR_SHORT[cell.direction]}`} why={why} onAdopted={() => afterAdopted(cell)} />
-        </>
+          </div>
+        </Links>
       )}
     </Workspace>
+  )
+}
+
+/** What every draw of the picked cell is given: the adopted view of its direction and the pose guide (the frame sequence), pinned top-left
+ *  and joined by curves to the candidates drawn from them (as the design sheet is in the views step). */
+function MotionRefs({ pid, ch, cell }: { pid: string; ch: CharacterDetail; cell: Cell }) {
+  const { data: spec } = useSpec(pid, cell.spec_id)
+  const view = ch.cells.find(c => c.clip === 'view' && c.direction === cell.direction)
+  const vc = view?.status === 'approved' ? view.show_candidate : null
+  const frames = useFramesById(pid, vc?.id ?? null, 1)
+  const guide = !!spec?.clip_def?.pose_guide
+  return (
+    <div className={cn(stack('sm'), 'sticky top-0')} data-testid="motion-refs">
+      <div data-from="mref" className={STAGE_TILE}>
+        {vc && frames.length
+          ? <PixelPlayer frames={frames} order={[1]} ms={1000} zoom={3} className="absolute inset-0 size-full object-contain p-1.5" />
+          : <span className="px-2 text-center text-xs text-white/40">还没采用{DIR_SHORT[cell.direction]}</span>}
+        <Ring className={vc ? 'ring-pass/60' : 'ring-transparent'} />
+        <span className={cn(CHIP, 'left-2 top-2 px-2 text-xs')}>采用的{DIR_SHORT[cell.direction]}</span>
+      </div>
+      {guide && (
+        <div data-from="mref" className="relative aspect-[3/2] overflow-hidden rounded-lg bg-stage">
+          <img src={api.poseGuideImage(pid, cell.spec_id)} alt={`${DIR_SHORT[cell.direction]}的引导图`} loading="lazy" className="pixel size-full object-contain" />
+          <Ring className="ring-foreground/30" />
+          <span className={cn(CHIP, 'left-2 top-2 px-2 text-xs')}>引导图 · {spec?.clip_def?.frames} 帧</span>
+        </div>
+      )}
+      <Muted>每次抽图都以这两样为参考：这一面的样子，和逐帧的姿势顺序（左到右、上到下）。</Muted>
+    </div>
   )
 }
 
@@ -164,7 +196,7 @@ function Wall({ pid, cell, title, why, onAdopted }: { pid: string; cell: Cell; t
   )
   return (
     <section className={stack('sm')} aria-label={`${title}的候选`} data-testid="cell-candidates">
-      <div className={row('sm', { align: 'baseline' })}>
+      <div data-to="mref" className={row('sm', { align: 'baseline' })}>
         <h2 className="text-sm font-medium">候选</h2>
         <Muted>{title}</Muted>
         <Link to="/p/$pid/spec/$sid" params={{ pid, sid: String(cell.spec_id) }} className="text-xs text-muted-foreground hover:text-foreground">完整候选墙</Link>

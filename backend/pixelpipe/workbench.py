@@ -352,6 +352,17 @@ class Workbench(RosterMixin, WorkflowMixin):
                                    spec["clip_def"]["frames"]))
         return refs
 
+    def pose_guide_file(self, spec_id: int) -> Path | None:
+        """The pose-guide sheet a motion draw is given (its frame sequence), or None for a clip without one."""
+        spec = self.spec(spec_id)
+        cd = spec["clip_def"]
+        if not cd.get("pose_guide"):
+            return None
+        from .imaging.poseguide import guide_path
+
+        cols, rows = self.p.sheet_layout(cd["frames"])
+        return guide_path(self.p.root, cd["pose_guide"], spec["direction"], tuple(self.p.gen["canvas"]), cols, rows, cd["frames"])
+
     def _view_ref(self, cid: str, direction: str) -> Path | None:
         """The approved still of one view as a reference image: enlarged 4x on the chroma background so the model sees the pixel blocks."""
         row = self.db.one("SELECT c.conv_dir FROM candidates c JOIN specs s ON s.id = c.spec_id "

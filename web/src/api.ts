@@ -5,7 +5,7 @@ export type Verdict = 'pass' | 'warn' | 'fail' | 'skip'
 
 export interface ProjectSummary { id: string; name: string; description: string }
 
-export interface ClipDef { clip: string; frames: number; ms: number; loop: boolean; directions: string[]; mirror?: string[] }
+export interface ClipDef { clip: string; frames: number; ms: number; loop: boolean; directions: string[]; mirror?: string[]; pose_guide?: string }
 
 /** The project's overall look, written by the art-style agent from the world text (handbook §58). */
 export interface ArtStyle { summary: string; style_words: string[]; made_at?: string }
@@ -287,6 +287,7 @@ export const api = {
   drawSheetEdits: (pid: string, cid: string, sid: number, change: string, n: number) => req<{ sheets: number[] }>('POST', `${P(pid)}/characters/${cid}/sheets/${sid}/edits`, { change, n }),
   approveSheet: (pid: string, cid: string, sid: number) => req<CharacterDetail>('POST', `${P(pid)}/characters/${cid}/sheets/${sid}/approve`),
   rejectSheet: (pid: string, cid: string, sid: number) => req<CharacterDetail>('POST', `${P(pid)}/characters/${cid}/sheets/${sid}/reject`),
+  poseGuideImage: (pid: string, sid: number) => `${P(pid)}/specs/${sid}/pose-guide`,
   sheetImage: (pid: string, sid: number) => `${P(pid)}/sheets/${sid}/image`,
   review: (pid: string) => req<ReviewItem[]>('GET', `${P(pid)}/review`),
   specs: (pid: string) => req<Spec[]>('GET', `${P(pid)}/specs`),
