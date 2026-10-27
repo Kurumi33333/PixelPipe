@@ -2,7 +2,6 @@
 // sheets), the approved design sheet is the reference pinned top-left, and every drawn set (one draw = all four views, cut apart) is a
 // row of four big tiles on the right, joined to the reference by a curve. Drawing is the floating "抽 N 组" over the bottom-right corner.
 // The game-camera step (clip 'gview') is the same page: its reference is the four adopted flat views, drawn together into four 3/4 views.
-import { Link } from '@tanstack/react-router'
 import { CheckIcon, ImageOffIcon, PencilIcon, RotateCwIcon, XIcon } from 'lucide-react'
 import { motion } from 'motion/react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
@@ -22,6 +21,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { cn } from '@/lib/utils'
 import { DIR_SHORT, ENGINE_LABEL, api, type Candidate, type Cell, type CharacterDetail, type ViewSet } from './api'
 import { GateIssues, VERDICT_TEXT, VerdictBadge } from './common'
+import { PixelEditDialog } from './PixelEditPage'
 import { PixelPlayer, frameBust, useFramesById } from './pixel'
 import { currentEngine, useCharacterMutations, useDeleteRejected, useGenerations, useSpecMutations, useStatus, useViewSets } from './queries'
 
@@ -78,13 +78,13 @@ export function ViewsStep({ pid, ch, clip = 'view', onAdopted, onGoSheet }: { pi
         <PurgeRejected count={rejectedCount} step={gv ? '游戏视角' : '四面'} busy={del.purge.isPending} onConfirm={() => del.purge.mutate(gv ? 'gview' : 'views')} />
       </div>
       <div className={cn(stack('sm'), 'min-h-0 flex-1 overflow-y-auto pb-8 pt-1')}>
-        {views.map(c => <AdoptedTile key={c.spec_id} pid={pid} chId={ch.id} cell={c} gv={gv} active={focus === c.direction} onPick={() => setFocus(focus === c.direction ? null : c.direction)} />)}
+        {views.map(c => <AdoptedTile key={c.spec_id} pid={pid} cell={c} gv={gv} active={focus === c.direction} onPick={() => setFocus(focus === c.direction ? null : c.direction)} />)}
       </div>
     </div>
   )
 
   const tile = (c: Candidate, d: string) => (
-    <CutTile key={d} pid={pid} chId={ch.id} cand={c} dir={d} gv={gv} focus={focus} settled={!gv && done.has(d)} onApprove={() => m.approve.mutate(c.id)} busy={m.drawEdits.isPending} onDelete={() => del.one.mutate(c.id)} deleting={del.one.isPending}
+    <CutTile key={d} pid={pid} cand={c} dir={d} gv={gv} focus={focus} settled={!gv && done.has(d)} onApprove={() => m.approve.mutate(c.id)} busy={m.drawEdits.isPending} onDelete={() => del.one.mutate(c.id)} deleting={del.one.isPending}
       editing={br.isOpen(c.id)} onToggleEdit={() => br.toggle(c.id)} onEdit={change => m.drawEdits.mutate({ cid: c.id, change, n: 2, engine })} />
   )
   // what was made from one picture of a set hangs under that set (shared with the other steps: components/branching.tsx)
@@ -219,14 +219,18 @@ function FlatRef({ pid, cell }: { pid: string; cell: Cell }) {
 }
 
 /** Hand pixel retouch (the pencil; the wand beside it is the AI "change one thing"). Costs no draws. */
-function PixelEditLink({ pid, chId, cand, className }: { pid: string; chId: string; cand: number; className?: string }) {
+function PixelEditLink({ pid, cand, className }: { pid: string; cand: number; className?: string }) {
+  const [open, setOpen] = useState(false)
   return (
-    <Link to="/p/$pid/c/$cid/pixel/$candId" params={{ pid, cid: chId, candId: String(cand) }} aria-label="像素精修" title="像素精修（手工，不花次数）" data-testid="pixel-edit-link"
-      className={cn('inline-flex size-7 items-center justify-center rounded-md outline-none hover:bg-white/15 focus-visible:ring-2 focus-visible:ring-white [&_svg]:size-4', className)}><PencilIcon /></Link>
+    <>
+      <button type="button" onClick={() => setOpen(true)} aria-label="像素精修" title="像素精修（手工，不花次数）" data-testid="pixel-edit-link"
+        className={cn('inline-flex size-7 items-center justify-center rounded-md outline-none hover:bg-white/15 focus-visible:ring-2 focus-visible:ring-white [&_svg]:size-4', className)}><PencilIcon /></button>
+      <PixelEditDialog pid={pid} candId={cand} open={open} onClose={() => setOpen(false)} />
+    </>
   )
 }
 
-function AdoptedTile({ pid, chId, cell, gv, active, onPick }: { pid: string; chId: string; cell: Cell; gv: boolean; active: boolean; onPick: () => void }) {
+function AdoptedTile({ pid, cell, gv, active, onPick }: { pid: string; cell: Cell; gv: boolean; active: boolean; onPick: () => void }) {
   const sc = cell.show_candidate
   const frames = useFramesById(pid, sc?.id ?? null, sc?.frames ?? 0)
   const done = cell.status === 'approved'
@@ -240,13 +244,13 @@ function AdoptedTile({ pid, chId, cell, gv, active, onPick }: { pid: string; chI
       <Ring className={active ? 'ring-white' : done ? 'ring-pass/60' : 'ring-transparent'} />
       <span className={cn(CHIP, 'bottom-2 left-2 px-2 text-xs')}>{lab(cell.direction, gv)}</span>
     </button>
-    {sc && done && <div className={cn(CHIP, 'right-2 top-2 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100')}><PixelEditLink pid={pid} chId={chId} cand={sc.id} /></div>}
+    {sc && done && <div className={cn(CHIP, 'right-2 top-2 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100')}><PixelEditLink pid={pid} cand={sc.id} /></div>}
     </div>
   )
 }
 
-function CutTile({ pid, chId, cand, dir, gv, focus, settled, busy, onDelete, deleting, editing, onToggleEdit, onApprove, onEdit }: {
-  pid: string; chId: string; cand: Candidate; dir: string; gv: boolean; focus: string | null; settled: boolean; busy: boolean; onDelete: () => void; deleting: boolean; editing: boolean; onToggleEdit: () => void
+function CutTile({ pid, cand, dir, gv, focus, settled, busy, onDelete, deleting, editing, onToggleEdit, onApprove, onEdit }: {
+  pid: string; cand: Candidate; dir: string; gv: boolean; focus: string | null; settled: boolean; busy: boolean; onDelete: () => void; deleting: boolean; editing: boolean; onToggleEdit: () => void
   onApprove: () => void; onEdit: (change: string) => void
 }) {
   const frames = useFramesById(pid, cand.report ? cand.id : null, 1, frameBust(cand))
@@ -267,7 +271,7 @@ function CutTile({ pid, chId, cand, dir, gv, focus, settled, busy, onDelete, del
       </div>
       {cand.report && cand.status !== 'error' && (
         <div className={cn(CHIP, 'bottom-2 left-2 flex-col', editing && 'bg-white [&_button]:text-black [&_button:hover]:bg-black/10')}>
-          <PixelEditLink pid={pid} chId={chId} cand={cand.id} />
+          <PixelEditLink pid={pid} cand={cand.id} />
           <EditToggle active={editing} onClick={onToggleEdit} />
         </div>
       )}

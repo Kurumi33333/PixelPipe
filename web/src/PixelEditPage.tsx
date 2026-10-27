@@ -1,13 +1,13 @@
-// Pixel retouch page (handbook §67): hand-edit one still of a four-view / game-view cut, pixel by pixel, with palette colours only.
+// Pixel retouch popup (handbook §67): hand-edit one still of a four-view / game-view cut, pixel by pixel, with palette colours only.
 // Edits are stored as `candidates.edits["1"]` (paint + erase on top of the untouched `frames_orig`), so any retouch can be taken back.
 // Costs no draw credits: this is the hand tool, unlike "改一处重抽" which asks the model.
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useRouter } from '@tanstack/react-router'
-import { ArrowLeftIcon, BrushIcon, EraserIcon, GridIcon, PaintBucketIcon, PipetteIcon, Redo2Icon, RotateCcwIcon, SaveIcon, Undo2Icon } from 'lucide-react'
+import { BrushIcon, EraserIcon, GridIcon, PaintBucketIcon, PipetteIcon, Redo2Icon, RotateCcwIcon, SaveIcon, Undo2Icon } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { toast } from '@/components/ui/toast'
-import { Muted, Page, PageTitle, row, stack } from '@/components/layout'
+import { Muted, row, stack } from '@/components/layout'
 import { cn } from '@/lib/utils'
 import { api, type FrameEdit } from './api'
 import { applyEdit, EMPTY_EDIT, frameH, frameW, isEmptyEdit, type Frame } from './frameEdit'
@@ -49,8 +49,18 @@ function line(x0: number, y0: number, x1: number, y1: number): [number, number][
   return out
 }
 
-export function PixelEditPage({ pid, candId }: { pid: string; candId: number }) {
-  const router = useRouter()
+/** The popup: opened from a tile, it loads the candidate when shown. */
+export function PixelEditDialog({ pid, candId, open, onClose }: { pid: string; candId: number; open: boolean; onClose: () => void }) {
+  return (
+    <Dialog open={open} onOpenChange={o => { if (!o) onClose() }}>
+      <DialogContent className="max-h-[calc(100%-2rem)] overflow-y-auto sm:max-w-[min(56rem,calc(100%-2rem))]" data-testid="pixel-edit-dialog">
+        {open && <PixelEditor pid={pid} candId={candId} />}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function PixelEditor({ pid, candId }: { pid: string; candId: number }) {
   const qc = useQueryClient()
   const candQ = useQuery({ queryKey: ['project', pid, 'candidate', candId], queryFn: () => api.candidate(pid, candId) })
   const palQ = useQuery({ queryKey: ['project', pid, 'candidate', candId, 'palette'], queryFn: () => api.palette(pid, candId), staleTime: Infinity })
@@ -196,13 +206,12 @@ export function PixelEditPage({ pid, candId }: { pid: string; candId: number }) 
     } finally { setSaving(false) }
   }
 
-  if (candQ.isError) return <Page><PageTitle>像素精修</PageTitle><Muted size="sm">找不到这张图。</Muted></Page>
+  if (candQ.isError) return <Muted size="sm">找不到这张图。</Muted>
   const painted = edit.paint?.length ?? 0
   return (
-    <Page className="min-h-0 flex-1 overflow-y-auto" gap="md" data-testid="pixel-edit-page">
+    <div className={stack('md')}>
       <div className={row('md', { align: 'center' })}>
-        <Button size="sm" variant="ghost" onClick={() => router.history.back()}><ArrowLeftIcon data-icon="inline-start" />返回</Button>
-        <PageTitle>像素精修 · 候选 #{candId}</PageTitle>
+        <DialogTitle>像素精修 · 候选 #{candId}</DialogTitle>
         {isEmptyEdit(saved) ? null : <span className="rounded-md bg-muted px-2 py-0.5 text-xs">已精修</span>}
       </div>
       <div className={row('lg', { wrap: true })}>
@@ -246,6 +255,6 @@ export function PixelEditPage({ pid, candId }: { pid: string; candId: number }) 
           <Muted>手工修改不花生图次数。想让 AI 改一处，回到图块点魔棒「改一处重抽」。</Muted>
         </div>
       </div>
-    </Page>
+    </div>
   )
 }
