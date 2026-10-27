@@ -1,8 +1,10 @@
-// Pixel retouch popup (handbook §67): hand-edit one still of a four-view / game-view cut, pixel by pixel, with palette colours only.
-// Edits are stored as `candidates.edits["1"]` (paint + erase on top of the untouched `frames_orig`), so any retouch can be taken back.
+// Pixel retouch workbench (handbook §67, §84): hand-edit one frame pixel by pixel, with palette colours only. The four-view popup
+// below edits a view's single still; the animation editor puts the same workbench on any frame of a motion (OrderEditor).
+// Edits are stored as `candidates.edits[frame]` (paint + erase on top of the untouched `frames_orig`), so any retouch can be taken back.
 // Costs no draw credits: this is the hand tool, unlike "改一处重抽" which asks the model.
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { BrushIcon, EraserIcon, GridIcon, HandIcon, PaintBucketIcon, PipetteIcon, Redo2Icon, RotateCcwIcon, SaveIcon, Undo2Icon, ZoomInIcon, ZoomOutIcon } from 'lucide-react'
+import type * as React from 'react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Tip } from '@/components/tip'
@@ -51,6 +53,9 @@ function line(x0: number, y0: number, x1: number, y1: number): [number, number][
   return out
 }
 
+/** Undo history the workbench drives (the owner keeps it: the popup per still, the animation editor together with the play order). */
+export type EditHistory = { checkpoint: () => void; undo: () => void; redo: () => void; canUndo: boolean; canRedo: boolean }
+
 /** The popup: opened from a tile, it loads the candidate when shown. */
 export function PixelEditDialog({ pid, candId, open, onClose }: { pid: string; candId: number; open: boolean; onClose: () => void }) {
   return (
@@ -72,10 +77,75 @@ function PixelEditor({ pid, candId }: { pid: string; candId: number }) {
   const orig = useFramesById(pid, cand?.report ? candId : null, 1, '', cand?.edits ? 'frames_orig' : 'frames')[0] as Frame | undefined
 
   const saved: FrameEdit = cand?.edits?.['1'] ?? EMPTY_EDIT
-  const [edit, setEditState] = useState<FrameEdit>(EMPTY_EDIT)
-  const editRef = useRef(edit)
+  const [edit, setEdit] = useState<FrameEdit>(EMPTY_EDIT)
   const [past, setPast] = useState<FrameEdit[]>([])
   const [future, setFuture] = useState<FrameEdit[]>([])
+  const [saving, setSaving] = useState(false)
+  const loaded = useRef(false)
+  useEffect(() => {
+    if (cand && !loaded.current) { loaded.current = true; setEdit({ ...EMPTY_EDIT, ...saved }) }
+  }, [cand, saved])
+  const history: EditHistory = {
+    checkpoint: () => { setPast(p => [...p, edit]); setFuture([]) },
+    undo: () => { if (!past.length) return; setFuture(f => [edit, ...f]); setEdit(past[past.length - 1]); setPast(past.slice(0, -1)) },
+    redo: () => { if (!future.length) return; setPast(p => [...p, edit]); setEdit(future[0]); setFuture(future.slice(1)) },
+    canUndo: past.length > 0, canRedo: future.length > 0,
+  }
+
+  const dirty = !same(isEmptyEdit(edit) ? EMPTY_EDIT : edit, isEmptyEdit(saved) ? EMPTY_EDIT : { ...EMPTY_EDIT, ...saved })
+  const save = async (next: FrameEdit) => {
+    if (!cand) return
+    setSaving(true)
+    try {
+      const r = await api.setOrder(pid, candId, { order: cand.play_order?.length ? cand.play_order : [1], edits: isEmptyEdit(next) ? {} : { '1': next } })
+      qc.setQueryData(['project', pid, 'candidate', candId], r)
+      await qc.invalidateQueries({ queryKey: ['project', pid] })
+      loaded.current = false
+      setPast([]); setFuture([])
+      toast.add({ title: isEmptyEdit(next) ? '已还原为转换后的样子' : '精修已保存', type: 'success' })
+    } catch (e) {
+      toast.add({ title: '保存失败', description: errorText(e), type: 'error' })
+    } finally { setSaving(false) }
+  }
+
+  if (candQ.isError) return <Muted size="sm">找不到这张图。</Muted>
+  return (
+    <PixelWorkbench orig={orig} colors={colors} edit={edit} onEdit={setEdit} history={history} headerClassName="pr-8"
+      title={<DialogTitle className="text-sm">像素精修 · #{candId}{isEmptyEdit(saved) ? '' : '（已精修）'}</DialogTitle>}
+      actions={<>
+        <Tip label="丢掉全部手工改动，回到转换后的样子" side="bottom"><Button size="sm" variant="outline" disabled={saving || (isEmptyEdit(edit) && isEmptyEdit(saved))} onClick={() => { history.checkpoint(); setEdit(EMPTY_EDIT); if (!isEmptyEdit(saved)) void save(EMPTY_EDIT) }}><RotateCcwIcon data-icon="inline-start" />还原</Button></Tip>
+        <Button size="sm" disabled={!dirty || saving} onClick={() => save(edit)} data-testid="pixel-save"><SaveIcon data-icon="inline-start" />保存</Button>
+      </>}
+      aside={<>
+        {cand?.status === 'approved' && <Muted>这张已采用：保存会同步改掉已采用的图；以它为底画出的图（3/4、动作）可能需要重抽。</Muted>}
+        <Muted>手工修改不花生图次数。想让 AI 改一处，点图块上的魔棒。</Muted>
+      </>} />
+  )
+}
+
+/**
+ * The workbench itself: tools on the left, the zoomable canvas, palette and notes on the right. Controlled: `orig` is the untouched
+ * frame, `edit` the hand edit drawn on top of it, and every change goes out through `onEdit`.
+ */
+export function PixelWorkbench({ orig, colors, edit, onEdit, history, title, actions, aside, headerClassName, className }: {
+  orig?: Frame
+  colors: string[]
+  edit: FrameEdit
+  onEdit: (e: FrameEdit) => void
+  history: EditHistory
+  title: React.ReactNode
+  /** right end of the options bar (save / restore) */
+  actions?: React.ReactNode
+  /** extra controls and notes under the palette */
+  aside?: React.ReactNode
+  headerClassName?: string
+  className?: string
+}) {
+  // a stroke changes the edit several times between renders, so the latest one is kept here too
+  const editRef = useRef(edit)
+  useLayoutEffect(() => { editRef.current = edit }, [edit])
+  const setEdit = useCallback((e: FrameEdit) => { editRef.current = e; onEdit(e) }, [onEdit])
+  const { checkpoint, undo, redo } = history
   const [tool, setTool] = useState<Tool>('brush')
   const [color, setColor] = useState('')
   const [grid, setGrid] = useState(true)
@@ -87,13 +157,6 @@ function PixelEditor({ pid, candId }: { pid: string; candId: number }) {
   const anchor = useRef<{ px: number; py: number; cx: number; cy: number } | null>(null)
   const lastEnd = useRef<[number, number] | null>(null)   // Shift+click draws a line from here
   const [showOrig, setShowOrig] = useState(false)
-  const [saving, setSaving] = useState(false)
-  const loaded = useRef(false)
-
-  const setEdit = useCallback((e: FrameEdit) => { editRef.current = e; setEditState(e) }, [])
-  useEffect(() => {
-    if (cand && !loaded.current) { loaded.current = true; setEdit({ ...EMPTY_EDIT, ...saved }) }
-  }, [cand, saved, setEdit])
   useEffect(() => { if (!color && colors.length) setColor(colors[0]) }, [colors, color])
 
   const w = frameW(orig), h = frameH(orig)
@@ -153,11 +216,6 @@ function PixelEditor({ pid, candId }: { pid: string; candId: number }) {
     }
   }, [shown, w, h, zoom, grid, hover, tool, size, space])
 
-  const commit = (e: FrameEdit) => { setEdit(e); setFuture([]) }
-  const checkpoint = () => setPast(p => [...p, editRef.current])
-  const undo = () => setPast(p => { if (!p.length) return p; setFuture(f => [editRef.current, ...f]); setEdit(p[p.length - 1]); return p.slice(0, -1) })
-  const redo = () => setFuture(f => { if (!f.length) return f; setPast(p => [...p, editRef.current]); setEdit(f[0]); return f.slice(1) })
-
   const put = (e: FrameEdit, x: number, y: number, mode: 'paint' | 'erase'): FrameEdit => {
     const paint = (e.paint ?? []).filter(([px, py]) => px !== x || py !== y)
     const erase = e.erase.filter(([px, py]) => px !== x || py !== y)
@@ -201,7 +259,7 @@ function PixelEditor({ pid, candId }: { pid: string; candId: number }) {
     }
     if (hit.length > 2000) { toast.add({ title: '这块区域太大，不适合填充', description: '填充只用来补小块，请改用画笔', type: 'error' }); return }
     checkpoint()
-    commit(hit.reduce((e, [px, py]) => put(e, px, py, 'paint'), editRef.current))
+    setEdit(hit.reduce((e, [px, py]) => put(e, px, py, 'paint'), editRef.current))
   }
   const onDown = (ev: React.PointerEvent) => {
     if (space || tool === 'hand' || ev.button !== 0) return   // panning is the stage's (below)
@@ -217,7 +275,7 @@ function PixelEditor({ pid, candId }: { pid: string; candId: number }) {
       return
     }
     if (tool === 'fill') { flood(c[0], c[1]); return }
-    checkpoint(); setFuture([])
+    checkpoint()
     last.current = c
     stroke(ev.shiftKey && lastEnd.current ? line(lastEnd.current[0], lastEnd.current[1], c[0], c[1]) : [c])   // Shift = straight line from the last point
     lastEnd.current = c
@@ -273,23 +331,6 @@ function PixelEditor({ pid, candId }: { pid: string; candId: number }) {
     return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up) }
   })
 
-  const dirty = !same(isEmptyEdit(edit) ? EMPTY_EDIT : edit, isEmptyEdit(saved) ? EMPTY_EDIT : { ...EMPTY_EDIT, ...saved })
-  const save = async (next: FrameEdit) => {
-    if (!cand) return
-    setSaving(true)
-    try {
-      const r = await api.setOrder(pid, candId, { order: cand.play_order?.length ? cand.play_order : [1], edits: isEmptyEdit(next) ? {} : { '1': next } })
-      qc.setQueryData(['project', pid, 'candidate', candId], r)
-      await qc.invalidateQueries({ queryKey: ['project', pid] })
-      loaded.current = false
-      setPast([]); setFuture([])
-      toast.add({ title: isEmptyEdit(next) ? '已还原为转换后的样子' : '精修已保存', type: 'success' })
-    } catch (e) {
-      toast.add({ title: '保存失败', description: errorText(e), type: 'error' })
-    } finally { setSaving(false) }
-  }
-
-  if (candQ.isError) return <Muted size="sm">找不到这张图。</Muted>
   const painted = edit.paint?.length ?? 0
   const shownTool: Tool = space || panning ? 'hand' : tool   // Space / middle button temporarily switch to the hand, as in Photoshop
   const tools = (
@@ -300,13 +341,13 @@ function PixelEditor({ pid, candId }: { pid: string; candId: number }) {
     </div>
   )
   return (
-    <>
+    <div className={cn(stack('sm'), 'min-h-0 flex-1', className)}>
       {/* options bar, like Photoshop's: title on the left, view and history in the middle, save on the right */}
-      <div className={cn(row('sm', { align: 'center', wrap: true }), 'pr-8')}>
-        <DialogTitle className="text-sm">像素精修 · #{candId}{isEmptyEdit(saved) ? '' : '（已精修）'}</DialogTitle>
+      <div className={cn(row('sm', { align: 'center', wrap: true }), headerClassName)}>
+        {title}
         <div className={row('xs', { align: 'center' })}>
-          <Tip label="撤销" kbd="Ctrl Z" side="bottom"><Button size="icon-sm" variant="ghost" aria-label="撤销" disabled={!past.length} onClick={undo}><Undo2Icon /></Button></Tip>
-          <Tip label="重做" kbd="Ctrl Y" side="bottom"><Button size="icon-sm" variant="ghost" aria-label="重做" disabled={!future.length} onClick={redo}><Redo2Icon /></Button></Tip>
+          <Tip label="撤销" kbd="Ctrl Z" side="bottom"><Button size="icon-sm" variant="ghost" aria-label="撤销" disabled={!history.canUndo} onClick={undo}><Undo2Icon /></Button></Tip>
+          <Tip label="重做" kbd="Ctrl Y" side="bottom"><Button size="icon-sm" variant="ghost" aria-label="重做" disabled={!history.canRedo} onClick={redo}><Redo2Icon /></Button></Tip>
           <Tip label="缩小" kbd="滚轮" side="bottom"><Button size="icon-sm" variant="ghost" aria-label="缩小" onClick={() => zoomBy(-1)}><ZoomOutIcon /></Button></Tip>
           <Tip label="适合窗口" kbd="Ctrl 0" side="bottom"><button type="button" className="w-12 text-center text-xs tabular-nums hover:underline" onClick={fit}>{zoom * 100}%</button></Tip>
           <Tip label="放大" kbd="滚轮" side="bottom"><Button size="icon-sm" variant="ghost" aria-label="放大" onClick={() => zoomBy(1)}><ZoomInIcon /></Button></Tip>
@@ -316,10 +357,7 @@ function PixelEditor({ pid, candId }: { pid: string; candId: number }) {
           <Tip label="像素网格" side="bottom"><Button size="icon-sm" variant={grid ? 'secondary' : 'ghost'} aria-pressed={grid} aria-label="网格" onClick={() => setGrid(g => !g)}><GridIcon /></Button></Tip>
           <Button size="sm" variant="ghost" aria-pressed={showOrig} onPointerDown={() => setShowOrig(true)} onPointerUp={() => setShowOrig(false)} onPointerLeave={() => setShowOrig(false)}>按住看原图</Button>
         </div>
-        <div className={cn(row('xs', { align: 'center' }), 'ml-auto')}>
-          <Tip label="丢掉全部手工改动，回到转换后的样子" side="bottom"><Button size="sm" variant="outline" disabled={saving || (isEmptyEdit(edit) && isEmptyEdit(saved))} onClick={() => { checkpoint(); commit(EMPTY_EDIT); if (!isEmptyEdit(saved)) void save(EMPTY_EDIT) }}><RotateCcwIcon data-icon="inline-start" />还原</Button></Tip>
-          <Button size="sm" disabled={!dirty || saving} onClick={() => save(edit)} data-testid="pixel-save"><SaveIcon data-icon="inline-start" />保存</Button>
-        </div>
+        {actions && <div className={cn(row('xs', { align: 'center' }), 'ml-auto')}>{actions}</div>}
       </div>
       <div className={cn(row('sm'), 'min-h-0 flex-1')}>
         {tools}
@@ -340,11 +378,10 @@ function PixelEditor({ pid, candId }: { pid: string; candId: number }) {
             </div>
           </div>
           <Muted>{w}×{h} 像素 · 画了 {painted} 格，擦了 {edit.erase.length} 格。只能用调色板里的颜色。</Muted>
-          {cand?.status === 'approved' && <Muted>这张已采用：保存会同步改掉已采用的图；以它为底画出的图（3/4、动作）可能需要重抽。</Muted>}
+          {aside}
           <Muted>滚轮缩放（以光标为中心）· 抓手（H）、空格或中键拖动平移 · [ ] 画笔大小 · X 画笔/橡皮互换 · 按住 Alt 临时吸色 · Shift 点击画直线 · Ctrl+0 适合窗口 · Ctrl+1 800%。</Muted>
-          <Muted>手工修改不花生图次数。想让 AI 改一处，点图块上的魔棒。</Muted>
         </div>
       </div>
-    </>
+    </div>
   )
 }

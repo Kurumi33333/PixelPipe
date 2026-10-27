@@ -111,6 +111,8 @@ export function OrderEditor({ pid, cand, ms, open, onOpenChange, onSave, saving,
     function onKey(e: KeyboardEvent) {
       if (isTyping(e.target)) return
       const k = e.key.toLowerCase()
+      // the retouch workbench has its own keys (undo through the same history, Space to pan)
+      if (tab === 'retouch' && ((e.ctrlKey || e.metaKey) || e.key === ' ')) return
       if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo() }
       else if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); redo() }
       else if (e.ctrlKey || e.metaKey) return
@@ -178,7 +180,7 @@ export function OrderEditor({ pid, cand, ms, open, onOpenChange, onSave, saving,
             )}
           </DialogTitle>
           <DialogDescription>
-            顺序里拖动调整，每帧可单独设时长；「像素修正」里平移、翻转、擦除杂点。撤销 <Kbd>Ctrl</Kbd><Kbd>Z</Kbd>，播放/暂停 <Kbd>Space</Kbd>，逐帧 <Kbd>,</Kbd><Kbd>.</Kbd>，切换候选 <Kbd>Alt</Kbd><Kbd>←</Kbd><Kbd>→</Kbd>。
+            顺序里拖动调整，每帧可单独设时长；「像素修正」用和四面同一个精修工作台（画笔、橡皮、填充、吸管）逐帧改，还能平移、翻转。撤销 <Kbd>Ctrl</Kbd><Kbd>Z</Kbd>，播放/暂停 <Kbd>Space</Kbd>，逐帧 <Kbd>,</Kbd><Kbd>.</Kbd>，切换候选 <Kbd>Alt</Kbd><Kbd>←</Kbd><Kbd>→</Kbd>。
           </DialogDescription>
         </DialogHeader>
 
@@ -232,8 +234,9 @@ export function OrderEditor({ pid, cand, ms, open, onOpenChange, onSave, saving,
                   onRetouch={f => { setRetouchFrame(f); setTab('retouch') }} />
               </TabsContent>
               <TabsContent value="retouch">
-                <FrameRetouch frames={frames} total={total} edits={edits} frame={retouchFrame} onFrame={setRetouchFrame}
-                  onStroke={pushHistory} onEdits={fn => update(s => ({ ...s, edits: fn(s.edits) }))}
+                <FrameRetouch pid={pid} candId={cand.id} raw={raw} frames={frames} total={total} edits={edits} frame={retouchFrame} onFrame={setRetouchFrame}
+                  history={{ checkpoint: pushHistory, undo, redo, canUndo: past.length > 0, canRedo: future.length > 0 }}
+                  onEdits={fn => update(s => ({ ...s, edits: fn(s.edits) }))}
                   onCommit={fn => commit(s => ({ ...s, edits: fn(s.edits) }))} />
               </TabsContent>
             </Tabs>
