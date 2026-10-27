@@ -349,12 +349,12 @@ class Workbench(RosterMixin, WorkflowMixin):
             img.convert("RGB").resize((img.width * 4, img.height * 4), Image.NEAREST).save(out)
         return out
 
-    def _refs(self, spec: dict) -> list[Path]:
+    def _refs(self, spec: dict, no_guide: bool = False) -> list[Path]:
         # the four views are redrawn from the design sheet; a motion gets only the approved view of its own direction (the sheet when the
         # template has no views) and the pose guide of the motion
         view = None if spec["clip_def"].get("view") else self._view_ref(spec["character_id"], spec["direction"])
         refs = [r for r in (view or self._sheet_ref(spec["character_id"]),) if r]
-        if spec["clip_def"].get("pose_guide"):   # the pose guide is always the last image (the prompt says so)
+        if spec["clip_def"].get("pose_guide") and not no_guide:   # the pose guide is always the last image (the prompt says so)
             from .imaging.poseguide import guide_path
 
             cols, rows = self.p.sheet_layout(spec["clip_def"]["frames"])
@@ -641,7 +641,7 @@ class Workbench(RosterMixin, WorkflowMixin):
         sid = self.db.insert("specs", character_id=character_id, animation_set=aset, clip=clip, direction=direction)
         return self.spec(sid)
 
-    def spec(self, sid: int) -> dict:
+    def spec(self, sid: int, no_guide: bool = False) -> dict:
         s = self.db.one("SELECT * FROM specs WHERE id = ?", sid)
         if not s:
             raise KeyError(f"unknown spec {sid}")
@@ -653,8 +653,8 @@ class Workbench(RosterMixin, WorkflowMixin):
         s["prompt"] = compile_prompt(self.p, self.character(s["character_id"]), s["clip_def"], s["direction"], s["rework_hints"],
                                      reference=self._sheet_ref(s["character_id"]) is not None,
                                      static=bool(cls.get("static")), block_px=cls.get("block_hint_px", 6), view=cls.get("view"),
-                                     pose_guide=bool(s["clip_def"].get("pose_guide")), pose_legs=str(s["clip_def"].get("pose_guide") or "").endswith("_legs"),
-                                     pose_steps=self._pose_steps(s["clip_def"]))
+                                     pose_guide=bool(s["clip_def"].get("pose_guide")) and not no_guide, pose_legs=str(s["clip_def"].get("pose_guide") or "").endswith("_legs"),
+                                     pose_steps=None if no_guide else self._pose_steps(s["clip_def"]))
         return s
 
     def list_specs(self) -> list[dict]:
@@ -665,7 +665,7 @@ class Workbench(RosterMixin, WorkflowMixin):
         return rows
 
     # --- gacha -------------------------------------------------------------------------
-    def draw(self, spec_id: int, n: int, engine: str = "codex") -> list[int]:
+    def draw(self, spec_id: int, n: int, engine: str = "codex", no_guide: bool = False) -> list[int]:
         s = self.spec(spec_id)
         if engine == "codex" and not fakegen.enabled():
             generation.quota_guard()
@@ -678,7 +678,8 @@ class Workbench(RosterMixin, WorkflowMixin):
             return self._draw_game_view(s, n, engine)
         if s["clip_def"].get("view"):   # the draws of the four-view set all hang on its first view
             spec_id = self._view_specs(ch["id"]).get(VIEW_ORDER[0], s)["id"]
-        ids = [self.db.insert("generations", spec_id=spec_id, status="queued", engine=engine) for _ in range(n)]
+        ids = [self.db.insert("generations", spec_id=spec_id, status="queued", engine=engine, **({"meta": {"no_guide": True}} if no_guide else {}))
+               for _ in range(n)]
         for gid in ids:
             _jobs.put((self.p.id, "gen", gid))
         _ensure_worker()
@@ -748,6 +749,9 @@ class Workbench(RosterMixin, WorkflowMixin):
         self.db.update("generations", gen_id, status="running", run_dir=str(run_dir), meta={**(g["meta"] or {}), "started_at": time.time()})
         edit = (g["meta"] or {}).get("edit_raw")   # one change to one picture (a view cut or a motion sheet)
         view_set = bool(spec["clip_def"].get("view"))   # a drawn row of four views, cut apart
+        no_guide = bool((g["meta"] or {}).get("no_guide"))   # a simple motion drawn without the pose guide image and prompt line
+        if no_guide:
+            spec = self.spec(g["spec_id"], no_guide=True)
         game_set = bool((g["meta"] or {}).get("game_set"))   # the four flat views redrawn together in the game camera
         try:
             if fakegen.enabled() and view_set:
@@ -757,7 +761,7 @@ class Workbench(RosterMixin, WorkflowMixin):
                 meta = fakegen.generate(spec["prompt"], [], run_dir, self.p.gen["timeout_s"], REPO_ROOT,
                                         native_height=sum(band) // 2 if band else 66)
             else:
-                prompt, refs = spec["prompt"], self._refs(spec)
+                prompt, refs = spec["prompt"], self._refs(spec, no_guide)
                 if edit:   # the picture first; a view also gets the design sheet as the truth for what the change touches
                     prompt = (compile_game_view_set_prompt(self.p) if game_set
                               else compile_game_view_prompt(self.p, spec["direction"]) if spec["clip_def"].get("gview") and g["meta"].get("edit_change") == "game camera"
@@ -771,7 +775,7 @@ class Workbench(RosterMixin, WorkflowMixin):
         except Exception as e:
             self.db.update("generations", gen_id, status="failed", error=str(e))
             return
-        for k_ in ("edit_change", "edit_raw", "edit_of", "game_set"):
+        for k_ in ("edit_change", "edit_raw", "edit_of", "game_set", "no_guide"):
             if (g["meta"] or {}).get(k_) is not None:
                 meta[k_] = g["meta"][k_]
         self.db.update("generations", gen_id, status=meta["status"], meta=meta)
