@@ -53,7 +53,9 @@ def g3_grid(conv: Conversion) -> tuple[str, dict]:
     non_square = abs(px - py) / px
     sx = [(b[2] - b[0]) / n[0] for b, n in zip(conv.boxes, conv.native_sizes)]
     spread = (max(sx) - min(sx)) / float(np.mean(sx))
-    return _v(non_square < 0.02 and spread < 0.05, warn=non_square < 0.05), {
+    # each axis is cut with its own fitted period (within +-3% of the joint one), so a drawing stretched by a few percent is already
+    # squared up in the output; only a stretch near the fit's limit is left for the user to look at
+    return _v(non_square < 0.05 and spread < 0.05, warn=non_square < 0.08), {
         "block_px": [round(px, 3), round(py, 3)], "non_square": round(non_square, 4), "x_scale_spread": round(spread, 4)}
 
 

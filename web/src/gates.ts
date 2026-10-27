@@ -21,7 +21,7 @@ function explain(key: string, g: GateResult): string {
     }
     case 'G3_grid': {
       const ns = num(g, 'non_square') ?? 0, spread = num(g, 'x_scale_spread') ?? 0
-      if (ns >= 0.02) return `像素块不是正方形（宽高差 ${(ns * 100).toFixed(1)}%），像素感被拉伸了`
+      if (ns >= 0.05) return `像素块不是正方形（宽高差 ${(ns * 100).toFixed(1)}%），像素感被拉伸了`
       return `各帧像素大小不一致（差 ${(spread * 100).toFixed(1)}%），帧之间缩放有差异`
     }
     case 'G4_baseline': {
