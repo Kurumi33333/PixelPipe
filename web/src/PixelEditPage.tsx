@@ -132,12 +132,12 @@ function PixelEditor({ pid, candId }: { pid: string; candId: number }) {
   const shown = useMemo(() => (orig ? applyEdit(orig, showOrig ? undefined : edit) : undefined), [orig, edit, showOrig])
 
   const canvas = useRef<HTMLCanvasElement>(null)
-  useEffect(() => {
+  // layout effect: resizing a canvas clears it, so the redraw must land before the browser paints (an effect left one blank frame per zoom step)
+  useLayoutEffect(() => {
     const c = canvas.current
     if (!c || !shown) return
     const ctx = c.getContext('2d')!
     ctx.imageSmoothingEnabled = false
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { ctx.fillStyle = (x + y) % 2 ? '#2f343b' : '#3a4048'; ctx.fillRect(x * zoom, y * zoom, zoom, zoom) }
     ctx.drawImage(shown, 0, 0, w * zoom, h * zoom)
     if (grid && zoom >= 6) {
       ctx.fillStyle = 'rgba(255,255,255,0.10)'
@@ -324,7 +324,7 @@ function PixelEditor({ pid, candId }: { pid: string; candId: number }) {
         {tools}
         <div ref={stage} onPointerDown={panDown} onPointerMove={panMove} onPointerUp={() => { pan.current = null; setPanning(false) }} onPointerCancel={() => { pan.current = null; setPanning(false) }} onMouseDown={ev => { if (ev.button === 1) ev.preventDefault() }} onAuxClick={ev => ev.preventDefault()}
           style={{ cursor: space || tool === 'hand' ? 'grab' : undefined }} className="grid min-h-0 min-w-0 flex-1 place-items-center overflow-auto rounded-lg bg-stage p-3 [scrollbar-gutter:stable]">
-          <canvas ref={canvas} width={w * zoom} height={h * zoom} style={{ width: w * zoom, height: h * zoom, touchAction: 'none', cursor: space || tool === 'hand' ? 'grab' : tool === 'pick' ? 'crosshair' : 'none' }}
+          <canvas ref={canvas} width={w * zoom} height={h * zoom} style={{ width: w * zoom, height: h * zoom, touchAction: 'none', backgroundImage: 'repeating-conic-gradient(#3a4048 0% 25%, #2f343b 0% 50%)', backgroundSize: `${zoom * 2}px ${zoom * 2}px`, cursor: space || tool === 'hand' ? 'grab' : tool === 'pick' ? 'crosshair' : 'none' }}
             className="pixel m-auto block" data-testid="pixel-canvas" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onPointerLeave={() => setHover(null)} />
         </div>
         <div className={cn(stack('md'), 'w-52 shrink-0 overflow-y-auto [scrollbar-gutter:stable]')}>
