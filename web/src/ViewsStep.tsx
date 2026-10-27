@@ -85,7 +85,7 @@ export function ViewsStep({ pid, ch, onAdopted, onGoSheet }: { pid: string; ch: 
     const queued = drawing.filter(g => g.edit_of != null && ids.includes(g.edit_of))
     if (!made.length && !queued.length) return null
     return (
-      <div className={cn(stack('sm'), 'pl-16')} data-testid="view-edits">
+      <div className={cn(stack('sm'), 'pt-8')} data-testid="view-edits">
         <div className={row('md', { wrap: true, align: 'start' })}>
           {queued.map(g => (
             <div key={`q${g.id}`} data-to={`e${g.edit_of}`} className="relative grid aspect-square w-44 place-items-center rounded-lg border-2 border-dashed border-foreground/40 bg-stage text-white/70">

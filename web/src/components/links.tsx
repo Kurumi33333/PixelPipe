@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 
-/** Draws curves behind its children: from every `data-from="g"` element's right edge (its bottom edge when `data-from-edge="bottom"`) to the left edge of every `data-to="g"` one. */
+/** Draws curves behind its children: from every `data-from="g"` element's right edge (bottom-centre when `data-from-edge="bottom"`, which then ends at the top-centre of the target) to the left edge of every `data-to="g"` one. */
 export function Links({ className, children, ...rest }: { className?: string; children: ReactNode } & React.ComponentProps<'div'>) {
   const box = useRef<HTMLDivElement>(null)
   const [paths, setPaths] = useState<string[]>([])
@@ -17,10 +17,15 @@ export function Links({ className, children, ...rest }: { className?: string; ch
         const x0 = (below ? a.left + a.width / 2 : a.right) - o.left, y0 = (below ? a.bottom : a.top + a.height / 2) - o.top
         for (const t of el.querySelectorAll<HTMLElement>(`[data-to="${f.dataset.from}"]`)) {
           const b = t.getBoundingClientRect()
+          if (below) {   // bottom of the source to the top of what was made from it: straight down, then across, then down into it
+            const x1 = b.left + b.width / 2 - o.left, y1 = b.top - o.top
+            const dy = Math.max(16, (y1 - y0) / 2)
+            out.push(`M${x0},${y0} C${x0},${y0 + dy} ${x1},${y1 - dy} ${x1},${y1}`)
+            continue
+          }
           const x1 = b.left - o.left, y1 = b.top + b.height / 2 - o.top
-          const dx = Math.max(24, Math.abs(x1 - x0) / 2)
-          out.push(below ? `M${x0},${y0} C${x0},${y0 + Math.max(24, (y1 - y0) / 2)} ${x1 - dx},${y1} ${x1},${y1}`
-            : `M${x0},${y0} C${x0 + dx},${y0} ${x1 - dx},${y1} ${x1},${y1}`)
+          const dx = Math.max(24, (x1 - x0) / 2)
+          out.push(`M${x0},${y0} C${x0 + dx},${y0} ${x1 - dx},${y1} ${x1},${y1}`)
         }
       }
       setPaths(old => (old.join('|') === out.join('|') ? old : out))
