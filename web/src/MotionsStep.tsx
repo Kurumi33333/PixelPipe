@@ -99,7 +99,7 @@ export function MotionsStep({ pid, ch, scope = 'motions' }: { pid: string; ch: C
   )
 
   return (
-    <Workspace rail={rail} floating={controls} data-testid="motions-step">
+    <Workspace rail={gv ? undefined : rail} floating={controls} data-testid="motions-step">
       {cell && (
         <Links className="grid grid-cols-[11rem_minmax(0,1fr)] items-start gap-x-16" data-testid="motions-family">
           <MotionRefs pid={pid} ch={ch} cell={cell} />
@@ -108,7 +108,7 @@ export function MotionsStep({ pid, ch, scope = 'motions' }: { pid: string; ch: C
             <div className={cn(row('sm', { align: 'center', wrap: true }), 'justify-between')}>
               <h2 className="text-sm font-medium" data-testid="active-cell">{ch.clip_labels[clip] ?? clip}</h2>
               <Button size="sm" variant="ghost" disabled={!open(row4).length || bulk.isPending} onClick={() => run(row4)}>
-                <DicesIcon data-icon="inline-start" />这个动作的四个方向都抽（{open(row4).length} 格 × {n} 张）
+                <DicesIcon data-icon="inline-start" />{gv ? '四个方向都抽' : '这个动作的四个方向都抽'}（{open(row4).length} 格 × {n} 张）
               </Button>
             </div>
             <div className="grid grid-cols-[repeat(auto-fit,minmax(7.5rem,1fr))] gap-4">
