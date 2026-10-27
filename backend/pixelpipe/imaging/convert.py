@@ -147,11 +147,17 @@ def equalize_heights(natives: list[tuple[np.ndarray, np.ndarray]], dead_zone: fl
             out.append((col, a)); scales.append(1.0); continue
         target = med * (1 + np.sign(dev) * dead_zone)
         f = target / h
-        nh, nw = max(1, int(round(h * f))), max(1, int(round(a.shape[1] * f)))
-        yi = np.minimum((np.arange(nh) / f).astype(int), a.shape[0] - 1)
-        xi = np.minimum((np.arange(nw) / f).astype(int), a.shape[1] - 1)
-        out.append((col[yi][:, xi], a[yi][:, xi])); scales.append(round(float(f), 3))
+        out.append(_resample(col, a, f)); scales.append(round(float(f), 3))
     return out, scales
+
+
+def _resample(col: np.ndarray, a: np.ndarray, f: float) -> tuple[np.ndarray, np.ndarray]:
+    """Nearest-neighbour rescale of one native sprite (colours and mask): pixels stay hard."""
+    h, w = a.shape
+    nh, nw = max(1, int(round(h * f))), max(1, int(round(w * f)))
+    yi = np.minimum((np.arange(nh) / f).astype(int), h - 1)
+    xi = np.minimum((np.arange(nw) / f).astype(int), w - 1)
+    return col[yi][:, xi], a[yi][:, xi]
 
 
 # --- palette -------------------------------------------------------------------------
@@ -228,6 +234,7 @@ class Conversion:
     native_pixels: np.ndarray | None = None   # (N, 3) sprite colours before palette snapping (identity gate)
     raw_heights: list[int] | None = None      # native height of every frame as drawn, before any evening out (frame audit)
     raw_height: float | None = None           # median native height as drawn, before the size was evened out to the character's own
+    scaled_to: float | None = None            # the height the whole sheet was scaled to (the adopted game view's)
 
 
 def mirror_half(frames: list[np.ndarray]) -> list[np.ndarray]:
@@ -272,6 +279,7 @@ def convert_sheet(
     equalize: bool = False,
     target_height: float | None = None,
     fit_height: float | None = None,
+    scale_to: float | None = None,
 ) -> Conversion:
     """`palette` locks the colours: every pixel snaps to the character's identity palette (taken from its anchor clip)
     instead of a palette built from this sheet, so hue drift between draws cannot reach the frames."""
@@ -297,8 +305,15 @@ def convert_sheet(
     notes: list[str] = []
     raw_height = None
     raw_heights = [int(a.shape[0]) for _, a in natives]
+    if scale_to and not single:   # the whole sheet, one factor: the character stands as tall as its adopted game view (§74)
+        raw_height = float(np.median(raw_heights))
+        f = scale_to / raw_height
+        if abs(f - 1) > 0.01:
+            natives = [_resample(col, a, f) for col, a in natives]
+            notes.append(f"scaled to the game view's height {scale_to:g} (x{f:.3f})")
+        target_height = target_height or scale_to
     if equalize and not single:
-        raw_height = float(np.median([a.shape[0] for _, a in natives]))
+        raw_height = raw_height or float(np.median([a.shape[0] for _, a in natives]))
         natives, scales = equalize_heights(natives, target=target_height)
         if any(x != 1.0 for x in scales):
             notes.append("size drift evened out, per-frame scale " + ", ".join(f"{x:g}" for x in scales))
@@ -349,6 +364,7 @@ def convert_sheet(
         frames=frames, cell=(cw, ch), block_px=(px, py),
         native_sizes=[(a.shape[1], a.shape[0]) for _, a in snapped],
         palette=palette, boxes=boxes, fits_class_cell=fits, notes=notes, native_pixels=native_pixels, raw_height=raw_height, raw_heights=raw_heights,
+        scaled_to=scale_to if scale_to and not single else None,
     )
 
 

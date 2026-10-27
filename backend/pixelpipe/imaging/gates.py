@@ -215,8 +215,14 @@ def g6_size(conv: Conversion, cls: dict, own_height: float | None = None) -> tup
     drawn at another pixel density jump in size when the game switches between them. Otherwise the class band decides
     (pixel art is never rescaled)."""
     heights = [h for _, h in conv.native_sizes]
-    med = int(conv.raw_height if getattr(conv, "raw_height", None) else np.median(heights))   # as drawn, before it was evened out
     band = cls.get("native_height_px")
+    if getattr(conv, "scaled_to", None):   # §74: the sheet was scaled to the game view's height; how far it had to be scaled is the test
+        drawn = float(conv.raw_height or np.median(heights))
+        scale = conv.scaled_to / drawn
+        v = "pass" if abs(scale - 1) <= 0.15 else ("warn" if abs(scale - 1) <= 0.3 else "fail")
+        return v, {"native_height": int(np.median(heights)), "drawn_height": int(drawn), "game_height": round(float(conv.scaled_to), 1),
+                   "scale": round(float(scale), 3)}
+    med = int(conv.raw_height if getattr(conv, "raw_height", None) else np.median(heights))   # as drawn, before it was evened out
     if own_height:
         dev = med / own_height - 1
         v = "pass" if abs(dev) <= 0.08 else ("warn" if abs(dev) <= 0.15 else "fail")

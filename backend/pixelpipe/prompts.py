@@ -149,7 +149,7 @@ REWORK_HINTS = {
     "半步/单侧": "both sides must move equally: a full step with each foot and both arms swinging",
     "换人了": "every frame must show exactly the same character design",
     "比例不对": "keep the same body proportions as described in every frame",
-    "画大了": "draw the character SMALL in its cell: about half the cell height, with wide empty space around it",
+    "画大了": "keep the whole character inside its cell with a clear empty margin; do not change its proportions",
     "道具错": "carry only the items the reference image shows, nothing else",
     "有残留": "plain background only, no guide lines, text or leftover marks",
 }
@@ -306,20 +306,23 @@ Image content: the four views of ONE pixel-art character for a 2D game, redrawn 
 """
 POSE_LINE = ("\n- Pose guide: the LAST attached image is a pose guide laid out like the output grid: a grey mannequin in the exact pose of every frame "
              "(same cell, same order). Draw the character in each cell with that cell's pose: the same leg positions (which foot is forward, which is "
-             "lifted), the same arm swing, the same height and facing direction. Keep the guide's small amplitude; do not exaggerate. Draw the character exactly as tall as the mannequin (about half of the cell height, wide empty space around it), with large, clearly visible pixel blocks (a low-resolution look), the same size in every cell. The mannequin is "
+             "lifted), the same arm swing and facing direction. Keep the guide's small amplitude; do not exaggerate. Take only the pose from the mannequin, never its "
+             "size or build: the character keeps the reference image's proportions, with large, clearly visible pixel blocks (a low-resolution look), the same size in every cell. The mannequin is "
              "ONLY a pose reference: do not draw it, its grey colour, outline or proportions; replace it completely with the character.")
-PROPORTION_LINE = ("\n- Proportions: draw the figure as slim and tall as the character in the reference image, with the same body proportions: about 7.5 heads tall, narrow shoulders and a narrow torso, "
-                   "legs about half of the height. Keep the body width relative to the height exactly as in the reference; do not make the figure wider, shorter or rounder (no chibi, no stocky look).")
+# Motion prompts carry no camera line and no size instruction (§74): "a classic 16-bit RPG" view and "draw it SMALL, half the cell"
+# both made every draw short and stocky; the reference view already shows the game camera, and the size is set in conversion.
+PROPORTION_LINE = ("\n- Proportions: keep the reference character's exact proportions: the same height-to-width ratio, the same head size relative to "
+                   "the body, full-length legs. Do not shorten the legs, do not enlarge the head, do not make the figure stockier.")
 POSE_LEGS_LINE = ("\n- Leg guide: the LAST attached image is a guide laid out like the output grid. It shows ONLY the two legs and feet (dark and light grey) "
                   "of every frame (same cell, same order). Draw the character's legs and feet exactly like that in each cell: same stride, same foot "
                   "positions, small amplitude. EVERYTHING ABOVE THE HIPS (the whole upper body, head and arms included) must be the very same drawing in "
                   "every cell, copied from the character reference, facing the same way, with the same width and the same shapes; the arms only swing "
-                  "slightly with the steps and the body moves up and down by a pixel. Draw the character about half of the cell height, with large, clearly "
+                  "slightly with the steps and the body moves up and down by a pixel. Draw the character with large, clearly "
                   "visible pixel blocks, the same size in every cell. The grey legs are ONLY a reference: do not draw them or their grey colour.")
 
 def compile_prompt(project: Project, character: dict, clip: dict, direction: str, avoid: list[str] | None = None,
                    reference: bool = False, static: bool = False, block_px: int = 6, view: str | None = None,
-                   pose_guide: bool = False, pose_steps: list[str] | None = None, pose_legs: bool = False, proportion: bool = False) -> str:
+                   pose_guide: bool = False, pose_steps: list[str] | None = None, pose_legs: bool = False) -> str:
     cols, rows = project.sheet_layout(clip["frames"])
     w, h = project.gen["canvas"]
     if clip.get("view"):   # the four-view set: one prompt for all four view cells
@@ -351,8 +354,7 @@ def compile_prompt(project: Project, character: dict, clip: dict, direction: str
     return template.format(
         header=HEADER,
         character=motion_character_text(character),
-        view=(("\n- Camera: " + project.art["view"]) if project.art.get("view") else "") + (REFERENCE_LINE if reference else "")
-        + (PROPORTION_LINE if proportion else "")
+        view=(REFERENCE_LINE + PROPORTION_LINE if reference else "")
         + ((POSE_LEGS_LINE if pose_legs else POSE_LINE) if pose_guide else "")
         + (("\n- Pose of each frame (the character's own left and right): " + " ".join(f"Frame {i + 1}: {t}." for i, t in enumerate(pose_steps))) if pose_guide and pose_steps else ""),
         avoid=("\n- Fix from the last review: " + "; ".join(avoid) + ".") if avoid else "",

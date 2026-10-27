@@ -641,7 +641,7 @@ class Workbench(RosterMixin, WorkflowMixin):
         sid = self.db.insert("specs", character_id=character_id, animation_set=aset, clip=clip, direction=direction)
         return self.spec(sid)
 
-    def spec(self, sid: int, no_guide: bool = False, proportion: bool = False) -> dict:
+    def spec(self, sid: int, no_guide: bool = False) -> dict:
         s = self.db.one("SELECT * FROM specs WHERE id = ?", sid)
         if not s:
             raise KeyError(f"unknown spec {sid}")
@@ -654,7 +654,7 @@ class Workbench(RosterMixin, WorkflowMixin):
                                      reference=self._sheet_ref(s["character_id"]) is not None,
                                      static=bool(cls.get("static")), block_px=cls.get("block_hint_px", 6), view=cls.get("view"),
                                      pose_guide=bool(s["clip_def"].get("pose_guide")) and not no_guide, pose_legs=str(s["clip_def"].get("pose_guide") or "").endswith("_legs"),
-                                     pose_steps=None if no_guide else self._pose_steps(s["clip_def"]), proportion=proportion)
+                                     pose_steps=None if no_guide else self._pose_steps(s["clip_def"]))
         return s
 
     def list_specs(self) -> list[dict]:
@@ -665,7 +665,7 @@ class Workbench(RosterMixin, WorkflowMixin):
         return rows
 
     # --- gacha -------------------------------------------------------------------------
-    def draw(self, spec_id: int, n: int, engine: str = "codex", no_guide: bool = False, proportion: bool = False) -> list[int]:
+    def draw(self, spec_id: int, n: int, engine: str = "codex", no_guide: bool = False) -> list[int]:
         s = self.spec(spec_id)
         if engine == "codex" and not fakegen.enabled():
             generation.quota_guard()
@@ -678,7 +678,7 @@ class Workbench(RosterMixin, WorkflowMixin):
             return self._draw_game_view(s, n, engine)
         if s["clip_def"].get("view"):   # the draws of the four-view set all hang on its first view
             spec_id = self._view_specs(ch["id"]).get(VIEW_ORDER[0], s)["id"]
-        ids = [self.db.insert("generations", spec_id=spec_id, status="queued", engine=engine, **({"meta": {"no_guide": no_guide, "proportion": proportion}} if no_guide or proportion else {}))
+        ids = [self.db.insert("generations", spec_id=spec_id, status="queued", engine=engine, **({"meta": {"no_guide": True}} if no_guide else {}))
                for _ in range(n)]
         for gid in ids:
             _jobs.put((self.p.id, "gen", gid))
@@ -750,9 +750,8 @@ class Workbench(RosterMixin, WorkflowMixin):
         edit = (g["meta"] or {}).get("edit_raw")   # one change to one picture (a view cut or a motion sheet)
         view_set = bool(spec["clip_def"].get("view"))   # a drawn row of four views, cut apart
         no_guide = bool((g["meta"] or {}).get("no_guide"))   # a simple motion drawn without the pose guide image and prompt line
-        proportion = bool((g["meta"] or {}).get("proportion"))   # the prompt also pins the reference character's slim proportions
-        if no_guide or proportion:
-            spec = self.spec(g["spec_id"], no_guide=no_guide, proportion=proportion)
+        if no_guide:
+            spec = self.spec(g["spec_id"], no_guide=True)
         game_set = bool((g["meta"] or {}).get("game_set"))   # the four flat views redrawn together in the game camera
         try:
             if fakegen.enabled() and view_set:
@@ -933,7 +932,8 @@ class Workbench(RosterMixin, WorkflowMixin):
         conv = convert_sheet(sheet, self.p.chroma_rgb(), cdef["frames"], cls.get("palette_colors") or self.p.art["palette_colors"],
                              tuple(cls["cell"]) if cls.get("cell") else None, single=static, palette=lock,
                              equalize=gate_profile(cdef) == LOCOMOTION, fit_height=look["height"] if look else None,
-                             target_height=self._own_height(ch["id"], cid) if gate_profile(cdef) == LOCOMOTION else None)
+                             target_height=self._own_height(ch["id"], cid) if gate_profile(cdef) == LOCOMOTION else None,
+                             scale_to=None if static else self._game_height(ch["id"], spec["direction"]))
         if cdef.get("mirror_half") and spec["direction"] in ("s", "n") and len(conv.frames) % 2 == 0:
             conv.frames = mirror_half(conv.frames)
             conv.notes.append("second half mirrored from the first")
@@ -983,6 +983,15 @@ class Workbench(RosterMixin, WorkflowMixin):
         if not c:
             raise KeyError(f"unknown candidate {cid}")
         return c
+
+    def _game_height(self, character_id: str, direction: str) -> float | None:
+        """Native height of the character's adopted game view (§74): every motion is scaled to it, so the prompt never has to ask for
+        a size. The view of the same direction, else the median of the adopted ones."""
+        rows = self.db.all("SELECT s.direction, c.report FROM candidates c JOIN specs s ON s.id = c.spec_id "
+                           "WHERE s.character_id = ? AND s.clip = 'gview' AND c.status = 'approved'", character_id)
+        hs = {r["direction"]: r["report"]["conversion"]["native_sizes"][0][1] for r in rows
+              if r["report"] and r["report"].get("conversion", {}).get("native_sizes")}
+        return float(hs[direction]) if direction in hs else (float(np.median(list(hs.values()))) if hs else None)
 
     def _own_height(self, character_id: str, exclude_cid: int) -> float | None:
         """Median native height of the character's approved clips: the size every new draw of it should match."""

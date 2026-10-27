@@ -23,9 +23,9 @@
     "use_reference_image": false
   },
   "classes": {
-    "humanoid_adult": {"native_height_px": [60, 64], "cell": [64, 64], "pivot": "bottom_center"},
-    "humanoid_child": {"native_height_px": [60, 64], "cell": [64, 64], "pivot": "bottom_center"},
-    "humanoid_elder": {"native_height_px": [60, 64], "cell": [64, 64], "pivot": "bottom_center"},
+    "humanoid_adult": {"native_height_px": [124, 140], "cell": [96, 144], "pivot": "bottom_center"},
+    "humanoid_child": {"native_height_px": [124, 140], "cell": [96, 144], "pivot": "bottom_center"},
+    "humanoid_elder": {"native_height_px": [124, 140], "cell": [96, 144], "pivot": "bottom_center"},
     "creature_small": {"native_height_px": [28, 64], "cell": [64, 64], "pivot": "bottom_center"},
     "creature_medium": {"native_height_px": [56, 128], "cell": [128, 128], "pivot": "bottom_center"},
     "creature_large": {"native_height_px": [128, 256], "cell": [256, 256], "pivot": "bottom_center"},
@@ -43,7 +43,7 @@
     "humanoid_main": [
       {"clip": "view", "label": "四面", "frames": 1, "ms": 1000, "loop": false, "view": true, "directions": ["s", "w", "e", "n"]},
       {"clip": "gview", "label": "游戏视角", "frames": 1, "ms": 1000, "loop": false, "view": true, "gview": true, "directions": ["s", "w", "e", "n"]},
-      {"clip": "idle", "label": "待机", "frames": 6, "ms": 160, "loop": true, "pose_guide": "idle", "directions": ["s", "n", "e", "w"], "prompt": "idle breathing loop: subtle breathing, a gentle sway of any loose hair or cloth the character has, feet stay planted; the last frame flows back into the first. Draw the character SMALL in its cell: about half the cell height, with wide empty space above and around it (same character size as in a walk-cycle sheet)"},
+      {"clip": "idle", "label": "待机", "frames": 6, "ms": 160, "loop": true, "pose_guide": "idle", "directions": ["s", "n", "e", "w"], "prompt": "idle breathing loop: subtle breathing, a gentle sway of any loose hair or cloth the character has, feet stay planted; the last frame flows back into the first."},
       {"clip": "walk", "label": "行走", "frames": 8, "ms": 120, "loop": true, "pose_guide": "walk_legs", "mirror_half": true, "directions": ["s", "n", "e", "w"]},
       {"clip": "run", "label": "跑步", "frames": 8, "ms": 80, "loop": true, "pose_guide": "run", "directions": ["s", "n", "e", "w"]},
       {"clip": "battle_idle", "label": "战斗待机", "frames": 6, "ms": 160, "loop": true, "pose_guide": "battle_idle", "directions": ["s", "n", "e", "w"]},
