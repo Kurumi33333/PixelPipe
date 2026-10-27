@@ -153,8 +153,8 @@ export function ViewsStep({ pid, ch, clip = 'view', onAdopted, onGoSheet }: { pi
               {sets && !sets.length && !pending && (
                 <Muted size="sm">还没有抽过。点右下角「抽 {n} 组」，{gv ? '一次得到正、左、右、背四个 3/4，四面同一手笔。' : '一次得到正、左、右、背四面。'}单独一面不满意，可以只采用其余几面，再抽一组补那一面。</Muted>
               )}
-              {/* the old one-direction game-camera draws (a row with a single cut) are not shown unless adopted: they were the page's old way */}
-              {sets?.filter(s => s.edit_of == null && !(gv && Object.keys(s.views).length < VIEW_ORDER.length && !Object.values(s.views).some(c => c.status === 'approved'))).map((s, i, top) => {
+              {/* the old one-direction game-camera draws (a row with a single cut) are not shown: the adopted ones are in the rail */}
+              {sets?.filter(s => s.edit_of == null && !(gv && Object.keys(s.views).length < VIEW_ORDER.length)).map((s, i, top) => {
                 const cuts = VIEW_ORDER.map(d => s.views[d]).filter(Boolean)
                 const all = cuts.length > 0 && cuts.every(c => c.status === 'approved')
                 const dead = cuts.every(c => c.status === 'rejected' || c.status === 'error')
