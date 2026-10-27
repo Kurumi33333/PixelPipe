@@ -11,6 +11,7 @@ import { Links } from '@/components/links'
 import { OriginButton } from '@/components/origin-button'
 import { Muted, row, stack } from '@/components/layout'
 import { CHIP, Ring } from '@/components/tile'
+import { DeleteOne, PurgeRejected } from '@/components/delete-rejected'
 import { Workspace } from '@/components/workspace'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -20,7 +21,7 @@ import { cn } from '@/lib/utils'
 import { DIR_SHORT, ENGINE_LABEL, api, type Candidate, type Cell, type CharacterDetail, type ViewSet } from './api'
 import { GateIssues, VERDICT_TEXT, VerdictBadge } from './common'
 import { PixelPlayer, frameBust, useFramesById } from './pixel'
-import { currentEngine, useCharacterMutations, useGenerations, useSpecMutations, useStatus, useViewSets } from './queries'
+import { currentEngine, useCharacterMutations, useDeleteRejected, useGenerations, useSpecMutations, useStatus, useViewSets } from './queries'
 
 const VIEW_ORDER = ['s', 'w', 'e', 'n']   // left to right in a drawn row, as on the design sheet
 const COLS = 'grid grid-cols-[repeat(auto-fit,minmax(7.5rem,1fr))] gap-4'
@@ -48,6 +49,8 @@ export function ViewsStep({ pid, ch, onAdopted, onGoSheet }: { pid: string; ch: 
   // a direction that already has its face: the other sets' tiles for it step back (still clickable) so attention stays on what is open
   const done = new Set(views.filter(c => c.status === 'approved').map(c => c.direction))
   const br = useBranching()   // which cut's branch panel is open
+  const del = useDeleteRejected(pid, ch.id)
+  const rejectedCount = (sets ?? []).reduce((n, s) => n + Object.values(s.views).filter(c => c.status === 'rejected').length, 0)
   const [focus, setFocus] = useState<string | null>(null)   // the direction picked in the rail: it is marked in every drawn set
 
   const rejectSet = async (cuts: Candidate[]) => {
@@ -66,6 +69,7 @@ export function ViewsStep({ pid, ch, onAdopted, onGoSheet }: { pid: string; ch: 
       <div className={row('xs', { align: 'baseline' })}>
         <Muted size="sm" className="flex-1">采用的四面</Muted>
         <Muted className="tabular-nums">{views.filter(c => c.status === 'approved').length}/{views.length}</Muted>
+        <PurgeRejected count={rejectedCount} step="四面" busy={del.purge.isPending} onConfirm={() => del.purge.mutate('views')} />
       </div>
       <div className={cn(stack('sm'), 'min-h-0 flex-1 overflow-y-auto pb-8 pt-1')}>
         {views.map(c => <AdoptedTile key={c.spec_id} pid={pid} cell={c} active={focus === c.direction} onPick={() => setFocus(focus === c.direction ? null : c.direction)} />)}
@@ -74,7 +78,7 @@ export function ViewsStep({ pid, ch, onAdopted, onGoSheet }: { pid: string; ch: 
   )
 
   const tile = (c: Candidate, d: string) => (
-    <CutTile key={d} pid={pid} cand={c} dir={d} focus={focus} settled={done.has(d)} onApprove={() => m.approve.mutate(c.id)} busy={m.drawEdits.isPending}
+    <CutTile key={d} pid={pid} cand={c} dir={d} focus={focus} settled={done.has(d)} onApprove={() => m.approve.mutate(c.id)} busy={m.drawEdits.isPending} onDelete={() => del.one.mutate(c.id)} deleting={del.one.isPending}
       editing={br.isOpen(c.id)} onToggleEdit={() => br.toggle(c.id)} onEdit={change => m.drawEdits.mutate({ cid: c.id, change, n: 2, engine })} />
   )
   // what was made from one picture of a set hangs under that set (shared with the other steps: components/branching.tsx)
@@ -198,8 +202,8 @@ function AdoptedTile({ pid, cell, active, onPick }: { pid: string; cell: Cell; a
   )
 }
 
-function CutTile({ pid, cand, dir, focus, settled, busy, editing, onToggleEdit, onApprove, onEdit }: {
-  pid: string; cand: Candidate; dir: string; focus: string | null; settled: boolean; busy: boolean; editing: boolean; onToggleEdit: () => void
+function CutTile({ pid, cand, dir, focus, settled, busy, onDelete, deleting, editing, onToggleEdit, onApprove, onEdit }: {
+  pid: string; cand: Candidate; dir: string; focus: string | null; settled: boolean; busy: boolean; onDelete: () => void; deleting: boolean; editing: boolean; onToggleEdit: () => void
   onApprove: () => void; onEdit: (change: string) => void
 }) {
   const frames = useFramesById(pid, cand.report ? cand.id : null, 1, frameBust(cand))
@@ -224,6 +228,7 @@ function CutTile({ pid, cand, dir, focus, settled, busy, editing, onToggleEdit, 
       <div className={cn(CHIP, 'bottom-2 right-2')}>
         {approved
           ? <span className="px-2 text-xs text-pass">已采用</span>
+          : cand.status === 'rejected' ? <DeleteOne label={`${DIR_SHORT[dir]} #${cand.id}`} busy={deleting} onConfirm={onDelete} />
           : cand.status === 'pending' && <Button size="sm" variant="ghost" onClick={onApprove} aria-label={`只采用${DIR_SHORT[dir]}`}><CheckIcon data-icon="inline-start" />只用这面</Button>}
       </div>
     </div>

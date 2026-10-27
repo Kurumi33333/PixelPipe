@@ -531,6 +531,19 @@
         "title": "ProposalWas",
         "type": "object"
       },
+      "Purge": {
+        "properties": {
+          "scope": {
+            "title": "Scope",
+            "type": "string"
+          }
+        },
+        "required": [
+          "scope"
+        ],
+        "title": "Purge",
+        "type": "object"
+      },
       "Reject": {
         "properties": {
           "reasons": {
@@ -1430,6 +1443,52 @@
         "summary": "Analyze Art Style"
       }
     },
+    "/api/projects/{pid}/candidates/{cid}": {
+      "delete": {
+        "operationId": "delete_candidate_api_projects__pid__candidates__cid__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "title": "Cid",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Candidate"
+      }
+    },
     "/api/projects/{pid}/candidates/{cid}/approve": {
       "post": {
         "operationId": "approve_api_projects__pid__candidates__cid__approve_post",
@@ -2280,6 +2339,62 @@
         "summary": "Update Bible"
       }
     },
+    "/api/projects/{pid}/characters/{cid}/purge-rejected": {
+      "post": {
+        "operationId": "purge_rejected_api_projects__pid__characters__cid__purge_rejected_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "title": "Cid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Purge"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Purge Rejected"
+      }
+    },
     "/api/projects/{pid}/characters/{cid}/sheets": {
       "post": {
         "operationId": "draw_sheets_api_projects__pid__characters__cid__sheets_post",
@@ -2390,6 +2505,61 @@
           }
         },
         "summary": "Import Sheet"
+      }
+    },
+    "/api/projects/{pid}/characters/{cid}/sheets/{sid}": {
+      "delete": {
+        "operationId": "delete_sheet_api_projects__pid__characters__cid__sheets__sid__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "title": "Cid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "sid",
+            "required": true,
+            "schema": {
+              "title": "Sid",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Sheet"
       }
     },
     "/api/projects/{pid}/characters/{cid}/sheets/{sid}/approve": {

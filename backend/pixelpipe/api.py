@@ -342,6 +342,25 @@ def approve_sheet(pid: str, cid: str, sid: int):
     return _call(wb(pid).approve_sheet, cid, sid)
 
 
+@app.delete("/api/projects/{pid}/characters/{cid}/sheets/{sid}")
+def delete_sheet(pid: str, cid: str, sid: int):
+    return _call(wb(pid).delete_sheet, cid, sid)
+
+
+class Purge(BaseModel):
+    scope: str   # sheets / views / gview / motions
+
+
+@app.post("/api/projects/{pid}/characters/{cid}/purge-rejected")
+def purge_rejected(pid: str, cid: str, body: Purge):
+    return _call(wb(pid).purge_rejected, cid, body.scope)
+
+
+@app.delete("/api/projects/{pid}/candidates/{cid}")
+def delete_candidate(pid: str, cid: int):
+    return _call(wb(pid).delete_candidate, cid)
+
+
 @app.post("/api/projects/{pid}/characters/{cid}/sheets/{sid}/reject")
 def reject_sheet(pid: str, cid: str, sid: int):
     return _call(wb(pid).reject_sheet, cid, sid)

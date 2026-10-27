@@ -20,7 +20,8 @@ import { Branchable, useBranching } from '@/components/branching'
 import { BranchPanel, EditField } from '@/components/edit-change'
 import { cn } from '@/lib/utils'
 import { api, type CharacterDetail, type SheetRow } from './api'
-import { useCharacterMutations } from './queries'
+import { PurgeRejected } from '@/components/delete-rejected'
+import { useCharacterMutations, useDeleteRejected } from './queries'
 import { SheetPrompts } from './SheetPrompts'
 
 /** A tile is a fixed 3:2 box but the drawn sheets are 1.46-1.56:1, so `object-contain` leaves bars above and below. A finished sheet's
@@ -32,6 +33,8 @@ const parentOf =(s: SheetRow) => s.origin?.edit_of ?? s.origin?.variant_of ?? nu
 export function SheetStep({ pid, ch, onApproved }: { pid: string; ch: CharacterDetail; onApproved: () => void }) {
   // rejected draws are gone from the roster card too (wb_roster.py); showing them here made the asset look drawn when it is not
   const sheets = ch.sheets.filter(s => s.pick !== 'rejected')
+  const rejectedCount = ch.sheets.length - sheets.length
+  const del = useDeleteRejected(pid, ch.id)
   const byId = new Map(sheets.map(s => [s.id, s]))
   const [focusId, setFocusId] = useState<number | null>(null)
   const done = sheets.filter(s => s.status === 'done')
@@ -61,10 +64,11 @@ export function SheetStep({ pid, ch, onApproved }: { pid: string; ch: CharacterD
   }
 
   const [drawOpen, setDrawOpen] = useState(false)
-  const rail = sheets.length > 0 && (
+  const rail = (sheets.length > 0 || rejectedCount > 0) && (
     <div className={cn(stack('xs'), 'min-h-0 w-36 shrink-0 border-r pr-3')} data-testid="sheet-strip-rail">
       <div className={row('xs', { align: 'center' })}>
         <Muted size="sm" className="flex-1" title="点一张设为焦点，它的变体会在右边展开">从零抽的稿</Muted>
+        <PurgeRejected count={rejectedCount} step="设计稿" busy={del.purge.isPending} onConfirm={() => del.purge.mutate('sheets')} />
         <Button size="icon-sm" variant="ghost" aria-label="抽新设计稿" title="抽新设计稿" onClick={() => setDrawOpen(true)}><PlusIcon /></Button>
       </div>
       {/* the rail runs to the window's bottom edge; the padding keeps the last tile clear of it */}

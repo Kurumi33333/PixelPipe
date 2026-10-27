@@ -533,6 +533,62 @@ class Workbench(RosterMixin, WorkflowMixin):
         self.db.update("characters", cid, sheet_id=sid)
         return self.character_detail(cid)
 
+    # --- deleting what was rejected (permanent: the rows and the files only they own) ---------------
+    def _inside(self, path: str | Path | None) -> Path | None:
+        """The path when it lies inside the project folder (nothing else is ever deleted), else None."""
+        if not path:
+            return None
+        p, root = Path(path).resolve(), self.p.root.resolve()
+        return p if root in p.parents else None
+
+    def _drop_candidate(self, cand: dict) -> None:
+        conv = self._inside(cand.get("conv_dir"))
+        if conv and conv.is_dir():
+            shutil.rmtree(conv, ignore_errors=True)
+        raw = self._inside(cand.get("raw_path"))
+        shared = self.db.one("SELECT count(*) AS n FROM candidates WHERE raw_path = ? AND id != ?", cand["raw_path"], cand["id"])["n"]
+        if raw and raw.is_file() and not shared:   # the cut image goes only when no other candidate was made from the same file
+            raw.unlink(missing_ok=True)
+        with self.db.conn() as c:
+            c.execute("DELETE FROM assets WHERE candidate_id = ?", (cand["id"],))
+            c.execute("DELETE FROM candidates WHERE id = ?", (cand["id"],))
+
+    def delete_candidate(self, cid: int) -> dict:
+        cand = self.candidate(cid)
+        if cand["status"] != "rejected":
+            raise ValueError("only a rejected candidate can be deleted")
+        self._drop_candidate(cand)
+        return {"deleted": [cid]}
+
+    def _drop_sheet(self, sheet: dict) -> None:
+        run = self._inside(sheet.get("run_dir"))
+        if run and run.is_dir():
+            shutil.rmtree(run, ignore_errors=True)
+        with self.db.conn() as c:
+            c.execute("DELETE FROM sheets WHERE id = ?", (sheet["id"],))
+
+    def delete_sheet(self, cid: str, sid: int) -> dict:
+        s = self.sheet(sid)
+        if s["character_id"] != cid or s["pick"] != "rejected":
+            raise ValueError("only a rejected design sheet of this character can be deleted")
+        self._drop_sheet(s)
+        return {"deleted": [sid]}
+
+    def purge_rejected(self, cid: str, scope: str) -> dict:
+        """Delete everything rejected in one step of a character: scope is sheets / views / gview / motions."""
+        if scope == "sheets":
+            gone = self.db.all("SELECT * FROM sheets WHERE character_id = ? AND pick = 'rejected'", cid)
+            for s in gone:
+                self._drop_sheet(s)
+            return {"deleted": [s["id"] for s in gone]}
+        if scope not in ("views", "gview", "motions"):
+            raise ValueError(f"unknown scope {scope}")
+        clip = {"views": "s.clip = 'view'", "gview": "s.clip = 'gview'", "motions": "s.clip NOT IN ('view', 'gview')"}[scope]
+        gone = self.db.all(f"SELECT c.* FROM candidates c JOIN specs s ON s.id = c.spec_id WHERE s.character_id = ? AND c.status = 'rejected' AND {clip}", cid)
+        for c in gone:
+            self._drop_candidate(c)
+        return {"deleted": [c["id"] for c in gone]}
+
     def reject_sheet(self, cid: str, sid: int) -> dict:
         self.sheet(sid)
         self.db.update("sheets", sid, pick="rejected")

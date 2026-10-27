@@ -71,7 +71,7 @@ def test_benchmark_import_review_promote_export(client, tmp_projects):
 
     for name in ("sheet.png", "preview.gif", "frames/01.png", "raw.png"):
         assert client.get(f"/api/projects/t_echo/candidates/{cid}/file/{name}").status_code == 200
-    assert client.get(f"/api/projects/t_echo/candidates/{cid}/file/../../project.json").status_code == 404
+    assert client.get(f"/api/projects/t_echo/candidates/{cid}/file/../../project.json").status_code in (404, 405)   # never served
 
     human = [1, 3, 6, 4, 8, 5, 2, 7]
     assert client.put(f"/api/projects/t_echo/candidates/{cid}/order", json={"order": human}).json()["play_order"] == human
@@ -224,3 +224,18 @@ def test_anchor_locks_palette_and_identity_gate(client, tmp_path):
     assert other["report"]["gates"]["G7_identity"]["verdict"] == "fail"
     # the anchor's own clip is not compared with itself
     assert wb.candidate(a)["report"]["gates"]["G7_identity"]["verdict"] == "skip"
+
+
+def test_delete_only_rejected_candidates(client):
+    s = _spec(client)
+    base = "/api/projects/t_echo/candidates"
+    keep = client.post(f"/api/projects/t_echo/specs/{s['id']}/import", json={"path": str(BENCH_RAW)}).json()["candidate"]
+    gone = client.post(f"/api/projects/t_echo/specs/{s['id']}/import", json={"path": str(BENCH_RAW)}).json()["candidate"]
+    conv = next(c for c in client.get(f"/api/projects/t_echo/specs/{s['id']}/candidates").json() if c["id"] == gone)["conv_dir"]
+    assert client.delete(f"{base}/{gone}").status_code == 400   # not rejected yet: refused
+    client.post(f"{base}/{gone}/reject", json={"reasons": []})
+    assert client.delete(f"{base}/{gone}").json() == {"deleted": [gone]}
+    ids = [c["id"] for c in client.get(f"/api/projects/t_echo/specs/{s['id']}/candidates").json()]
+    assert gone not in ids and keep in ids
+    assert not Path(conv).exists()
+    assert client.delete(f"{base}/{gone}").status_code == 404

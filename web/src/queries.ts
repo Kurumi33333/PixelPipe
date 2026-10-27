@@ -1,7 +1,7 @@
 // Server state via TanStack Query. Query keys are always scoped by project id.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from '@/components/ui/toast'
-import { api, ENGINE_LABEL, type AnimationPayload, type Candidate, type Engine, type RosterEntry, type RosterProposal } from './api'
+import { api, ENGINE_LABEL, type AnimationPayload, type Candidate, type Engine, type PurgeScope, type RosterEntry, type RosterProposal } from './api'
 import { setUndo } from './undo'
 
 export const qk = {
@@ -262,4 +262,18 @@ export function useBulkDraw(pid: string) {
     onSuccess: v => { qc.invalidateQueries({ queryKey: ['project', pid] }); toast.add({ title: `已加入队列：${v.specs.length} 格 × ${v.n} 张`, type: 'success' }) },
     onError,
   })
+}
+
+/** Permanent deletion of what was rejected (handbook §65): one picture, or everything rejected in one step of a character. */
+export function useDeleteRejected(pid: string, cid: string) {
+  const qc = useQueryClient()
+  const done = (title: string) => (r: { deleted: number[] }) => {
+    qc.invalidateQueries({ queryKey: ['project', pid] })
+    toast.add({ title: r.deleted.length ? `${title}（${r.deleted.length}）` : '没有可删除的', type: 'success' })
+  }
+  const onError = (e: Error) => toast.add({ title: '删除失败', description: e.message, type: 'error' })
+  return {
+    one: useMutation({ mutationFn: (candidate: number) => api.deleteCandidate(pid, candidate), onSuccess: done('已彻底删除'), onError }),
+    purge: useMutation({ mutationFn: (scope: PurgeScope) => api.purgeRejected(pid, cid, scope), onSuccess: done('已清空已淘汰'), onError }),
+  }
 }

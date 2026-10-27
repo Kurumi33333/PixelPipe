@@ -13,6 +13,7 @@ import { EditPanel, EditToggle } from '@/components/edit-change'
 import { Links } from '@/components/links'
 import { OriginButton } from '@/components/origin-button'
 import { CHIP, Ring } from '@/components/tile'
+import { DeleteOne, PurgeRejected } from '@/components/delete-rejected'
 import { Workspace } from '@/components/workspace'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Badge } from '@/components/ui/badge'
@@ -23,7 +24,7 @@ import { cn } from '@/lib/utils'
 import { CELL_LABEL, DIR_SHORT, ENGINE_LABEL, GATE_LABEL, type Candidate, type Cell, type CellStatus, type CharacterDetail, type Verdict, api } from './api'
 import { GateIssues, VERDICT_TEXT, VerdictBadge } from './common'
 import { PixelPlayer, frameBust, useFrames, useFramesById } from './pixel'
-import { currentEngine, useBulkDraw, useCandidates, useGenerations, useSpec, useSpecMutations, useStatus } from './queries'
+import { currentEngine, useBulkDraw, useCandidates, useGenerations, useSpec, useSpecMutations, useDeleteRejected, useStatus } from './queries'
 import { rank } from './SpecView'
 import { useNavigate } from '@tanstack/react-router'
 
@@ -50,6 +51,9 @@ export function MotionsStep({ pid, ch, scope = 'motions' }: { pid: string; ch: C
   const row4 = motions.filter(c => c.clip === clip)
 
   const bulk = useBulkDraw(pid)
+  const del = useDeleteRejected(pid, ch.id)
+  const rejectedCount = motions.reduce((n, c) => n + c.rejected, 0)
+  const purge = <PurgeRejected count={rejectedCount} step={gv ? '游戏视角' : '动作'} busy={del.purge.isPending} onConfirm={() => del.purge.mutate(gv ? 'gview' : 'motions')} />
   const [n, step] = useDrawCount('pixelpipe.cellDrawN')
   const engine = currentEngine()
   const { data: status } = useStatus()
@@ -67,6 +71,7 @@ export function MotionsStep({ pid, ch, scope = 'motions' }: { pid: string; ch: C
     <div className={cn(stack('xs'), 'min-h-0 w-44 shrink-0 border-r pr-3')} data-testid="motion-rail">
       <div className={row('xs', { align: 'center' })}>
         <Muted size="sm" className="flex-1">{gv ? '游戏视角' : '动作'}</Muted>
+        {purge}
         <Button size="icon-sm" variant="ghost" aria-label="抽全部可抽的格子" title={`抽全部可抽的格子（${open(motions).length} 格 × ${n} 张）`}
           disabled={!open(motions).length || bulk.isPending} onClick={() => run(motions)}><DicesIcon /></Button>
       </div>
@@ -99,6 +104,7 @@ export function MotionsStep({ pid, ch, scope = 'motions' }: { pid: string; ch: C
       <div className={row('xs', { align: 'center' })}>
         <Muted size="sm" className="flex-1">游戏视角</Muted>
         <Muted className="tabular-nums">{motions.filter(c => c.status === 'approved').length}/{motions.length}</Muted>
+        {purge}
         <Button size="icon-sm" variant="ghost" aria-label="四个方向都抽" title={`四个方向都抽（${open(motions).length} 格 × ${n} 张）`}
           disabled={!open(motions).length || bulk.isPending} onClick={() => run(motions)}><DicesIcon /></Button>
       </div>
@@ -134,7 +140,7 @@ export function MotionsStep({ pid, ch, scope = 'motions' }: { pid: string; ch: C
               </div>
             </section>
           )}
-          <Wall key={cell.spec_id} pid={pid} cell={cell} title={`${ch.clip_labels[clip] ?? clip} · ${dirLabel(cell.direction, gv)}`} why={why} onAdopted={() => afterAdopted(cell)} />
+          <Wall key={cell.spec_id} pid={pid} cell={cell} title={`${ch.clip_labels[clip] ?? clip} · ${dirLabel(cell.direction, gv)}`} why={why} onAdopted={() => afterAdopted(cell)} onDelete={id => del.one.mutate(id)} deleting={del.one.isPending} />
           </div>
         </Links>
       )}
@@ -254,7 +260,7 @@ function DirTile({ pid, cell, active, onPick }: { pid: string; cell: Cell; activ
 }
 
 /** The candidates of the picked cell, best first, as big looping tiles. */
-function Wall({ pid, cell, title, why, onAdopted }: { pid: string; cell: Cell; title: string; why: string | null; onAdopted: () => void }) {
+function Wall({ pid, cell, title, why, onAdopted, onDelete, deleting }: { pid: string; cell: Cell; title: string; why: string | null; onAdopted: () => void; onDelete: (cid: number) => void; deleting: boolean }) {
   const navigate = useNavigate()
   const { data: gens = [] } = useGenerations(pid)
   const pending = gens.filter(g => g.spec_id === cell.spec_id && (g.status === 'queued' || g.status === 'running'))
@@ -269,7 +275,7 @@ function Wall({ pid, cell, title, why, onAdopted }: { pid: string; cell: Cell; t
   const parentOf = (c: Candidate) => c.origin?.edit_of ?? null
   const roots = sorted.filter(c => !ids.has(parentOf(c) ?? -1))
   const tileOf = (c: Candidate) => (
-    <CandidateTile key={c.id} pid={pid} cand={c} still={cell.clip === 'gview'} editing={br.isOpen(c.id)} onToggleEdit={() => br.toggle(c.id)} ms={spec?.clip_def?.ms ?? 120} tags={status?.reject_tags ?? []} m={m}
+    <CandidateTile key={c.id} pid={pid} cand={c} still={cell.clip === 'gview'} onDelete={() => onDelete(c.id)} deleting={deleting} editing={br.isOpen(c.id)} onToggleEdit={() => br.toggle(c.id)} ms={spec?.clip_def?.ms ?? 120} tags={status?.reject_tags ?? []} m={m}
       onEdit={() => navigate({ to: '/p/$pid/spec/$sid', params: { pid, sid: String(cell.spec_id) }, search: { edit: c.id } })} />
   )
   const branchOf = (c: Candidate, cls?: string): ReactNode => (
@@ -304,8 +310,8 @@ function Wall({ pid, cell, title, why, onAdopted }: { pid: string; cell: Cell; t
 }
 
 /** One candidate: the looping picture is the tile, its actions sit on the four corners (id / origin, reject, frame order, adopt). */
-function CandidateTile({ pid, cand, still, ms, tags, m, onEdit, editing, onToggleEdit }: {
-  pid: string; cand: Candidate; still: boolean; editing: boolean; onToggleEdit: () => void; ms: number; tags: string[]; m: ReturnType<typeof useSpecMutations>; onEdit: () => void
+function CandidateTile({ pid, cand, still, onDelete, deleting, ms, tags, m, onEdit, editing, onToggleEdit }: {
+  pid: string; cand: Candidate; still: boolean; onDelete: () => void; deleting: boolean; editing: boolean; onToggleEdit: () => void; ms: number; tags: string[]; m: ReturnType<typeof useSpecMutations>; onEdit: () => void
 }) {
   const frames = useFrames(pid, cand, frameBust(cand))
   const [rejecting, setRejecting] = useState(false)
@@ -332,6 +338,9 @@ function CandidateTile({ pid, cand, still, ms, tags, m, onEdit, editing, onToggl
           <div className={cn(CHIP, 'right-2 top-2')}>
             <Button size="icon-sm" variant="ghost" aria-label={`淘汰 #${cand.id}`} title="淘汰这张" onClick={() => setRejecting(true)}><XIcon /></Button>
           </div>
+        )}
+        {cand.status === 'rejected' && (
+          <div className={cn(CHIP, 'right-2 top-2')}><DeleteOne label={` #${cand.id}`} busy={deleting} onConfirm={onDelete} /></div>
         )}
         {!processing && (
           <div className={cn(CHIP, 'bottom-2 left-2')}>

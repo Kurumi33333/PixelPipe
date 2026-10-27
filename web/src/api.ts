@@ -122,6 +122,8 @@ export type Workflow = Schemas['Workflow']
 export interface Origin { prompt: string | null; sent_prompt: string | null; verbatim: boolean | null; elapsed_s: number | null; engine: string | null; images: number; variation: string | null; look: Record<string, string> | null; look_locked: string[]; edit_of?: number | null; edit_change?: string | null; variant_of?: number | null }
 
 /** One character design sheet draw (handbook §23). */
+/** The steps of a character that can have rejected pictures cleared out (handbook §65). */
+export type PurgeScope = 'sheets' | 'views' | 'gview' | 'motions'
 export interface SheetRow { origin?: Origin; progress?: { started_at: number | null; typical_s: number }; id: number; status: string; pick: 'pending' | 'approved' | 'rejected'; error: string | null; created_at: string }
 
 export interface CharacterDetail extends CharacterSummary {
@@ -305,6 +307,8 @@ export const api = {
   approveSet: (pid: string, cid: number) => req<CharacterDetail>('POST', `${P(pid)}/candidates/${cid}/approve-set`),
   viewSets: (pid: string, cid: string) => req<ViewSet[]>('GET', `${P(pid)}/characters/${cid}/view-sets`),
   unapprove: (pid: string, cid: number, restore?: number) => req<Candidate>('POST', `${P(pid)}/candidates/${cid}/unapprove`, { restore: restore ?? null }),
+  deleteCandidate: (pid: string, cid: number) => req<{ deleted: number[] }>('DELETE', `${P(pid)}/candidates/${cid}`),
+  purgeRejected: (pid: string, cid: string, scope: PurgeScope) => req<{ deleted: number[] }>('POST', `${P(pid)}/characters/${cid}/purge-rejected`, { scope }),
   unreject: (pid: string, cid: number) => req<Candidate>('POST', `${P(pid)}/candidates/${cid}/unreject`),
   exportUnity: (pid: string, assets_dir: string) => req<{ written: string[]; skipped: string[] }>('POST', `${P(pid)}/export/unity`, { assets_dir }),
   artStyle: (pid: string) => req<ArtStyle | null>('GET', `${P(pid)}/art-style`),
