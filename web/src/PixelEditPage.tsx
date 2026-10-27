@@ -3,7 +3,7 @@
 // Costs no draw credits: this is the hand tool, unlike "改一处重抽" which asks the model.
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { BrushIcon, EraserIcon, GridIcon, PaintBucketIcon, PipetteIcon, Redo2Icon, RotateCcwIcon, SaveIcon, Undo2Icon, ZoomInIcon, ZoomOutIcon } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { toast } from '@/components/ui/toast'
@@ -77,6 +77,12 @@ function PixelEditor({ pid, candId }: { pid: string; candId: number }) {
   const [tool, setTool] = useState<Tool>('brush')
   const [color, setColor] = useState('')
   const [grid, setGrid] = useState(true)
+  const [size, setSize] = useState(1)   // square brush, [ and ] change it
+  const [hover, setHover] = useState<[number, number] | null>(null)
+  const [space, setSpace] = useState(false)   // hold Space to pan, like Photoshop
+  const pan = useRef<{ x: number; y: number; l: number; t: number } | null>(null)
+  const anchor = useRef<{ px: number; py: number; cx: number; cy: number } | null>(null)
+  const lastEnd = useRef<[number, number] | null>(null)   // Shift+click draws a line from here
   const [showOrig, setShowOrig] = useState(false)
   const [saving, setSaving] = useState(false)
   const loaded = useRef(false)
@@ -97,11 +103,23 @@ function PixelEditor({ pid, candId }: { pid: string; candId: number }) {
   }, [w, h])
   useEffect(() => { if (!zoomV && w) fit() }, [zoomV, w, fit])
   const zoom = zoomV || 8
-  const zoomBy = (d: number) => setZoomV(z => Math.max(1, Math.min(48, (z || 8) + d)))
+  const zoomBy = (d: number, at?: { clientX: number; clientY: number }) => {
+    const r = canvas.current?.getBoundingClientRect()
+    if (at && r && w) anchor.current = { px: (at.clientX - r.left) / zoom, py: (at.clientY - r.top) / zoom, cx: at.clientX, cy: at.clientY }
+    setZoomV(z => Math.max(1, Math.min(48, (z || 8) + d)))
+  }
+  // keep the pixel under the cursor where it was when zooming
+  useLayoutEffect(() => {
+    const a = anchor.current, el = stage.current, r = canvas.current?.getBoundingClientRect()
+    anchor.current = null
+    if (!a || !el || !r) return
+    el.scrollLeft += r.left + a.px * zoom - a.cx
+    el.scrollTop += r.top + a.py * zoom - a.cy
+  }, [zoomV])  // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const el = stage.current
     if (!el) return
-    const wheel = (ev: WheelEvent) => { if (ev.ctrlKey || ev.metaKey || ev.altKey) { ev.preventDefault(); zoomBy(ev.deltaY < 0 ? 1 : -1) } }
+    const wheel = (ev: WheelEvent) => { if (ev.shiftKey) return; ev.preventDefault(); zoomBy(ev.deltaY < 0 ? 1 : -1, ev) }
     el.addEventListener('wheel', wheel, { passive: false })
     return () => el.removeEventListener('wheel', wheel)
   }, [w])
@@ -120,7 +138,13 @@ function PixelEditor({ pid, candId }: { pid: string; candId: number }) {
       for (let x = 1; x < w; x++) ctx.fillRect(x * zoom, 0, 1, h * zoom)
       for (let y = 1; y < h; y++) ctx.fillRect(0, y * zoom, w * zoom, 1)
     }
-  }, [shown, w, h, zoom, grid])
+    if (hover && (tool === 'brush' || tool === 'erase') && !space) {
+      const o = Math.floor(size / 2)
+      ctx.strokeStyle = tool === 'erase' ? '#ff6b6b' : '#ffffff'
+      ctx.lineWidth = 1
+      ctx.strokeRect((hover[0] - o) * zoom + 0.5, (hover[1] - o) * zoom + 0.5, size * zoom - 1, size * zoom - 1)
+    }
+  }, [shown, w, h, zoom, grid, hover, tool, size, space])
 
   const commit = (e: FrameEdit) => { setEdit(e); setFuture([]) }
   const checkpoint = () => setPast(p => [...p, editRef.current])
@@ -140,7 +164,11 @@ function PixelEditor({ pid, candId }: { pid: string; candId: number }) {
   const last = useRef<[number, number] | null>(null)
   const stroke = (cells: [number, number][]) => {
     let e = editRef.current
-    for (const [x, y] of cells) e = put(e, x, y, tool === 'erase' ? 'erase' : 'paint')
+    const o = Math.floor(size / 2)
+    for (const [cx, cy] of cells) for (let dy = 0; dy < size; dy++) for (let dx = 0; dx < size; dx++) {
+      const x = cx - o + dx, y = cy - o + dy
+      if (x >= 0 && y >= 0 && x < w && y < h) e = put(e, x, y, tool === 'erase' ? 'erase' : 'paint')
+    }
     if ((e.paint?.length ?? 0) > MAX_PIXELS || e.erase.length > MAX_PIXELS) { toast.add({ title: '改动的像素太多了', type: 'error' }); return }
     setEdit(e)
   }
@@ -169,10 +197,18 @@ function PixelEditor({ pid, candId }: { pid: string; candId: number }) {
     commit(hit.reduce((e, [px, py]) => put(e, px, py, 'paint'), editRef.current))
   }
   const onDown = (ev: React.PointerEvent) => {
+    const el = stage.current
+    if ((space || ev.button === 1) && el) {   // pan: Space + drag or the middle button
+      ev.preventDefault()
+      ev.currentTarget.setPointerCapture(ev.pointerId)
+      pan.current = { x: ev.clientX, y: ev.clientY, l: el.scrollLeft, t: el.scrollTop }
+      return
+    }
+    if (ev.button !== 0) return
     const c = cellAt(ev)
     if (!c || !shown) return
     ev.currentTarget.setPointerCapture(ev.pointerId)
-    if (tool === 'pick') {
+    if (tool === 'pick' || ev.altKey) {   // Alt = temporary eyedropper
       const d = pixelsOf(shown).data, i = (c[1] * w + c[0]) * 4
       if (d[i + 3] === 0) return
       const got = hex(d[i], d[i + 1], d[i + 2])
@@ -183,27 +219,46 @@ function PixelEditor({ pid, candId }: { pid: string; candId: number }) {
     if (tool === 'fill') { flood(c[0], c[1]); return }
     checkpoint(); setFuture([])
     last.current = c
-    stroke([c])
+    stroke(ev.shiftKey && lastEnd.current ? line(lastEnd.current[0], lastEnd.current[1], c[0], c[1]) : [c])   // Shift = straight line from the last point
+    lastEnd.current = c
   }
   const onMove = (ev: React.PointerEvent) => {
+    const el = stage.current
+    if (pan.current && el) { el.scrollLeft = pan.current.l - (ev.clientX - pan.current.x); el.scrollTop = pan.current.t - (ev.clientY - pan.current.y); return }
+    const at = cellAt(ev)
+    setHover(h0 => (h0?.[0] === at?.[0] && h0?.[1] === at?.[1] ? h0 : at))
     if (!last.current || (tool !== 'brush' && tool !== 'erase')) return
-    const c = cellAt(ev)
+    const c = at
     if (!c || (c[0] === last.current[0] && c[1] === last.current[1])) return
     stroke(line(last.current[0], last.current[1], c[0], c[1]))
     last.current = c
+    lastEnd.current = c
   }
-  const onUp = () => { last.current = null }
+  const onUp = () => { last.current = null; pan.current = null }
 
   useEffect(() => {
-    const k = (ev: KeyboardEvent) => {
-      if ((ev.target as HTMLElement)?.closest?.('input,textarea')) return
-      if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'z') { ev.preventDefault(); if (ev.shiftKey) redo(); else undo(); return }
-      if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'y') { ev.preventDefault(); redo(); return }
-      const t = TOOLS.find(x => x.key.toLowerCase() === ev.key.toLowerCase())
-      if (t && !ev.ctrlKey && !ev.metaKey) setTool(t.id)
+    const typing = (ev: KeyboardEvent) => !!(ev.target as HTMLElement)?.closest?.('input,textarea')
+    const down = (ev: KeyboardEvent) => {
+      if (typing(ev)) return
+      const mod = ev.ctrlKey || ev.metaKey, key = ev.key.toLowerCase()
+      if (mod && key === 'z') { ev.preventDefault(); if (ev.shiftKey) redo(); else undo(); return }
+      if (mod && key === 'y') { ev.preventDefault(); redo(); return }
+      if (mod && key === '0') { ev.preventDefault(); fit(); return }
+      if (mod && key === '1') { ev.preventDefault(); setZoomV(8); return }
+      if (mod && (key === '=' || key === '+')) { ev.preventDefault(); zoomBy(1); return }
+      if (mod && key === '-') { ev.preventDefault(); zoomBy(-1); return }
+      if (mod) return
+      if (ev.key === ' ') { ev.preventDefault(); setSpace(true); return }
+      if (key === '[') { setSize(n => Math.max(1, n - 1)); return }
+      if (key === ']') { setSize(n => Math.min(16, n + 1)); return }
+      if (key === 'x') { setTool(t => (t === 'erase' ? 'brush' : 'erase')); return }
+      const t = TOOLS.find(x => x.key.toLowerCase() === key)
+      if (t) setTool(t.id)
     }
-    window.addEventListener('keydown', k)
-    return () => window.removeEventListener('keydown', k)
+    const up = (ev: KeyboardEvent) => { if (ev.key === ' ') setSpace(false) }
+    window.addEventListener('keydown', down)
+    window.addEventListener('keyup', up)
+    return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up) }
   })
 
   const dirty = !same(isEmptyEdit(edit) ? EMPTY_EDIT : edit, isEmptyEdit(saved) ? EMPTY_EDIT : { ...EMPTY_EDIT, ...saved })
@@ -242,6 +297,9 @@ function PixelEditor({ pid, candId }: { pid: string; candId: number }) {
           <Button size="icon-sm" variant="ghost" aria-label="缩小" title="缩小（Ctrl+滚轮）" onClick={() => zoomBy(-1)}><ZoomOutIcon /></Button>
           <button type="button" className="w-12 text-center text-xs tabular-nums hover:underline" title="适合窗口" onClick={fit}>{zoom * 100}%</button>
           <Button size="icon-sm" variant="ghost" aria-label="放大" title="放大（Ctrl+滚轮）" onClick={() => zoomBy(1)}><ZoomInIcon /></Button>
+          <Button size="icon-sm" variant="ghost" aria-label="画笔变小" title="画笔变小（[）" disabled={size <= 1} onClick={() => setSize(n => n - 1)}>−</Button>
+          <span className="w-10 text-center text-xs tabular-nums" title="画笔大小（[ ]）">{size}px</span>
+          <Button size="icon-sm" variant="ghost" aria-label="画笔变大" title="画笔变大（]）" disabled={size >= 16} onClick={() => setSize(n => n + 1)}>+</Button>
           <Button size="icon-sm" variant={grid ? 'secondary' : 'ghost'} aria-pressed={grid} aria-label="网格" title="像素网格" onClick={() => setGrid(g => !g)}><GridIcon /></Button>
           <Button size="sm" variant="ghost" aria-pressed={showOrig} onPointerDown={() => setShowOrig(true)} onPointerUp={() => setShowOrig(false)} onPointerLeave={() => setShowOrig(false)}>按住看原图</Button>
         </div>
@@ -253,8 +311,8 @@ function PixelEditor({ pid, candId }: { pid: string; candId: number }) {
       <div className={cn(row('sm'), 'min-h-0 flex-1')}>
         {tools}
         <div ref={stage} className="grid min-h-0 min-w-0 flex-1 place-items-center overflow-auto rounded-lg bg-stage p-3 [scrollbar-gutter:stable]">
-          <canvas ref={canvas} width={w * zoom} height={h * zoom} style={{ width: w * zoom, height: h * zoom, touchAction: 'none', cursor: tool === 'pick' ? 'crosshair' : 'cell' }}
-            className="pixel m-auto block" data-testid="pixel-canvas" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} />
+          <canvas ref={canvas} width={w * zoom} height={h * zoom} style={{ width: w * zoom, height: h * zoom, touchAction: 'none', cursor: space ? 'grab' : tool === 'pick' ? 'crosshair' : 'none' }}
+            className="pixel m-auto block" data-testid="pixel-canvas" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onPointerLeave={() => setHover(null)} />
         </div>
         <div className={cn(stack('md'), 'w-52 shrink-0 overflow-y-auto [scrollbar-gutter:stable]')}>
           <div className={stack('xs')}>
@@ -269,6 +327,7 @@ function PixelEditor({ pid, candId }: { pid: string; candId: number }) {
           </div>
           <Muted>{w}×{h} 像素 · 画了 {painted} 格，擦了 {edit.erase.length} 格。只能用调色板里的颜色。</Muted>
           {cand?.status === 'approved' && <Muted>这张已采用：保存会同步改掉已采用的图；以它为底画出的图（3/4、动作）可能需要重抽。</Muted>}
+          <Muted>滚轮缩放（以光标为中心）· 空格或中键拖动平移 · [ ] 画笔大小 · X 画笔/橡皮互换 · 按住 Alt 临时吸色 · Shift 点击画直线 · Ctrl+0 适合窗口 · Ctrl+1 800%。</Muted>
           <Muted>手工修改不花生图次数。想让 AI 改一处，点图块上的魔棒。</Muted>
         </div>
       </div>
