@@ -10,6 +10,7 @@ import {
 } from 'lucide-react'
 import type * as React from 'react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -237,7 +238,8 @@ export function OrderEditor({ pid, cand, ms, open, onOpenChange, onSave, saving,
               </TabsContent>
             </Tabs>
           </div>
-          <DragOverlay>{dragging != null && <FrameThumb img={frames[dragging - 1]} label={String(dragging)} zoom={thumbZoom} active />}</DragOverlay>
+          {/* on body: the dialog is centred with a transform, which makes the overlay's position:fixed relative to the dialog, not the screen */}
+          {createPortal(<DragOverlay zIndex={100}>{dragging != null && <FrameThumb img={frames[dragging - 1]} label={String(dragging)} zoom={thumbZoom} active />}</DragOverlay>, document.body)}
         </DndContext>
 
         <DialogFooter className="flex-wrap gap-2 sm:justify-between">
