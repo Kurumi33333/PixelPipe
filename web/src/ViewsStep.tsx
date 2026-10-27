@@ -21,6 +21,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { cn } from '@/lib/utils'
 import { DIR_SHORT, ENGINE_LABEL, api, type Candidate, type Cell, type CharacterDetail, type ViewSet } from './api'
 import { GateIssues, VERDICT_TEXT, VerdictBadge } from './common'
+import { Tip } from '@/components/tip'
 import { PixelEditDialog } from './PixelEditPage'
 import { PixelPlayer, frameBust, useFramesById } from './pixel'
 import { currentEngine, useCharacterMutations, useDeleteRejected, useGenerations, useSpecMutations, useStatus, useViewSets } from './queries'
@@ -223,8 +224,8 @@ function PixelEditLink({ pid, cand, className }: { pid: string; cand: number; cl
   const [open, setOpen] = useState(false)
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} aria-label="像素精修" title="像素精修（手工，不花次数）" data-testid="pixel-edit-link"
-        className={cn('inline-flex size-7 items-center justify-center rounded-md outline-none hover:bg-white/15 focus-visible:ring-2 focus-visible:ring-white [&_svg]:size-4', className)}><PencilIcon /></button>
+      <Tip label="像素精修（手工，不花次数）" side="right"><button type="button" onClick={() => setOpen(true)} aria-label="像素精修" data-testid="pixel-edit-link"
+        className={cn('inline-flex size-7 items-center justify-center rounded-md outline-none hover:bg-white/15 focus-visible:ring-2 focus-visible:ring-white [&_svg]:size-4', className)}><PencilIcon /></button></Tip>
       <PixelEditDialog pid={pid} candId={cand} open={open} onClose={() => setOpen(false)} />
     </>
   )

@@ -2,6 +2,7 @@
 // motion candidate's tile all use these, so a change here shows up everywhere. The picture is the only reference; the sentence is the change.
 import { WandSparklesIcon, XIcon } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
+import { Tip } from '@/components/tip'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Muted, row, stack } from '@/components/layout'
@@ -22,7 +23,7 @@ export function EditField({ placeholder, busy, onSubmit, autoFocus }: { placehol
 
 /** The wand (AI redraw of one change; the pencil is the hand pixel retouch) that opens a picture's branch panel (sits inside one of the tile's corner chips); lit while the panel is open. */
 export function EditToggle({ active, onClick, title = '改一处重抽（AI，花次数）' }: { active?: boolean; onClick: () => void; title?: string }) {
-  return <Button size="icon-sm" variant="ghost" aria-pressed={active} aria-label="修改这张" title={title} onClick={onClick}><WandSparklesIcon /></Button>
+  return <Tip label={title} side="right"><Button size="icon-sm" variant="ghost" aria-pressed={active} aria-label="修改这张" onClick={onClick}><WandSparklesIcon /></Button></Tip>
 }
 
 /** The dashed "make something from this" panel (§59.41): opens right under the picture it is about, so the two read as one thing, and
