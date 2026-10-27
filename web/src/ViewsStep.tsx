@@ -1,7 +1,7 @@
 // The four-views step (handbook §59.61), the design step's workbench again: the adopted four are the rail on the left (like the rail of
 // sheets), the approved design sheet is the reference pinned top-left, and every drawn set (one draw = all four views, cut apart) is a
 // row of four big tiles on the right, joined to the reference by a curve. Drawing is the floating "抽 N 组" over the bottom-right corner.
-// The game-camera step (clip 'gview') is the same page: its reference is the four adopted flat views, drawn together into four 3/4 views.
+// The game-camera step (clip 'gview') is the same page: the four adopted flat views are redrawn together into four 3/4 views.
 import { CheckIcon, ImageOffIcon, RotateCwIcon, XIcon } from 'lucide-react'
 import { motion } from 'motion/react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
@@ -128,17 +128,13 @@ export function ViewsStep({ pid, ch, clip = 'view', onAdopted, onGoSheet }: { pi
           // the design sheet is the reference every set descends from: small, pinned top-left, joined to each set by a curve
           <Links className="grid grid-cols-[14rem_minmax(0,1fr)] items-start gap-x-16" data-testid="views-family">
             <div className={cn(stack('sm'), 'sticky top-0')}>
-              {gv
-                ? <FlatRefs pid={pid} cells={flats} />
-                : (
-                  <div data-from="down" className="relative aspect-[3/2] overflow-hidden rounded-md bg-sheet-key" data-testid="views-reference">
-                    {ch.sheet_id != null && <img src={api.sheetImage(pid, ch.sheet_id)} alt={`设计稿 #${ch.sheet_id}`} className="pixel size-full object-contain" />}
-                    <Ring className="ring-foreground" />
-                    <span className={cn(CHIP, 'left-1.5 top-1.5 px-1.5 text-xs')}>#{ch.sheet_id}</span>
-                    <span className={cn(CHIP, 'bottom-1.5 right-1.5 px-2 text-xs text-pass')}>已定稿</span>
-                  </div>
-                )}
-              <Muted>{gv ? '这四张平面图（和设计稿）是参考，右边是把它们一起重画出的四个 3/4。' : '这张设计稿是参考，右边是从它一次抽出的四面。'}</Muted>
+              <div data-from="down" className="relative aspect-[3/2] overflow-hidden rounded-md bg-sheet-key" data-testid="views-reference">
+                {ch.sheet_id != null && <img src={api.sheetImage(pid, ch.sheet_id)} alt={`设计稿 #${ch.sheet_id}`} className="pixel size-full object-contain" />}
+                <Ring className="ring-foreground" />
+                <span className={cn(CHIP, 'left-1.5 top-1.5 px-1.5 text-xs')}>#{ch.sheet_id}</span>
+                <span className={cn(CHIP, 'bottom-1.5 right-1.5 px-2 text-xs text-pass')}>已定稿</span>
+              </div>
+              <Muted>{gv ? '设计稿是参考；右边是把采用的四张平面图一起重画出的四个 3/4。' : '这张设计稿是参考，右边是从它一次抽出的四面。'}</Muted>
             </div>
             <div className={stack('xl')} aria-label="抽出的组">
               {Array.from({ length: pending }, (_, i) => (
@@ -195,27 +191,6 @@ export function ViewsStep({ pid, ch, clip = 'view', onAdopted, onGoSheet }: { pi
 }
 
 const STAGE_TILE = 'relative grid aspect-square w-full place-items-center overflow-hidden rounded-lg bg-stage'
-
-/** The four adopted flat views, small: the picture the 3/4 set is drawn from. */
-function FlatRefs({ pid, cells }: { pid: string; cells: Cell[] }) {
-  return (
-    <div data-from="down" className="grid grid-cols-2 gap-1.5" data-testid="views-reference">
-      {cells.map(c => <FlatRef key={c.spec_id} pid={pid} cell={c} />)}
-    </div>
-  )
-}
-
-function FlatRef({ pid, cell }: { pid: string; cell: Cell }) {
-  const sc = cell.show_candidate
-  const frames = useFramesById(pid, sc?.id ?? null, sc?.frames ?? 0)
-  return (
-    <div className={STAGE_TILE}>
-      {sc?.play_order && frames.length > 0 && <PixelPlayer frames={frames} order={sc.play_order} ms={1000} zoom={4} className="absolute inset-0 size-full object-contain p-1" />}
-      <Ring className="ring-pass/60" />
-      <span className={cn(CHIP, 'bottom-1 left-1 px-1.5 text-[10px]')}>{DIR_SHORT[cell.direction]}</span>
-    </div>
-  )
-}
 
 function AdoptedTile({ pid, cell, gv, active, onPick }: { pid: string; cell: Cell; gv: boolean; active: boolean; onPick: () => void }) {
   const sc = cell.show_candidate
