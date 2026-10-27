@@ -28,6 +28,8 @@ import { rank } from './SpecView'
 import { useNavigate } from '@tanstack/react-router'
 
 const DIR_ORDER = ['s', 'w', 'e', 'n']
+// the game-camera views are named 3/4 (正面3/4) so they are never taken for the flat four views (正面)
+const dirLabel = (d: string, threeQuarter: boolean) => DIR_SHORT[d] + (threeQuarter ? '3/4' : '')
 const STAGE_TILE = 'relative grid aspect-square w-full place-items-center overflow-hidden rounded-lg bg-stage'
 
 const DOT: Record<CellStatus, string> = {
@@ -107,7 +109,7 @@ export function MotionsStep({ pid, ch, scope = 'motions' }: { pid: string; ch: C
   )
 
   const why = cell && !cell.ready
-    ? (gv ? `先采用「${DIR_SHORT[cell.direction]}」那一面的平面四面，游戏视角以它为底重画。` : `先采用「${DIR_SHORT[cell.direction]}」那一面，这个方向的动作以它为参考。`) : null
+    ? (gv ? `先采用「${DIR_SHORT[cell.direction]}」那一面的平面四面，游戏视角以它为底重画。` : `先采用「${dirLabel(cell.direction, ch.cells.some(c => c.clip === 'gview'))}」那一面，这个方向的动作以它为参考。`) : null
   const controls = cell && (
     <DrawControls n={n} step={step} unit="张" disabled={!cell.ready} hint={`${ENGINE_LABEL[engine]} · 队列 ${status?.queue ?? 0}`}
       onDraw={() => bulk.mutate({ specs: [cell.spec_id], n })} busy={bulk.isPending} />
@@ -132,7 +134,7 @@ export function MotionsStep({ pid, ch, scope = 'motions' }: { pid: string; ch: C
               </div>
             </section>
           )}
-          <Wall key={cell.spec_id} pid={pid} cell={cell} title={`${ch.clip_labels[clip] ?? clip} · ${DIR_SHORT[cell.direction]}`} why={why} onAdopted={() => afterAdopted(cell)} />
+          <Wall key={cell.spec_id} pid={pid} cell={cell} title={`${ch.clip_labels[clip] ?? clip} · ${dirLabel(cell.direction, gv)}`} why={why} onAdopted={() => afterAdopted(cell)} />
           </div>
         </Links>
       )}
@@ -155,15 +157,16 @@ function MotionRefs({ pid, ch, cell }: { pid: string; ch: CharacterDetail; cell:
   const guideFrames = useSheetFrames(guideSrc, n)
   const [open, setOpen] = useState<'view' | 'guide' | null>(null)
   const dir = DIR_SHORT[cell.direction]
+  const refDir = dirLabel(cell.direction, refClip === 'gview')   // the picture every draw starts from: flat (正面) or game camera (正面3/4)
   const clickable = 'cursor-zoom-in focus-visible:outline-2 focus-visible:outline-ring'
   return (
     <div className={cn(stack('sm'), 'sticky top-0')} data-testid="motion-refs">
-      <button type="button" data-from="mref" disabled={!vc} onClick={() => setOpen('view')} aria-label={`放大采用的${dir}`} className={cn(STAGE_TILE, vc && clickable)}>
+      <button type="button" data-from="mref" disabled={!vc} onClick={() => setOpen('view')} aria-label={`放大采用的${refDir}`} className={cn(STAGE_TILE, vc && clickable)}>
         {vc && frames.length
           ? <PixelPlayer frames={frames} order={[1]} ms={1000} zoom={3} className="absolute inset-0 size-full object-contain p-1.5" />
-          : <span className="px-2 text-center text-xs text-white/40">还没采用{dir}</span>}
+          : <span className="px-2 text-center text-xs text-white/40">还没采用{refDir}</span>}
         <Ring className={vc ? 'ring-pass/60' : 'ring-transparent'} />
-        <span className={cn(CHIP, 'left-2 top-2 px-2 text-xs')}>采用的{dir}{refClip === 'gview' ? ' · 游戏视角' : ''}</span>
+        <span className={cn(CHIP, 'left-2 top-2 px-2 text-xs')}>采用的{refDir}</span>
       </button>
       {guideSrc && (
         <>
@@ -233,7 +236,7 @@ function DirTile({ pid, cell, active, onPick }: { pid: string; cell: Cell; activ
   const frames = useFramesById(pid, sc?.id ?? null, sc?.frames ?? 0)
   const waiting = cell.status === 'empty' && !cell.ready
   return (
-    <button type="button" onClick={onPick} aria-pressed={active} aria-label={`${DIR_SHORT[cell.direction]}：${CELL_LABEL[cell.status]}`}
+    <button type="button" onClick={onPick} aria-pressed={active} aria-label={`${dirLabel(cell.direction, cell.clip === 'gview')}：${CELL_LABEL[cell.status]}`}
       data-testid="matrix-cell" data-status={cell.status}
       className={cn(STAGE_TILE, 'cursor-pointer', cell.status === 'empty' && 'border-2 border-dashed border-foreground/30')}>
       {sc?.play_order && frames.length
@@ -241,7 +244,7 @@ function DirTile({ pid, cell, active, onPick }: { pid: string; cell: Cell; activ
         : cell.status === 'drawing' ? <Spinner className="text-white/70" />
           : <span className="px-2 text-center text-xs text-white/40">{waiting ? '先采用该方向的面' : '还没有'}</span>}
       <Ring className={active ? 'ring-white' : cell.status === 'approved' ? 'ring-pass/60' : 'ring-transparent'} />
-      <span className={cn(CHIP, 'left-2 top-2 px-2 text-xs')}>{DIR_SHORT[cell.direction]}</span>
+      <span className={cn(CHIP, 'left-2 top-2 px-2 text-xs')}>{dirLabel(cell.direction, cell.clip === 'gview')}</span>
       <span className={cn(CHIP, 'bottom-2 left-2 px-2 text-xs', cell.status === 'approved' && 'text-pass', cell.status === 'review' && 'text-warn')}>
         {CELL_LABEL[cell.status]}{cell.status === 'review' && ` ${cell.to_review}`}{cell.status === 'drawing' && cell.pending_draws ? ` ${cell.pending_draws}` : ''}
       </span>
