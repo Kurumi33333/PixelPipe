@@ -269,7 +269,7 @@ function Wall({ pid, cell, title, why, onAdopted }: { pid: string; cell: Cell; t
   const parentOf = (c: Candidate) => c.origin?.edit_of ?? null
   const roots = sorted.filter(c => !ids.has(parentOf(c) ?? -1))
   const tileOf = (c: Candidate) => (
-    <CandidateTile key={c.id} pid={pid} cand={c} editing={br.isOpen(c.id)} onToggleEdit={() => br.toggle(c.id)} ms={spec?.clip_def?.ms ?? 120} tags={status?.reject_tags ?? []} m={m}
+    <CandidateTile key={c.id} pid={pid} cand={c} still={cell.clip === 'gview'} editing={br.isOpen(c.id)} onToggleEdit={() => br.toggle(c.id)} ms={spec?.clip_def?.ms ?? 120} tags={status?.reject_tags ?? []} m={m}
       onEdit={() => navigate({ to: '/p/$pid/spec/$sid', params: { pid, sid: String(cell.spec_id) }, search: { edit: c.id } })} />
   )
   const branchOf = (c: Candidate, cls?: string): ReactNode => (
@@ -304,8 +304,8 @@ function Wall({ pid, cell, title, why, onAdopted }: { pid: string; cell: Cell; t
 }
 
 /** One candidate: the looping picture is the tile, its actions sit on the four corners (id / origin, reject, frame order, adopt). */
-function CandidateTile({ pid, cand, ms, tags, m, onEdit, editing, onToggleEdit }: {
-  pid: string; cand: Candidate; editing: boolean; onToggleEdit: () => void; ms: number; tags: string[]; m: ReturnType<typeof useSpecMutations>; onEdit: () => void
+function CandidateTile({ pid, cand, still, ms, tags, m, onEdit, editing, onToggleEdit }: {
+  pid: string; cand: Candidate; still: boolean; editing: boolean; onToggleEdit: () => void; ms: number; tags: string[]; m: ReturnType<typeof useSpecMutations>; onEdit: () => void
 }) {
   const frames = useFrames(pid, cand, frameBust(cand))
   const [rejecting, setRejecting] = useState(false)
@@ -335,7 +335,7 @@ function CandidateTile({ pid, cand, ms, tags, m, onEdit, editing, onToggleEdit }
         )}
         {!processing && (
           <div className={cn(CHIP, 'bottom-2 left-2')}>
-            {!failed && <Button size="icon-sm" variant="ghost" aria-label="帧序" title="调帧序" onClick={onEdit}><ListOrderedIcon /></Button>}
+            {!failed && !still && <Button size="icon-sm" variant="ghost" aria-label="帧序" title="调帧序" onClick={onEdit}><ListOrderedIcon /></Button>}
             <Button size="icon-sm" variant="ghost" aria-label="重新转换" title="用当前算法从原图重新转换" onClick={() => m.reprocess.mutate(cand.id)}><RotateCwIcon /></Button>
             {!failed && <EditToggle active={editing} onClick={onToggleEdit} />}
           </div>
