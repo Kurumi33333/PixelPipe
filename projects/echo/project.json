@@ -43,7 +43,7 @@
     "humanoid_main": [
       {"clip": "view", "label": "四面", "frames": 1, "ms": 1000, "loop": false, "view": true, "directions": ["s", "w", "e", "n"]},
       {"clip": "idle", "label": "待机", "frames": 6, "ms": 160, "loop": true, "pose_guide": "idle", "directions": ["s", "n", "e", "w"], "prompt": "idle breathing loop: subtle breathing, a gentle sway of any loose hair or cloth the character has, feet stay planted; the last frame flows back into the first."},
-      {"clip": "walk", "label": "行走", "frames": 8, "ms": 120, "loop": true, "by_row": true, "pose_guide": "walk_body","directions": ["s", "n", "e", "w"]},
+      {"clip": "walk", "label": "行走", "frames": 8, "ms": 120, "loop": true, "pose_guide": "walk_body","directions": ["s", "n", "e", "w"]},
       {"clip": "run", "label": "跑步", "frames": 8, "ms": 80, "loop": true, "pose_guide": "run", "directions": ["s", "n", "e", "w"]},
       {"clip": "battle_idle", "label": "战斗待机", "frames": 6, "ms": 160, "loop": true, "pose_guide": "battle_idle", "directions": ["s", "n", "e", "w"]},
       {"clip": "attack", "label": "普通攻击", "frames": 8, "ms": 90, "loop": false, "pose_guide": "attack", "directions": ["s", "n", "e", "w"]},
