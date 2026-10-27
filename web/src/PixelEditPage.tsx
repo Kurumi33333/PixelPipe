@@ -361,8 +361,9 @@ export function PixelWorkbench({ orig, colors, edit, onEdit, history, title, act
       </div>
       <div className={cn(row('sm'), 'min-h-0 flex-1')}>
         {tools}
+        {/* w-0: the stage takes the room it is given and scrolls; the zoomed canvas must never widen the page or dialog around it */}
         <div ref={stage} onPointerDown={panDown} onPointerMove={panMove} onPointerUp={() => { pan.current = null; setPanning(false) }} onPointerCancel={() => { pan.current = null; setPanning(false) }} onMouseDown={ev => { if (ev.button === 1) ev.preventDefault() }} onAuxClick={ev => ev.preventDefault()}
-          style={{ cursor: space || tool === 'hand' ? 'grab' : undefined }} className="grid min-h-0 min-w-0 flex-1 place-items-center overflow-auto rounded-lg bg-stage p-3 [scrollbar-gutter:stable]">
+          style={{ cursor: space || tool === 'hand' ? 'grab' : undefined }} className="grid min-h-0 w-0 min-w-0 flex-1 place-items-center overflow-auto rounded-lg bg-stage p-3 [scrollbar-gutter:stable]">
           <canvas ref={canvas} width={w * zoom} height={h * zoom} style={{ width: w * zoom, height: h * zoom, touchAction: 'none', backgroundImage: 'repeating-conic-gradient(#3a4048 0% 25%, #2f343b 0% 50%)', backgroundSize: `${zoom * 2}px ${zoom * 2}px`, cursor: space || tool === 'hand' ? 'grab' : tool === 'pick' ? 'crosshair' : 'none' }}
             className="pixel m-auto block" data-testid="pixel-canvas" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onPointerLeave={() => setHover(null)} />
         </div>
