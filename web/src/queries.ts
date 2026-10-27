@@ -1,7 +1,7 @@
 // Server state via TanStack Query. Query keys are always scoped by project id.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from '@/components/ui/toast'
-import { api, ENGINE_LABEL, type AnimationPayload, type Candidate, type Engine, type PurgeScope, type RosterEntry, type RosterProposal } from './api'
+import { api, ENGINE_LABEL, GATE_LABEL, type AnimationPayload, type Candidate, type Engine, type PurgeScope, type RosterEntry, type RosterProposal } from './api'
 import { setUndo } from './undo'
 
 export const qk = {
@@ -223,14 +223,22 @@ export function useSpecMutations(pid: string, sid: number, opts: { onAdopted?: (
     onSettled: refresh,
     onError,
   })
+  // A failed blocking gate (background / layout / gait) refuses the adoption; the person is the judge, so the toast offers to adopt anyway.
   const approve = useMutation({
-    mutationFn: (cid: number) => api.approve(pid, cid),
-    onSuccess: (r, cid) => {
+    mutationFn: (v: number | { cid: number; force: boolean }) => typeof v === 'number' ? api.approve(pid, v) : api.approve(pid, v.cid, v.force),
+    onSuccess: (r, v) => {
+      const cid = typeof v === 'number' ? v : v.cid
       refresh()
       withUndo('已采用并晋升', () => unapprove.mutate({ cid, restore: r.replaced[0] }), r.path)
       opts.onAdopted?.()
     },
-    onError,
+    onError: (e, v) => {
+      const text = errorText(e)
+      if (typeof v !== 'number' || !text.includes('force=True')) return onError(e)
+      const gates = Object.keys(GATE_LABEL).filter(k => text.includes(`${k}:`)).map(k => GATE_LABEL[k]).join('、')
+      toast.add({ title: `#${v} 没过硬性检查：${gates || '未知'}`, description: '一般说明动作坏了。你看过觉得没问题，可以照样采用。', type: 'warning',
+        actionProps: { children: '仍然采用', onClick: () => approve.mutate({ cid: v, force: true }) } })
+    },
   })
   const reprocess = useMutation({ mutationFn: (cid: number) => api.reprocess(pid, cid), onSettled: refresh, onError })
   return { draw, drawEdits, setOrder, reject, approve, reprocess, unreject, unapprove, withUndo }

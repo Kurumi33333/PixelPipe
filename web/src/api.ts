@@ -305,7 +305,7 @@ export const api = {
   setOrder: (pid: string, cid: number, p: AnimationPayload) => req<Candidate>('PUT', `${P(pid)}/candidates/${cid}/order`, p),
   reject: (pid: string, cid: number, reasons: string[]) => req<Candidate>('POST', `${P(pid)}/candidates/${cid}/reject`, { reasons }),
   reprocess: (pid: string, cid: number) => req<Candidate>('POST', `${P(pid)}/candidates/${cid}/reprocess`),
-  approve: (pid: string, cid: number) => req<{ path: string; replaced: number[] }>('POST', `${P(pid)}/candidates/${cid}/approve`),
+  approve: (pid: string, cid: number, force = false) => req<{ path: string; replaced: number[] }>('POST', `${P(pid)}/candidates/${cid}/approve${force ? '?force=true' : ''}`),
   approveSet: (pid: string, cid: number) => req<CharacterDetail>('POST', `${P(pid)}/candidates/${cid}/approve-set`),
   viewSets: (pid: string, cid: string) => req<ViewSet[]>('GET', `${P(pid)}/characters/${cid}/view-sets`),
   unapprove: (pid: string, cid: number, restore?: number) => req<Candidate>('POST', `${P(pid)}/candidates/${cid}/unapprove`, { restore: restore ?? null }),
