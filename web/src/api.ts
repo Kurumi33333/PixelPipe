@@ -160,6 +160,8 @@ export interface Spec {
   status: 'open' | 'approved'
   counts?: Record<string, number>
   clip_def?: ClipDef
+  /** file version of the pose-guide sheet; part of its image URL so a redrawn guide is fetched again */
+  pose_guide_rev?: number | null
   prompt?: string
 }
 

@@ -362,13 +362,15 @@ class Workbench(RosterMixin, WorkflowMixin):
     def pose_guide_file(self, spec_id: int) -> Path | None:
         """The pose-guide sheet a motion draw is given (its frame sequence), or None for a clip without one."""
         spec = self.spec(spec_id)
-        cd = spec["clip_def"]
+        return self._guide_for(spec["clip_def"], spec["direction"])
+
+    def _guide_for(self, cd: dict, direction: str) -> Path | None:
         if not cd.get("pose_guide"):
             return None
         from .imaging.poseguide import guide_path
 
         cols, rows = self.p.sheet_layout(cd["frames"])
-        return guide_path(self.p.root, cd["pose_guide"], spec["direction"], tuple(self.p.gen["canvas"]), cols, rows, cd["frames"])
+        return guide_path(self.p.root, cd["pose_guide"], direction, tuple(self.p.gen["canvas"]), cols, rows, cd["frames"])
 
     def _view_ref(self, cid: str, direction: str) -> Path | None:
         """The approved still of one view as a reference image: enlarged 4x on the chroma background so the model sees the pixel blocks."""
@@ -642,6 +644,8 @@ class Workbench(RosterMixin, WorkflowMixin):
         if not s:
             raise KeyError(f"unknown spec {sid}")
         s["clip_def"] = self.p.clip_def(s["animation_set"], s["clip"])
+        guide = self._guide_for(s["clip_def"], s["direction"])   # its file version goes into the image URL: a redrawn guide is never shown from cache
+        s["pose_guide_rev"] = int(guide.stat().st_mtime) if guide else None
         reasons = [r for row in self.db.all("SELECT reject_reasons FROM candidates WHERE spec_id = ? AND status = 'rejected'", sid)
                    for r in (row["reject_reasons"] or [])]
         s["rework_hints"] = rework_hints(reasons)
