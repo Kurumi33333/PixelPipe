@@ -197,14 +197,7 @@ function PixelEditor({ pid, candId }: { pid: string; candId: number }) {
     commit(hit.reduce((e, [px, py]) => put(e, px, py, 'paint'), editRef.current))
   }
   const onDown = (ev: React.PointerEvent) => {
-    const el = stage.current
-    if ((space || ev.button === 1) && el) {   // pan: Space + drag or the middle button
-      ev.preventDefault()
-      ev.currentTarget.setPointerCapture(ev.pointerId)
-      pan.current = { x: ev.clientX, y: ev.clientY, l: el.scrollLeft, t: el.scrollTop }
-      return
-    }
-    if (ev.button !== 0) return
+    if (space || ev.button !== 0) return   // panning is the stage's (below)
     const c = cellAt(ev)
     if (!c || !shown) return
     ev.currentTarget.setPointerCapture(ev.pointerId)
@@ -223,8 +216,6 @@ function PixelEditor({ pid, candId }: { pid: string; candId: number }) {
     lastEnd.current = c
   }
   const onMove = (ev: React.PointerEvent) => {
-    const el = stage.current
-    if (pan.current && el) { el.scrollLeft = pan.current.l - (ev.clientX - pan.current.x); el.scrollTop = pan.current.t - (ev.clientY - pan.current.y); return }
     const at = cellAt(ev)
     setHover(h0 => (h0?.[0] === at?.[0] && h0?.[1] === at?.[1] ? h0 : at))
     if (!last.current || (tool !== 'brush' && tool !== 'erase')) return
@@ -234,7 +225,19 @@ function PixelEditor({ pid, candId }: { pid: string; candId: number }) {
     last.current = c
     lastEnd.current = c
   }
-  const onUp = () => { last.current = null; pan.current = null }
+  const onUp = () => { last.current = null }
+  // pan with the middle button or Space + drag, anywhere on the stage (not only on the picture)
+  const panDown = (ev: React.PointerEvent<HTMLDivElement>) => {
+    if (!(space || ev.button === 1)) return
+    ev.preventDefault()
+    ev.currentTarget.setPointerCapture(ev.pointerId)
+    pan.current = { x: ev.clientX, y: ev.clientY, l: ev.currentTarget.scrollLeft, t: ev.currentTarget.scrollTop }
+  }
+  const panMove = (ev: React.PointerEvent<HTMLDivElement>) => {
+    if (!pan.current) return
+    ev.currentTarget.scrollLeft = pan.current.l - (ev.clientX - pan.current.x)
+    ev.currentTarget.scrollTop = pan.current.t - (ev.clientY - pan.current.y)
+  }
 
   useEffect(() => {
     const typing = (ev: KeyboardEvent) => !!(ev.target as HTMLElement)?.closest?.('input,textarea')
@@ -310,7 +313,8 @@ function PixelEditor({ pid, candId }: { pid: string; candId: number }) {
       </div>
       <div className={cn(row('sm'), 'min-h-0 flex-1')}>
         {tools}
-        <div ref={stage} className="grid min-h-0 min-w-0 flex-1 place-items-center overflow-auto rounded-lg bg-stage p-3 [scrollbar-gutter:stable]">
+        <div ref={stage} onPointerDown={panDown} onPointerMove={panMove} onPointerUp={() => { pan.current = null }} onPointerCancel={() => { pan.current = null }} onMouseDown={ev => { if (ev.button === 1) ev.preventDefault() }} onAuxClick={ev => ev.preventDefault()}
+          style={{ cursor: space ? 'grab' : undefined }} className="grid min-h-0 min-w-0 flex-1 place-items-center overflow-auto rounded-lg bg-stage p-3 [scrollbar-gutter:stable]">
           <canvas ref={canvas} width={w * zoom} height={h * zoom} style={{ width: w * zoom, height: h * zoom, touchAction: 'none', cursor: space ? 'grab' : tool === 'pick' ? 'crosshair' : 'none' }}
             className="pixel m-auto block" data-testid="pixel-canvas" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onPointerLeave={() => setHover(null)} />
         </div>
