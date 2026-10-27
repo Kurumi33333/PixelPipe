@@ -142,15 +142,6 @@ LIMBS = [("hipL", "kneeL", 0.045, 150), ("kneeL", "ankleL", 0.04, 150), ("ankleL
 # _limbs / _body guides colour the sides (§95): the character's LEFT arm and leg blue, the RIGHT ones orange, so a model can tell
 # the legs apart where they cross and see which arm goes with which leg. Neither colour is near the magenta chroma key.
 SIDE_RGB = {"L": (40, 110, 235), "R": (245, 140, 20)}
-SIDE_NAME = {"L": "BLUE", "R": "ORANGE"}
-
-
-def near_side(direction: str) -> str | None:
-    """Which of the character's sides ('L' / 'R') faces the camera in a side view; None for front / back."""
-    if direction not in ("e", "w"):
-        return None
-    j = skeleton(0, 8)
-    return "L" if project(j["shL"], YAW[direction])[2] > project(j["shR"], YAW[direction])[2] else "R"
 
 
 def project(p, yaw_deg: float):
