@@ -5,6 +5,7 @@ one global serial queue because all projects share one Codex account and quota.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import queue
@@ -23,7 +24,7 @@ from PIL import Image
 from . import agent, fakegen, generation
 from .config import REPO_ROOT, Project, load_project
 from .imaging.sheetcheck import check_sheet, split_views
-from .imaging.convert import convert_sheet, mirror_half, preview_gif, sheet_image
+from .imaging.convert import convert_sheet, mirror_half, preview_gif, shared_look, sheet_image
 from .imaging.edit import apply_edit, clean_edits
 from .imaging.gates import LOCOMOTION, gate_profile, identity_from_frames, run_all, run_static
 from .prompts import VIEW_ORDER, compile_prompt, compile_sheet_prompt, compile_sheet_edit_prompt, compile_candidate_edit_prompt, pinned_looks, rework_hints, roll_variation, variation_text
@@ -40,6 +41,10 @@ _jobs: "queue.Queue[tuple[str, str, int]]" = queue.Queue()  # (project, "gen" | 
 _workers: list[threading.Thread] = []
 _benches: dict[str, "Workbench"] = {}
 _lock = threading.Lock()
+def _look_id(look: dict) -> str:
+    return hashlib.md5(json.dumps([look["palette"], round(look["height"], 1)]).encode()).hexdigest()[:10]
+
+
 _identity_cache: dict[str, tuple] = {}  # character -> ((anchor id, conv dir), identity from its frames)
 
 
@@ -80,6 +85,7 @@ class Workbench(RosterMixin, WorkflowMixin):
     def __init__(self, project: Project):
         self.p = project
         self.db = Store(project)
+        self._look_override: dict[int, dict] = {}   # candidates being converted to another look (see approve)
         for c in self.db.all("SELECT id FROM characters WHERE template IS NOT NULL"):   # cells added to a template later (e.g. the four views) appear on old characters
             self._instantiate(c["id"])
 
@@ -699,10 +705,11 @@ class Workbench(RosterMixin, WorkflowMixin):
         specs = self._view_specs(cid)
         out.mkdir(parents=True, exist_ok=True)
         ids = []
-        for d, img in zip(VIEW_ORDER, split_views(Image.open(raw), self.p.chroma_rgb(), len(VIEW_ORDER))):
-            if d in specs:
-                img.save(out / f"view_{d}.png")
-                ids.append(self._add_candidate(gen_id, specs[d]["id"], out / f"view_{d}.png"))
+        cuts = [(d, img) for d, img in zip(VIEW_ORDER, split_views(Image.open(raw), self.p.chroma_rgb(), len(VIEW_ORDER))) if d in specs]
+        for d, img in cuts:   # all four are on disk before any is converted: they share one palette and one height (`_view_look`)
+            img.save(out / f"view_{d}.png")
+        for d, _ in cuts:
+            ids.append(self._add_candidate(gen_id, specs[d]["id"], out / f"view_{d}.png"))
         return ids
 
     def view_sets(self, cid: str) -> list[dict]:
@@ -731,7 +738,7 @@ class Workbench(RosterMixin, WorkflowMixin):
             if s["key"] == folder:
                 for v in s["views"].values():
                     if v["status"] not in ("approved", "error"):
-                        self.approve(v["id"], force=True)
+                        self.approve(v["id"], force=True, row=True)
                 break
         return self.character_detail(cid)
 
@@ -773,6 +780,37 @@ class Workbench(RosterMixin, WorkflowMixin):
 
         return direction, expected_signals(direction, cdef["frames"])
 
+    def _view_look(self, cand: dict) -> dict:
+        """The palette and height all the still views of one character share (`look.json` beside a drawn row). A row is judged
+        together; a one-picture edit inherits the look of the picture it was drawn from, so an edit never changes the colours."""
+        folder = Path(cand["raw_path"]).parent
+        f = folder / "look.json"
+        if f.is_file():
+            return json.loads(f.read_text(encoding="utf-8"))
+        src = (self._gen_origin(cand["generation_id"], {}) or {}).get("edit_of")
+        if src:
+            look = self._view_look(self.candidate(src))
+        else:
+            cuts = sorted(folder.glob("view_?.png"))
+            colors = self.p.art["palette_colors"]
+            look = shared_look([Image.open(p) for p in cuts], self.p.chroma_rgb(), colors)
+        f.write_text(json.dumps(look), encoding="utf-8")
+        return look
+
+    def _adopted_look(self, cid: str, besides_spec: int | None = None) -> dict | None:
+        """The look of the character's adopted views (the lowest-numbered one speaks for all: they were adopted as a row)."""
+        row = self.db.one("SELECT c.* FROM candidates c JOIN specs s ON s.id = c.spec_id "
+                          "WHERE s.character_id = ? AND s.clip = 'view' AND c.status = 'approved' AND s.id != ? ORDER BY c.id", cid, besides_spec or -1)
+        if not row:
+            return None
+        applied = Path(row["conv_dir"] or "", "look.json")   # what that picture was actually converted with (it may differ from its row's own)
+        return json.loads(applied.read_text(encoding="utf-8")) if applied.is_file() else self._view_look(row)
+
+    def character_palette(self, cid: str) -> list | None:
+        """The one palette of a character: that of its adopted views, so the motions snap to it."""
+        look = self._adopted_look(cid)
+        return look["palette"] if look else None
+
     def process_candidate(self, cid: int) -> dict:
         cand = self.candidate(cid)
         spec = self.spec(cand["spec_id"])
@@ -786,9 +824,15 @@ class Workbench(RosterMixin, WorkflowMixin):
         anchor = self._anchor(ch["id"])
         identity = self._identity(ch["id"]) if anchor and anchor["id"] != cid and not static else None
         lock = identity["palette"] if identity is not None and self.p.art.get("lock_palette", True) else None
+        look = None
+        if cdef.get("view"):
+            look = self._look_override.get(cid) or self._view_look(cand)
+            lock = np.array(look["palette"], int)
+        elif not static and self.p.art.get("lock_palette", True) and (cp := self.character_palette(ch["id"])):
+            lock = np.array(cp, int)   # the colours the four views were converted to, so a motion cannot drift from them
         conv = convert_sheet(sheet, self.p.chroma_rgb(), cdef["frames"], cls.get("palette_colors") or self.p.art["palette_colors"],
                              tuple(cls["cell"]) if cls.get("cell") else None, single=static, palette=lock,
-                             equalize=gate_profile(cdef) == LOCOMOTION,
+                             equalize=gate_profile(cdef) == LOCOMOTION, fit_height=look["height"] if look else None,
                              target_height=self._own_height(ch["id"], cid) if gate_profile(cdef) == LOCOMOTION else None)
         if cdef.get("mirror_half") and spec["direction"] in ("s", "n") and len(conv.frames) % 2 == 0:
             conv.frames = mirror_half(conv.frames)
@@ -797,6 +841,10 @@ class Workbench(RosterMixin, WorkflowMixin):
             sheet, conv, self.p, cls, layout, cdef["frames"], front_view=spec["direction"] in ("s", "n"), profile=gate_profile(cdef),
             identity=identity, pose=self._pose_expected(cdef, spec["direction"]), own_height=self._own_height(ch["id"], cid))
         report["conversion"] = {"cell": conv.cell, "block_px": conv.block_px, "native_sizes": conv.native_sizes, "notes": conv.notes}
+        if look:
+            report["conversion"]["look"] = _look_id(look)
+            Path(cand["raw_path"]).parent.joinpath(f"cand_{cid:05d}").mkdir(parents=True, exist_ok=True)
+            (Path(cand["raw_path"]).parent / f"cand_{cid:05d}" / "look.json").write_text(json.dumps(look), encoding="utf-8")
 
         out = Path(cand["raw_path"]).parent / f"cand_{cid:05d}"
         (out / "frames").mkdir(parents=True, exist_ok=True)
@@ -881,9 +929,19 @@ class Workbench(RosterMixin, WorkflowMixin):
     # Gates whose failure means the animation is broken (not just off-size): approval is refused unless forced.
     BLOCKING_GATES = ("G1_background", "G2_layout", "G8_gait")
 
-    def approve(self, cid: int, approved_by: str = "user", force: bool = False) -> dict:
+    def approve(self, cid: int, approved_by: str = "user", force: bool = False, row: bool = False) -> dict:
         """Promote a candidate into projects/<id>/assets/approved/<character>/<clip>_<dir>/ (§8.3)."""
         cand = self.candidate(cid)
+        if not row and (cand.get("report") or {}).get("conversion", {}).get("look"):
+            # one adopted picture joins views drawn in another row: it is converted again to their palette and height first
+            spec0 = self.spec(cand["spec_id"])
+            other = self._adopted_look(spec0["character_id"], spec0["id"])
+            if other and _look_id(other) != cand["report"]["conversion"]["look"]:
+                self._look_override[cid] = other
+                try:
+                    cand = self.process_candidate(cid)
+                finally:
+                    self._look_override.pop(cid, None)
         if cand["status"] == "error":
             raise ValueError("cannot approve a candidate that failed conversion")
         gates = (cand.get("report") or {}).get("gates", {})

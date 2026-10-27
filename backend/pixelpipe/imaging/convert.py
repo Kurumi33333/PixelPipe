@@ -155,6 +155,26 @@ def equalize_heights(natives: list[tuple[np.ndarray, np.ndarray]], dead_zone: fl
 
 
 # --- palette -------------------------------------------------------------------------
+def oklab(rgb: np.ndarray) -> np.ndarray:
+    """sRGB (0-255, any leading shape) -> OKLab. Distances here follow what the eye sees, unlike weighted RGB (which treats
+    twelve near-identical darks as twelve colours worth keeping)."""
+    c = np.asarray(rgb, float) / 255.0
+    lin = np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+    r, g, b = lin[..., 0], lin[..., 1], lin[..., 2]
+    l = np.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
+    m = np.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
+    s = np.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+    return np.stack([0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
+                     1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+                     0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s], -1)
+
+
+def snap_to_palette(col: np.ndarray, palette: np.ndarray) -> np.ndarray:
+    """Index of the perceptually nearest palette colour for every pixel of `col` (H, W, 3)."""
+    pl = oklab(palette)
+    return ((oklab(col)[..., None, :] - pl[None, None]) ** 2).sum(-1).argmin(-1)
+
+
 def build_palette(pixels: np.ndarray, target: int, seed_colors: int = 128) -> np.ndarray:
     """Over-quantize, then merge the closest pair (population-weighted) until `target`
     colours remain, so rare but distinct colours survive (§7.2 pitfall 3)."""
@@ -165,15 +185,16 @@ def build_palette(pixels: np.ndarray, target: int, seed_colors: int = 128) -> np
     counts = np.bincount(np.asarray(q).ravel(), minlength=len(pal))[: len(pal)].astype(float)
     keep = counts > 0
     pal, counts = pal[keep], counts[keep]
-    w = np.array([2.0, 4.0, 3.0])
+    lab = oklab(pal)
     while len(pal) > target:
-        d = (((pal[:, None] - pal[None]) ** 2) * w).sum(-1)
+        d = ((lab[:, None] - lab[None]) ** 2).sum(-1)
         np.fill_diagonal(d, np.inf)
         i, j = np.unravel_index(d.argmin(), d.shape)
         tot = counts[i] + counts[j]
         pal[i] = (pal[i] * counts[i] + pal[j] * counts[j]) / tot
+        lab[i] = oklab(pal[i])
         counts[i] = tot
-        pal, counts = np.delete(pal, j, 0), np.delete(counts, j)
+        pal, counts, lab = np.delete(pal, j, 0), np.delete(counts, j), np.delete(lab, j, 0)
     return pal.round().astype(int)
 
 
@@ -250,6 +271,7 @@ def convert_sheet(
     palette: np.ndarray | None = None,
     equalize: bool = False,
     target_height: float | None = None,
+    fit_height: float | None = None,
 ) -> Conversion:
     """`palette` locks the colours: every pixel snaps to the character's identity palette (taken from its anchor clip)
     instead of a palette built from this sheet, so hue drift between draws cannot reach the frames."""
@@ -281,12 +303,15 @@ def convert_sheet(
         if any(x != 1.0 for x in scales):
             notes.append("size drift evened out, per-frame scale " + ", ".join(f"{x:g}" for x in scales))
 
+    if fit_height:   # a still that must stand as tall as its siblings (the four views of one character)
+        natives, scales = equalize_heights(natives, dead_zone=0.005, target=fit_height)
+        if any(x != 1.0 for x in scales):
+            notes.append(f"height matched to the character's other views, scale {scales[0]:g}")
     native_pixels = np.concatenate([c[a] for c, a in natives])
     palette = np.asarray(palette, int) if palette is not None and len(palette) else build_palette(native_pixels, colors)
     snapped = []
     for col, a in natives:
-        d = ((col[..., None, :].astype(int) - palette[None, None]) ** 2).sum(-1)
-        snapped.append((palette[despeckle(d.argmin(-1), a)].astype(np.uint8), a))
+        snapped.append((palette[despeckle(snap_to_palette(col, palette), a)].astype(np.uint8), a))
 
     hc = [_head_cx(a) for _, a in snapped]
     anchor_x = int(np.ceil(max(hc))) + 1
@@ -325,6 +350,17 @@ def convert_sheet(
         native_sizes=[(a.shape[1], a.shape[0]) for _, a in snapped],
         palette=palette, boxes=boxes, fits_class_cell=fits, notes=notes, native_pixels=native_pixels, raw_height=raw_height, raw_heights=raw_heights,
     )
+
+
+def shared_look(sheets: list[Image.Image], key: tuple[int, int, int], colors: int) -> dict:
+    """What the cuts of one character's still views must share: ONE palette built from all of them together, and one height
+    (the median native height). Each cut is first converted on its own, only to read its native pixels and size."""
+    pix, hs = [], []
+    for s in sheets:
+        c = convert_sheet(s, key, 1, colors, single=True)
+        pix.append(c.native_pixels)
+        hs.append(c.native_sizes[0][1])
+    return {"palette": build_palette(np.concatenate(pix), colors).tolist(), "height": float(np.median(hs))}
 
 
 # --- rendering helpers -------------------------------------------------------------------
