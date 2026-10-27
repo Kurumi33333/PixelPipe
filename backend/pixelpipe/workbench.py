@@ -650,6 +650,7 @@ class Workbench(RosterMixin, WorkflowMixin):
                                      reference=self._sheet_ref(s["character_id"]) is not None,
                                      static=bool(cls.get("static")), block_px=cls.get("block_hint_px", 6), view=cls.get("view"),
                                      pose_guide=bool(s["clip_def"].get("pose_guide")) and not no_guide, pose_legs=str(s["clip_def"].get("pose_guide") or "").endswith("_legs"),
+                                     pose_sides=str(s["clip_def"].get("pose_guide") or "").endswith(("_limbs", "_body")),
                                      pose_steps=None if no_guide else self._pose_steps(s["clip_def"]))
         return s
 

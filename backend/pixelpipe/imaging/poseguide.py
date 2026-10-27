@@ -139,9 +139,26 @@ LIMBS = [("hipL", "kneeL", 0.045, 150), ("kneeL", "ankleL", 0.04, 150), ("ankleL
          ("pelvis", "chest", 0.085, 135)]
 
 
+# _limbs / _body guides colour the sides (§95): the character's LEFT arm and leg blue, the RIGHT ones orange, so a model can tell
+# the legs apart where they cross and see which arm goes with which leg. Neither colour is near the magenta chroma key.
+SIDE_RGB = {"L": (40, 110, 235), "R": (245, 140, 20)}
+SIDE_NAME = {"L": "BLUE", "R": "ORANGE"}
+
+
+def near_side(direction: str) -> str | None:
+    """Which of the character's sides ('L' / 'R') faces the camera in a side view; None for front / back."""
+    if direction not in ("e", "w"):
+        return None
+    j = skeleton(0, 8)
+    return "L" if project(j["shL"], YAW[direction])[2] > project(j["shR"], YAW[direction])[2] else "R"
+
+
 def project(p, yaw_deg: float):
     x, y, z = _rot_y(p, math.radians(yaw_deg))
     return x, y * math.cos(PITCH) - z * math.sin(PITCH), z * math.cos(PITCH) + y * math.sin(PITCH)   # screen x, screen up, depth (+ = nearer)
+
+
+ARM_AMP = 0.7   # upper-arm swing (rad) in _limbs / _body walk guides; 0.55 was drawn as arms hanging still (§95)
 
 
 def swing_arms(j: dict, frame: int, n: int, amp: float) -> dict:
@@ -160,7 +177,7 @@ def swing_arms(j: dict, frame: int, n: int, amp: float) -> dict:
 
 
 def draw_cell(frame: int, direction: str, size=(384, 512), height_frac: float = 0.56, n: int = 8, legs_only: bool = False,
-              limbs: bool = False, arm_amp: float = 0.55, body: bool = False, motion: str = "walk") -> Image.Image:
+              limbs: bool = False, arm_amp: float = ARM_AMP, body: bool = False, motion: str = "walk") -> Image.Image:
     w, h = size
     img = Image.new("RGB", size, MAGENTA)
     d = ImageDraw.Draw(img)
@@ -185,6 +202,8 @@ def draw_cell(frame: int, direction: str, size=(384, 512), height_frac: float = 
         prims.append((pr["head"][2], "head", "head", None, 0.125, 175))
     for _depth, kind, a, b, rad, shade in sorted(prims, key=lambda t: t[0]):
         col = (shade, shade, shade)
+        if limbs and kind == "limb" and a[-1] in SIDE_RGB and a != "pelvis":
+            col = SIDE_RGB[a[-1]]
         edge = (60, 60, 60)
         if kind == "limb":
             (x0, y0), (x1, y1) = pt(a), pt(b)
@@ -226,10 +245,12 @@ def guide_path(root, name: str, direction: str, canvas=(1536, 1024), cols=4, row
     return f
 
 
-def pose_text(n: int = 8, legs_only: bool = False, swing: bool = False, arm_amp: float = 0.55) -> list[str]:
+def pose_text(n: int = 8, legs_only: bool = False, swing: bool = False, arm_amp: float = ARM_AMP) -> list[str]:
     """One sentence per frame saying what the legs, arms and body do (from the same joints as the guide, so words and picture agree).
-    Sides are the character's own left / right. `swing`: the guide draws the widened arm swing (_limbs / _body), so the words use it too."""
+    Sides are the character's own left / right. `swing`: the guide draws the widened arm swing and the side colours (_limbs / _body),
+    so the words use both: 'the left (BLUE) foot'."""
     sk = [swing_arms(skeleton(i, n), i, n, arm_amp) if swing else skeleton(i, n) for i in range(n)]
+    side = {"left": "left (BLUE)", "right": "right (ORANGE)"} if swing else {"left": "left", "right": "right"}
     pel_y = [s["pelvis"][1] for s in sk]
     lo, hi = min(pel_y), max(pel_y)
     out = []
@@ -240,13 +261,14 @@ def pose_text(n: int = 8, legs_only: bool = False, swing: bool = False, arm_amp:
             legs = "both feet close together under the body (passing step)"
         else:
             fwd, back = ("left", "right") if d > 0 else ("right", "left")
-            legs = f"the {fwd} foot is {'far ' if abs(d) > 0.14 else ''}forward and the {back} foot is {'far ' if abs(d) > 0.14 else ''}behind"
+            legs = f"the {side[fwd]} foot is {'far ' if abs(d) > 0.14 else ''}forward and the {side[back]} foot is {'far ' if abs(d) > 0.14 else ''}behind"
         ly, ry = s["ankleL"][1], s["ankleR"][1]
         lift = ""
         if abs(ly - ry) > 0.07:
-            lift = f", the {'left' if ly > ry else 'right'} heel is lifted off the ground"
+            lift = f", the {side['left' if ly > ry else 'right']} heel is lifted off the ground"
         hl, hr = s["handL"][2], s["handR"][2]
-        arms = "arms hang near the sides" if abs(hl - hr) < 0.05 else f"the {'left' if hl > hr else 'right'} arm swings forward and the {'right' if hl > hr else 'left'} arm back"
+        arms = ("both arms pass the hips, close to the body" if abs(hl - hr) < 0.05
+                else f"the {side['left' if hl > hr else 'right']} arm swings forward and the {side['right' if hl > hr else 'left']} arm back")
         py = s["pelvis"][1]
         body = "body at its highest" if py >= hi - 0.01 * (hi - lo + 1e-9) - 1e-9 and hi - lo > 1e-6 and py > lo + 0.8 * (hi - lo) else ("body at its lowest" if py < lo + 0.2 * (hi - lo) else "body mid height")
         out.append(f"{legs}{lift}" if legs_only else f"{legs}{lift}; {arms}; {body}")

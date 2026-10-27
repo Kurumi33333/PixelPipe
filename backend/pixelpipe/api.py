@@ -420,7 +420,7 @@ def pose_guide(pid: str, sid: int):
     f = _call(wb(pid).pose_guide_file, sid)
     if f is None:
         raise HTTPException(404, "this clip has no pose guide")
-    return FileResponse(f)
+    return FileResponse(f, headers={"Cache-Control": "no-cache"})   # a redrawn guide keeps its URL: the browser revalidates every time
 
 
 @app.post("/api/projects/{pid}/specs/{sid}/draw")

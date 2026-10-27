@@ -259,6 +259,14 @@ POSE_LINE = ("\n- Pose guide: the LAST attached image is a pose guide laid out l
              "lifted), the same arm swing and facing direction. Keep the guide's small amplitude; do not exaggerate. Take only the pose from the mannequin, never its "
              "size or build: the character keeps the reference image's proportions, with large, clearly visible pixel blocks (a low-resolution look), the same size in every cell. The mannequin is "
              "ONLY a pose reference: do not draw it, its grey colour, outline or proportions; replace it completely with the character.")
+# _limbs / _body guides colour the sides (§95); the model reads which leg is which from the colours, and swings the arms.
+POSE_SIDES_LINE = ("\n- Colours in the pose guide only label the sides: the mannequin's BLUE arm and leg are the character's LEFT arm and leg, the "
+                   "ORANGE arm and leg are its RIGHT ones. Follow each coloured limb from cell to cell so the two legs never swap or blur "
+                   "together: each frame shows one clear leg in front and one behind exactly as coloured. Never use blue or orange in the drawing.")
+POSE_ARMS_LINE = ("\n- Arms swing with the walk: in every stepping frame the arm on the side opposite the forward leg swings clearly FORWARD (hand in "
+                  "front of the body) and the other arm swings clearly BACK (hand behind the body), as the guide shows. The arms never hang still "
+                  "and never stay glued to the body or behind a bag.")
+POSE_NEAR_LINE = "\n- Side view: the {near} limbs are the ones nearer the viewer, drawn in front; the {far} limbs are farther away, partly hidden behind the body."
 # Motion prompts carry no camera line and no size instruction (§74): "a classic 16-bit RPG" view and "draw it SMALL, half the cell"
 # both made every draw short and stocky; the reference view already shows the game camera, and the size is set in conversion.
 PROPORTION_LINE = ("\n- Proportions: keep the reference character's exact proportions: the same height-to-width ratio, the same head size relative to "
@@ -272,7 +280,7 @@ POSE_LEGS_LINE = ("\n- Leg guide: the LAST attached image is a guide laid out li
 
 def compile_prompt(project: Project, character: dict, clip: dict, direction: str, avoid: list[str] | None = None,
                    reference: bool = False, static: bool = False, block_px: int = 6, view: str | None = None,
-                   pose_guide: bool = False, pose_steps: list[str] | None = None, pose_legs: bool = False) -> str:
+                   pose_guide: bool = False, pose_steps: list[str] | None = None, pose_legs: bool = False, pose_sides: bool = False) -> str:
     cols, rows = project.sheet_layout(clip["frames"])
     w, h = project.gen["canvas"]
     if clip.get("view"):   # the four-view set: one prompt for all four view cells
@@ -301,11 +309,17 @@ def compile_prompt(project: Project, character: dict, clip: dict, direction: str
         template = (project.root / tpl_path).read_text(encoding="utf-8")
     key = project.gen["chroma_key"].upper()
     bible = character["bible"]
+    sides = ""
+    if pose_guide and pose_sides:
+        from .imaging.poseguide import SIDE_NAME, near_side
+        sides = POSE_SIDES_LINE + POSE_ARMS_LINE
+        if near := near_side(direction):
+            sides += POSE_NEAR_LINE.format(near=SIDE_NAME[near], far=SIDE_NAME["R" if near == "L" else "L"])
     return template.format(
         header=HEADER,
         character=motion_character_text(character),
         view=(REFERENCE_LINE + PROPORTION_LINE if reference else "")
-        + ((POSE_LEGS_LINE if pose_legs else POSE_LINE) if pose_guide else "")
+        + ((POSE_LEGS_LINE if pose_legs else POSE_LINE) if pose_guide else "") + sides
         + (("\n- Pose of each frame (the character's own left and right): " + " ".join(f"Frame {i + 1}: {t}." for i, t in enumerate(pose_steps))) if pose_guide and pose_steps else ""),
         avoid=("\n- Fix from the last review: " + "; ".join(avoid) + ".") if avoid else "",
         style_tags=project.style_text,
