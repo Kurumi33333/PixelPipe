@@ -13,7 +13,7 @@ export function Workspace({ rail, floating, children, ...rest }: { rail?: ReactN
     <div className={cn(row('md'), 'relative -mb-6 -mr-6 min-h-0 min-w-0 flex-1')} {...rest}>
       {rail}
       <div className="relative flex min-h-0 min-w-0 flex-1">
-        <div className={cn(stack('lg'), 'min-h-0 min-w-0 flex-1 overflow-y-auto pb-20 pr-6')}>{children}</div>
+        <div className={cn(stack('lg'), 'min-h-0 min-w-0 flex-1 overflow-y-auto pb-20 pr-6 [scrollbar-gutter:stable]')}>{children}</div>
         <EdgeBlur className={cn(rail ? 'inset-x-0' : '-left-6 right-0', 'bottom-0')} height={80} />
         {floating && <div className="absolute bottom-4 right-6 z-10">{floating}</div>}
       </div>

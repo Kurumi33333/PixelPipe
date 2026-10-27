@@ -149,6 +149,7 @@ function Wall({ pid, cell, title, why, onAdopted }: { pid: string; cell: Cell; t
   const { data: spec } = useSpec(pid, cell.spec_id)
   const { data: status } = useStatus()
   const m = useSpecMutations(pid, cell.spec_id, { onAdopted })
+  const [editId, setEditId] = useState<number | null>(null)   // the candidate whose branch panel is open: kept here so every tile glides
   const sorted = [...(cands ?? [])].sort((a, b) => rank(a) - rank(b) || b.id - a.id)
   return (
     <section className={stack('sm')} aria-label={`${title}的候选`} data-testid="cell-candidates">
@@ -166,7 +167,7 @@ function Wall({ pid, cell, title, why, onAdopted }: { pid: string; cell: Cell; t
           </div>
         ))}
         {sorted.map(c => (
-          <CandidateTile key={c.id} pid={pid} cand={c} ms={spec?.clip_def?.ms ?? 120} tags={status?.reject_tags ?? []} m={m}
+          <CandidateTile key={c.id} pid={pid} cand={c} editing={editId === c.id} onToggleEdit={() => setEditId(editId === c.id ? null : c.id)} ms={spec?.clip_def?.ms ?? 120} tags={status?.reject_tags ?? []} m={m}
             onEdit={() => navigate({ to: '/p/$pid/spec/$sid', params: { pid, sid: String(cell.spec_id) }, search: { edit: c.id } })} />
         ))}
       </div>
@@ -175,11 +176,10 @@ function Wall({ pid, cell, title, why, onAdopted }: { pid: string; cell: Cell; t
 }
 
 /** One candidate: the looping picture is the tile, its actions sit on the four corners (id / origin, reject, frame order, adopt). */
-function CandidateTile({ pid, cand, ms, tags, m, onEdit }: {
-  pid: string; cand: Candidate; ms: number; tags: string[]; m: ReturnType<typeof useSpecMutations>; onEdit: () => void
+function CandidateTile({ pid, cand, ms, tags, m, onEdit, editing, onToggleEdit }: {
+  pid: string; cand: Candidate; editing: boolean; onToggleEdit: () => void; ms: number; tags: string[]; m: ReturnType<typeof useSpecMutations>; onEdit: () => void
 }) {
   const frames = useFrames(pid, cand, frameBust(cand))
-  const [editing, setEditing] = useState(false)
   const [rejecting, setRejecting] = useState(false)
   const [reasons, setReasons] = useState<string[]>([])
   const r = cand.report
@@ -207,7 +207,7 @@ function CandidateTile({ pid, cand, ms, tags, m, onEdit }: {
           <div className={cn(CHIP, 'bottom-2 left-2')}>
             {!failed && <Button size="icon-sm" variant="ghost" aria-label="帧序" title="调帧序" onClick={onEdit}><ListOrderedIcon /></Button>}
             <Button size="icon-sm" variant="ghost" aria-label="重新转换" title="用当前算法从原图重新转换" onClick={() => m.reprocess.mutate(cand.id)}><RotateCwIcon /></Button>
-            {!failed && <EditToggle active={editing} onClick={() => setEditing(!editing)} />}
+            {!failed && <EditToggle active={editing} onClick={onToggleEdit} />}
           </div>
         )}
         {!processing && !failed && (
@@ -243,9 +243,9 @@ function CandidateTile({ pid, cand, ms, tags, m, onEdit }: {
       {/* its branch panel opens right under it; the other tiles glide out of the way */}
       {editing && (
         <Pop key="branch">
-          <BranchPanel title={`＋ 以 #${cand.id} 为基础`} attached onClose={() => setEditing(false)}>
+          <BranchPanel title={`＋ 以 #${cand.id} 为基础`} attached onClose={onToggleEdit}>
             <EditField autoFocus placeholder="只改一处，如：腰带换成红色" busy={m.drawEdits.isPending}
-              onSubmit={change => { m.drawEdits.mutate({ cid: cand.id, change, n: 2, engine: currentEngine() }); setEditing(false) }} />
+              onSubmit={change => { m.drawEdits.mutate({ cid: cand.id, change, n: 2, engine: currentEngine() }); onToggleEdit() }} />
             <Muted>全新会话：只以这一张为参考。</Muted>
           </BranchPanel>
         </Pop>

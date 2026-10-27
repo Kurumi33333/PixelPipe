@@ -38,6 +38,7 @@ export function ViewsStep({ pid, ch, onAdopted, onGoSheet }: { pid: string; ch: 
   const engine = currentEngine()
   // a direction that already has its face: the other sets' tiles for it step back (still clickable) so attention stays on what is open
   const done = new Set(views.filter(c => c.status === 'approved').map(c => c.direction))
+  const [editId, setEditId] = useState<number | null>(null)   // the cut whose branch panel is open: kept here so every tile glides
   const [focus, setFocus] = useState<string | null>(null)   // the direction picked in the rail: it is marked in every drawn set
 
   const rejectSet = async (cuts: Candidate[]) => {
@@ -106,7 +107,7 @@ export function ViewsStep({ pid, ch, onAdopted, onGoSheet }: { pid: string; ch: 
                 const all = cuts.length > 0 && cuts.every(c => c.status === 'approved')
                 const dead = cuts.every(c => c.status === 'rejected' || c.status === 'error')
                 return (
-                  <div key={s.key} className={cn(stack('xs'), dead && 'opacity-50')} data-testid="view-set">
+                  <motion.div key={s.key} layout="position" transition={GLIDE} className={cn(stack('xs'), dead && 'opacity-50')} data-testid="view-set">
                     <div className={cn(row('sm', { align: 'center', wrap: true }), 'justify-between')}>
                       <div className={row('sm', { align: 'center' })}>
                         <span className="text-sm font-medium">{s.edit_change ? '修改稿' : `第 ${sets.length - i} 组`}</span>
@@ -130,11 +131,11 @@ export function ViewsStep({ pid, ch, onAdopted, onGoSheet }: { pid: string; ch: 
                     </div>
                     <div data-to="down" className={COLS}>
                       {VIEW_ORDER.map(d => s.views[d]
-                        ? <CutTile key={d} pid={pid} cand={s.views[d]} dir={d} focus={focus} settled={done.has(d)} onApprove={() => m.approve.mutate(s.views[d].id)} busy={m.drawEdits.isPending}
+                        ? <CutTile key={d} pid={pid} cand={s.views[d]} dir={d} focus={focus} settled={done.has(d)} onApprove={() => m.approve.mutate(s.views[d].id)} busy={m.drawEdits.isPending} editing={editId === s.views[d].id} onToggleEdit={() => setEditId(editId === s.views[d].id ? null : s.views[d].id)}
                           onEdit={change => m.drawEdits.mutate({ cid: s.views[d].id, change, n: 2, engine })} />
                         : <div key={d} />)}
                     </div>
-                  </div>
+                  </motion.div>
                 )
               })}
             </div>
@@ -162,10 +163,10 @@ function AdoptedTile({ pid, cell, active, onPick }: { pid: string; cell: Cell; a
   )
 }
 
-function CutTile({ pid, cand, dir, focus, settled, busy, onApprove, onEdit }: {
-  pid: string; cand: Candidate; dir: string; focus: string | null; settled: boolean; busy: boolean; onApprove: () => void; onEdit: (change: string) => void
+function CutTile({ pid, cand, dir, focus, settled, busy, editing, onToggleEdit, onApprove, onEdit }: {
+  pid: string; cand: Candidate; dir: string; focus: string | null; settled: boolean; busy: boolean; editing: boolean; onToggleEdit: () => void
+  onApprove: () => void; onEdit: (change: string) => void
 }) {
-  const [editing, setEditing] = useState(false)
   const frames = useFramesById(pid, cand.report ? cand.id : null, 1, frameBust(cand))
   const v = cand.report?.overall
   const approved = cand.status === 'approved'
@@ -181,7 +182,7 @@ function CutTile({ pid, cand, dir, focus, settled, busy, onApprove, onEdit }: {
         <OriginButton origin={cand.origin} title={`${DIR_SHORT[dir]} · 候选 #${cand.id}`} />
       </div>
       {cand.report && cand.status !== 'error' && (
-        <div className={cn(CHIP, 'bottom-2 left-2', editing && 'bg-white [&_button]:text-black [&_button:hover]:bg-black/10')}><EditToggle active={editing} onClick={() => setEditing(!editing)} /></div>
+        <div className={cn(CHIP, 'bottom-2 left-2', editing && 'bg-white [&_button]:text-black [&_button:hover]:bg-black/10')}><EditToggle active={editing} onClick={onToggleEdit} /></div>
       )}
       {v && !approved && <span className="absolute right-2 top-2 z-10"><VerdictBadge v={v}>{VERDICT_TEXT[v]}</VerdictBadge></span>}
       <div className={cn(CHIP, 'bottom-2 right-2')}>
@@ -195,8 +196,8 @@ function CutTile({ pid, cand, dir, focus, settled, busy, onApprove, onEdit }: {
     {/* its branch panel opens right under it; the other tiles glide out of the way */}
     {editing && (
       <Pop key="branch">
-        <BranchPanel title={`＋ 以${DIR_SHORT[dir]} #${cand.id} 为基础`} attached onClose={() => setEditing(false)}>
-          <EditField autoFocus placeholder="只改一处，如：背包上补上卷轴" busy={busy} onSubmit={change => { onEdit(change); setEditing(false) }} />
+        <BranchPanel title={`＋ 以${DIR_SHORT[dir]} #${cand.id} 为基础`} attached onClose={onToggleEdit}>
+          <EditField autoFocus placeholder="只改一处，如：背包上补上卷轴" busy={busy} onSubmit={change => { onEdit(change); onToggleEdit() }} />
           <Muted>全新会话：只以这一面（和设计稿）为参考。</Muted>
         </BranchPanel>
       </Pop>
