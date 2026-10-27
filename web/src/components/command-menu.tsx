@@ -48,9 +48,9 @@ export function CommandMenu({ pid, open, onOpenChange, onNewProject }: {
               ))}
             </CommandGroup>
           )}
-          {pid && specs.length > 0 && (
+          {pid && specs.some(s => s.clip !== 'view' && s.clip !== 'gview') && (
             <CommandGroup heading="资产格">
-              {specs.map(s => (
+              {specs.filter(s => s.clip !== 'view' && s.clip !== 'gview').map(s => (   // the stills are worked on in their own steps, not on the cell page
                 <CommandItem key={s.id} value={`task ${s.id} ${charName(s.character_id)} ${s.clip} ${DIR_LABEL[s.direction] ?? s.direction}`}
                   onSelect={run(() => navigate({ to: '/p/$pid/spec/$sid', params: { pid, sid: String(s.id) } }))}>
                   <FilmIcon />{charName(s.character_id)} · {s.clip} · {DIR_LABEL[s.direction] ?? s.direction}

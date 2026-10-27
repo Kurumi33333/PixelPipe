@@ -282,7 +282,7 @@ function Wall({ pid, cell, title, why, onAdopted }: { pid: string; cell: Cell; t
       <div data-to="mref" className={row('sm', { align: 'baseline' })}>
         <h2 className="text-sm font-medium">候选</h2>
         <Muted>{title}</Muted>
-        <Link to="/p/$pid/spec/$sid" params={{ pid, sid: String(cell.spec_id) }} className="text-xs text-muted-foreground hover:text-foreground">完整候选墙</Link>
+        {cell.clip !== 'gview' && <Link to="/p/$pid/spec/$sid" params={{ pid, sid: String(cell.spec_id) }} className="text-xs text-muted-foreground hover:text-foreground">完整候选墙</Link>}
       </div>
       {why && <Muted size="sm">{why}</Muted>}
       {cands && !sorted.length && !pending.length && !why && <Muted size="sm">还没有候选。点右下角「抽」。</Muted>}
