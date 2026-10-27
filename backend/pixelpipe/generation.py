@@ -114,6 +114,42 @@ def sent_prompts(session: Path | None) -> list[str]:
     return out
 
 
+def salvage(run_dir: Path, started_at: float | None) -> dict | None:
+    """Pick up a draw whose Codex run outlived the backend (restart mid-draw): its pictures are already in generated_images."""
+    events = run_dir / "events.jsonl"
+    if not events.is_file():
+        return None
+    thread_id = None
+    for line in events.read_text(encoding="utf-8").splitlines():
+        try:
+            e = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if e.get("type") == "thread.started":
+            thread_id = e.get("thread_id")
+    src = CODEX_HOME / "generated_images" / thread_id if thread_id else None
+    pngs = sorted(src.glob("*.png"), key=lambda p: p.stat().st_mtime) if src and src.is_dir() else []
+    if not pngs:
+        return None
+    out = []
+    for i, p in enumerate(pngs, 1):
+        dst = run_dir / f"raw_{i}.png"
+        shutil.copy(p, dst)
+        out.append(str(dst))
+    session = next((CODEX_HOME / "sessions").rglob(f"*{thread_id}*.jsonl"), None)
+    sent = sent_prompts(session)
+    prompt_file = run_dir / "prompt.md"
+    meta = {
+        "engine": "codex", "status": "done", "returncode": None, "salvaged": True,
+        "elapsed_s": round(pngs[-1].stat().st_mtime - started_at, 1) if started_at else None,
+        "thread_id": thread_id, "images": out, "commands_attempted": 0, "sent_prompts": sent,
+        "prompt_verbatim": bool(sent) and prompt_file.is_file() and all(x.strip() == _body(prompt_file.read_text(encoding="utf-8")) for x in sent),
+        "quota_before": None, "quota_after": quota_snapshot(session) if session else None,
+    }
+    (run_dir / "meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
+    return meta
+
+
 def generate(prompt: str, images: list[Path], run_dir: Path, timeout: int, workdir: Path, engine: str = "codex",
              codex_args: list[str] | None = None) -> dict:
     if engine == "nanobanana":

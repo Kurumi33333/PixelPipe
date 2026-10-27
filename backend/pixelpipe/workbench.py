@@ -100,6 +100,16 @@ class Workbench(RosterMixin, WorkflowMixin):
         self._look_override: dict[int, dict] = {}   # candidates being converted to another look (see approve)
         for c in self.db.all("SELECT id FROM characters WHERE template IS NOT NULL"):   # cells added to a template later (e.g. the four views) appear on old characters
             self._instantiate(c["id"])
+        self._recover_jobs()
+
+    def _recover_jobs(self) -> None:
+        """Draws cut off by a backend restart go back on the queue; a running one first tries to pick up the pictures Codex finished on its own."""
+        for table, kind in (("generations", "gen"), ("sheets", "sheet")):
+            for r in self.db.all(f"SELECT id, status, meta FROM {table} WHERE status IN ('queued','running') ORDER BY id"):
+                if r["status"] == "running":
+                    self.db.update(table, r["id"], status="queued", meta={**(r["meta"] or {}), "resume": True})
+                _jobs.put((self.p.id, kind, r["id"]))
+                _ensure_worker()
 
     # --- characters ------------------------------------------------------------------
     def _origin(self, run_dir: str | None, meta: dict | None, engine: str | None = None) -> dict:
@@ -733,6 +743,7 @@ class Workbench(RosterMixin, WorkflowMixin):
         g = self.db.one("SELECT * FROM generations WHERE id = ?", gen_id)
         spec = self.spec(g["spec_id"])
         run_dir = self.p.runs_dir / f"gen_{gen_id:05d}"
+        salvaged = generation.salvage(run_dir, (g["meta"] or {}).get("started_at")) if (g["meta"] or {}).get("resume") else None   # cut off by a restart (recover_jobs)
         self.db.update("generations", gen_id, status="running", run_dir=str(run_dir), meta={**(g["meta"] or {}), "started_at": time.time()})
         edit = (g["meta"] or {}).get("edit_raw")   # one change to one picture (a view cut or a motion sheet)
         view_set = bool(spec["clip_def"].get("view"))   # a drawn row of four views, cut apart
@@ -740,7 +751,9 @@ class Workbench(RosterMixin, WorkflowMixin):
         if no_guide:
             spec = self.spec(g["spec_id"], no_guide=True)
         try:
-            if fakegen.enabled() and view_set:
+            if salvaged:
+                meta = salvaged
+            elif fakegen.enabled() and view_set:
                 meta = fakegen.generate_sheet(spec["prompt"], run_dir)
             elif fakegen.enabled():  # offline loop: no Codex, no quota (fakegen.py)
                 band = self.p.cls(self.character(spec["character_id"])["asset_class"]).get("native_height_px")
