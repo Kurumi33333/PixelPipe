@@ -98,14 +98,7 @@ export function MotionsStep({ pid, ch }: { pid: string; ch: CharacterDetail }) {
 
   const why = cell && !cell.ready ? `先采用「${dirLabel(cell.direction, ch.cells.some(c => c.clip === 'gview'))}」那一面，这个方向的动作以它为参考。` : null
   const controls = cell && (
-    <DrawControls n={n} step={step} unit="张" disabled={!cell.ready} hint={(
-      <span className={row('sm', { align: 'center' })}>
-        <label className={cn(row('xs', { align: 'center' }), 'cursor-pointer')} title="勾选：把姿势引导图作为最后一张参考图并在提示词里说明；不勾：只给角色参考图，动作全靠文字">
-          <Checkbox checked={guide} onCheckedChange={v => changeGuide(v === true)} />引导图
-        </label>
-        {ENGINE_LABEL[engine]} · 队列 {status?.queue ?? 0}
-      </span>
-    )}
+    <DrawControls n={n} step={step} unit="张" disabled={!cell.ready} hint={`${ENGINE_LABEL[engine]} · ${guide ? '带引导图' : '不带引导图'} · 队列 ${status?.queue ?? 0}`}
       onDraw={() => bulk.mutate({ specs: [cell.spec_id], n, noGuide: !guide })} busy={bulk.isPending} />
   )
 
@@ -113,7 +106,7 @@ export function MotionsStep({ pid, ch }: { pid: string; ch: CharacterDetail }) {
     <Workspace rail={rail} floating={controls} data-testid="motions-step">
       {cell && (
         <Links className="grid grid-cols-[11rem_minmax(0,1fr)] items-start gap-x-16" data-testid="motions-family">
-          <MotionRefs pid={pid} ch={ch} cell={cell} />
+          <MotionRefs pid={pid} ch={ch} cell={cell} guide={guide} onGuide={changeGuide} />
           <div className={cn(stack('lg'), 'min-w-0')}>
             <section className={stack('sm')} aria-label={`${ch.clip_labels[clip] ?? clip}的四个方向`}>
               <div className={cn(row('sm', { align: 'center', wrap: true }), 'justify-between')}>
@@ -136,7 +129,7 @@ export function MotionsStep({ pid, ch }: { pid: string; ch: CharacterDetail }) {
 
 /** What every draw of the picked cell is given: the adopted view of its direction and the pose guide (the frame sequence), pinned top-left
  *  and joined by curves to the candidates drawn from them (as the design sheet is in the views step). */
-function MotionRefs({ pid, ch, cell }: { pid: string; ch: CharacterDetail; cell: Cell }) {
+function MotionRefs({ pid, ch, cell, guide, onGuide }: { pid: string; ch: CharacterDetail; cell: Cell; guide: boolean; onGuide: (on: boolean) => void }) {
   const { data: spec } = useSpec(pid, cell.spec_id)
   // a motion is drawn from the game-camera view when the character has them, else from the flat one
   const refClip = ch.cells.some(c => c.clip === 'gview') ? 'gview' : 'view'
@@ -161,7 +154,11 @@ function MotionRefs({ pid, ch, cell }: { pid: string; ch: CharacterDetail; cell:
         <span className={cn(CHIP, 'left-2 top-2 px-2 text-xs')}>采用的{refDir}</span>
       </button>
       {guideSrc && (
-        <>
+        <div className={stack('sm')}>
+          <label className={cn(row('sm', { align: 'center' }), 'cursor-pointer text-xs')} title="勾选：姿势引导图作为最后一张参考图，提示词里说明每格的姿势；不勾：只给上面那张角色参考图，动作全靠文字">
+            <Checkbox checked={guide} onCheckedChange={v => onGuide(v === true)} />用引导图抽卡
+          </label>
+          <div className={cn(stack('sm'), 'transition-[opacity,filter] duration-(--motion-base) ease-(--ease-out)', !guide && 'opacity-40 grayscale')}>
           <button type="button" data-from="mref" onClick={() => setOpen('guide')} aria-label={`放大${dir}的引导图`} className={cn(STAGE_TILE, clickable)}>
             {guideFrames.length
               ? <PixelPlayer frames={guideFrames} order={guideFrames.map((_, i) => i + 1)} ms={ms} zoom={2} className="absolute inset-0 size-full object-contain p-1.5" />
@@ -174,9 +171,10 @@ function MotionRefs({ pid, ch, cell }: { pid: string; ch: CharacterDetail; cell:
             <Ring className="ring-foreground/30" />
             <span className={cn(CHIP, 'left-2 top-2 px-2 text-xs')}>序列</span>
           </button>
-        </>
+          </div>
+        </div>
       )}
-      <Muted>每次抽图都以这两样为参考：这一面的样子，和逐帧的姿势顺序（左到右、上到下）。点开可放大。</Muted>
+      <Muted>{guide || !guideSrc ? '每次抽图都以这两样为参考：这一面的样子，和逐帧的姿势顺序（左到右、上到下）。点开可放大。' : '已关闭引导图：这次只以这一面的样子为参考。'}</Muted>
       <Dialog open={open != null} onOpenChange={o => { if (!o) setOpen(null) }}>
         <DialogContent className="max-w-4xl sm:max-w-4xl">
           <DialogHeader><DialogTitle>{open === 'view' ? `采用的${dir}${refClip === 'gview' ? ' · 游戏视角' : ''}` : `${dir}的引导图`}</DialogTitle></DialogHeader>
