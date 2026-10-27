@@ -88,8 +88,13 @@ class Project:
 
     @property
     def style_text(self) -> str:
-        """The style line every prompt carries: art.style_tags plus the overall look the art-style agent wrote from the world
-        (local/art_style.json, handbook §58) when the project has one. Production specs are not part of it."""
+        """The style line of every picture prompt: art.style_tags only. The overall look written from the world (local/art_style.json,
+        handbook §58) is no longer sent to the image model (§73); the text agents still read it through `style_look`."""
+        return self.art["style_tags"]
+
+    @property
+    def style_look(self) -> str:
+        """style_text plus the overall look the art-style agent wrote from the world, for the text agents (roster planning, proposals)."""
         text = self.art["style_tags"]
         f = self.local / "art_style.json"
         try:

@@ -1194,6 +1194,16 @@ export interface components {
              * @default 4
              */
             n: number;
+            /**
+             * No Guide
+             * @default false
+             */
+            no_guide: boolean;
+            /**
+             * Proportion
+             * @default false
+             */
+            proportion: boolean;
         };
         /** Export */
         Export: {

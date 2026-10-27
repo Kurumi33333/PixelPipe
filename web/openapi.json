@@ -136,6 +136,16 @@
             "default": 4,
             "title": "N",
             "type": "integer"
+          },
+          "no_guide": {
+            "default": false,
+            "title": "No Guide",
+            "type": "boolean"
+          },
+          "proportion": {
+            "default": false,
+            "title": "Proportion",
+            "type": "boolean"
           }
         },
         "title": "Draw",
