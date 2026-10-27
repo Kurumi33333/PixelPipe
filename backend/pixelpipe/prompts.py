@@ -58,6 +58,30 @@ Image content: the same animation frame sheet, redrawn with exactly ONE change.
 """
 
 
+GAME_VIEW_TEMPLATE = """{header}
+
+Image content: ONE pixel-art character, redrawn as the game's camera sees it.
+- Reference: the FIRST attached image is this character drawn as a flat, straight-on {view_name} view. The SECOND attached image is the character's approved design sheet; it is the truth for any detail the first image hides.
+- Redraw exactly the same character: the same face, hair, outfit, carried items, colours, proportions and the same facing ({view_name}), but seen by the game's camera.
+- Camera: {camera}
+- Facing: the body keeps exactly the facing of the first image. A side view stays a pure side view in profile; do NOT turn the shoulders or hips toward the viewer, only the camera moves up. A front view stays square to the viewer, a back view stays square away from it.
+- Keep it the same pixel art: the same pixel block size, hard edges, no anti-aliasing, the same small palette and outline style, the same overall size on the image. Draw only what that camera shows: the head and shoulders seen from slightly above (a little of the top of the head, the shoulders and the upper side of any backpack or hat), the feet nearer the viewer than the head, never a flat side-on drawing.
+- Layout: the figure alone in the middle, about half of the image height, wide empty space around it, standing on a baseline.
+- Background: solid flat {chroma_name} {chroma_hex} everywhere, no text, no labels, no frame, no grid lines.
+- Image aspect: landscape, roughly {aspect}.
+"""
+
+
+def compile_game_view_prompt(project: Project, direction: str) -> str:
+    """The flat view of one direction redrawn in the project's game camera (the step between the four views and the motions)."""
+    w, h = project.gen["canvas"]
+    key = project.gen["chroma_key"].upper()
+    return GAME_VIEW_TEMPLATE.format(
+        header=HEADER, view_name=DIR_NAMES.get(direction, direction), chroma_name=CHROMA_NAMES.get(key, "flat"), chroma_hex=key,
+        camera=project.art.get("view") or "three-quarter top-down view like a classic 16-bit RPG: the camera is slightly above the character.",
+        aspect=f"{w // _gcd(w, h)}:{h // _gcd(w, h)}")
+
+
 def compile_candidate_edit_prompt(project: Project, change: str, direction: str | None = None) -> str:
     """One change to one picture: a single view cut (`direction` given) or a motion frame sheet."""
     w, h = project.gen["canvas"]

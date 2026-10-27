@@ -34,8 +34,11 @@ const DOT: Record<CellStatus, string> = {
   empty: 'bg-muted-foreground/30', drawing: 'bg-primary animate-pulse', review: 'bg-warn', rework: 'bg-fail', approved: 'bg-pass',
 }
 
-export function MotionsStep({ pid, ch }: { pid: string; ch: CharacterDetail }) {
-  const motions = useMemo(() => ch.cells.filter(c => c.clip !== 'view'), [ch.cells])
+/** The motions, and (scope 'gview') the game-camera views: both are a wall of pictures drawn from what the step before adopted, so they
+ *  are one page. */
+export function MotionsStep({ pid, ch, scope = 'motions' }: { pid: string; ch: CharacterDetail; scope?: 'motions' | 'gview' }) {
+  const gv = scope === 'gview'
+  const motions = useMemo(() => ch.cells.filter(c => gv ? c.clip === 'gview' : c.clip !== 'view' && c.clip !== 'gview'), [ch.cells, gv])
   const clips = useMemo(() => [...new Set(motions.map(c => c.clip))], [motions])
   const dirs = useMemo(() => DIR_ORDER.filter(d => motions.some(c => c.direction === d)), [motions])
   const firstOpen = (list: Cell[]) => list.find(c => c.status !== 'approved' && c.ready) ?? list.find(c => c.status !== 'approved')
@@ -61,7 +64,7 @@ export function MotionsStep({ pid, ch }: { pid: string; ch: CharacterDetail }) {
   const rail = (
     <div className={cn(stack('xs'), 'min-h-0 w-44 shrink-0 border-r pr-3')} data-testid="motion-rail">
       <div className={row('xs', { align: 'center' })}>
-        <Muted size="sm" className="flex-1">动作</Muted>
+        <Muted size="sm" className="flex-1">{gv ? '游戏视角' : '动作'}</Muted>
         <Button size="icon-sm" variant="ghost" aria-label="抽全部可抽的格子" title={`抽全部可抽的格子（${open(motions).length} 格 × ${n} 张）`}
           disabled={!open(motions).length || bulk.isPending} onClick={() => run(motions)}><DicesIcon /></Button>
       </div>
@@ -88,7 +91,8 @@ export function MotionsStep({ pid, ch }: { pid: string; ch: CharacterDetail }) {
     </div>
   )
 
-  const why = cell && !cell.ready ? `先采用「${DIR_SHORT[cell.direction]}」那一面，这个方向的动作以它为参考。` : null
+  const why = cell && !cell.ready
+    ? (gv ? `先采用「${DIR_SHORT[cell.direction]}」那一面的平面四面，游戏视角以它为底重画。` : `先采用「${DIR_SHORT[cell.direction]}」那一面，这个方向的动作以它为参考。`) : null
   const controls = cell && (
     <DrawControls n={n} step={step} unit="张" disabled={!cell.ready} hint={`${ENGINE_LABEL[engine]} · 队列 ${status?.queue ?? 0}`}
       onDraw={() => bulk.mutate({ specs: [cell.spec_id], n })} busy={bulk.isPending} />
@@ -123,7 +127,9 @@ export function MotionsStep({ pid, ch }: { pid: string; ch: CharacterDetail }) {
  *  and joined by curves to the candidates drawn from them (as the design sheet is in the views step). */
 function MotionRefs({ pid, ch, cell }: { pid: string; ch: CharacterDetail; cell: Cell }) {
   const { data: spec } = useSpec(pid, cell.spec_id)
-  const view = ch.cells.find(c => c.clip === 'view' && c.direction === cell.direction)
+  // a motion is drawn from the game-camera view when the character has them, the game-camera view from the flat one
+  const refClip = cell.clip === 'gview' ? 'view' : ch.cells.some(c => c.clip === 'gview') ? 'gview' : 'view'
+  const view = ch.cells.find(c => c.clip === refClip && c.direction === cell.direction)
   const vc = view?.status === 'approved' ? view.show_candidate : null
   const frames = useFramesById(pid, vc?.id ?? null, 1)
   const n = spec?.clip_def?.frames ?? 0
@@ -140,7 +146,7 @@ function MotionRefs({ pid, ch, cell }: { pid: string; ch: CharacterDetail; cell:
           ? <PixelPlayer frames={frames} order={[1]} ms={1000} zoom={3} className="absolute inset-0 size-full object-contain p-1.5" />
           : <span className="px-2 text-center text-xs text-white/40">还没采用{dir}</span>}
         <Ring className={vc ? 'ring-pass/60' : 'ring-transparent'} />
-        <span className={cn(CHIP, 'left-2 top-2 px-2 text-xs')}>采用的{dir}</span>
+        <span className={cn(CHIP, 'left-2 top-2 px-2 text-xs')}>采用的{dir}{refClip === 'gview' ? ' · 游戏视角' : ''}</span>
       </button>
       {guideSrc && (
         <>
@@ -158,10 +164,10 @@ function MotionRefs({ pid, ch, cell }: { pid: string; ch: CharacterDetail; cell:
           </button>
         </>
       )}
-      <Muted>每次抽图都以这两样为参考：这一面的样子，和逐帧的姿势顺序（左到右、上到下）。点开可放大。</Muted>
+      <Muted>{cell.clip === 'gview' ? '每次抽图都以这一面的平面图为底，按游戏相机重画。点开可放大。' : '每次抽图都以这两样为参考：这一面的样子，和逐帧的姿势顺序（左到右、上到下）。点开可放大。'}</Muted>
       <Dialog open={open != null} onOpenChange={o => { if (!o) setOpen(null) }}>
         <DialogContent className="max-w-4xl sm:max-w-4xl">
-          <DialogHeader><DialogTitle>{open === 'view' ? `采用的${dir}` : `${dir}的引导图`}</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle>{open === 'view' ? `采用的${dir}${refClip === 'gview' ? ' · 游戏视角' : ''}` : `${dir}的引导图`}</DialogTitle></DialogHeader>
           {open === 'view' && vc && frames.length > 0 && <div className="relative aspect-square max-h-[75vh] w-full overflow-hidden rounded-md bg-stage"><PixelPlayer frames={frames} order={[1]} ms={1000} zoom={4} className="absolute inset-0 size-full object-contain p-4" /></div>}
           {open === 'guide' && guideSrc && (
             <div className={stack('sm')}>

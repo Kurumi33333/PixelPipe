@@ -10,6 +10,7 @@ STAGES = [
     ("roster", "资产设定集", "roster"),
     ("sheets", "设计稿", "roster"),
     ("views", "四面", ""),
+    ("gviews", "游戏视角", ""),
     ("cells", "动作", ""),
     ("review", "审核", "review"),
     ("export", "导出 Unity", "export"),
@@ -22,8 +23,9 @@ class WorkflowMixin:
         roster = self.db.all("SELECT id, category, character_id FROM roster")
         proposals = self.db.all("SELECT id FROM roster_proposals WHERE status = 'pending'")
         chars = self.db.all("SELECT id, bible_status, sheet_id FROM characters")
-        specs = self.db.one("SELECT count(*) AS n, coalesce(sum(status = 'approved'), 0) AS ok FROM specs WHERE clip != 'view'")
+        specs = self.db.one("SELECT count(*) AS n, coalesce(sum(status = 'approved'), 0) AS ok FROM specs WHERE clip NOT IN ('view', 'gview')")
         views = self.db.one("SELECT count(*) AS n, coalesce(sum(status = 'approved'), 0) AS ok FROM specs WHERE clip = 'view'")
+        gviews = self.db.one("SELECT count(*) AS n, coalesce(sum(status = 'approved'), 0) AS ok FROM specs WHERE clip = 'gview'")
         # same rule as the review inbox: a cell that already has its pick keeps its spares out of the count
         pending = self.db.one(
             "SELECT count(*) AS n FROM candidates c WHERE c.status = 'pending' AND c.report IS NOT NULL "
@@ -43,6 +45,8 @@ class WorkflowMixin:
                        "还没有建成角色" if not chars else f"{sum(1 for c in chars if not c['sheet_id'])} 个角色还没定稿设计稿"),
             "views": (int(views["ok"]), views["n"], False,
                       "还没有四面格" if not views["n"] else f"{views['n'] - int(views['ok'])} 面未采用"),
+            "gviews": (int(gviews["ok"]), gviews["n"], False,
+                       "还没有游戏视角格" if not gviews["n"] else f"{gviews['n'] - int(gviews['ok'])} 面未采用"),
             "cells": (int(specs["ok"]), specs["n"], False,
                       "还没有动作格" if not specs["n"] else f"{specs['n'] - int(specs['ok'])} 格未采用"),
             "review": (pending, None, pending > 0, f"{pending} 个候选待审核" if pending else "没有待审核的候选"),
@@ -53,12 +57,15 @@ class WorkflowMixin:
             "roster": bool(roster) and classified == len(roster) and not proposals,
             "sheets": bool(chars) and raw["sheets"][0] == len(chars),
             "views": bool(views["n"]) and int(views["ok"]) == views["n"],
+            "gviews": bool(gviews["n"]) and int(gviews["ok"]) == gviews["n"],
             "cells": bool(specs["n"]) and int(specs["ok"]) == specs["n"],
             "review": pending == 0 and exported > 0,
             "export": exported > 0 and pending == 0,
         }
         nodes, prev_count = [], None
         for sid, label, page in STAGES:
+            if sid == "gviews" and not gviews["n"]:   # only templates that have a game-camera step show it
+                continue
             count, total, needs_user, hint = raw[sid]
             state = "done" if done[sid] else "active" if needs_user else "todo"
             if state == "todo" and not count and prev_count == 0:  # nothing here yet and nothing upstream to start from
@@ -69,5 +76,5 @@ class WorkflowMixin:
         nxt = next((n for n in nodes if n["state"] in ("todo", "blocked")), None)
         if nxt and not any(n["state"] == "active" for n in nodes):
             nxt["state"] = "active" if nxt["state"] == "todo" else nxt["state"]
-        ids = [s[0] for s in STAGES]
+        ids = [n["id"] for n in nodes]
         return {"nodes": nodes, "edges": [[a, b] for a, b in zip(ids, ids[1:])]}

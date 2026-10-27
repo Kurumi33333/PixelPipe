@@ -20,12 +20,12 @@ export function NextStep({ pid }: { pid: string }) {
   const node = wf.nodes.find(n => n.state === 'active')
   if (!node) return null
   // a character page carries its own step bar for exactly these steps: do not say the same thing twice
-  if (onCharacter && ['sheets', 'views', 'cells'].includes(node.id)) return null
+  if (onCharacter && ['sheets', 'views', 'gviews', 'cells'].includes(node.id)) return null
 
   // The steps that happen on a character's page open the first character that still needs that step.
   const built = roster.filter(e => e.character_id)
   const cid = node.id === 'sheets' ? built.find(e => !e.sheet_id)?.character_id
-    : node.id === 'views' || node.id === 'cells' ? built.find(e => e.sheet_id)?.character_id
+    : node.id === 'views' || node.id === 'gviews' || node.id === 'cells' ? built.find(e => e.sheet_id)?.character_id
     : undefined
   const go = () => {
     if (cid) navigate({ to: '/p/$pid/c/$cid', params: { pid, cid } })

@@ -27,7 +27,7 @@ from .imaging.sheetcheck import check_sheet, split_views
 from .imaging.convert import convert_sheet, mirror_half, preview_gif, shared_look, sheet_image
 from .imaging.edit import apply_edit, clean_edits
 from .imaging.gates import LOCOMOTION, gate_profile, identity_from_frames, run_all, run_static
-from .prompts import VIEW_ORDER, compile_prompt, compile_sheet_prompt, compile_sheet_edit_prompt, compile_candidate_edit_prompt, pinned_looks, rework_hints, roll_variation, variation_text
+from .prompts import VIEW_ORDER, compile_prompt, compile_sheet_prompt, compile_sheet_edit_prompt, compile_candidate_edit_prompt, compile_game_view_prompt, pinned_looks, rework_hints, roll_variation, variation_text
 from .store import Store, now
 from .wb_roster import RosterMixin, asset_category
 from .wb_workflow import WorkflowMixin
@@ -298,7 +298,11 @@ class Workbench(RosterMixin, WorkflowMixin):
         """The order of work: views and props need the approved design sheet, motions need the approved view of their direction."""
         if cell["clip"] == "view" or self.p.cls(d["asset_class"]).get("static"):
             return d["sheet_id"] is not None
-        views = [c for c in d["cells"] if c["clip"] == "view"]
+        flat = [c for c in d["cells"] if c["clip"] == "view"]
+        if cell["clip"] == "gview":   # the game-camera version is drawn from the adopted flat view of its direction
+            return d["sheet_id"] is not None and any(c["direction"] == cell["direction"] and c["status"] == "approved" for c in flat)
+        # a motion needs the picture it is drawn from: the game-camera view of its direction when the template has them, else the flat view
+        views = [c for c in d["cells"] if c["clip"] == "gview"] or flat
         return not views or any(c["direction"] == cell["direction"] and c["status"] == "approved" for c in views)
 
     def set_anchor(self, cid: str, candidate_id: int) -> dict:
@@ -372,7 +376,8 @@ class Workbench(RosterMixin, WorkflowMixin):
     def _view_ref(self, cid: str, direction: str) -> Path | None:
         """The approved still of one view as a reference image: enlarged 4x on the chroma background so the model sees the pixel blocks."""
         row = self.db.one("SELECT c.conv_dir FROM candidates c JOIN specs s ON s.id = c.spec_id "
-                          "WHERE s.character_id = ? AND s.clip = 'view' AND s.direction = ? AND c.status = 'approved'", cid, direction)
+                          "WHERE s.character_id = ? AND s.clip IN ('gview', 'view') AND s.direction = ? AND c.status = 'approved' "
+                          "ORDER BY s.clip = 'gview' DESC", cid, direction)
         src = row and Path(row["conv_dir"], "frames", "01.png")
         if not src or not src.is_file():
             return None
@@ -613,9 +618,25 @@ class Workbench(RosterMixin, WorkflowMixin):
             raise ValueError("pick the design sheet first: views and props are redrawn from it")
         if engine not in generation.ENGINES:
             raise ValueError(f"unknown engine {engine}")
+        if s["clip_def"].get("gview"):
+            return self._draw_game_view(s, n, engine)
         if s["clip_def"].get("view"):   # the draws of the four-view set all hang on its first view
             spec_id = self._view_specs(ch["id"]).get(VIEW_ORDER[0], s)["id"]
         ids = [self.db.insert("generations", spec_id=spec_id, status="queued", engine=engine) for _ in range(n)]
+        for gid in ids:
+            _jobs.put((self.p.id, "gen", gid))
+        _ensure_worker()
+        return ids
+
+    def _draw_game_view(self, spec: dict, n: int, engine: str) -> list[int]:
+        """Queue n draws of one direction in the game camera: the adopted flat view of that direction is the picture to redraw."""
+        flat = self.db.one("SELECT c.* FROM candidates c JOIN specs s ON s.id = c.spec_id WHERE s.character_id = ? AND s.clip = 'view' "
+                           "AND s.direction = ? AND c.status = 'approved'", spec["character_id"], spec["direction"])
+        ref = flat and self._view_cut_ref(flat)
+        if not ref or not ref.is_file():
+            raise ValueError("adopt the flat view of this direction first: the game-camera view is drawn from it")
+        ids = [self.db.insert("generations", spec_id=spec["id"], status="queued", engine=engine,
+                              meta={"edit_change": "game camera", "edit_raw": str(ref), "edit_of": flat["id"]}) for _ in range(n)]
         for gid in ids:
             _jobs.put((self.p.id, "gen", gid))
         _ensure_worker()
@@ -671,7 +692,8 @@ class Workbench(RosterMixin, WorkflowMixin):
             else:
                 prompt, refs = spec["prompt"], self._refs(spec)
                 if edit:   # the picture first; a view also gets the design sheet as the truth for what the change touches
-                    prompt = compile_candidate_edit_prompt(self.p, g["meta"]["edit_change"], spec["direction"] if view_set else None)
+                    prompt = (compile_game_view_prompt(self.p, spec["direction"]) if spec["clip_def"].get("gview") and g["meta"].get("edit_change") == "game camera"
+                              else compile_candidate_edit_prompt(self.p, g["meta"]["edit_change"], spec["direction"] if view_set else None))
                     refs = [Path(edit), *([self._sheet_ref(spec["character_id"])] if view_set else [])]
                     refs = [r for r in refs if r]
                 meta = generation.generate(prompt, refs, run_dir, self.p.gen["timeout_s"], REPO_ROOT, engine=g["engine"] or "codex")
@@ -826,7 +848,7 @@ class Workbench(RosterMixin, WorkflowMixin):
         lock = identity["palette"] if identity is not None and self.p.art.get("lock_palette", True) else None
         look = None
         if cdef.get("view"):
-            look = self._look_override.get(cid) or self._view_look(cand)
+            look = self._look_override.get(cid) or (cdef.get("gview") and self._adopted_look(ch["id"])) or self._view_look(cand)
             lock = np.array(look["palette"], int)
         elif not static and self.p.art.get("lock_palette", True) and (cp := self.character_palette(ch["id"])):
             lock = np.array(cp, int)   # the colours the four views were converted to, so a motion cannot drift from them
@@ -1018,7 +1040,7 @@ class Workbench(RosterMixin, WorkflowMixin):
             if not {"character", "clip", "direction"} <= meta.keys() or not (a.parent / "sheet.png").exists():
                 skipped.append(str(a.parent.relative_to(self.p.approved_dir)))
                 continue
-            if meta["clip"] == "view":   # the four views are references for the motions, not game assets
+            if meta["clip"] in ("view", "gview"):   # the four views are references for the motions, not game assets
                 continue
             sheet = Image.open(a.parent / "sheet.png")
             n = len(meta["playback"]["order"])
