@@ -26,7 +26,7 @@ from .config import REPO_ROOT, Project, load_project
 from .imaging.sheetcheck import check_sheet, split_views
 from .imaging.convert import convert_sheet, mirror_half, preview_gif, shared_look, sheet_image
 from .imaging.edit import apply_edit, clean_edits
-from .imaging.gates import LOCOMOTION, gate_profile, identity_from_frames, run_all, run_static
+from .imaging.gates import LOCOMOTION, LOOP, gate_profile, identity_from_frames, run_all, run_static
 from .prompts import VIEW_ORDER, compile_prompt, compile_sheet_prompt, compile_sheet_edit_prompt, compile_candidate_edit_prompt, compile_game_view_prompt, compile_game_view_set_prompt, pinned_looks, rework_hints, roll_variation, variation_text
 from .store import Store, now
 from .wb_roster import RosterMixin, asset_category
@@ -936,6 +936,11 @@ class Workbench(RosterMixin, WorkflowMixin):
         if cdef.get("mirror_half") and spec["direction"] in ("s", "n") and len(conv.frames) % 2 == 0:
             conv.frames = mirror_half(conv.frames)
             conv.notes.append("second half mirrored from the first")
+        if not static and gate_profile(cdef) == LOOP and len(conv.frames) >= 3:   # idle-like loops: no colour shimmer between frames
+            from .imaging.stabilize import stabilize
+
+            conv.frames, share = stabilize(conv.frames)
+            conv.notes.append(f"colour shimmer smoothed across frames ({share:.0%} of pixels)")
         report = run_static(sheet, conv, self.p, cls, size_band=not cdef.get("view")) if static else run_all(
             sheet, conv, self.p, cls, layout, cdef["frames"], front_view=spec["direction"] in ("s", "n"), profile=gate_profile(cdef),
             identity=identity, pose=self._pose_expected(cdef, spec["direction"]), own_height=self._own_height(ch["id"], cid))
