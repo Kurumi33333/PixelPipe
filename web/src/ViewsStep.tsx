@@ -31,6 +31,8 @@ export function ViewsStep({ pid, ch, onAdopted, onGoSheet }: { pid: string; ch: 
   const { data: status } = useStatus()
   const [n, step] = useDrawCount('pixelpipe.viewDrawN')
   const engine = currentEngine()
+  // a direction that already has its face: the other sets' tiles for it step back (still clickable) so attention stays on what is open
+  const done = new Set(views.filter(c => c.status === 'approved').map(c => c.direction))
   const [focus, setFocus] = useState<string | null>(null)   // the direction picked in the rail: it is marked in every drawn set
 
   const rejectSet = async (cuts: Candidate[]) => {
@@ -117,7 +119,7 @@ export function ViewsStep({ pid, ch, onAdopted, onGoSheet }: { pid: string; ch: 
                     </div>
                     <div data-to="down" className={COLS}>
                       {VIEW_ORDER.map(d => s.views[d]
-                        ? <CutTile key={d} pid={pid} cand={s.views[d]} dir={d} focus={focus} onApprove={() => m.approve.mutate(s.views[d].id)} />
+                        ? <CutTile key={d} pid={pid} cand={s.views[d]} dir={d} focus={focus} settled={done.has(d)} onApprove={() => m.approve.mutate(s.views[d].id)} />
                         : <div key={d} />)}
                     </div>
                   </div>
@@ -148,12 +150,12 @@ function AdoptedTile({ pid, cell, active, onPick }: { pid: string; cell: Cell; a
   )
 }
 
-function CutTile({ pid, cand, dir, focus, onApprove }: { pid: string; cand: Candidate; dir: string; focus: string | null; onApprove: () => void }) {
+function CutTile({ pid, cand, dir, focus, settled, onApprove }: { pid: string; cand: Candidate; dir: string; focus: string | null; settled: boolean; onApprove: () => void }) {
   const frames = useFramesById(pid, cand.report ? cand.id : null, 1, frameBust(cand))
   const v = cand.report?.overall
   const approved = cand.status === 'approved'
   return (
-    <div className={stack('xs')}>
+    <div className={cn(stack('xs'), 'transition-opacity', settled && !approved && 'opacity-45 grayscale hover:opacity-100 hover:grayscale-0')}>
     <div className={cn(STAGE_TILE, cand.status === 'rejected' && 'opacity-40', focus && focus !== dir && 'opacity-40')}>
       {!cand.report ? <Spinner className="text-white/70" />
         : cand.status === 'error' ? <span className="px-2 text-center text-xs text-white/60">转换失败</span>
