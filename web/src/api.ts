@@ -297,7 +297,7 @@ export const api = {
   createSpec: (pid: string, character_id: string, clip: string, direction: string) =>
     req<Spec>('POST', `${P(pid)}/specs`, { character_id, clip, direction }),
   drawCandidateEdits: (pid: string, cid: number, change: string, n: number, engine: Engine = 'codex') => req<{ generations: number[] }>('POST', `${P(pid)}/candidates/${cid}/edits`, { change, n, engine }),
-  draw: (pid: string, sid: number, n: number, engine: Engine = 'codex') => req<{ generations: number[] }>('POST', `${P(pid)}/specs/${sid}/draw`, { n, engine }),
+  draw: (pid: string, sid: number, n: number, engine: Engine = 'codex', noGuide = false) => req<{ generations: number[] }>('POST', `${P(pid)}/specs/${sid}/draw`, { n, engine, no_guide: noGuide }),
   candidates: (pid: string, sid: number) => req<Candidate[]>('GET', `${P(pid)}/specs/${sid}/candidates`),
   generations: (pid: string) => req<Generation[]>('GET', `${P(pid)}/generations`),
   candidate: (pid: string, cid: number) => req<Candidate>('GET', `${P(pid)}/candidates/${cid}`),

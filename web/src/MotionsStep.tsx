@@ -17,6 +17,7 @@ import { Workspace } from '@/components/workspace'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Spinner } from '@/components/ui/spinner'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { cn } from '@/lib/utils'
@@ -51,10 +52,12 @@ export function MotionsStep({ pid, ch }: { pid: string; ch: CharacterDetail }) {
   const purge = <PurgeRejected count={rejectedCount} step="动作" busy={del.purge.isPending} onConfirm={() => del.purge.mutate('motions')} />
   const [n, step] = useDrawCount('pixelpipe.cellDrawN')
   const engine = currentEngine()
+  const [guide, setGuide] = useState(() => { try { return localStorage.getItem('pp.motionGuide') !== '0' } catch { return true } })   // draw with the pose-guide image + prompt line
+  const changeGuide = (on: boolean) => { setGuide(on); try { localStorage.setItem('pp.motionGuide', on ? '1' : '0') } catch { /* not remembered */ } }
   const { data: status } = useStatus()
   // what a bulk draw fills: cells that can be drawn now (their reference exists), have nothing adopted and nothing in flight
   const open = (list: Cell[]) => list.filter(c => c.ready && c.status !== 'approved' && c.pending_draws === 0).map(c => c.spec_id)
-  const run = (list: Cell[]) => { const specs = open(list); if (specs.length) bulk.mutate({ specs, n }) }
+  const run = (list: Cell[]) => { const specs = open(list); if (specs.length) bulk.mutate({ specs, n, noGuide: !guide }) }
 
   const afterAdopted = (from: Cell) => {
     const i = motions.findIndex(c => c.spec_id === from.spec_id)
@@ -95,8 +98,15 @@ export function MotionsStep({ pid, ch }: { pid: string; ch: CharacterDetail }) {
 
   const why = cell && !cell.ready ? `先采用「${dirLabel(cell.direction, ch.cells.some(c => c.clip === 'gview'))}」那一面，这个方向的动作以它为参考。` : null
   const controls = cell && (
-    <DrawControls n={n} step={step} unit="张" disabled={!cell.ready} hint={`${ENGINE_LABEL[engine]} · 队列 ${status?.queue ?? 0}`}
-      onDraw={() => bulk.mutate({ specs: [cell.spec_id], n })} busy={bulk.isPending} />
+    <DrawControls n={n} step={step} unit="张" disabled={!cell.ready} hint={(
+      <span className={row('sm', { align: 'center' })}>
+        <label className={cn(row('xs', { align: 'center' }), 'cursor-pointer')} title="勾选：把姿势引导图作为最后一张参考图并在提示词里说明；不勾：只给角色参考图，动作全靠文字">
+          <Checkbox checked={guide} onCheckedChange={v => changeGuide(v === true)} />引导图
+        </label>
+        {ENGINE_LABEL[engine]} · 队列 {status?.queue ?? 0}
+      </span>
+    )}
+      onDraw={() => bulk.mutate({ specs: [cell.spec_id], n, noGuide: !guide })} busy={bulk.isPending} />
   )
 
   return (

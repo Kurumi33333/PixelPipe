@@ -254,9 +254,9 @@ export function currentEngine(): Engine {
 export function useBulkDraw(pid: string) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async (v: { specs: number[]; n: number }) => {
+    mutationFn: async (v: { specs: number[]; n: number; noGuide?: boolean }) => {
       const engine = currentEngine()
-      for (const sid of v.specs) await api.draw(pid, sid, v.n, engine)
+      for (const sid of v.specs) await api.draw(pid, sid, v.n, engine, v.noGuide)
       return v
     },
     onSuccess: v => { qc.invalidateQueries({ queryKey: ['project', pid] }); toast.add({ title: `已加入队列：${v.specs.length} 格 × ${v.n} 张`, type: 'success' }) },
