@@ -15,17 +15,14 @@ const key = (f: number) => String(f)
  * palette, plus shifting and flipping whole frames. Edits belong to the frame number, so every slot that plays it changes together.
  * The original frames are kept on the server, so any edit can be taken back.
  */
-export function FrameRetouch({ pid, candId, raw, frames, total, edits, frame, onFrame, history, onEdits, onCommit }: {
+export function FrameRetouch({ pid, candId, raw, total, edits, frame, history, onEdits, onCommit }: {
   pid: string
   candId: number
   /** the untouched frames (edits are drawn on top of these) */
   raw: Frame[]
-  /** the frames with their edits, for the picker */
-  frames: Frame[]
   total: number
   edits: Edits
   frame: number
-  onFrame: (f: number) => void
   history: EditHistory
   /** edit change without history (used while painting; the workbench checkpoints first) */
   onEdits: (fn: (e: Edits) => Edits) => void
@@ -45,14 +42,6 @@ export function FrameRetouch({ pid, candId, raw, frames, total, edits, frame, on
   const allFlipped = total > 0 && Array.from({ length: total }, (_, i) => edits[key(i + 1)]?.flip).every(Boolean)
 
   return (
-    <div className={cn(stack('sm'), 'h-[min(640px,72vh)]')} data-testid="retouch">
-      <div className={row('xs', { wrap: true })} role="group" aria-label="选择要修正的帧">
-        {Array.from({ length: total }, (_, i) => (
-          <div key={i} className={cn('relative', !isEmptyEdit(edits[key(i + 1)]) && 'after:absolute after:top-0.5 after:right-0.5 after:size-2 after:rounded-full after:bg-primary')}>
-            <FrameThumb img={frames[i]} label={String(i + 1)} active={i + 1 === frame} zoom={0.5} onClick={() => onFrame(i + 1)} />
-          </div>
-        ))}
-      </div>
       <PixelWorkbench orig={raw[frame - 1]} colors={palQ.data?.colors ?? []} edit={edit} onEdit={e => onEdits(change(() => e))} history={history}
         title={<span className="text-sm font-medium">帧 {frame}</span>}
         actions={<Button size="sm" variant="outline" disabled={isEmptyEdit(edit)} onClick={() => onCommit(change(() => EMPTY_EDIT))}><RotateCcwIcon data-icon="inline-start" />复原此帧</Button>}
@@ -86,6 +75,23 @@ export function FrameRetouch({ pid, candId, raw, frames, total, edits, frame, on
           </div>
           <Muted>先翻转、再平移，最后才是画和擦；画擦的位置按你看到的画面记。改动随下面的「保存」一起存，不会重新跑 Gate，改完请自己看脚底和轮廓。</Muted>
         </>} />
-    </div>
+  )
+}
+
+/** Which frame the workbench edits: the frames with their edits, a dot on the edited ones. Lives under the preview (§87). */
+export function FramePicker({ frames, total, edits, frame, onFrame, zoom }: {
+  frames: Frame[]; total: number; edits: Edits; frame: number; onFrame: (f: number) => void; zoom: number
+}) {
+  return (
+    <section className={stack('xs')}>
+      <h3 className="text-xs text-muted-foreground">选要修的帧（● 已修）</h3>
+      <div className={row('xs', { wrap: true })} role="group" aria-label="选择要修正的帧" data-testid="retouch-frames">
+        {Array.from({ length: total }, (_, i) => (
+          <div key={i} className={cn('relative', !isEmptyEdit(edits[key(i + 1)]) && 'after:absolute after:top-0.5 after:right-0.5 after:size-2 after:rounded-full after:bg-primary')}>
+            <FrameThumb img={frames[i]} label={String(i + 1)} active={i + 1 === frame} zoom={zoom} onClick={() => onFrame(i + 1)} />
+          </div>
+        ))}
+      </div>
+    </section>
   )
 }

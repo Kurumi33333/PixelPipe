@@ -60,7 +60,7 @@ export type EditHistory = { checkpoint: () => void; undo: () => void; redo: () =
 export function PixelEditDialog({ pid, candId, open, onClose }: { pid: string; candId: number; open: boolean; onClose: () => void }) {
   return (
     <Dialog open={open} onOpenChange={o => { if (!o) onClose() }}>
-      <DialogContent className={cn(stack("sm"), "h-[calc(100%-2rem)] sm:max-w-[min(80rem,calc(100%-2rem))]")} data-testid="pixel-edit-dialog">
+      <DialogContent className={cn(stack("sm"), "h-[calc(100%-2rem)] overflow-hidden sm:max-w-[min(80rem,calc(100%-2rem))]")} data-testid="pixel-edit-dialog">
         {open && <PixelEditor pid={pid} candId={candId} />}
       </DialogContent>
     </Dialog>
@@ -160,16 +160,28 @@ export function PixelWorkbench({ orig, colors, edit, onEdit, history, title, act
   useEffect(() => { if (!color && colors.length) setColor(colors[0]) }, [colors, color])
 
   const w = frameW(orig), h = frameH(orig)
-  // zoom is the viewer's (wheel, +/-, fit); the first fit uses the room the stage has
+  // zoom is the viewer's (wheel, +/-, fit)
   const stage = useRef<HTMLDivElement>(null)
   const [zoomV, setZoomV] = useState(0)
   const fit = useCallback(() => {
-    const r = stage.current?.getBoundingClientRect()
-    if (r && w) setZoomV(Math.max(2, Math.min(40, Math.floor(Math.min((r.width - 48) / w, (r.height - 48) / h)))))
+    // clientWidth, not getBoundingClientRect: the dialog opens with a zoom-in transform, which shrinks the measured box
+    const el = stage.current
+    if (el && w) setZoomV(Math.max(2, Math.min(40, Math.floor(Math.min((el.clientWidth - 48) / w, (el.clientHeight - 48) / h)))))
   }, [w, h])
-  useEffect(() => { if (!zoomV && w) fit() }, [zoomV, w, fit])
+  // until the user zooms by hand, the picture keeps fitting the stage as the dialog around it settles (pictures, palette and the
+  // side columns load one after another, so the first measurement is often too small)
+  const fitted = useRef(true)
+  useEffect(() => {
+    const el = stage.current
+    if (!el || !w) return
+    if (fitted.current) fit()
+    const ro = new ResizeObserver(() => { if (fitted.current) fit() })
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [w, fit])
   const zoom = zoomV || 8
   const zoomBy = (d: number, at?: { clientX: number; clientY: number }) => {
+    fitted.current = false
     const r = canvas.current?.getBoundingClientRect()
     // the picture pixel under the cursor, measured on the canvas as it is drawn right now (never from a captured zoom value)
     if (at && r && w) anchor.current = { px: ((at.clientX - r.left) / r.width) * w, py: ((at.clientY - r.top) / r.height) * h, cx: at.clientX, cy: at.clientY }
@@ -313,8 +325,8 @@ export function PixelWorkbench({ orig, colors, edit, onEdit, history, title, act
       const mod = ev.ctrlKey || ev.metaKey, key = ev.key.toLowerCase()
       if (mod && key === 'z') { ev.preventDefault(); if (ev.shiftKey) redo(); else undo(); return }
       if (mod && key === 'y') { ev.preventDefault(); redo(); return }
-      if (mod && key === '0') { ev.preventDefault(); fit(); return }
-      if (mod && key === '1') { ev.preventDefault(); setZoomV(8); return }
+      if (mod && key === '0') { ev.preventDefault(); fitted.current = true; fit(); return }
+      if (mod && key === '1') { ev.preventDefault(); fitted.current = false; setZoomV(8); return }
       if (mod && (key === '=' || key === '+')) { ev.preventDefault(); zoomBy(1); return }
       if (mod && key === '-') { ev.preventDefault(); zoomBy(-1); return }
       if (mod) return
@@ -349,7 +361,7 @@ export function PixelWorkbench({ orig, colors, edit, onEdit, history, title, act
           <Tip label="撤销" kbd="Ctrl Z" side="bottom"><Button size="icon-sm" variant="ghost" aria-label="撤销" disabled={!history.canUndo} onClick={undo}><Undo2Icon /></Button></Tip>
           <Tip label="重做" kbd="Ctrl Y" side="bottom"><Button size="icon-sm" variant="ghost" aria-label="重做" disabled={!history.canRedo} onClick={redo}><Redo2Icon /></Button></Tip>
           <Tip label="缩小" kbd="滚轮" side="bottom"><Button size="icon-sm" variant="ghost" aria-label="缩小" onClick={() => zoomBy(-1)}><ZoomOutIcon /></Button></Tip>
-          <Tip label="适合窗口" kbd="Ctrl 0" side="bottom"><button type="button" className="w-12 text-center text-xs tabular-nums hover:underline" onClick={fit}>{zoom * 100}%</button></Tip>
+          <Tip label="适合窗口" kbd="Ctrl 0" side="bottom"><button type="button" className="w-12 text-center text-xs tabular-nums hover:underline" onClick={() => { fitted.current = true; fit() }}>{zoom * 100}%</button></Tip>
           <Tip label="放大" kbd="滚轮" side="bottom"><Button size="icon-sm" variant="ghost" aria-label="放大" onClick={() => zoomBy(1)}><ZoomInIcon /></Button></Tip>
           <Tip label="画笔变小" kbd="[" side="bottom"><Button size="icon-sm" variant="ghost" aria-label="画笔变小" disabled={size <= 1} onClick={() => setSize(n => n - 1)}>−</Button></Tip>
           <Tip label="画笔大小" kbd="[ ]" side="bottom"><span className="w-10 text-center text-xs tabular-nums">{size}px</span></Tip>
@@ -367,7 +379,8 @@ export function PixelWorkbench({ orig, colors, edit, onEdit, history, title, act
           <canvas ref={canvas} width={w * zoom} height={h * zoom} style={{ width: w * zoom, height: h * zoom, touchAction: 'none', backgroundImage: 'repeating-conic-gradient(#3a4048 0% 25%, #2f343b 0% 50%)', backgroundSize: `${zoom * 2}px ${zoom * 2}px`, cursor: space || tool === 'hand' ? 'grab' : tool === 'pick' ? 'crosshair' : 'none' }}
             className="pixel m-auto block" data-testid="pixel-canvas" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onPointerLeave={() => setHover(null)} />
         </div>
-        <div className={cn(stack('md'), 'w-52 shrink-0 overflow-y-auto [scrollbar-gutter:stable]')}>
+        {/* runs to the dialog's right edge (-mr-4 undoes its padding) so a scrollbar, if the notes ever need one, sits on that edge */}
+        <div className={cn(stack('md'), '-mr-4 w-56 shrink-0 overflow-y-auto pr-4 [scrollbar-gutter:stable]')}>
           <div className={stack('xs')}>
             <span className="text-xs font-medium">调色板（{colors.length}）</span>
             <div className={row('xs', { wrap: true })} role="radiogroup" aria-label="调色板">

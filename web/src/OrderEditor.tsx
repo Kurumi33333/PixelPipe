@@ -23,7 +23,7 @@ import { cn } from '@/lib/utils'
 import type { AnimationPayload, Candidate, Edits } from './api'
 import { applyEdit, footRow, frameH, frameW, isEmptyEdit, type Frame } from './frameEdit'
 import { FrameThumb, PixelPlayer, frameBust, useFrames } from './pixel'
-import { FrameRetouch } from './FrameRetouch'
+import { FramePicker, FrameRetouch } from './FrameRetouch'
 import { row, stack } from '@/components/layout'
 
 type Slot = { id: string; frame: number; ms: number }
@@ -88,9 +88,11 @@ export function OrderEditor({ pid, cand, ms, open, onOpenChange, onSave, saving,
   const frames = useMemo<Frame[]>(() => raw.map((f, i) => applyEdit(f, edits[String(i + 1)])), [raw, edits])
   const baseline = useMemo(() => Math.max(-1, ...order.map(f => (frames[f - 1] ? footRow(frames[f - 1]) : -1))), [frames, order.join(',')]) // eslint-disable-line react-hooks/exhaustive-deps
   const dirty = JSON.stringify(snap) !== JSON.stringify(initial)
-  // Largest integer zoom that fits the preview column (330 wide, at most 420 tall): frames range from 64x64 to 96x144 and up.
+  // Largest integer zoom that fits the preview column (280 wide, at most 300 tall, so the frame picker fits under it): frames range
+  // from 64x64 to 96x144 and up.
   const thumbZoom = frames[0] ? Math.min(1, 96 / frameH(frames[0])) : 1   // thumbnails stay about 96 tall, so a 6-8 frame order fits one row
-  const fitZoom = frames[0] ? Math.max(1, Math.min(5, Math.floor(Math.min(330 / frameW(frames[0]), 420 / frameH(frames[0]))))) : 3
+  const fitZoom = frames[0] ? Math.max(1, Math.min(5, Math.floor(Math.min(280 / frameW(frames[0]), 300 / frameH(frames[0]))))) : 3
+  const pickZoom = frames[0] ? Math.min(1, 60 / frameH(frames[0])) : 0.5   // the picker's thumbnails: about 60 tall, four or five a row
 
   // --- history ---------------------------------------------------------------------------
   const pushHistory = () => { setPast(p => [...p.slice(-99), snap]); setFuture([]) }
@@ -167,7 +169,8 @@ export function OrderEditor({ pid, cand, ms, open, onOpenChange, onSave, saving,
 
   return (
     <Dialog open={open} onOpenChange={requestClose}>
-      <DialogContent className="max-h-[calc(100%-2rem)] overflow-y-auto sm:max-w-[min(72rem,calc(100%-2rem))]">
+      {/* one fixed screen: the dialog never scrolls; only the play-order list scrolls inside its tab, and the workbench pans */}
+      <DialogContent className={cn(stack('md'), 'h-[calc(100%-2rem)] overflow-hidden sm:max-w-[min(90rem,calc(100%-2rem))]')}>
         <DialogHeader>
           <DialogTitle className={row('sm', { align: 'center', wrap: true })}>
             候选 #{cand.id} · 动画编辑
@@ -180,21 +183,21 @@ export function OrderEditor({ pid, cand, ms, open, onOpenChange, onSave, saving,
             )}
           </DialogTitle>
           <DialogDescription>
-            顺序里拖动调整，每帧可单独设时长；「像素修正」用和四面同一个精修工作台（画笔、橡皮、填充、吸管）逐帧改，还能平移、翻转。撤销 <Kbd>Ctrl</Kbd><Kbd>Z</Kbd>，播放/暂停 <Kbd>Space</Kbd>，逐帧 <Kbd>,</Kbd><Kbd>.</Kbd>，切换候选 <Kbd>Alt</Kbd><Kbd>←</Kbd><Kbd>→</Kbd>。
+            撤销 <Kbd>Ctrl</Kbd><Kbd>Z</Kbd> · 播放/暂停 <Kbd>Space</Kbd> · 逐帧 <Kbd>,</Kbd><Kbd>.</Kbd> · 切换候选 <Kbd>Alt</Kbd><Kbd>←</Kbd><Kbd>→</Kbd>
           </DialogDescription>
         </DialogHeader>
 
         <DndContext sensors={sensors} collisionDetection={collision} onDragStart={onDragStart} onDragEnd={onDragEnd}
           onDragCancel={() => setDragging(null)}>
-          <div className={row('xl')}>
-            <div className={cn(stack('md', 'center'), 'w-[330px] shrink-0')}>
+          <div className={cn(row('xl'), 'min-h-0 flex-1')}>
+            <div className={cn(stack('md', 'center'), 'w-[280px] shrink-0')}>
               <PixelPlayer frames={frames} order={order.length ? order : [1]} ms={Math.round(ms / speed)} durations={order.length ? scaled : undefined}
                 zoom={fitZoom} onion={onion} highlight={onPos} playing={playing} seek={seek} guides={guides ? { baseline, centerX: frameW(frames[0]) / 2 } : null} />
               <div className={row('xs', { align: 'center' })}>
                 <Button size="icon-sm" variant="secondary" aria-label="上一帧" onClick={() => step(-1)}><SkipBackIcon /></Button>
                 <Button size="icon-sm" aria-label={playing ? '暂停' : '播放'} onClick={() => setPlaying(p => !p)}>{playing ? <PauseIcon /> : <PlayIcon />}</Button>
                 <Button size="icon-sm" variant="secondary" aria-label="下一帧" onClick={() => step(1)}><SkipForwardIcon /></Button>
-                <span className="ml-2 text-xs text-muted-foreground tabular-nums">第 {order.length ? cur + 1 : 0} / {order.length} 位 · 帧 {order[cur] ?? '—'} · {slots[cur]?.ms ?? '—'}ms</span>
+                <span className="ml-1 text-xs text-muted-foreground tabular-nums">第 {order.length ? cur + 1 : 0} / {order.length} 位 · 帧 {order[cur] ?? '—'} · {slots[cur]?.ms ?? '—'}ms</span>
               </div>
               <div className={cn(stack('sm'), 'w-full')}>
                 <Label className="text-xs text-muted-foreground">预览速度 ×{speed.toFixed(2)}（只影响预览）</Label>
@@ -210,14 +213,16 @@ export function OrderEditor({ pid, cand, ms, open, onOpenChange, onSave, saving,
                   <Label htmlFor="guides" className="text-xs text-muted-foreground"><span className="text-fail">脚底线</span> / <span className="text-primary">中线</span></Label>
                 </span>
               </div>
+              {tab === 'retouch' && <div className="w-full"><FramePicker frames={frames} total={total} edits={edits} frame={retouchFrame} onFrame={setRetouchFrame} zoom={pickZoom} /></div>}
             </div>
 
-            <Tabs value={tab} onValueChange={setTab} className="min-w-0 flex-1">
+            <Tabs value={tab} onValueChange={setTab} className="min-h-0 min-w-0 flex-1">
               <TabsList>
                 <TabsTrigger value="order">顺序与时长</TabsTrigger>
                 <TabsTrigger value="retouch">像素修正{Object.values(edits).some(e => !isEmptyEdit(e)) ? ' ●' : ''}</TabsTrigger>
               </TabsList>
-              <TabsContent value="order" className={stack('lg')}>
+              {/* runs to the dialog's right edge (-mr-4 undoes its padding) so its scrollbar sits on that edge */}
+              <TabsContent value="order" className={cn(stack('lg'), '-mr-4 min-h-0 overflow-y-auto pr-4 [scrollbar-gutter:stable]')}>
                 <OrderZone slots={slots} frames={frames} playPos={cur} zoom={thumbZoom}
                   onRemove={id => setSlots(s => s.filter(x => x.id !== id))}
                   onMove={(i, d) => setSlots(s => (i + d < 0 || i + d >= s.length ? s : arrayMove(s, i, i + d)))}
@@ -233,8 +238,8 @@ export function OrderEditor({ pid, cand, ms, open, onOpenChange, onSave, saving,
                 <PoolZone total={total} frames={frames} used={used} zoom={thumbZoom} onAppend={f => setSlots(s => [...s, slot(f, ms)])}
                   onRetouch={f => { setRetouchFrame(f); setTab('retouch') }} />
               </TabsContent>
-              <TabsContent value="retouch">
-                <FrameRetouch pid={pid} candId={cand.id} raw={raw} frames={frames} total={total} edits={edits} frame={retouchFrame} onFrame={setRetouchFrame}
+              <TabsContent value="retouch" className={cn(stack('sm'), 'min-h-0')}>
+                <FrameRetouch pid={pid} candId={cand.id} raw={raw} total={total} edits={edits} frame={retouchFrame}
                   history={{ checkpoint: pushHistory, undo, redo, canUndo: past.length > 0, canRedo: future.length > 0 }}
                   onEdits={fn => update(s => ({ ...s, edits: fn(s.edits) }))}
                   onCommit={fn => commit(s => ({ ...s, edits: fn(s.edits) }))} />
