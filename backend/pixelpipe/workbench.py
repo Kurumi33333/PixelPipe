@@ -833,7 +833,8 @@ class Workbench(RosterMixin, WorkflowMixin):
             return None
         from .imaging.poseguide import pose_text
 
-        return pose_text(8, legs_only=str(cdef["pose_guide"]).endswith("_legs"))
+        name = str(cdef["pose_guide"])
+        return pose_text(8, legs_only=name.endswith("_legs"), swing=name.endswith(("_limbs", "_body")))
 
     @staticmethod
     def _pose_expected(cdef: dict, direction: str):

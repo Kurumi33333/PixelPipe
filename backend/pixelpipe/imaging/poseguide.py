@@ -226,10 +226,10 @@ def guide_path(root, name: str, direction: str, canvas=(1536, 1024), cols=4, row
     return f
 
 
-def pose_text(n: int = 8, legs_only: bool = False) -> list[str]:
+def pose_text(n: int = 8, legs_only: bool = False, swing: bool = False, arm_amp: float = 0.55) -> list[str]:
     """One sentence per frame saying what the legs, arms and body do (from the same joints as the guide, so words and picture agree).
-    Sides are the character's own left / right."""
-    sk = [skeleton(i, n) for i in range(n)]
+    Sides are the character's own left / right. `swing`: the guide draws the widened arm swing (_limbs / _body), so the words use it too."""
+    sk = [swing_arms(skeleton(i, n), i, n, arm_amp) if swing else skeleton(i, n) for i in range(n)]
     pel_y = [s["pelvis"][1] for s in sk]
     lo, hi = min(pel_y), max(pel_y)
     out = []
