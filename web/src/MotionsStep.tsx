@@ -4,7 +4,7 @@
 // "抽 N 张" over the bottom-right corner; an adopted motion picks the next unfinished cell by itself.
 import { Link } from '@tanstack/react-router'
 import { CheckIcon, DicesIcon, ListOrderedIcon, RotateCwIcon, XIcon } from 'lucide-react'
-import { Fragment, useMemo, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { DrawProgress } from '@/components/draw-progress'
 import { DrawControls, useDrawCount } from '@/components/draw-controls'
 import { Muted, row, stack } from '@/components/layout'
@@ -14,6 +14,7 @@ import { Links } from '@/components/links'
 import { OriginButton } from '@/components/origin-button'
 import { CHIP, Ring } from '@/components/tile'
 import { Workspace } from '@/components/workspace'
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
@@ -125,26 +126,82 @@ function MotionRefs({ pid, ch, cell }: { pid: string; ch: CharacterDetail; cell:
   const view = ch.cells.find(c => c.clip === 'view' && c.direction === cell.direction)
   const vc = view?.status === 'approved' ? view.show_candidate : null
   const frames = useFramesById(pid, vc?.id ?? null, 1)
-  const guide = !!spec?.clip_def?.pose_guide
+  const n = spec?.clip_def?.frames ?? 0
+  const ms = spec?.clip_def?.ms ?? 120
+  const guideSrc = spec?.clip_def?.pose_guide ? api.poseGuideImage(pid, cell.spec_id) : null
+  const guideFrames = useSheetFrames(guideSrc, n)
+  const [open, setOpen] = useState<'view' | 'guide' | null>(null)
+  const dir = DIR_SHORT[cell.direction]
+  const clickable = 'cursor-zoom-in focus-visible:outline-2 focus-visible:outline-ring'
   return (
     <div className={cn(stack('sm'), 'sticky top-0')} data-testid="motion-refs">
-      <div data-from="mref" className={STAGE_TILE}>
+      <button type="button" data-from="mref" disabled={!vc} onClick={() => setOpen('view')} aria-label={`放大采用的${dir}`} className={cn(STAGE_TILE, vc && clickable)}>
         {vc && frames.length
           ? <PixelPlayer frames={frames} order={[1]} ms={1000} zoom={3} className="absolute inset-0 size-full object-contain p-1.5" />
-          : <span className="px-2 text-center text-xs text-white/40">还没采用{DIR_SHORT[cell.direction]}</span>}
+          : <span className="px-2 text-center text-xs text-white/40">还没采用{dir}</span>}
         <Ring className={vc ? 'ring-pass/60' : 'ring-transparent'} />
-        <span className={cn(CHIP, 'left-2 top-2 px-2 text-xs')}>采用的{DIR_SHORT[cell.direction]}</span>
-      </div>
-      {guide && (
-        <div data-from="mref" className="relative aspect-[3/2] overflow-hidden rounded-lg bg-stage">
-          <img src={api.poseGuideImage(pid, cell.spec_id)} alt={`${DIR_SHORT[cell.direction]}的引导图`} loading="lazy" className="pixel size-full object-contain" />
-          <Ring className="ring-foreground/30" />
-          <span className={cn(CHIP, 'left-2 top-2 px-2 text-xs')}>引导图 · {spec?.clip_def?.frames} 帧</span>
-        </div>
+        <span className={cn(CHIP, 'left-2 top-2 px-2 text-xs')}>采用的{dir}</span>
+      </button>
+      {guideSrc && (
+        <>
+          <button type="button" data-from="mref" onClick={() => setOpen('guide')} aria-label={`放大${dir}的引导图`} className={cn(STAGE_TILE, clickable)}>
+            {guideFrames.length
+              ? <PixelPlayer frames={guideFrames} order={guideFrames.map((_, i) => i + 1)} ms={ms} zoom={2} className="absolute inset-0 size-full object-contain p-1.5" />
+              : <Spinner />}
+            <Ring className="ring-foreground/30" />
+            <span className={cn(CHIP, 'left-2 top-2 px-2 text-xs')}>引导图 · {n} 帧</span>
+          </button>
+          <button type="button" onClick={() => setOpen('guide')} aria-label={`放大${dir}的引导图序列`} className={cn('relative aspect-[3/2] overflow-hidden rounded-lg bg-stage', clickable)}>
+            <img src={guideSrc} alt={`${dir}的引导图序列`} loading="lazy" className="pixel size-full object-contain" />
+            <Ring className="ring-foreground/30" />
+            <span className={cn(CHIP, 'left-2 top-2 px-2 text-xs')}>序列</span>
+          </button>
+        </>
       )}
-      <Muted>每次抽图都以这两样为参考：这一面的样子，和逐帧的姿势顺序（左到右、上到下）。</Muted>
+      <Muted>每次抽图都以这两样为参考：这一面的样子，和逐帧的姿势顺序（左到右、上到下）。点开可放大。</Muted>
+      <Dialog open={open != null} onOpenChange={o => { if (!o) setOpen(null) }}>
+        <DialogContent className="max-w-4xl sm:max-w-4xl">
+          <DialogHeader><DialogTitle>{open === 'view' ? `采用的${dir}` : `${dir}的引导图`}</DialogTitle></DialogHeader>
+          {open === 'view' && vc && frames.length > 0 && <div className="relative aspect-square max-h-[75vh] w-full overflow-hidden rounded-md bg-stage"><PixelPlayer frames={frames} order={[1]} ms={1000} zoom={4} className="absolute inset-0 size-full object-contain p-4" /></div>}
+          {open === 'guide' && guideSrc && (
+            <div className={stack('sm')}>
+              <div className="relative aspect-[3/2] max-h-[40vh] w-full overflow-hidden rounded-md bg-stage">
+                {guideFrames.length > 0 && <PixelPlayer frames={guideFrames} order={guideFrames.map((_, i) => i + 1)} ms={ms} zoom={4} className="absolute inset-0 size-full object-contain p-2" />}
+              </div>
+              <img src={guideSrc} alt={`${dir}的引导图序列`} className="pixel max-h-[40vh] w-full rounded-md bg-stage object-contain" />
+              <Muted>上：循环播放（每帧 {ms} ms）· 下：逐帧序列，左到右、上到下</Muted>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   )
+}
+
+/** A frame-sheet image (the pose guide) cut into its n cells, so it can be played like a gif. Layout rule = Project.sheet_layout. */
+function useSheetFrames(src: string | null, n: number) {
+  const [cells, setCells] = useState<HTMLCanvasElement[]>([])
+  useEffect(() => {
+    if (!src || !n) { setCells([]); return }
+    let alive = true
+    const im = new Image()
+    im.onload = () => {
+      const rows = n === 8 ? 2 : n <= 3 ? 1 : 2
+      const cols = Math.ceil(n / rows)
+      const w = Math.floor(im.naturalWidth / cols), h = Math.floor(im.naturalHeight / rows)
+      const out = Array.from({ length: n }, (_, i) => {
+        const c = document.createElement('canvas')
+        c.width = w; c.height = h
+        c.getContext('2d')?.drawImage(im, (i % cols) * w, Math.floor(i / cols) * h, w, h, 0, 0, w, h)
+        return c
+      })
+      if (alive) setCells(out)
+    }
+    im.onerror = () => alive && setCells([])
+    im.src = src
+    return () => { alive = false }
+  }, [src, n])
+  return cells
 }
 
 /** One direction of the picked clip: what is adopted there (or why not yet) — and the thing you click to work on it. */
