@@ -5,6 +5,7 @@ import { CheckIcon, ImageOffIcon, XIcon } from 'lucide-react'
 import { useState } from 'react'
 import { DrawControls, useDrawCount } from '@/components/draw-controls'
 import { Links } from '@/components/links'
+import { OriginButton } from '@/components/origin-button'
 import { Muted, row, stack } from '@/components/layout'
 import { CHIP, Ring } from '@/components/tile'
 import { Workspace } from '@/components/workspace'
@@ -161,7 +162,10 @@ function CutTile({ pid, cand, dir, focus, settled, onApprove }: { pid: string; c
         : cand.status === 'error' ? <span className="px-2 text-center text-xs text-white/60">转换失败</span>
           : <PixelPlayer frames={frames} order={[1]} ms={1000} zoom={4} className="absolute inset-0 size-full object-contain p-1.5" />}
       {(approved || focus === dir) && <Ring className={approved ? 'ring-pass' : 'ring-white'} />}
-      <span className={cn(CHIP, 'left-2 top-2 px-2 text-xs')}>{DIR_SHORT[dir]}</span>
+      <div className={cn(CHIP, 'left-2 top-2')}>
+        <span className="px-2 text-xs">{DIR_SHORT[dir]}</span>
+        <OriginButton origin={cand.origin} title={`${DIR_SHORT[dir]} · 候选 #${cand.id}`} />
+      </div>
       {v && !approved && <span className="absolute right-2 top-2 z-10"><VerdictBadge v={v}>{VERDICT_TEXT[v]}</VerdictBadge></span>}
       <div className={cn(CHIP, 'bottom-2 right-2')}>
         {approved

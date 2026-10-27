@@ -653,7 +653,9 @@ class Workbench(RosterMixin, WorkflowMixin):
         rows = self.db.all(f"SELECT c.*, g.engine AS engine FROM candidates c JOIN generations g ON g.id = c.generation_id "
                            f"WHERE c.spec_id IN ({','.join('?' * len(specs))}) ORDER BY c.id", *specs)
         sets: dict[str, dict] = {}
+        cache: dict = {}
         for r in rows:
+            r["origin"] = self._gen_origin(r["generation_id"], cache)   # one draw: the same origin on its four cuts
             key = str(Path(r["raw_path"]).parent)
             st = sets.setdefault(key, {"key": key, "generation_id": r["generation_id"], "engine": r["engine"], "created_at": r["created_at"],
                                        "views": {}})
