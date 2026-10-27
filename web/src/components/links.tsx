@@ -38,7 +38,9 @@ export function Links({ className, children, ...rest }: { className?: string; ch
     const ro = new ResizeObserver(calc)
     ro.observe(el)
     el.querySelectorAll('[data-from],[data-to]').forEach(n => ro.observe(n))
-    return () => { cancelAnimationFrame(raf); ro.disconnect() }
+    // a pinned (sticky) end moves against the box while an ancestor scrolls, with nothing resizing: follow the scroll or the curve is left where it was
+    window.addEventListener('scroll', calc, true)
+    return () => { cancelAnimationFrame(raf); ro.disconnect(); window.removeEventListener('scroll', calc, true) }
   })
   return (
     <div ref={box} className={cn('relative', className)} {...rest}>
