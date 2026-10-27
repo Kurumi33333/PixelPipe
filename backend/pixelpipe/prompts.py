@@ -265,7 +265,9 @@ POSE_KEY_LINE = ("\n- Pose guide: the LAST attached image is a simple mannequin 
                  "it: the grey ball is the head, and the small light dot on it is the nose, so it shows where the face points (no dot: seen from "
                  "behind). The grey block is the body. The BLUE arm and leg are the character's LEFT arm and leg; the ORANGE arm and leg are its "
                  "RIGHT ones. Limbs drawn on top are nearer the viewer. Give the character each cell's pose: which leg is forward and which arm "
-                 "swings forward. Everything else (proportions, clothes, style) comes from the reference; never draw the mannequin or its colours.")
+                 "swings forward. Dark rings mark the joints (knee, elbow, ankle); the flat shadow and line under the feet are the ground, so you can see "
+                 "which foot is planted and which is lifted. Everything else (proportions, clothes, style) comes from the reference; never draw the "
+                 "mannequin, its colours or the ground marks.")
 # Motion prompts carry no camera line and no size instruction (§74): "a classic 16-bit RPG" view and "draw it SMALL, half the cell"
 # both made every draw short and stocky; the reference view already shows the game camera, and the size is set in conversion.
 PROPORTION_LINE = ("\n- Proportions: keep the reference character's exact proportions: the same height-to-width ratio, the same head size relative to "

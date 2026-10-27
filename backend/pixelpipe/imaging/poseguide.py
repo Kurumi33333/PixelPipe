@@ -142,6 +142,7 @@ LIMBS = [("hipL", "kneeL", 0.045, 150), ("kneeL", "ankleL", 0.04, 150), ("ankleL
 # _limbs / _body guides colour the sides (§95): the character's LEFT arm and leg blue, the RIGHT ones orange, so a model can tell
 # the legs apart where they cross and see which arm goes with which leg. Neither colour is near the magenta chroma key.
 SIDE_RGB = {"L": (40, 110, 235), "R": (245, 140, 20)}
+GROUND_LINE, GROUND_SHADOW = (225, 225, 225), (95, 40, 95)   # §105: the floor under the feet (a plum shadow, far from the magenta key)
 
 
 def project(p, yaw_deg: float):
@@ -184,6 +185,10 @@ def draw_cell(frame: int, direction: str, size=(384, 512), height_frac: float = 
         x, up, _ = pr[k]
         return ox + x * scale, oy - up * scale
 
+    if limbs:   # the ground (§105): a flat shadow under the body and a thin line through the feet, so a lifted heel or a planted foot reads
+        gx = pt("pelvis")[0]
+        d.line([w * 0.1, oy, w * 0.9, oy], fill=GROUND_LINE, width=3)
+        d.ellipse([gx - 0.30 * scale, oy - 0.055 * scale, gx + 0.30 * scale, oy + 0.055 * scale], fill=GROUND_SHADOW)
     prims = []
     for a, b, rad, shade in (LIMBS[:10] if limbs else LIMBS[:6] if legs_only else LIMBS):
         prims.append(((pr[a][2] + pr[b][2]) / 2, "limb", a, b, rad, shade))
@@ -205,6 +210,9 @@ def draw_cell(frame: int, direction: str, size=(384, 512), height_frac: float = 
             d.line([x0, y0, x1, y1], fill=col, width=int(rr * 2))
             d.ellipse([x0 - rr, y0 - rr, x0 + rr, y0 + rr], fill=col)
             d.ellipse([x1 - rr, y1 - rr, x1 + rr, y1 + rr], fill=col)
+            if limbs and a != "pelvis":   # a dark ring on each joint (hip / shoulder, knee / elbow, ankle / wrist) cuts the limb into its segments
+                for jx, jy in ((x0, y0), (x1, y1)):
+                    d.ellipse([jx - rr * 0.8, jy - rr * 0.8, jx + rr * 0.8, jy + rr * 0.8], outline=edge, width=3)
         else:
             cx, cy = pt("head"); rr = rad * scale
             d.ellipse([cx - rr - 2, cy - rr - 2, cx + rr + 2, cy + rr + 2], fill=edge)
