@@ -63,6 +63,8 @@ function explain(key: string, g: GateResult): string {
       const bad = (g.bad_frames as number[] | undefined) ?? []
       return `第 ${bad.join('、')} 帧和其他帧不一致（身高相差最多 ${Math.round((num(g, 'height_dev') ?? 0) * 100)}%，身体面积相差最多 ${Math.round((num(g, 'area_dev') ?? 0) * 100)}%），可能画大画小或缺了肢体，建议重抽`
     }
+    case 'G11_redraw':
+      return `每帧都像重画了一遍：相邻帧有 ${Math.round((num(g, 'share') ?? 0) * 100)}% 的像素不同（正常待机在 15% 以下，超过 ${Math.round((num(g, 'fail_at') ?? 0.28) * 100)}% 会抖），建议重抽`
     case 'G9_pose': {
       const r = num(g, 'r'), shift = num(g, 'best_shift'), best = num(g, 'best_r')
       if (shift && best != null && r != null && best - r > 0.2) return `姿势对得上引导，但帧序错位了 ${shift} 格（对齐后 ${best}）`

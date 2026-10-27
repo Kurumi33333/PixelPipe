@@ -88,6 +88,15 @@ def g10_frames(conv: Conversion, cfg: dict) -> tuple[str, dict]:
         "bad_frames": bad, "height_dev": round(float(hdev.max()), 3), "area_dev": round(float(adev.max()), 3)}
 
 
+def g11_redraw(conv: Conversion, cfg: dict) -> tuple[str, dict]:
+    """Loops (§79): an idle is the same drawing breathing, ~10% of the body changing between frames. When the model drew every frame
+    anew (clothes, hair, belt redrawn each time) far more changes and the loop shakes; no smoothing can save that."""
+    if conv.redraw is None:
+        return "skip", {}
+    w, f = cfg.get("redraw_share", (0.2, 0.28))
+    return ("fail" if conv.redraw > f else "warn" if conv.redraw > w else "pass"), {"share": round(conv.redraw, 3), "warn_at": w, "fail_at": f}
+
+
 def leg_signal(f: np.ndarray) -> np.ndarray:
     img = Image.fromarray(f, "RGBA")
     c = Image.new("RGBA", img.size, (0, 0, 0, 255))
@@ -322,6 +331,7 @@ def run_all(sheet: Image.Image, conv: Conversion, project, cls: dict, layout, ex
         "G7_identity": g7_identity(conv, identity, cfg),
         "G9_pose": g9_pose(conv.frames, pose[0], pose[1]) if pose is not None else ("skip", {}),
         "G10_frames": g10_frames(conv, cfg),
+        "G11_redraw": g11_redraw(conv, cfg) if profile == LOOP else ("skip", {}),
         "G8_gait": g8_gait(conv.frames, order["order"], front_view, cfg, profile == LOCOMOTION) if profile != ONESHOT and cfg.get("gait", True) else ("skip", {}),
     }
     for k in list(gates):

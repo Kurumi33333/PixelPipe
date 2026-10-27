@@ -234,7 +234,8 @@ class Conversion:
     native_pixels: np.ndarray | None = None   # (N, 3) sprite colours before palette snapping (identity gate)
     raw_heights: list[int] | None = None      # native height of every frame as drawn, before any evening out (frame audit)
     raw_height: float | None = None           # median native height as drawn, before the size was evened out to the character's own
-    scaled_to: float | None = None            # the height the whole sheet was scaled to (the adopted game view's)
+    scaled_to: float | None = None            # the height the whole sheet was scaled to (the adopted view's)
+    redraw: float | None = None               # loops: share of pixels still changing between frames after stabilising (G11, §79)
 
 
 def mirror_half(frames: list[np.ndarray]) -> list[np.ndarray]:
@@ -305,12 +306,14 @@ def convert_sheet(
     notes: list[str] = []
     raw_height = None
     raw_heights = [int(a.shape[0]) for _, a in natives]
-    if scale_to and not single:   # the whole sheet, one factor: the character stands as tall as its adopted game view (§74)
+    if scale_to and not single:   # the whole sheet, one factor: the character stands as tall as its adopted view (§74, §78)
         raw_height = float(np.median(raw_heights))
         f = scale_to / raw_height
         if abs(f - 1) > 0.01:
-            natives = [_resample(col, a, f) for col, a in natives]
-            notes.append(f"scaled to the game view's height {scale_to:g} (x{f:.3f})")
+            # sample the drawing again on a grid 1/f as wide instead of stretching the collapsed sprite: nearest-neighbour by a
+            # non-integer factor doubles every few rows and columns (§79)
+            natives = [native_sprite(rgb[s], fg[s], px / f, py / f) for s in slices]
+            notes.append(f"resampled to the view's height {scale_to:g} (grid x{1 / f:.3f})")
         target_height = target_height or scale_to
     if equalize and not single:
         raw_height = raw_height or float(np.median([a.shape[0] for _, a in natives]))

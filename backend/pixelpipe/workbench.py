@@ -903,9 +903,10 @@ class Workbench(RosterMixin, WorkflowMixin):
             conv.frames = mirror_half(conv.frames)
             conv.notes.append("second half mirrored from the first")
         if not static and gate_profile(cdef) == LOOP and len(conv.frames) >= 3:   # idle-like loops: no colour shimmer between frames
-            from .imaging.stabilize import stabilize
+            from .imaging.stabilize import redraw_share, stabilize
 
             conv.frames, share = stabilize(conv.frames)
+            conv.redraw = redraw_share(conv.frames)   # after smoothing: shimmer is gone, what still changes is motion or a redraw
             conv.notes.append(f"colour shimmer smoothed across frames ({share:.0%} of pixels)")
         report = run_static(sheet, conv, self.p, cls, size_band=not cdef.get("view")) if static else run_all(
             sheet, conv, self.p, cls, layout, cdef["frames"], front_view=spec["direction"] in ("s", "n"), profile=gate_profile(cdef),
