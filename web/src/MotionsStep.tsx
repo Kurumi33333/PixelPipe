@@ -23,7 +23,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { cn } from '@/lib/utils'
 import { CELL_LABEL, DIR_SHORT, ENGINE_LABEL, GATE_LABEL, type Candidate, type Cell, type CellStatus, type CharacterDetail, type Generation, type Verdict, api } from './api'
 import { GateIssues, VERDICT_TEXT, VerdictBadge } from './common'
-import { PixelPlayer, frameBust, useFrames, useFramesById } from './pixel'
+import { PixelPlayer, frameBust, useFrames, useFramesById, useSheetFrames } from './pixel'
 import { currentEngine, useBulkDraw, useCandidates, useGenerations, useSpec, useSpecMutations, useDeleteRejected, useStatus } from './queries'
 import { OrderDialog } from '@/components/order-dialog'
 
@@ -186,32 +186,6 @@ function MotionRefs({ pid, ch, cell, guide, onGuide }: { pid: string; ch: Charac
       </Dialog>
     </div>
   )
-}
-
-/** A frame-sheet image (the pose guide) cut into its n cells, so it can be played like a gif. Layout rule = Project.sheet_layout. */
-function useSheetFrames(src: string | null, n: number) {
-  const [cells, setCells] = useState<HTMLCanvasElement[]>([])
-  useEffect(() => {
-    if (!src || !n) { setCells([]); return }
-    let alive = true
-    const im = new Image()
-    im.onload = () => {
-      const rows = n === 8 ? 2 : n <= 3 ? 1 : 2
-      const cols = Math.ceil(n / rows)
-      const w = Math.floor(im.naturalWidth / cols), h = Math.floor(im.naturalHeight / rows)
-      const out = Array.from({ length: n }, (_, i) => {
-        const c = document.createElement('canvas')
-        c.width = w; c.height = h
-        c.getContext('2d')?.drawImage(im, (i % cols) * w, Math.floor(i / cols) * h, w, h, 0, 0, w, h)
-        return c
-      })
-      if (alive) setCells(out)
-    }
-    im.onerror = () => alive && setCells([])
-    im.src = src
-    return () => { alive = false }
-  }, [src, n])
-  return cells
 }
 
 /** One direction of the picked clip: what is adopted there (or why not yet) — and the thing you click to work on it. */

@@ -122,3 +122,29 @@ export function FrameThumb({ img, zoom = 1, label, active, onClick }: {
     ? <button type="button" onClick={onClick} className={cls} aria-label={`第 ${label} 帧`}>{body}</button>
     : <div className={cls}>{body}</div>
 }
+
+/** A frame-sheet image (the pose guide) cut into its n cells, so it can be played like a gif. Layout rule = Project.sheet_layout. */
+export function useSheetFrames(src: string | null, n: number) {
+  const [cells, setCells] = useState<HTMLCanvasElement[]>([])
+  useEffect(() => {
+    if (!src || !n) { setCells([]); return }
+    let alive = true
+    const im = new Image()
+    im.onload = () => {
+      const rows = n === 8 ? 2 : n <= 3 ? 1 : 2
+      const cols = Math.ceil(n / rows)
+      const w = Math.floor(im.naturalWidth / cols), h = Math.floor(im.naturalHeight / rows)
+      const out = Array.from({ length: n }, (_, i) => {
+        const c = document.createElement('canvas')
+        c.width = w; c.height = h
+        c.getContext('2d')?.drawImage(im, (i % cols) * w, Math.floor(i / cols) * h, w, h, 0, 0, w, h)
+        return c
+      })
+      if (alive) setCells(out)
+    }
+    im.onerror = () => alive && setCells([])
+    im.src = src
+    return () => { alive = false }
+  }, [src, n])
+  return cells
+}

@@ -9,7 +9,7 @@ import {
   SparklesIcon, Undo2Icon, XIcon,
 } from 'lucide-react'
 import type * as React from 'react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -49,10 +49,12 @@ const isTyping = (t: EventTarget | null) => !!(t as HTMLElement | null)?.closest
  * to rearrange, drag out / press × to remove; each slot has its own duration. Retouch: shift, flip and erase
  * pixels per frame. Preview: pause, step, onion skin, foot / centre guides. Ctrl+Z / Ctrl+Shift+Z undo and redo.
  */
-export function OrderEditor({ pid, cand, ms, open, onOpenChange, onSave, saving, nav }: {
+export function OrderEditor({ pid, cand, ms, guide, open, onOpenChange, onSave, saving, nav }: {
   pid: string
   cand: Candidate
   ms: number
+  /** the pose guide cut into one canvas per frame, shown under the frames to compare each drawn frame with its guide */
+  guide?: HTMLCanvasElement[]
   open: boolean
   onOpenChange: (o: boolean) => void
   onSave: (p: AnimationPayload, then: 'close' | 'next') => void
@@ -93,6 +95,19 @@ export function OrderEditor({ pid, cand, ms, open, onOpenChange, onSave, saving,
   const thumbZoom = frames[0] ? Math.min(1, 96 / frameH(frames[0])) : 1   // thumbnails stay about 96 tall, so a 6-8 frame order fits one row
   const fitZoom = frames[0] ? Math.max(1, Math.min(5, Math.floor(Math.min(280 / frameW(frames[0]), 300 / frameH(frames[0]))))) : 3
   const pickZoom = frames[0] ? Math.min(1, 60 / frameH(frames[0])) : 0.5   // the picker's thumbnails: about 60 tall, four or five a row
+  // the guide cells (pose guide, one per frame) scaled smoothly to the pool thumbnails' height, so frame N sits over guide N
+  const guideThumbs = useMemo(() => {
+    if (!frames[0] || !guide?.length) return []
+    const h = Math.round(frameH(frames[0]) * thumbZoom)
+    return guide.map(g => {
+      const c = document.createElement('canvas')
+      c.height = h; c.width = Math.round(g.width * h / g.height)
+      const ctx = c.getContext('2d')!
+      ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'
+      ctx.drawImage(g, 0, 0, c.width, c.height)
+      return c
+    })
+  }, [guide, frames[0], thumbZoom]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // --- history ---------------------------------------------------------------------------
   const pushHistory = () => { setPast(p => [...p.slice(-99), snap]); setFuture([]) }
@@ -237,6 +252,7 @@ export function OrderEditor({ pid, cand, ms, open, onOpenChange, onSave, saving,
                 </div>
                 <PoolZone total={total} frames={frames} used={used} zoom={thumbZoom} onAppend={f => setSlots(s => [...s, slot(f, ms)])}
                   onRetouch={f => { setRetouchFrame(f); setTab('retouch') }} />
+                {guideThumbs.length > 0 && <GuideZone thumbs={guideThumbs} />}
               </TabsContent>
               <TabsContent value="retouch" className={cn(stack('sm'), 'min-h-0')}>
                 <FrameRetouch pid={pid} candId={cand.id} raw={raw} total={total} edits={edits} frame={retouchFrame}
@@ -334,6 +350,29 @@ function PoolZone({ total, frames, used, zoom, onAppend, onRetouch }: {
       </div>
     </section>
   )
+}
+
+/** The pose guide's cells in frame order, right under the pool: guide N is what frame N was asked to look like. */
+function GuideZone({ thumbs }: { thumbs: HTMLCanvasElement[] }) {
+  return (
+    <section className={stack('xs')}>
+      <h3 className="text-xs text-muted-foreground">引导图序列（与上方「全部帧」同号对照，看是哪一帧偏离了引导）</h3>
+      <div className={cn(row('sm', { wrap: true }), 'p-2')} data-testid="guide-zone">
+        {thumbs.map((t, i) => (
+          <div key={i} className="relative shrink-0 overflow-hidden rounded-md border border-border" data-testid="guide-frame" data-frame={i + 1}>
+            <GuideCell canvas={t} />
+            <span className="absolute top-0.5 left-1 text-[11px] text-muted-foreground">{i + 1}</span>
+          </div>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+function GuideCell({ canvas }: { canvas: HTMLCanvasElement }) {
+  const ref = useRef<HTMLCanvasElement>(null)
+  useEffect(() => { ref.current?.getContext('2d')?.drawImage(canvas, 0, 0) }, [canvas])
+  return <canvas ref={ref} className="block" width={canvas.width} height={canvas.height} />
 }
 
 function PoolFrame({ f, img, zoom, used, onAppend, onRetouch }: {
