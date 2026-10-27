@@ -132,7 +132,8 @@ function MotionRefs({ pid, ch, cell, guide, onGuide }: { pid: string; ch: Charac
   const frames = useFramesById(pid, vc?.id ?? null, 1)
   const n = spec?.clip_def?.frames ?? 0
   const ms = spec?.clip_def?.ms ?? 120
-  const guideSrc = spec?.clip_def?.pose_guide ? api.poseGuideImage(pid, cell.spec_id) : null
+  // the guide's name is in the URL so switching a clip's guide is not hidden by the browser's cached copy
+  const guideSrc = spec?.clip_def?.pose_guide ? `${api.poseGuideImage(pid, cell.spec_id)}?g=${spec.clip_def.pose_guide}` : null
   const guideFrames = useSheetFrames(guideSrc, n)
   const [open, setOpen] = useState<'view' | 'guide' | null>(null)
   const dir = DIR_SHORT[cell.direction]
