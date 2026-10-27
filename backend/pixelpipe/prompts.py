@@ -263,7 +263,7 @@ def compile_sheet_prompt(project: Project, character: dict, source: str = "", va
     key = project.gen["chroma_key"].upper()
     neg = (character["bible"].get("sheet_negative") or "").strip()
     return SHEET_TEMPLATE.format(
-        header=HEADER, character=sheet_character_text(character, source) + (f" This draw MUST clearly look like: {variation}." if variation else ""), style_tags=project.style_text,
+        header=HEADER, character=sheet_character_text(character, source) + (f" This draw MUST clearly look like: {variation}." if variation else ""), style_tags=project.style_look,
         negative=(chr(10) + f"- Never add: {neg}.") if neg else "",
         chroma_name=CHROMA_NAMES.get(key, "flat"), chroma_hex=key, aspect=f"{w // _gcd(w, h)}:{h // _gcd(w, h)}",
         camera=(" Camera: " + project.art["view"]) if project.art.get("view") else "",
