@@ -1021,6 +1021,29 @@
         "title": "ValidationError",
         "type": "object"
       },
+      "ViewEdits": {
+        "properties": {
+          "change": {
+            "title": "Change",
+            "type": "string"
+          },
+          "engine": {
+            "default": "codex",
+            "title": "Engine",
+            "type": "string"
+          },
+          "n": {
+            "default": 2,
+            "title": "N",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "change"
+        ],
+        "title": "ViewEdits",
+        "type": "object"
+      },
       "Workflow": {
         "properties": {
           "edges": {
@@ -1825,6 +1848,63 @@
           }
         },
         "summary": "Unreject"
+      }
+    },
+    "/api/projects/{pid}/candidates/{cid}/view-edits": {
+      "post": {
+        "description": "One change to the drawn four-view row this view cut came from.",
+        "operationId": "draw_view_edits_api_projects__pid__candidates__cid__view_edits_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "title": "Cid",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ViewEdits"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Draw View Edits"
       }
     },
     "/api/projects/{pid}/characters": {

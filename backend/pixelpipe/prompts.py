@@ -39,7 +39,24 @@ Image content: ONE single environment prop for a 2D game, drawn as true low-reso
 - Image aspect: landscape, roughly {aspect}.
 """
 
-ENV_REFERENCE_LINE = "\n- Reference: the attached image is this prop's approved design sheet. Draw exactly this prop (same colours, shapes, proportions); do not copy the sheet's layout."
+ENV_VIEW_EDIT_TEMPLATE = """{header}
+
+Image content: the same four views of ONE pixel-art character in one row, redrawn with exactly ONE change.
+- Reference: the FIRST attached image is the drawn row of four views (front, side facing the LEFT edge, side facing the RIGHT edge, back, left to right). Redraw it identically: same character, same four poses, same order, same size, same pixel grid, palette and baseline. The SECOND attached image is the character's approved design sheet; use it as the truth for any detail the change touches.
+- The ONE change: {change}. Every other detail stays exactly as in the first image.
+- Background: solid flat {chroma_name} {chroma_hex} everywhere, no text, no labels, no frame, no grid lines.
+- Image aspect: landscape, roughly {aspect}.
+"""
+
+
+def compile_view_edit_prompt(project: Project, change: str) -> str:
+    w, h = project.gen["canvas"]
+    key = project.gen["chroma_key"].upper()
+    return VIEW_EDIT_TEMPLATE.format(header=HEADER, change=change.strip().rstrip("."), chroma_name=CHROMA_NAMES.get(key, "flat"),
+                                     chroma_hex=key, aspect=f"{w // _gcd(w, h)}:{h // _gcd(w, h)}")
+
+
+REFERENCE_LINE = "\n- Reference: the attached image is this prop's approved design sheet. Draw exactly this prop (same colours, shapes, proportions); do not copy the sheet's layout."
 
 # Tool-default clip wording (structure only, no numbers). Projects can override.
 CLIP_PROMPTS = {

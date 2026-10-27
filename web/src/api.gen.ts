@@ -238,6 +238,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{pid}/candidates/{cid}/view-edits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Draw View Edits
+         * @description One change to the drawn four-view row this view cut came from.
+         */
+        post: operations["draw_view_edits_api_projects__pid__candidates__cid__view_edits_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{pid}/characters": {
         parameters: {
             query?: never;
@@ -1407,6 +1427,21 @@ export interface components {
             /** Error Type */
             type: string;
         };
+        /** ViewEdits */
+        ViewEdits: {
+            /** Change */
+            change: string;
+            /**
+             * Engine
+             * @default codex
+             */
+            engine: string;
+            /**
+             * N
+             * @default 2
+             */
+            n: number;
+        };
         /** Workflow */
         Workflow: {
             /** Edges */
@@ -1896,6 +1931,42 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    draw_view_edits_api_projects__pid__candidates__cid__view_edits_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+                cid: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ViewEdits"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

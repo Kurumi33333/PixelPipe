@@ -402,6 +402,20 @@ def draw(pid: str, sid: int, body: Draw):
     return {"generations": _call(wb(pid).draw, sid, body.n, body.engine)}
 
 
+class ViewEdits(BaseModel):
+    change: str
+    n: int = 2
+    engine: str = "codex"
+
+
+@app.post("/api/projects/{pid}/candidates/{cid}/view-edits")
+def draw_view_edits(pid: str, cid: int, body: ViewEdits):
+    """One change to the drawn four-view row this view cut came from."""
+    if not 1 <= body.n <= 16:
+        raise HTTPException(400, "n must be between 1 and 16")
+    return {"generations": _call(wb(pid).draw_view_edits, cid, body.change, body.n, body.engine)}
+
+
 class ImportRaw(BaseModel):
     path: str
 

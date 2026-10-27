@@ -11,6 +11,7 @@ import { CHIP, Ring } from '@/components/tile'
 import { Workspace } from '@/components/workspace'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Spinner } from '@/components/ui/spinner'
 import { cn } from '@/lib/utils'
@@ -123,6 +124,7 @@ export function ViewsStep({ pid, ch, onAdopted, onGoSheet }: { pid: string; ch: 
                         ? <CutTile key={d} pid={pid} cand={s.views[d]} dir={d} focus={focus} settled={done.has(d)} onApprove={() => m.approve.mutate(s.views[d].id)} />
                         : <div key={d} />)}
                     </div>
+                    {!dead && <EditRow busy={m.drawViewEdits.isPending} onEdit={change => m.drawViewEdits.mutate({ cid: cuts[0].id, change, n: 2, engine })} />}
                   </div>
                 )
               })}
@@ -130,6 +132,18 @@ export function ViewsStep({ pid, ch, onAdopted, onGoSheet }: { pid: string; ch: 
           </Links>
         )}
     </Workspace>
+  )
+}
+
+/** One change to a drawn row, redrawn from that row (and the design sheet) in a fresh session: "背面的背包上加上卷轴". */
+function EditRow({ busy, onEdit }: { busy: boolean; onEdit: (change: string) => void }) {
+  const [change, setChange] = useState('')
+  const go = () => { if (change.trim()) { onEdit(change.trim()); setChange('') } }
+  return (
+    <div className={row('xs', { align: 'center' })}>
+      <Input value={change} onChange={e => setChange(e.target.value)} placeholder="只改一处，如：背面的背包上补上卷轴" aria-label="修改这组" onKeyDown={e => { if (e.key === 'Enter') go() }} />
+      <Button size="sm" variant="secondary" disabled={!change.trim() || busy} onClick={go}>改 ×2</Button>
+    </div>
   )
 }
 

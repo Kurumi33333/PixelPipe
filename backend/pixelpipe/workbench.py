@@ -9,6 +9,7 @@ import json
 import os
 import queue
 import random
+import re
 import shutil
 import time
 import sqlite3
@@ -25,7 +26,7 @@ from .imaging.sheetcheck import check_sheet, split_views
 from .imaging.convert import convert_sheet, mirror_half, preview_gif, sheet_image
 from .imaging.edit import apply_edit, clean_edits
 from .imaging.gates import LOCOMOTION, gate_profile, identity_from_frames, run_all, run_static
-from .prompts import VIEW_ORDER, compile_prompt, compile_sheet_prompt, compile_sheet_edit_prompt, pinned_looks, rework_hints, roll_variation, variation_text
+from .prompts import VIEW_ORDER, compile_prompt, compile_sheet_prompt, compile_sheet_edit_prompt, compile_view_edit_prompt, pinned_looks, rework_hints, roll_variation, variation_text
 from .store import Store, now
 from .wb_roster import RosterMixin, asset_category
 from .wb_workflow import WorkflowMixin
@@ -602,6 +603,30 @@ class Workbench(RosterMixin, WorkflowMixin):
         _ensure_worker()
         return ids
 
+    def draw_view_edits(self, candidate_id: int, change: str, n: int, engine: str = "codex") -> list[int]:
+        """Queue n edits of a drawn four-view row (the row `candidate_id` was cut from): the row picture plus the design sheet, one change."""
+        if not (change or "").strip():
+            raise ValueError("say what to change")
+        cand = self.candidate(candidate_id)
+        spec = self.spec(cand["spec_id"])
+        if not spec["clip_def"].get("view"):
+            raise ValueError("not a view cut")
+        g = self.db.one("SELECT meta FROM generations WHERE id = ?", cand["generation_id"]) or {}
+        k = int(re.sub(r"\D", "", Path(cand["raw_path"]).parent.name) or 1)   # set_<k> <- the k-th picture of the draw
+        images = (g.get("meta") or {}).get("images") or []
+        raw = images[k - 1] if 0 < k <= len(images) else None
+        if not raw or not Path(raw).is_file():
+            raise ValueError("that row has no source image")
+        if engine == "codex" and not fakegen.enabled():
+            generation.quota_guard()
+        first = self._view_specs(spec["character_id"]).get(VIEW_ORDER[0], spec)["id"]
+        ids = [self.db.insert("generations", spec_id=first, status="queued", engine=engine,
+                              meta={"edit_change": change.strip(), "edit_raw": str(raw)}) for _ in range(n)]
+        for gid in ids:
+            _jobs.put((self.p.id, "gen", gid))
+        _ensure_worker()
+        return ids
+
     def run_generation(self, gen_id: int) -> None:
         g = self.db.one("SELECT * FROM generations WHERE id = ?", gen_id)
         spec = self.spec(g["spec_id"])
@@ -616,14 +641,20 @@ class Workbench(RosterMixin, WorkflowMixin):
                 meta = fakegen.generate(spec["prompt"], [], run_dir, self.p.gen["timeout_s"], REPO_ROOT,
                                         native_height=sum(band) // 2 if band else 66)
             else:
-                meta = generation.generate(spec["prompt"], self._refs(spec), run_dir, self.p.gen["timeout_s"], REPO_ROOT,
-                                           engine=g["engine"] or "codex")
+                prompt, refs = spec["prompt"], self._refs(spec)
+                if (g["meta"] or {}).get("edit_raw"):   # one change to a drawn row: the row first, the design sheet second
+                    prompt = compile_view_edit_prompt(self.p, g["meta"]["edit_change"])
+                    refs = [Path(g["meta"]["edit_raw"]), *refs]
+                meta = generation.generate(prompt, refs, run_dir, self.p.gen["timeout_s"], REPO_ROOT, engine=g["engine"] or "codex")
         except generation.QuotaExceeded as e:  # leaves the cell open for a later fill
             self.db.update("generations", gen_id, status="skipped", error=str(e))
             return
         except Exception as e:
             self.db.update("generations", gen_id, status="failed", error=str(e))
             return
+        for k_ in ("edit_change", "edit_raw"):
+            if (g["meta"] or {}).get(k_) is not None:
+                meta[k_] = g["meta"][k_]
         self.db.update("generations", gen_id, status=meta["status"], meta=meta)
         for k, raw in enumerate(meta["images"], 1):
             if view_set:
