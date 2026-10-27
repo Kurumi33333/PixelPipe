@@ -78,6 +78,29 @@
         "title": "BuildResult",
         "type": "object"
       },
+      "CandidateEdits": {
+        "properties": {
+          "change": {
+            "title": "Change",
+            "type": "string"
+          },
+          "engine": {
+            "default": "codex",
+            "title": "Engine",
+            "type": "string"
+          },
+          "n": {
+            "default": 2,
+            "title": "N",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "change"
+        ],
+        "title": "CandidateEdits",
+        "type": "object"
+      },
       "Catalog": {
         "properties": {
           "text": {
@@ -1021,29 +1044,6 @@
         "title": "ValidationError",
         "type": "object"
       },
-      "ViewEdits": {
-        "properties": {
-          "change": {
-            "title": "Change",
-            "type": "string"
-          },
-          "engine": {
-            "default": "codex",
-            "title": "Engine",
-            "type": "string"
-          },
-          "n": {
-            "default": 2,
-            "title": "N",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "change"
-        ],
-        "title": "ViewEdits",
-        "type": "object"
-      },
       "Workflow": {
         "properties": {
           "edges": {
@@ -1533,6 +1533,63 @@
         "summary": "Approve View Set"
       }
     },
+    "/api/projects/{pid}/candidates/{cid}/edits": {
+      "post": {
+        "description": "One change to one picture (a view cut or a motion sheet); the picture is the reference.",
+        "operationId": "draw_candidate_edits_api_projects__pid__candidates__cid__edits_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "title": "Cid",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CandidateEdits"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Draw Candidate Edits"
+      }
+    },
     "/api/projects/{pid}/candidates/{cid}/file/{name}": {
       "get": {
         "description": "sheet.png, preview.gif, frames/NN.png or raw.png of one candidate.",
@@ -1848,63 +1905,6 @@
           }
         },
         "summary": "Unreject"
-      }
-    },
-    "/api/projects/{pid}/candidates/{cid}/view-edits": {
-      "post": {
-        "description": "One change to the drawn four-view row this view cut came from.",
-        "operationId": "draw_view_edits_api_projects__pid__candidates__cid__view_edits_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "pid",
-            "required": true,
-            "schema": {
-              "title": "Pid",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "cid",
-            "required": true,
-            "schema": {
-              "title": "Cid",
-              "type": "integer"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ViewEdits"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Draw View Edits"
       }
     },
     "/api/projects/{pid}/characters": {

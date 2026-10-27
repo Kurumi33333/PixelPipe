@@ -39,21 +39,34 @@ Image content: ONE single environment prop for a 2D game, drawn as true low-reso
 - Image aspect: landscape, roughly {aspect}.
 """
 
-ENV_VIEW_EDIT_TEMPLATE = """{header}
+ENV_VIEW_ONE_EDIT_TEMPLATE = """{header}
 
-Image content: the same four views of ONE pixel-art character in one row, redrawn with exactly ONE change.
-- Reference: the FIRST attached image is the drawn row of four views (front, side facing the LEFT edge, side facing the RIGHT edge, back, left to right). Redraw it identically: same character, same four poses, same order, same size, same pixel grid, palette and baseline. The SECOND attached image is the character's approved design sheet; use it as the truth for any detail the change touches.
+Image content: ONE pixel-art character, a single {view_name} view, redrawn with exactly ONE change.
+- Reference: the FIRST attached image is the drawn view. Redraw it identically: same character, same strict {view_name} view, same pose, same size, same pixel grid, same palette. The SECOND attached image is the character's approved design sheet; it is the truth for any detail the change touches.
 - The ONE change: {change}. Every other detail stays exactly as in the first image.
+- Layout: the figure alone in the middle, about half of the image height, wide empty space around it, standing on a baseline.
+- Background: solid flat {chroma_name} {chroma_hex} everywhere, no text, no labels, no frame, no grid lines.
+- Image aspect: landscape, roughly {aspect}.
+"""
+MOTION_EDIT_TEMPLATE = """{header}
+
+Image content: the same animation frame sheet, redrawn with exactly ONE change.
+- Reference: the attached image is the drawn sheet. Keep its grid exactly: the same number of frames in the same cells and order, each frame's pose, position and facing unchanged, the same size, pixel grid and palette.
+- The ONE change: {change}. Every other detail of every frame stays exactly as in the reference.
 - Background: solid flat {chroma_name} {chroma_hex} everywhere, no text, no labels, no frame, no grid lines.
 - Image aspect: landscape, roughly {aspect}.
 """
 
 
-def compile_view_edit_prompt(project: Project, change: str) -> str:
+def compile_candidate_edit_prompt(project: Project, change: str, direction: str | None = None) -> str:
+    """One change to one picture: a single view cut (`direction` given) or a motion frame sheet."""
     w, h = project.gen["canvas"]
     key = project.gen["chroma_key"].upper()
-    return VIEW_EDIT_TEMPLATE.format(header=HEADER, change=change.strip().rstrip("."), chroma_name=CHROMA_NAMES.get(key, "flat"),
-                                     chroma_hex=key, aspect=f"{w // _gcd(w, h)}:{h // _gcd(w, h)}")
+    common = dict(header=HEADER, change=change.strip().rstrip("."), chroma_name=CHROMA_NAMES.get(key, "flat"), chroma_hex=key,
+                  aspect=f"{w // _gcd(w, h)}:{h // _gcd(w, h)}")
+    if direction:
+        return VIEW_ONE_EDIT_TEMPLATE.format(view_name=DIR_NAMES.get(direction, direction), **common)
+    return MOTION_EDIT_TEMPLATE.format(**common)
 
 
 REFERENCE_LINE = "\n- Reference: the attached image is this prop's approved design sheet. Draw exactly this prop (same colours, shapes, proportions); do not copy the sheet's layout."
@@ -229,6 +242,7 @@ def compile_sheet_edit_prompt(project: Project, change: str) -> str:
 REFERENCE_LINE = "\n- Reference: the first attached image is this character's approved reference for the direction you draw (a single still). Draw exactly this character (same colours, outfit, accessories, proportions) turned that way; do not copy its pose or layout."
 # The four-view assets (§59.18, §59.20): one draw redraws all four views from the approved design sheet in one row, then the
 # image is cut into the four view cells. Fixed wording, no character text: the sheet is the only source of the look.
+DIR_NAMES = {"s": "front", "n": "back", "e": "side (facing the RIGHT edge)", "w": "side (facing the LEFT edge)"}
 VIEW_ORDER = ["s", "w", "e", "n"]   # left to right in the drawn row (the same order as the design sheet)
 VIEW_TEMPLATE = """{header}
 

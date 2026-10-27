@@ -26,7 +26,7 @@ from .imaging.sheetcheck import check_sheet, split_views
 from .imaging.convert import convert_sheet, mirror_half, preview_gif, sheet_image
 from .imaging.edit import apply_edit, clean_edits
 from .imaging.gates import LOCOMOTION, gate_profile, identity_from_frames, run_all, run_static
-from .prompts import VIEW_ORDER, compile_prompt, compile_sheet_prompt, compile_sheet_edit_prompt, compile_view_edit_prompt, pinned_looks, rework_hints, roll_variation, variation_text
+from .prompts import VIEW_ORDER, compile_prompt, compile_sheet_prompt, compile_sheet_edit_prompt, compile_candidate_edit_prompt, pinned_looks, rework_hints, roll_variation, variation_text
 from .store import Store, now
 from .wb_roster import RosterMixin, asset_category
 from .wb_workflow import WorkflowMixin
@@ -603,36 +603,46 @@ class Workbench(RosterMixin, WorkflowMixin):
         _ensure_worker()
         return ids
 
-    def draw_view_edits(self, candidate_id: int, change: str, n: int, engine: str = "codex") -> list[int]:
-        """Queue n edits of a drawn four-view row (the row `candidate_id` was cut from): the row picture plus the design sheet, one change."""
+    def draw_candidate_edits(self, candidate_id: int, change: str, n: int, engine: str = "codex") -> list[int]:
+        """Queue n edits of one picture (a view cut or a motion sheet): that picture is the reference, plus one change sentence."""
         if not (change or "").strip():
             raise ValueError("say what to change")
         cand = self.candidate(candidate_id)
         spec = self.spec(cand["spec_id"])
-        if not spec["clip_def"].get("view"):
-            raise ValueError("not a view cut")
-        g = self.db.one("SELECT meta FROM generations WHERE id = ?", cand["generation_id"]) or {}
-        k = int(re.sub(r"\D", "", Path(cand["raw_path"]).parent.name) or 1)   # set_<k> <- the k-th picture of the draw
-        images = (g.get("meta") or {}).get("images") or []
-        raw = images[k - 1] if 0 < k <= len(images) else None
-        if not raw or not Path(raw).is_file():
-            raise ValueError("that row has no source image")
+        if spec["clip_def"].get("view"):   # the cut, enlarged on the chroma background so the model sees the pixel blocks
+            ref = self._view_cut_ref(cand)
+        else:
+            ref = Path(cand["raw_path"])
+        if not ref or not ref.is_file():
+            raise ValueError("that picture has no image")
         if engine == "codex" and not fakegen.enabled():
             generation.quota_guard()
-        first = self._view_specs(spec["character_id"]).get(VIEW_ORDER[0], spec)["id"]
-        ids = [self.db.insert("generations", spec_id=first, status="queued", engine=engine,
-                              meta={"edit_change": change.strip(), "edit_raw": str(raw)}) for _ in range(n)]
+        ids = [self.db.insert("generations", spec_id=spec["id"], status="queued", engine=engine,
+                              meta={"edit_change": change.strip(), "edit_raw": str(ref), "edit_of": candidate_id}) for _ in range(n)]
         for gid in ids:
             _jobs.put((self.p.id, "gen", gid))
         _ensure_worker()
         return ids
+
+    def _view_cut_ref(self, cand: dict) -> Path | None:
+        src = Path(cand["conv_dir"] or "", "frames", "01.png")
+        if not src.is_file():
+            return None
+        out = Path(cand["raw_path"]).with_name(f"ref_{cand['id']}.png")
+        f = Image.open(src).convert("RGBA")
+        img = Image.new("RGBA", (f.width + 16, f.height + 16), (*self.p.chroma_rgb(), 255))
+        img.alpha_composite(f, (8, 8))
+        img = img.resize((img.width * 4, img.height * 4), Image.NEAREST)
+        img.save(out)
+        return out
 
     def run_generation(self, gen_id: int) -> None:
         g = self.db.one("SELECT * FROM generations WHERE id = ?", gen_id)
         spec = self.spec(g["spec_id"])
         run_dir = self.p.runs_dir / f"gen_{gen_id:05d}"
         self.db.update("generations", gen_id, status="running", run_dir=str(run_dir), meta={**(g["meta"] or {}), "started_at": time.time()})
-        view_set = bool(spec["clip_def"].get("view"))
+        edit = (g["meta"] or {}).get("edit_raw")   # one change to one picture (a view cut or a motion sheet)
+        view_set = bool(spec["clip_def"].get("view"))   # a drawn row of four views, cut apart
         try:
             if fakegen.enabled() and view_set:
                 meta = fakegen.generate_sheet(spec["prompt"], run_dir)
@@ -642,9 +652,10 @@ class Workbench(RosterMixin, WorkflowMixin):
                                         native_height=sum(band) // 2 if band else 66)
             else:
                 prompt, refs = spec["prompt"], self._refs(spec)
-                if (g["meta"] or {}).get("edit_raw"):   # one change to a drawn row: the row first, the design sheet second
-                    prompt = compile_view_edit_prompt(self.p, g["meta"]["edit_change"])
-                    refs = [Path(g["meta"]["edit_raw"]), *refs]
+                if edit:   # the picture first; a view also gets the design sheet as the truth for what the change touches
+                    prompt = compile_candidate_edit_prompt(self.p, g["meta"]["edit_change"], spec["direction"] if view_set else None)
+                    refs = [Path(edit), *([self._sheet_ref(spec["character_id"])] if view_set else [])]
+                    refs = [r for r in refs if r]
                 meta = generation.generate(prompt, refs, run_dir, self.p.gen["timeout_s"], REPO_ROOT, engine=g["engine"] or "codex")
         except generation.QuotaExceeded as e:  # leaves the cell open for a later fill
             self.db.update("generations", gen_id, status="skipped", error=str(e))
@@ -652,12 +663,18 @@ class Workbench(RosterMixin, WorkflowMixin):
         except Exception as e:
             self.db.update("generations", gen_id, status="failed", error=str(e))
             return
-        for k_ in ("edit_change", "edit_raw"):
+        for k_ in ("edit_change", "edit_raw", "edit_of"):
             if (g["meta"] or {}).get(k_) is not None:
                 meta[k_] = g["meta"][k_]
         self.db.update("generations", gen_id, status=meta["status"], meta=meta)
         for k, raw in enumerate(meta["images"], 1):
-            if view_set:
+            if view_set and edit:   # a single redrawn view: cropped to its figure, kept in its own folder (its own "set")
+                out = run_dir / f"set_{k}"
+                out.mkdir(parents=True, exist_ok=True)
+                cut = split_views(Image.open(raw), self.p.chroma_rgb(), 1)[0]
+                cut.save(out / f"view_{spec['direction']}.png")
+                self._add_candidate(gen_id, spec["id"], out / f"view_{spec['direction']}.png")
+            elif view_set:
                 self._add_view_set(gen_id, spec["character_id"], Path(raw), run_dir / f"set_{k}")
             else:
                 self._add_candidate(gen_id, spec["id"], Path(raw))
@@ -689,7 +706,7 @@ class Workbench(RosterMixin, WorkflowMixin):
             r["origin"] = self._gen_origin(r["generation_id"], cache)   # one draw: the same origin on its four cuts
             key = str(Path(r["raw_path"]).parent)
             st = sets.setdefault(key, {"key": key, "generation_id": r["generation_id"], "engine": r["engine"], "created_at": r["created_at"],
-                                       "views": {}})
+                                       "edit_change": r["origin"].get("edit_change"), "views": {}})
             st["views"][specs[r["spec_id"]]] = r
         return sorted(sets.values(), key=lambda s: -min(v["id"] for v in s["views"].values()))
 

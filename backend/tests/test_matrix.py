@@ -159,6 +159,17 @@ def test_views_are_redrawn_from_the_sheet_and_gate_the_motions(client, monkeypat
     sets = client.get(f"{P}/characters/vw/view-sets").json()
     assert len(sets) == 1 and sorted(sets[0]["views"]) == ["e", "n", "s", "w"]
 
+    # one change to ONE view: only that cut is redrawn, as its own "set" that remembers the sentence
+    back = sets[0]["views"]["n"]["id"]
+    assert len(client.post(f"{P}/candidates/{back}/edits", json={"change": "scroll on the backpack", "n": 1}).json()["generations"]) == 1
+    assert client.post(f"{P}/candidates/{back}/edits", json={"change": " ", "n": 1}).status_code == 400
+    deadline = time.time() + 120
+    while time.time() < deadline and len(client.get(f"{P}/characters/vw/view-sets").json()) < 2:
+        time.sleep(0.5)
+    edited = [s for s in client.get(f"{P}/characters/vw/view-sets").json() if s["edit_change"]]
+    assert len(edited) == 1 and list(edited[0]["views"]) == ["n"] and edited[0]["edit_change"] == "scroll on the backpack"
+    sets = [s for s in client.get(f"{P}/characters/vw/view-sets").json() if not s["edit_change"]]
+
     # approving the front view alone opens exactly the south motions, nothing else
     front = next(c for c in views if c["direction"] == "s")
     assert client.post(f"{P}/candidates/{front['show_candidate']['id']}/approve?force=true").status_code == 200

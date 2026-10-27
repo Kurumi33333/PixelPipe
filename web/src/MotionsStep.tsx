@@ -8,6 +8,7 @@ import { useMemo, useState } from 'react'
 import { DrawProgress } from '@/components/draw-progress'
 import { DrawControls, useDrawCount } from '@/components/draw-controls'
 import { Muted, row, stack } from '@/components/layout'
+import { EditOverlay, EditToggle } from '@/components/edit-change'
 import { OriginButton } from '@/components/origin-button'
 import { CHIP, Ring } from '@/components/tile'
 import { Workspace } from '@/components/workspace'
@@ -174,6 +175,7 @@ function CandidateTile({ pid, cand, ms, tags, m, onEdit }: {
   pid: string; cand: Candidate; ms: number; tags: string[]; m: ReturnType<typeof useSpecMutations>; onEdit: () => void
 }) {
   const frames = useFrames(pid, cand, frameBust(cand))
+  const [editing, setEditing] = useState(false)
   const [rejecting, setRejecting] = useState(false)
   const [reasons, setReasons] = useState<string[]>([])
   const r = cand.report
@@ -201,6 +203,7 @@ function CandidateTile({ pid, cand, ms, tags, m, onEdit }: {
           <div className={cn(CHIP, 'bottom-2 left-2')}>
             {!failed && <Button size="icon-sm" variant="ghost" aria-label="帧序" title="调帧序" onClick={onEdit}><ListOrderedIcon /></Button>}
             <Button size="icon-sm" variant="ghost" aria-label="重新转换" title="用当前算法从原图重新转换" onClick={() => m.reprocess.mutate(cand.id)}><RotateCwIcon /></Button>
+            {!failed && <EditToggle onClick={() => setEditing(true)} />}
           </div>
         )}
         {!processing && !failed && (
@@ -210,6 +213,8 @@ function CandidateTile({ pid, cand, ms, tags, m, onEdit }: {
               : <Button size="sm" variant="ghost" disabled={m.approve.isPending} onClick={() => m.approve.mutate(cand.id)}><CheckIcon data-icon="inline-start" />采用</Button>}
           </div>
         )}
+        {editing && <EditOverlay label={`#${cand.id}：只改一处`} placeholder="如：腰带换成红色" busy={m.drawEdits.isPending} onClose={() => setEditing(false)}
+          onSubmit={change => m.drawEdits.mutate({ cid: cand.id, change, n: 2, engine: currentEngine() })} />}
         {rejecting && (
           <div className={cn(stack('sm'), 'absolute inset-0 z-30 animate-in overflow-auto bg-black/85 p-3 text-white duration-150 fade-in')}>
               <span className="text-xs">淘汰 #{cand.id}，原因（可不选）</span>

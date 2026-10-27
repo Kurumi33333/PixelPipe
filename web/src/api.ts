@@ -205,6 +205,7 @@ export interface ViewSet {
   generation_id: number
   engine: Engine | null
   created_at: string
+  edit_change: string | null   // set when this "set" is a one-picture edit of another cut
   views: Record<string, Candidate>
 }
 
@@ -291,7 +292,7 @@ export const api = {
   spec: (pid: string, sid: number) => req<Spec>('GET', `${P(pid)}/specs/${sid}`),
   createSpec: (pid: string, character_id: string, clip: string, direction: string) =>
     req<Spec>('POST', `${P(pid)}/specs`, { character_id, clip, direction }),
-  drawViewEdits: (pid: string, cid: number, change: string, n: number, engine: Engine = 'codex') => req<{ generations: number[] }>('POST', `${P(pid)}/candidates/${cid}/view-edits`, { change, n, engine }),
+  drawCandidateEdits: (pid: string, cid: number, change: string, n: number, engine: Engine = 'codex') => req<{ generations: number[] }>('POST', `${P(pid)}/candidates/${cid}/edits`, { change, n, engine }),
   draw: (pid: string, sid: number, n: number, engine: Engine = 'codex') => req<{ generations: number[] }>('POST', `${P(pid)}/specs/${sid}/draw`, { n, engine }),
   candidates: (pid: string, sid: number) => req<Candidate[]>('GET', `${P(pid)}/specs/${sid}/candidates`),
   generations: (pid: string) => req<Generation[]>('GET', `${P(pid)}/generations`),

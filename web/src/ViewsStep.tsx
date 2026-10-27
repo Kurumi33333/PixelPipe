@@ -1,8 +1,9 @@
 // The four-views step (handbook §59.61), the design step's workbench again: the adopted four are the rail on the left (like the rail of
 // sheets), the approved design sheet is the reference pinned top-left, and every drawn set (one draw = all four views, cut apart) is a
 // row of four big tiles on the right, joined to the reference by a curve. Drawing is the floating "抽 N 组" over the bottom-right corner.
-import { CheckIcon, ImageOffIcon, XIcon } from 'lucide-react'
+import { CheckIcon, ImageOffIcon, RotateCwIcon, XIcon } from 'lucide-react'
 import { useState } from 'react'
+import { EditOverlay, EditToggle } from '@/components/edit-change'
 import { DrawControls, useDrawCount } from '@/components/draw-controls'
 import { Links } from '@/components/links'
 import { OriginButton } from '@/components/origin-button'
@@ -11,7 +12,6 @@ import { CHIP, Ring } from '@/components/tile'
 import { Workspace } from '@/components/workspace'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Spinner } from '@/components/ui/spinner'
 import { cn } from '@/lib/utils'
@@ -106,7 +106,8 @@ export function ViewsStep({ pid, ch, onAdopted, onGoSheet }: { pid: string; ch: 
                   <div key={s.key} className={cn(stack('xs'), dead && 'opacity-50')} data-testid="view-set">
                     <div className={cn(row('sm', { align: 'center', wrap: true }), 'justify-between')}>
                       <div className={row('sm', { align: 'center' })}>
-                        <span className="text-sm font-medium">第 {sets.length - i} 组</span>
+                        <span className="text-sm font-medium">{s.edit_change ? '修改稿' : `第 ${sets.length - i} 组`}</span>
+                        {s.edit_change && <Muted className="max-w-64 truncate" title={s.edit_change}>{s.edit_change}</Muted>}
                         {s.engine === 'nanobanana' && <Badge variant="outline" className="text-[10px] font-normal">Nano Banana</Badge>}
                         {all && <Badge variant="secondary" className="bg-pass/20 text-pass">已采用</Badge>}
                       </div>
@@ -114,6 +115,11 @@ export function ViewsStep({ pid, ch, onAdopted, onGoSheet }: { pid: string; ch: 
                         <Button size="sm" disabled={all || dead || cm.approveSet.isPending} onClick={() => cm.approveSet.mutate(cuts[0].id, { onSuccess: onAdopted })}>
                           <CheckIcon data-icon="inline-start" />采用这组
                         </Button>
+                        {!s.edit_change && (
+                          <Button size="sm" variant="ghost" disabled={m.draw.isPending} onClick={() => m.draw.mutate({ n: 1, engine })} title="整组按设计稿重新抽一组">
+                            <RotateCwIcon data-icon="inline-start" />重抽这组
+                          </Button>
+                        )}
                         <Button size="sm" variant="ghost" className="text-fail" disabled={!cuts.some(c => c.status === 'pending')} onClick={() => rejectSet(cuts)}>
                           <XIcon data-icon="inline-start" />淘汰这组
                         </Button>
@@ -121,10 +127,10 @@ export function ViewsStep({ pid, ch, onAdopted, onGoSheet }: { pid: string; ch: 
                     </div>
                     <div data-to="down" className={COLS}>
                       {VIEW_ORDER.map(d => s.views[d]
-                        ? <CutTile key={d} pid={pid} cand={s.views[d]} dir={d} focus={focus} settled={done.has(d)} onApprove={() => m.approve.mutate(s.views[d].id)} />
+                        ? <CutTile key={d} pid={pid} cand={s.views[d]} dir={d} focus={focus} settled={done.has(d)} onApprove={() => m.approve.mutate(s.views[d].id)} busy={m.drawEdits.isPending}
+                          onEdit={change => m.drawEdits.mutate({ cid: s.views[d].id, change, n: 2, engine })} />
                         : <div key={d} />)}
                     </div>
-                    {!dead && <EditRow busy={m.drawViewEdits.isPending} onEdit={change => m.drawViewEdits.mutate({ cid: cuts[0].id, change, n: 2, engine })} />}
                   </div>
                 )
               })}
@@ -132,18 +138,6 @@ export function ViewsStep({ pid, ch, onAdopted, onGoSheet }: { pid: string; ch: 
           </Links>
         )}
     </Workspace>
-  )
-}
-
-/** One change to a drawn row, redrawn from that row (and the design sheet) in a fresh session: "背面的背包上加上卷轴". */
-function EditRow({ busy, onEdit }: { busy: boolean; onEdit: (change: string) => void }) {
-  const [change, setChange] = useState('')
-  const go = () => { if (change.trim()) { onEdit(change.trim()); setChange('') } }
-  return (
-    <div className={row('xs', { align: 'center' })}>
-      <Input value={change} onChange={e => setChange(e.target.value)} placeholder="只改一处，如：背面的背包上补上卷轴" aria-label="修改这组" onKeyDown={e => { if (e.key === 'Enter') go() }} />
-      <Button size="sm" variant="secondary" disabled={!change.trim() || busy} onClick={go}>改 ×2</Button>
-    </div>
   )
 }
 
@@ -165,7 +159,10 @@ function AdoptedTile({ pid, cell, active, onPick }: { pid: string; cell: Cell; a
   )
 }
 
-function CutTile({ pid, cand, dir, focus, settled, onApprove }: { pid: string; cand: Candidate; dir: string; focus: string | null; settled: boolean; onApprove: () => void }) {
+function CutTile({ pid, cand, dir, focus, settled, busy, onApprove, onEdit }: {
+  pid: string; cand: Candidate; dir: string; focus: string | null; settled: boolean; busy: boolean; onApprove: () => void; onEdit: (change: string) => void
+}) {
+  const [editing, setEditing] = useState(false)
   const frames = useFramesById(pid, cand.report ? cand.id : null, 1, frameBust(cand))
   const v = cand.report?.overall
   const approved = cand.status === 'approved'
@@ -180,6 +177,10 @@ function CutTile({ pid, cand, dir, focus, settled, onApprove }: { pid: string; c
         <span className="px-2 text-xs">{DIR_SHORT[dir]}</span>
         <OriginButton origin={cand.origin} title={`${DIR_SHORT[dir]} · 候选 #${cand.id}`} />
       </div>
+      {cand.report && cand.status !== 'error' && (
+        <div className={cn(CHIP, 'bottom-2 left-2')}><EditToggle onClick={() => setEditing(true)} /></div>
+      )}
+      {editing && <EditOverlay label={`${DIR_SHORT[dir]} #${cand.id}：只改一处`} placeholder="如：背包上补上卷轴" busy={busy} onSubmit={onEdit} onClose={() => setEditing(false)} />}
       {v && !approved && <span className="absolute right-2 top-2 z-10"><VerdictBadge v={v}>{VERDICT_TEXT[v]}</VerdictBadge></span>}
       <div className={cn(CHIP, 'bottom-2 right-2')}>
         {approved

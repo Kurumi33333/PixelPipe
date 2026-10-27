@@ -17,7 +17,7 @@ import { CHIP, Pop, Ring } from '@/components/tile'
 import { Workspace } from '@/components/workspace'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { EditField } from '@/components/edit-change'
 import { cn } from '@/lib/utils'
 import { api, type CharacterDetail, type SheetRow } from './api'
 import { useCharacterMutations } from './queries'
@@ -239,16 +239,11 @@ function SheetCard({ pid, ch, s, parent, approved, variants, branching, onZoom, 
 /** Where a new sheet is made from the focused one: one change, or the same look drawn again. */
 function Branch({ pid, ch, from, attached }: { pid: string; ch: CharacterDetail; from: SheetRow; attached?: boolean }) {
   const m = useCharacterMutations(pid, ch.id)
-  const [change, setChange] = useState('')
-  const edit = () => { if (change.trim()) m.drawEdits.mutate({ sid: from.id, change: change.trim(), n: 2 }, { onSuccess: () => setChange('') }) }
   return (
     <div className={cn(stack('xs'), 'relative rounded-md border-2 border-dashed bg-background p-3', attached ? 'self-stretch border-white/60' : 'self-start border-foreground/30')} data-testid="sheet-branch" data-to={attached ? undefined : 'down'}>
       {attached && <span aria-hidden className="absolute -top-2 left-1/2 h-2 w-0.5 bg-white/60" />}
       <span className="text-xs font-medium">＋ 以 #{from.id} 为基础</span>
-      <div className={row('xs')}>
-        <Input value={change} onChange={e => setChange(e.target.value)} placeholder="只改一处，如：头发改成棕色" aria-label="修改内容" onKeyDown={e => { if (e.key === 'Enter') edit() }} />
-        <Button size="sm" disabled={!change.trim() || m.drawEdits.isPending} onClick={edit}>改 ×2</Button>
-      </div>
+      <EditField placeholder="只改一处，如：头发改成棕色" busy={m.drawEdits.isPending} onSubmit={change => m.drawEdits.mutate({ sid: from.id, change, n: 2 })} />
       <Button size="sm" variant="outline" disabled={m.drawVariants.isPending} onClick={() => m.drawVariants.mutate({ sid: from.id, n: 2 })}>同参数再抽 ×2（变体）</Button>
       <Muted>全新会话：改动只以这张图为参考；变体只用文字参数。</Muted>
     </div>
