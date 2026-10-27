@@ -129,7 +129,7 @@ export function ViewsStep({ pid, ch, clip = 'view', onAdopted, onGoSheet }: { pi
           <Links className="grid grid-cols-[14rem_minmax(0,1fr)] items-start gap-x-16" data-testid="views-family">
             <div className={cn(stack('sm'), 'sticky top-0')}>
               {gv
-                ? <FlatRefs pid={pid} cells={flats} />
+                ? <FlatRefs pid={pid} cells={focus ? flats.filter(c => c.direction === focus) : flats} />
                 : (
                   <div data-from="down" className="relative aspect-[3/2] overflow-hidden rounded-md bg-sheet-key" data-testid="views-reference">
                     {ch.sheet_id != null && <img src={api.sheetImage(pid, ch.sheet_id)} alt={`设计稿 #${ch.sheet_id}`} className="pixel size-full object-contain" />}
@@ -199,7 +199,7 @@ const STAGE_TILE = 'relative grid aspect-square w-full place-items-center overfl
 /** The four adopted flat views, small: the picture the 3/4 set is drawn from. */
 function FlatRefs({ pid, cells }: { pid: string; cells: Cell[] }) {
   return (
-    <div data-from="down" className="grid grid-cols-2 gap-1.5" data-testid="views-reference">
+    <div data-from="down" className={cn('grid gap-1.5', cells.length > 1 ? 'grid-cols-2' : 'grid-cols-1')} data-testid="views-reference">
       {cells.map(c => <FlatRef key={c.spec_id} pid={pid} cell={c} />)}
     </div>
   )
