@@ -16,6 +16,7 @@ import time
 import sqlite3
 import threading
 import traceback
+import uuid
 from pathlib import Path
 
 import numpy as np
@@ -41,6 +42,7 @@ _jobs: "queue.Queue[tuple[str, str, int]]" = queue.Queue()  # (project, "gen" | 
 _workers: list[threading.Thread] = []
 _benches: dict[str, "Workbench"] = {}
 _lock = threading.Lock()
+_stitch_lock = threading.Lock()   # the rows of one draw finish on different workers; only one of them stitches
 def _look_id(look: dict) -> str:
     return hashlib.md5(json.dumps([look["palette"], round(look["height"], 1)]).encode()).hexdigest()[:10]
 
@@ -121,7 +123,8 @@ class Workbench(RosterMixin, WorkflowMixin):
                 "verbatim": meta.get("prompt_verbatim"), "elapsed_s": meta.get("elapsed_s"), "engine": engine or meta.get("engine"),
                 "images": len(meta.get("images") or []), "variation": meta.get("variation") or None,
                 "look": meta.get("variation_parts") or None, "look_locked": meta.get("variation_locked") or [],
-                "edit_of": meta.get("edit_of"), "edit_change": meta.get("edit_change"), "variant_of": meta.get("variant_of")}
+                "edit_of": meta.get("edit_of"), "edit_change": meta.get("edit_change"), "variant_of": meta.get("variant_of"),
+                "rows_total": meta.get("rows_total"), "missing_rows": meta.get("missing_rows") or []}
 
     def _typical_s(self, table: str) -> float:
         """How long a draw usually takes here: the median of the last finished ones (90 s until there are enough to say)."""
@@ -137,7 +140,7 @@ class Workbench(RosterMixin, WorkflowMixin):
         typical = self._typical_s("generations")
         rows = self.db.all("SELECT id, spec_id, status, error, created_at, meta FROM generations ORDER BY id DESC LIMIT 100")
         return [{**{k: r[k] for k in ("id", "spec_id", "status", "error", "created_at")}, "progress": self._progress(r, typical),
-                 "edit_of": (r["meta"] or {}).get("edit_of")} for r in rows]
+                 "edit_of": (r["meta"] or {}).get("edit_of"), "row": (r["meta"] or {}).get("row")} for r in rows]
 
     def _gen_origin(self, gen_id: int, cache: dict | None = None) -> dict:
         if cache is not None and gen_id in cache:
@@ -368,12 +371,27 @@ class Workbench(RosterMixin, WorkflowMixin):
             img.convert("RGB").resize((img.width * 4, img.height * 4), Image.NEAREST).save(out)
         return out
 
-    def _refs(self, spec: dict, no_guide: bool = False) -> list[Path]:
+    def _row_guide(self, cd: dict, direction: str, r: int) -> Path | None:
+        """One row of the pose-guide sheet (cut beside it), for a motion drawn row by row."""
+        full = self._guide_for(cd, direction)
+        if not full:
+            return None
+        rows = self.p.sheet_layout(cd["frames"])[1]
+        out = full.with_name(f"{full.stem}_row{r}.png")
+        if not out.is_file() or out.stat().st_mtime < full.stat().st_mtime:
+            im = Image.open(full)
+            h = im.height // rows
+            im.crop((0, r * h, im.width, (r + 1) * h)).save(out)
+        return out
+
+    def _refs(self, spec: dict, no_guide: bool = False, row: int | None = None) -> list[Path]:
         # the four views are redrawn from the design sheet; a motion gets only the approved view of its own direction (the sheet when the
         # template has no views) and the pose guide of the motion
         view = None if spec["clip_def"].get("view") else self._view_ref(spec["character_id"], spec["direction"])
         refs = [r for r in (view or self._sheet_ref(spec["character_id"]),) if r]
-        if spec["clip_def"].get("pose_guide") and not no_guide:   # the pose guide is always the last image (the prompt says so)
+        if row is not None and spec["clip_def"].get("pose_guide") and not no_guide:
+            refs.append(self._row_guide(spec["clip_def"], spec["direction"], row))
+        elif spec["clip_def"].get("pose_guide") and not no_guide:   # the pose guide is always the last image (the prompt says so)
             from .imaging.poseguide import guide_path
 
             cols, rows = self.p.sheet_layout(spec["clip_def"]["frames"])
@@ -661,7 +679,7 @@ class Workbench(RosterMixin, WorkflowMixin):
         sid = self.db.insert("specs", character_id=character_id, animation_set=aset, clip=clip, direction=direction)
         return self.spec(sid)
 
-    def spec(self, sid: int, no_guide: bool = False) -> dict:
+    def spec(self, sid: int, no_guide: bool = False, row: int | None = None) -> dict:
         s = self.db.one("SELECT * FROM specs WHERE id = ?", sid)
         if not s:
             raise KeyError(f"unknown spec {sid}")
@@ -677,7 +695,8 @@ class Workbench(RosterMixin, WorkflowMixin):
                                      static=bool(cls.get("static")), block_px=cls.get("block_hint_px", 6), view=cls.get("view"),
                                      pose_guide=bool(s["clip_def"].get("pose_guide")) and not no_guide, pose_legs=str(s["clip_def"].get("pose_guide") or "").endswith("_legs"),
                                      pose_sides=str(s["clip_def"].get("pose_guide") or "").endswith(("_limbs", "_body")),
-                                     pose_steps=None if no_guide else self._pose_steps(s["clip_def"]))
+                                     pose_steps=None if no_guide or row is not None else self._pose_steps(s["clip_def"]),
+                                     row=None if row is None else (row, 0))
         return s
 
     def list_specs(self) -> list[dict]:
@@ -699,8 +718,16 @@ class Workbench(RosterMixin, WorkflowMixin):
             raise ValueError(f"unknown engine {engine}")
         if s["clip_def"].get("view"):   # the draws of the four-view set all hang on its first view
             spec_id = self._view_specs(ch["id"]).get(VIEW_ORDER[0], s)["id"]
-        ids = [self.db.insert("generations", spec_id=spec_id, status="queued", engine=engine, **({"meta": {"no_guide": True}} if no_guide else {}))
-               for _ in range(n)]
+        rows = self.p.sheet_layout(s["clip_def"]["frames"])[1]
+        if s["clip_def"].get("by_row") and rows > 1 and not s["clip_def"].get("view"):   # §101: one draw per row, stitched when all are in
+            ids = []
+            for _ in range(n):
+                group = uuid.uuid4().hex[:8]
+                ids += [self.db.insert("generations", spec_id=spec_id, status="queued", engine=engine,
+                                       meta={"group": group, "row": r, "rows": rows, **({"no_guide": True} if no_guide else {})}) for r in range(rows)]
+        else:
+            ids = [self.db.insert("generations", spec_id=spec_id, status="queued", engine=engine, **({"meta": {"no_guide": True}} if no_guide else {}))
+                   for _ in range(n)]
         for gid in ids:
             _jobs.put((self.p.id, "gen", gid))
         _ensure_worker()
@@ -741,7 +768,8 @@ class Workbench(RosterMixin, WorkflowMixin):
 
     def run_generation(self, gen_id: int) -> None:
         g = self.db.one("SELECT * FROM generations WHERE id = ?", gen_id)
-        spec = self.spec(g["spec_id"])
+        row = (g["meta"] or {}).get("row")   # one row of a motion sheet (§101)
+        spec = self.spec(g["spec_id"], row=row)
         run_dir = self.p.runs_dir / f"gen_{gen_id:05d}"
         salvaged = generation.salvage(run_dir, (g["meta"] or {}).get("started_at")) if (g["meta"] or {}).get("resume") else None   # cut off by a restart (recover_jobs)
         self.db.update("generations", gen_id, status="running", run_dir=str(run_dir), meta={**(g["meta"] or {}), "started_at": time.time()})
@@ -749,7 +777,7 @@ class Workbench(RosterMixin, WorkflowMixin):
         view_set = bool(spec["clip_def"].get("view"))   # a drawn row of four views, cut apart
         no_guide = bool((g["meta"] or {}).get("no_guide"))   # a simple motion drawn without the pose guide image and prompt line
         if no_guide:
-            spec = self.spec(g["spec_id"], no_guide=True)
+            spec = self.spec(g["spec_id"], no_guide=True, row=row)
         try:
             if salvaged:
                 meta = salvaged
@@ -760,7 +788,7 @@ class Workbench(RosterMixin, WorkflowMixin):
                 meta = fakegen.generate(spec["prompt"], [], run_dir, self.p.gen["timeout_s"], REPO_ROOT,
                                         native_height=sum(band) // 2 if band else 66)
             else:
-                prompt, refs = spec["prompt"], self._refs(spec, no_guide)
+                prompt, refs = spec["prompt"], self._refs(spec, no_guide, row)
                 if edit:   # the picture first; a view also gets the design sheet as the truth for what the change touches
                     prompt = compile_candidate_edit_prompt(self.p, g["meta"]["edit_change"], spec["direction"] if view_set else None)
                     refs = [Path(edit), *([self._sheet_ref(spec["character_id"])] if view_set else [])]
@@ -768,14 +796,19 @@ class Workbench(RosterMixin, WorkflowMixin):
                 meta = generation.generate(prompt, refs, run_dir, self.p.gen["timeout_s"], REPO_ROOT, engine=g["engine"] or "codex")
         except generation.QuotaExceeded as e:  # leaves the cell open for a later fill
             self.db.update("generations", gen_id, status="skipped", error=str(e))
+            self._row_done(gen_id)
             return
         except Exception as e:
             self.db.update("generations", gen_id, status="failed", error=str(e))
+            self._row_done(gen_id)
             return
-        for k_ in ("edit_change", "edit_raw", "edit_of", "no_guide"):
+        for k_ in ("edit_change", "edit_raw", "edit_of", "no_guide", "group", "row", "rows", "replace_of"):
             if (g["meta"] or {}).get(k_) is not None:
                 meta[k_] = g["meta"][k_]
         self.db.update("generations", gen_id, status=meta["status"], meta=meta)
+        if row is not None:
+            self._row_done(gen_id)
+            return
         for k, raw in enumerate(meta["images"], 1):
             if view_set and edit:   # a single redrawn view: cropped to its figure, kept in its own folder (its own "set")
                 out = run_dir / f"set_{k}"
@@ -787,6 +820,59 @@ class Workbench(RosterMixin, WorkflowMixin):
                 self._add_view_set(gen_id, spec["character_id"], Path(raw), run_dir / f"set_{k}")
             else:
                 self._add_candidate(gen_id, spec["id"], Path(raw))
+
+    # --- a motion drawn row by row (§101) ----------------------------------------------------------------------------------
+    def _row_done(self, gen_id: int) -> None:
+        """One row of a row-by-row draw is finished (or failed). When every row of its draw is in, stitch them into one sheet and make the
+        candidate; a row that failed stays empty, and its tile offers to redraw just that row."""
+        g = self.db.one("SELECT spec_id, meta FROM generations WHERE id = ?", gen_id)
+        m = g["meta"] or {}
+        if m.get("group") is None:
+            return
+        with _stitch_lock:
+            sibs = self.db.all("SELECT id, status, meta, run_dir FROM generations WHERE json_extract(meta, '$.group') = ? ORDER BY id", m["group"])
+            if any(s["status"] in ("queued", "running") for s in sibs) or any((s["meta"] or {}).get("stitched") for s in sibs):
+                return
+            for s in sibs:
+                self.db.update("generations", s["id"], meta={**(s["meta"] or {}), "stitched": True})
+        strips = {}
+        for s in sibs:
+            sm = s["meta"] or {}
+            if s["status"] == "done" and sm.get("images"):
+                strips[sm["row"]] = (s, Image.open(sm["images"][0]).convert("RGB"))
+        if not strips:
+            return
+        rows = m["rows"]
+        base = Image.open(self.candidate(m["replace_of"])["raw_path"]).convert("RGB") if m.get("replace_of") else None
+        W, rh = (base.width, base.height // rows) if base else next(iter(strips.values()))[1].size
+        sheet = Image.new("RGB", (W, rh * rows), self.p.chroma_rgb())
+        if base:
+            sheet.paste(base.crop((0, 0, W, rh * rows)), (0, 0))
+        for r, (_, im) in strips.items():
+            sheet.paste(im if im.size == (W, rh) else im.resize((W, rh), Image.NEAREST), (0, r * rh))   # nearest: the pixel blocks stay hard
+        owner = next(iter(strips.values()))[0]
+        out = Path(owner["run_dir"]) / "stitched.png"
+        sheet.save(out)
+        missing = [] if base else [r for r in range(rows) if r not in strips]
+        self.db.update("generations", owner["id"], meta={**(self.db.one("SELECT meta FROM generations WHERE id = ?", owner["id"])["meta"] or {}),
+                                                         "rows_total": rows, "missing_rows": missing})
+        self._add_candidate(owner["id"], g["spec_id"], out)
+
+    def redraw_row(self, candidate_id: int, row: int, n: int = 1, engine: str = "codex") -> list[int]:
+        """Draw one row of a row-by-row motion again; the rest of the sheet is kept and the result is a new candidate."""
+        cand = self.candidate(candidate_id)
+        cd = self.spec(cand["spec_id"])["clip_def"]
+        rows = self.p.sheet_layout(cd["frames"])[1]
+        if not cd.get("by_row") or not 0 <= row < rows:
+            raise ValueError("this motion is not drawn row by row, or the row does not exist")
+        if engine == "codex" and not fakegen.enabled():
+            generation.quota_guard()
+        ids = [self.db.insert("generations", spec_id=cand["spec_id"], status="queued", engine=engine,
+                              meta={"group": uuid.uuid4().hex[:8], "row": row, "rows": rows, "replace_of": candidate_id}) for _ in range(n)]
+        for gid in ids:
+            _jobs.put((self.p.id, "gen", gid))
+        _ensure_worker()
+        return ids
 
     # --- the four views (§59.20): one draw is a row of four views, cut into the four view cells ---------------------------
     def _view_specs(self, cid: str) -> dict[str, dict]:

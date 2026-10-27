@@ -206,6 +206,11 @@ export function useSpecMutations(pid: string, sid: number, opts: { onAdopted?: (
     onSuccess: r => { refresh(); toast.add({ title: `已加入队列：${r.generations.length} 张修改稿`, description: '以这张图为参考，只改你说的一处', type: 'success' }) },
     onError,
   })
+  const redrawRow = useMutation({
+    mutationFn: (v: { cid: number; row: number; engine: Engine }) => api.redrawRow(pid, v.cid, v.row, 1, v.engine),
+    onSuccess: (_r, v) => { refresh(); toast.add({ title: `已加入队列：重画第 ${v.row + 1} 排`, description: '其余几排保留，完成后是一张新候选', type: 'success' }) },
+    onError,
+  })
   const unreject = useMutation({ mutationFn: (cid: number) => api.unreject(pid, cid), onSettled: refresh, onError })
   const unapprove = useMutation({
     mutationFn: (v: { cid: number; restore?: number }) => api.unapprove(pid, v.cid, v.restore),
@@ -241,7 +246,7 @@ export function useSpecMutations(pid: string, sid: number, opts: { onAdopted?: (
     },
   })
   const reprocess = useMutation({ mutationFn: (cid: number) => api.reprocess(pid, cid), onSettled: refresh, onError })
-  return { draw, drawEdits, setOrder, reject, approve, reprocess, unreject, unapprove, withUndo }
+  return { draw, drawEdits, redrawRow, setOrder, reject, approve, reprocess, unreject, unapprove, withUndo }
 }
 
 export function useCreateProject() {

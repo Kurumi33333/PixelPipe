@@ -270,6 +270,8 @@ POSE_KEY_LINE = ("\n- Pose guide: the LAST attached image is a simple mannequin 
 # both made every draw short and stocky; the reference view already shows the game camera, and the size is set in conversion.
 PROPORTION_LINE = ("\n- Proportions: keep the reference character's exact proportions: the same height-to-width ratio, the same head size relative to "
                    "the body, full-length legs. Do not shorten the legs, do not enlarge the head, do not make the figure stockier.")
+# A motion drawn one row at a time (§101): the guide image is just that row, so say which part of the cycle it is.
+ROW_LINE = "\n- This image is only row {row} of {rows} of the {frames}-frame cycle (frames {a} to {b}): draw just these {cols} frames in one row."
 POSE_LEGS_LINE = ("\n- Leg guide: the LAST attached image is a guide laid out like the output grid. It shows ONLY the two legs and feet (dark and light grey) "
                   "of every frame (same cell, same order). Draw the character's legs and feet exactly like that in each cell: same stride, same foot "
                   "positions, small amplitude. EVERYTHING ABOVE THE HIPS (the whole upper body, head and arms included) must be the very same drawing in "
@@ -279,9 +281,15 @@ POSE_LEGS_LINE = ("\n- Leg guide: the LAST attached image is a guide laid out li
 
 def compile_prompt(project: Project, character: dict, clip: dict, direction: str, avoid: list[str] | None = None,
                    reference: bool = False, static: bool = False, block_px: int = 6, view: str | None = None,
-                   pose_guide: bool = False, pose_steps: list[str] | None = None, pose_legs: bool = False, pose_sides: bool = False) -> str:
+                   pose_guide: bool = False, pose_steps: list[str] | None = None, pose_legs: bool = False, pose_sides: bool = False,
+                   row: tuple[int, int] | None = None) -> str:
     cols, rows = project.sheet_layout(clip["frames"])
     w, h = project.gen["canvas"]
+    frames = clip["frames"]
+    row_line = ""
+    if row and not clip.get("view"):   # (row index, rows): this draw is one row of the sheet
+        row_line = ROW_LINE.format(row=row[0] + 1, rows=rows, frames=frames, a=row[0] * cols + 1, b=(row[0] + 1) * cols, cols=cols)
+        frames, rows = cols, 1
     if clip.get("view"):   # the four-view set: one prompt for all four view cells
         key = project.gen["chroma_key"].upper()
         neg = (character["bible"].get("sheet_negative") or "").strip()
@@ -312,7 +320,7 @@ def compile_prompt(project: Project, character: dict, clip: dict, direction: str
         header=HEADER,
         character=motion_character_text(character),
         view=(REFERENCE_LINE + PROPORTION_LINE if reference else "")
-        + ((POSE_KEY_LINE if pose_sides else POSE_LEGS_LINE if pose_legs else POSE_LINE) if pose_guide else "")
+        + ((POSE_KEY_LINE if pose_sides else POSE_LEGS_LINE if pose_legs else POSE_LINE) if pose_guide else "") + row_line
         + (("\n- Pose of each frame (the character's own left and right): " + " ".join(f"Frame {i + 1}: {t}." for i, t in enumerate(pose_steps)))
            if pose_guide and pose_steps and not pose_sides else ""),
         avoid=("\n- Fix from the last review: " + "; ".join(avoid) + ".") if avoid else "",
@@ -320,7 +328,7 @@ def compile_prompt(project: Project, character: dict, clip: dict, direction: str
         forbidden=never_add(bible, "extra props, extra characters"),
         clip_prompt=clip.get("prompt") or CLIP_PROMPTS.get(clip["clip"], clip["clip"]),
         direction=DIRECTIONS[direction],
-        frames=clip["frames"],
+        frames=frames,
         cols=cols, rows=rows,
         chroma_name=CHROMA_NAMES.get(key, "flat"), chroma_hex=key,
         aspect=f"{w // _gcd(w, h)}:{h // _gcd(w, h)}",

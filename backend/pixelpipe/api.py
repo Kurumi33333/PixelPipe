@@ -444,6 +444,20 @@ def draw_candidate_edits(pid: str, cid: int, body: CandidateEdits):
     return {"generations": _call(wb(pid).draw_candidate_edits, cid, body.change, body.n, body.engine)}
 
 
+class RedrawRow(BaseModel):
+    row: int
+    n: int = 1
+    engine: str = "codex"
+
+
+@app.post("/api/projects/{pid}/candidates/{cid}/redraw-row")
+def redraw_row(pid: str, cid: int, body: RedrawRow):
+    """Draw one row of a row-by-row motion again; the rest of the sheet is kept."""
+    if not 1 <= body.n <= 16:
+        raise HTTPException(400, "n must be between 1 and 16")
+    return {"generations": _call(wb(pid).redraw_row, cid, body.row, body.n, body.engine)}
+
+
 class ImportRaw(BaseModel):
     path: str
 

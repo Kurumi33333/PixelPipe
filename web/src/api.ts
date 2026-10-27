@@ -119,7 +119,9 @@ export type Orphan = Schemas['Orphan']
 export type Workflow = Schemas['Workflow']
 
 /** Where a picture came from (the prompt, what the image tool really received, time taken); `null` fields = not recorded. */
-export interface Origin { prompt: string | null; sent_prompt: string | null; verbatim: boolean | null; elapsed_s: number | null; engine: string | null; images: number; variation: string | null; look: Record<string, string> | null; look_locked: string[]; edit_of?: number | null; edit_change?: string | null; variant_of?: number | null }
+export interface Origin { prompt: string | null; sent_prompt: string | null; verbatim: boolean | null; elapsed_s: number | null; engine: string | null; images: number; variation: string | null; look: Record<string, string> | null; look_locked: string[]; edit_of?: number | null; edit_change?: string | null; variant_of?: number | null
+  /** a motion drawn row by row (§101): how many rows, and which of them came back empty */
+  rows_total?: number | null; missing_rows?: number[] }
 
 /** One character design sheet draw (handbook §23). */
 /** The steps of a character that can have rejected pictures cleared out (handbook §65). */
@@ -241,7 +243,7 @@ export interface Status {
   nanobanana?: NanoUsage
 }
 
-export interface Generation { progress?: { started_at: number | null; typical_s: number }; id: number; spec_id: number; status: string; error: string | null; engine?: Engine; created_at: string; edit_of?: number | null }
+export interface Generation { progress?: { started_at: number | null; typical_s: number }; id: number; spec_id: number; status: string; error: string | null; engine?: Engine; created_at: string; edit_of?: number | null; row?: number | null }
 
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
   const r = await fetch(url, {
@@ -302,6 +304,7 @@ export const api = {
   spec: (pid: string, sid: number) => req<Spec>('GET', `${P(pid)}/specs/${sid}`),
   createSpec: (pid: string, character_id: string, clip: string, direction: string) =>
     req<Spec>('POST', `${P(pid)}/specs`, { character_id, clip, direction }),
+  redrawRow: (pid: string, cid: number, row: number, n = 1, engine: Engine = 'codex') => req<{ generations: number[] }>('POST', `${P(pid)}/candidates/${cid}/redraw-row`, { row, n, engine }),
   drawCandidateEdits: (pid: string, cid: number, change: string, n: number, engine: Engine = 'codex') => req<{ generations: number[] }>('POST', `${P(pid)}/candidates/${cid}/edits`, { change, n, engine }),
   draw: (pid: string, sid: number, n: number, engine: Engine = 'codex', noGuide = false) => req<{ generations: number[] }>('POST', `${P(pid)}/specs/${sid}/draw`, { n, engine, no_guide: noGuide }),
   candidates: (pid: string, sid: number) => req<Candidate[]>('GET', `${P(pid)}/specs/${sid}/candidates`),

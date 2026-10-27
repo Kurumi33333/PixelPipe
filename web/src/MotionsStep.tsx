@@ -272,7 +272,7 @@ function Wall({ pid, cell, title, why, onDelete, deleting }: { pid: string; cell
       <Links className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,16rem),1fr))] gap-4">
         {pending.filter(g => g.edit_of == null).map(g => (
           <div key={g.id} className="relative grid aspect-square place-items-center rounded-lg border-2 border-dashed border-foreground/40 bg-stage text-white/70">
-            <DrawProgress status={g.status} progress={g.progress} label={`#${g.id} · `} />
+            <DrawProgress status={g.status} progress={g.progress} label={`#${g.id} · ${g.row != null ? `第 ${g.row + 1} 排 · ` : ''}`} />
           </div>
         ))}
         {roots.map(c => (
@@ -347,6 +347,19 @@ function CandidateTile({ pid, cand, onDelete, deleting, ms, tags, m, onEdit, edi
           </div>
         )}
       </div>
+      {!processing && (cand.origin?.rows_total ?? 0) > 1 && (
+        <div className={row('xs', { wrap: true, align: 'center' })} data-testid="redraw-rows">
+          {Array.from({ length: cand.origin!.rows_total! }, (_, i) => {
+            const empty = cand.origin!.missing_rows?.includes(i)
+            return (
+              <Button key={i} size="sm" variant={empty ? 'destructive' : 'ghost'} disabled={m.redrawRow.isPending} title="只重画这一排，其余几排保留，结果是一张新候选"
+                onClick={() => m.redrawRow.mutate({ cid: cand.id, row: i, engine: currentEngine() })}>
+                <RotateCwIcon data-icon="inline-start" />{empty ? `第 ${i + 1} 排没画出来，重画` : `重画第 ${i + 1} 排`}
+              </Button>
+            )
+          })}
+        </div>
+      )}
       {r?.overall && (
         <div className={row('xs', { wrap: true, align: 'center' })}>
           <VerdictBadge v={r.overall}>{VERDICT_TEXT[r.overall]}</VerdictBadge>
