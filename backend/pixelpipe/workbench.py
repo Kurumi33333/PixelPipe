@@ -797,7 +797,7 @@ class Workbench(RosterMixin, WorkflowMixin):
         spec = self.spec(cand["spec_id"])
         cid = spec["character_id"]
         folder = str(Path(cand["raw_path"]).parent)
-        for s in self.view_sets(cid, spec["clip"]):
+        for s in self.view_sets(cid):
             if s["key"] == folder:
                 for v in s["views"].values():
                     if v["status"] not in ("approved", "error"):
