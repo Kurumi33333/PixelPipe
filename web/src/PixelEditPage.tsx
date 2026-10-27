@@ -138,6 +138,7 @@ function PixelEditor({ pid, candId }: { pid: string; candId: number }) {
     if (!c || !shown) return
     const ctx = c.getContext('2d')!
     ctx.imageSmoothingEnabled = false
+    ctx.clearRect(0, 0, c.width, c.height)   // the checkerboard is CSS now, so nothing else wipes the previous brush outline
     ctx.drawImage(shown, 0, 0, w * zoom, h * zoom)
     if (grid && zoom >= 6) {
       ctx.fillStyle = 'rgba(255,255,255,0.10)'
