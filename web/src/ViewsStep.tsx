@@ -1,7 +1,6 @@
 // The four-views step (handbook §59.61), the design step's workbench again: the adopted four are the rail on the left (like the rail of
 // sheets), the approved design sheet is the reference pinned top-left, and every drawn set (one draw = all four views, cut apart) is a
 // row of four big tiles on the right, joined to the reference by a curve. Drawing is the floating "抽 N 组" over the bottom-right corner.
-// The game-camera step (clip 'gview') is the same page: its reference is the four adopted flat views, drawn together into four 3/4 views.
 import { CheckIcon, ImageOffIcon, PencilIcon, RotateCwIcon, XIcon } from 'lucide-react'
 import { motion } from 'motion/react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
@@ -29,19 +28,15 @@ import { currentEngine, useCharacterMutations, useDeleteRejected, useGenerations
 const VIEW_ORDER = ['s', 'w', 'e', 'n']   // left to right in a drawn row, as on the design sheet
 const COLS = 'grid grid-cols-[repeat(auto-fit,minmax(7.5rem,1fr))] gap-4'
 
-const lab = (d: string, gv: boolean) => DIR_SHORT[d] + (gv ? '3/4' : '')   // the game-camera views are named 3/4 so they are never taken for the flat ones
-
-export function ViewsStep({ pid, ch, clip = 'view', onAdopted, onGoSheet }: { pid: string; ch: CharacterDetail; clip?: 'view' | 'gview'; onAdopted: () => void; onGoSheet: () => void }) {
-  const gv = clip === 'gview'
-  const views = VIEW_ORDER.map(d => ch.cells.find(c => c.clip === clip && c.direction === d)).filter((c): c is Cell => !!c)
-  const flats = VIEW_ORDER.map(d => ch.cells.find(c => c.clip === 'view' && c.direction === d)).filter((c): c is Cell => !!c)
-  const ready = gv ? flats.length > 0 && flats.every(c => c.status === 'approved') : views.some(c => c.ready)   // the 3/4 set is drawn from all four flat views
+export function ViewsStep({ pid, ch, onAdopted, onGoSheet }: { pid: string; ch: CharacterDetail; onAdopted: () => void; onGoSheet: () => void }) {
+  const views = VIEW_ORDER.map(d => ch.cells.find(c => c.clip === 'view' && c.direction === d)).filter((c): c is Cell => !!c)
+  const ready = views.some(c => c.ready)
   // what is being drawn: whole rows (hung on the first view) and one-picture edits (each knows the cut it was drawn from)
   const { data: gens = [] } = useGenerations(pid)
   const specIds = new Set(views.map(c => c.spec_id))
   const drawing = gens.filter(g => specIds.has(g.spec_id) && (g.status === 'queued' || g.status === 'running'))
   const pending = drawing.filter(g => g.edit_of == null).length
-  const { data: sets, refetch } = useViewSets(pid, ch.id, drawing.length > 0, clip)
+  const { data: sets, refetch } = useViewSets(pid, ch.id, drawing.length > 0)
   // the generation turns "done" a moment before its cuts are written: look again just after the last one finishes
   const wasDrawing = useRef(false)
   useEffect(() => {
@@ -74,18 +69,18 @@ export function ViewsStep({ pid, ch, clip = 'view', onAdopted, onGoSheet }: { pi
   const rail = (
     <div className={cn(stack('xs'), 'min-h-0 w-36 shrink-0 border-r pr-3')} data-testid="views-rail">
       <div className={row('xs', { align: 'baseline' })}>
-        <Muted size="sm" className="flex-1">{gv ? '采用的3/4' : '采用的四面'}</Muted>
+        <Muted size="sm" className="flex-1">采用的四面</Muted>
         <Muted className="tabular-nums">{views.filter(c => c.status === 'approved').length}/{views.length}</Muted>
-        <PurgeRejected count={rejectedCount} step={gv ? '游戏视角' : '四面'} busy={del.purge.isPending} onConfirm={() => del.purge.mutate(gv ? 'gview' : 'views')} />
+        <PurgeRejected count={rejectedCount} step="四面" busy={del.purge.isPending} onConfirm={() => del.purge.mutate('views')} />
       </div>
       <div className={cn(stack('sm'), 'min-h-0 flex-1 overflow-y-auto pb-8 pt-1')}>
-        {views.map(c => <AdoptedTile key={c.spec_id} pid={pid} cell={c} gv={gv} active={focus === c.direction} onPick={() => setFocus(focus === c.direction ? null : c.direction)} />)}
+        {views.map(c => <AdoptedTile key={c.spec_id} pid={pid} cell={c} active={focus === c.direction} onPick={() => setFocus(focus === c.direction ? null : c.direction)} />)}
       </div>
     </div>
   )
 
   const tile = (c: Candidate, d: string) => (
-    <CutTile key={d} pid={pid} cand={c} dir={d} gv={gv} focus={focus} settled={!gv && done.has(d)} onApprove={() => m.approve.mutate(c.id)} busy={m.drawEdits.isPending} onDelete={() => del.one.mutate(c.id)} deleting={del.one.isPending}
+    <CutTile key={d} pid={pid} cand={c} dir={d} focus={focus} settled={done.has(d)} onApprove={() => m.approve.mutate(c.id)} busy={m.drawEdits.isPending} onDelete={() => del.one.mutate(c.id)} deleting={del.one.isPending}
       editing={br.isOpen(c.id)} onToggleEdit={() => br.toggle(c.id)} onEdit={change => m.drawEdits.mutate({ cid: c.id, change, n: 2, engine })} />
   )
   // what was made from one picture of a set hangs under that set (shared with the other steps: components/branching.tsx)
@@ -120,27 +115,23 @@ export function ViewsStep({ pid, ch, clip = 'view', onAdopted, onGoSheet }: { pi
           <Empty className="border">
             <EmptyHeader>
               <EmptyMedia variant="icon"><ImageOffIcon /></EmptyMedia>
-              <EmptyTitle>{gv ? '先采用四面' : '先定稿设计稿'}</EmptyTitle>
-              <EmptyDescription>{gv ? '游戏视角把采用的四张平面图一起重画成 3/4，四面都采用了才能抽。' : '四面从定稿的设计稿一次抽出、自动裁切，没有定稿就没有参考。'}</EmptyDescription>
+              <EmptyTitle>先定稿设计稿</EmptyTitle>
+              <EmptyDescription>四面从定稿的设计稿一次抽出、自动裁切，没有定稿就没有参考。</EmptyDescription>
             </EmptyHeader>
-            <Button variant="outline" onClick={onGoSheet}>{gv ? '去四面' : '去设计稿'}</Button>
+            <Button variant="outline" onClick={onGoSheet}>去设计稿</Button>
           </Empty>
         )
         : (
           // the design sheet is the reference every set descends from: small, pinned top-left, joined to each set by a curve
           <Links className="grid grid-cols-[14rem_minmax(0,1fr)] items-start gap-x-16" data-testid="views-family">
             <div className={cn(stack('sm'), 'sticky top-0')}>
-              {gv
-                ? <FlatRefs pid={pid} cells={focus ? flats.filter(c => c.direction === focus) : flats} />
-                : (
-                  <div data-from="down" className="relative aspect-[3/2] overflow-hidden rounded-md bg-sheet-key" data-testid="views-reference">
-                    {ch.sheet_id != null && <img src={api.sheetImage(pid, ch.sheet_id)} alt={`设计稿 #${ch.sheet_id}`} className="pixel size-full object-contain" />}
-                    <Ring className="ring-foreground" />
-                    <span className={cn(CHIP, 'left-1.5 top-1.5 px-1.5 text-xs')}>#{ch.sheet_id}</span>
-                    <span className={cn(CHIP, 'bottom-1.5 right-1.5 px-2 text-xs text-pass')}>已定稿</span>
-                  </div>
-                )}
-              <Muted>{gv ? '这四张平面图（和设计稿）是参考，右边是把它们一起重画出的四个 3/4。' : '这张设计稿是参考，右边是从它一次抽出的四面。'}</Muted>
+              <div data-from="down" className="relative aspect-[3/2] overflow-hidden rounded-md bg-sheet-key" data-testid="views-reference">
+                {ch.sheet_id != null && <img src={api.sheetImage(pid, ch.sheet_id)} alt={`设计稿 #${ch.sheet_id}`} className="pixel size-full object-contain" />}
+                <Ring className="ring-foreground" />
+                <span className={cn(CHIP, 'left-1.5 top-1.5 px-1.5 text-xs')}>#{ch.sheet_id}</span>
+                <span className={cn(CHIP, 'bottom-1.5 right-1.5 px-2 text-xs text-pass')}>已定稿</span>
+              </div>
+              <Muted>这张设计稿是参考，右边是从它一次抽出的四面。</Muted>
             </div>
             <div className={stack('xl')} aria-label="抽出的组">
               {Array.from({ length: pending }, (_, i) => (
@@ -153,10 +144,9 @@ export function ViewsStep({ pid, ch, clip = 'view', onAdopted, onGoSheet }: { pi
                 </div>
               ))}
               {sets && !sets.length && !pending && (
-                <Muted size="sm">还没有抽过。点右下角「抽 {n} 组」，{gv ? '一次得到正、左、右、背四个 3/4，四面同一手笔。' : '一次得到正、左、右、背四面。'}单独一面不满意，可以只采用其余几面，再抽一组补那一面。</Muted>
+                <Muted size="sm">还没有抽过。点右下角「抽 {n} 组」，一次得到正、左、右、背四面。单独一面不满意，可以只采用其余几面，再抽一组补那一面。</Muted>
               )}
-              {/* the old one-direction game-camera draws (a row with a single cut) are not shown: the adopted ones are in the rail */}
-              {sets?.filter(s => s.edit_of == null && !(gv && Object.keys(s.views).length < VIEW_ORDER.length)).map((s, i, top) => {
+              {sets?.filter(s => s.edit_of == null).map((s, i, top) => {
                 const cuts = VIEW_ORDER.map(d => s.views[d]).filter(Boolean)
                 const all = cuts.length > 0 && cuts.every(c => c.status === 'approved')
                 const dead = cuts.every(c => c.status === 'rejected' || c.status === 'error')
@@ -198,27 +188,6 @@ export function ViewsStep({ pid, ch, clip = 'view', onAdopted, onGoSheet }: { pi
 
 const STAGE_TILE = 'relative grid aspect-square w-full place-items-center overflow-hidden rounded-lg bg-stage'
 
-/** The four adopted flat views, small: the picture the 3/4 set is drawn from. */
-function FlatRefs({ pid, cells }: { pid: string; cells: Cell[] }) {
-  return (
-    <div data-from="down" className={cn('grid gap-1.5', cells.length > 1 ? 'grid-cols-2' : 'grid-cols-1')} data-testid="views-reference">
-      {cells.map(c => <FlatRef key={c.spec_id} pid={pid} cell={c} />)}
-    </div>
-  )
-}
-
-function FlatRef({ pid, cell }: { pid: string; cell: Cell }) {
-  const sc = cell.show_candidate
-  const frames = useFramesById(pid, sc?.id ?? null, sc?.frames ?? 0)
-  return (
-    <div className={STAGE_TILE}>
-      {sc?.play_order && frames.length > 0 && <PixelPlayer frames={frames} order={sc.play_order} ms={1000} zoom={4} className="absolute inset-0 size-full object-contain p-1" />}
-      <Ring className="ring-pass/60" />
-      <span className={cn(CHIP, 'bottom-1 left-1 px-1.5 text-[10px]')}>{DIR_SHORT[cell.direction]}</span>
-    </div>
-  )
-}
-
 /** Hand pixel retouch (the pencil; the wand beside it is the AI "change one thing"). Costs no draws. */
 function PixelEditLink({ pid, cand, className }: { pid: string; cand: number; className?: string }) {
   const [open, setOpen] = useState(false)
@@ -231,27 +200,27 @@ function PixelEditLink({ pid, cand, className }: { pid: string; cand: number; cl
   )
 }
 
-function AdoptedTile({ pid, cell, gv, active, onPick }: { pid: string; cell: Cell; gv: boolean; active: boolean; onPick: () => void }) {
+function AdoptedTile({ pid, cell, active, onPick }: { pid: string; cell: Cell; active: boolean; onPick: () => void }) {
   const sc = cell.show_candidate
   const frames = useFramesById(pid, sc?.id ?? null, sc?.frames ?? 0)
   const done = cell.status === 'approved'
   return (
     <div className="group relative shrink-0">
-    <button type="button" onClick={onPick} aria-pressed={active} aria-label={`${lab(cell.direction, gv)}：${done ? '已采用' : '还没有'}，点一下在每组里标出这一面`}
+    <button type="button" onClick={onPick} aria-pressed={active} aria-label={`${DIR_SHORT[cell.direction]}：${done ? '已采用' : '还没有'}，点一下在每组里标出这一面`}
       className={cn(STAGE_TILE, 'cursor-pointer', !done && 'border-2 border-dashed border-foreground/30')} data-testid="adopted-view" data-status={cell.status}>
       {sc?.play_order && frames.length
         ? <PixelPlayer frames={frames} order={sc.play_order} ms={1000} zoom={4} className="absolute inset-0 size-full object-contain p-1.5" />
         : <span className="text-xs text-white/40">还没有</span>}
       <Ring className={active ? 'ring-white' : done ? 'ring-pass/60' : 'ring-transparent'} />
-      <span className={cn(CHIP, 'bottom-2 left-2 px-2 text-xs')}>{lab(cell.direction, gv)}</span>
+      <span className={cn(CHIP, 'bottom-2 left-2 px-2 text-xs')}>{DIR_SHORT[cell.direction]}</span>
     </button>
     {sc && done && <div className={cn(CHIP, 'right-2 top-2 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100')}><PixelEditLink pid={pid} cand={sc.id} /></div>}
     </div>
   )
 }
 
-function CutTile({ pid, cand, dir, gv, focus, settled, busy, onDelete, deleting, editing, onToggleEdit, onApprove, onEdit }: {
-  pid: string; cand: Candidate; dir: string; gv: boolean; focus: string | null; settled: boolean; busy: boolean; onDelete: () => void; deleting: boolean; editing: boolean; onToggleEdit: () => void
+function CutTile({ pid, cand, dir, focus, settled, busy, onDelete, deleting, editing, onToggleEdit, onApprove, onEdit }: {
+  pid: string; cand: Candidate; dir: string; focus: string | null; settled: boolean; busy: boolean; onDelete: () => void; deleting: boolean; editing: boolean; onToggleEdit: () => void
   onApprove: () => void; onEdit: (change: string) => void
 }) {
   const frames = useFramesById(pid, cand.report ? cand.id : null, 1, frameBust(cand))
@@ -259,16 +228,16 @@ function CutTile({ pid, cand, dir, gv, focus, settled, busy, onDelete, deleting,
   const approved = cand.status === 'approved'
   return (
     <Branchable open={editing} className={cn('transition-opacity', settled && !approved && 'opacity-45 grayscale hover:opacity-100 hover:grayscale-0')}
-      panel={<EditPanel title={`＋ 以${lab(dir, gv)} #${cand.id} 为基础`} placeholder="只改一处，如：背包上补上卷轴" hint="全新会话：只以这一面（和设计稿）为参考。" busy={busy} onSubmit={onEdit} onClose={onToggleEdit} />}>
+      panel={<EditPanel title={`＋ 以${DIR_SHORT[dir]} #${cand.id} 为基础`} placeholder="只改一处，如：背包上补上卷轴" hint="全新会话：只以这一面（和设计稿）为参考。" busy={busy} onSubmit={onEdit} onClose={onToggleEdit} />}>
     <div {...branchFrom(cand.id)} className={cn(STAGE_TILE, cand.status === 'rejected' && 'opacity-40', focus && focus !== dir && 'opacity-40')}>
       {!cand.report ? <Spinner className="text-white/70" />
         : cand.status === 'error' ? <span className="px-2 text-center text-xs text-white/60">转换失败</span>
           : <PixelPlayer frames={frames} order={[1]} ms={1000} zoom={4} className="absolute inset-0 size-full object-contain p-1.5" />}
       {(approved || editing || focus === dir) && <Ring className={approved ? 'ring-pass' : 'ring-white'} />}
       <div className={cn(CHIP, 'left-2 top-2')}>
-        <span className="px-2 text-xs">{lab(dir, gv)}</span>
+        <span className="px-2 text-xs">{DIR_SHORT[dir]}</span>
         {cand.edits && <span className="pr-2 text-xs text-pass" title="手工精修过">已精修</span>}
-        <OriginButton origin={cand.origin} title={`${lab(dir, gv)} · 候选 #${cand.id}`} />
+        <OriginButton origin={cand.origin} title={`${DIR_SHORT[dir]} · 候选 #${cand.id}`} />
       </div>
       {cand.report && cand.status !== 'error' && (
         <div className={cn(CHIP, 'bottom-2 left-2 flex-col', editing && 'bg-white [&_button]:text-black [&_button:hover]:bg-black/10')}>
@@ -280,8 +249,8 @@ function CutTile({ pid, cand, dir, gv, focus, settled, busy, onDelete, deleting,
       <div className={cn(CHIP, 'bottom-2 right-2')}>
         {approved
           ? <span className="px-2 text-xs text-pass">已采用</span>
-          : cand.status === 'rejected' ? <DeleteOne label={`${lab(dir, gv)} #${cand.id}`} busy={deleting} onConfirm={onDelete} />
-          : cand.status === 'pending' && <Button size="sm" variant="ghost" onClick={onApprove} aria-label={`只采用${lab(dir, gv)}`}><CheckIcon data-icon="inline-start" />只用这面</Button>}
+          : cand.status === 'rejected' ? <DeleteOne label={`${DIR_SHORT[dir]} #${cand.id}`} busy={deleting} onConfirm={onDelete} />
+          : cand.status === 'pending' && <Button size="sm" variant="ghost" onClick={onApprove} aria-label={`只采用${DIR_SHORT[dir]}`}><CheckIcon data-icon="inline-start" />只用这面</Button>}
       </div>
     </div>
     {/* why it did not pass, in words: one line per gate */}

@@ -15,8 +15,8 @@ import { SheetStep } from './SheetStep'
 import { ViewsStep } from './ViewsStep'
 import { PageTitle, row, stack } from '@/components/layout'
 
-type StepKey = 'sheet' | 'views' | 'gview' | 'motions' | 'export'
-const STEP_LABEL: Record<StepKey, string> = { sheet: '设计稿', views: '四面', gview: '游戏视角', motions: '动作', export: '导出' }
+type StepKey = 'sheet' | 'views' | 'motions' | 'export'
+const STEP_LABEL: Record<StepKey, string> = { sheet: '设计稿', views: '四面', motions: '动作', export: '导出' }
 
 export function CharacterPage({ pid, cid }: { pid: string; cid: string }) {
   const { data: ch } = useCharacter(pid, cid)
@@ -28,14 +28,12 @@ export function CharacterPage({ pid, cid }: { pid: string; cid: string }) {
   const designed = !!ch.sheet_id || approved > 0
   // order of work: design sheet → four views (one draw, cut apart) → motions (from the view of their direction) → export
   const views = ch.cells.filter(c => c.clip === 'view')
-  const gviews = ch.cells.filter(c => c.clip === 'gview')   // the flat views redrawn in the game's camera, between the views and the motions
-  const motions = ch.cells.filter(c => c.clip !== 'view' && c.clip !== 'gview')
-  const steps: StepKey[] = ['sheet', ...(views.length ? ['views' as const] : []), ...(gviews.length ? ['gview' as const] : []), 'motions', 'export']
-  const allDone = (l: typeof views) => l.every(c => c.status === 'approved')
-  const now: StepKey = !designed ? 'sheet' : !allDone(views) ? 'views' : !allDone(gviews) ? 'gview' : approved < total ? 'motions' : 'export'
+  const motions = ch.cells.filter(c => c.clip !== 'view')
+  const steps: StepKey[] = ['sheet', ...(views.length ? ['views' as const] : []), 'motions', 'export']
+  const now: StepKey = !designed ? 'sheet' : !views.every(c => c.status === 'approved') ? 'views' : approved < total ? 'motions' : 'export'
   const step = shown ?? now
   // the count beside the step bar belongs to the step on screen: the four views, or the motions (not the 32 cells of both)
-  const scope = step === 'views' ? views : step === 'gview' ? gviews : motions
+  const scope = step === 'views' ? views : motions
   const scopeApproved = scope.filter(c => c.status === 'approved').length
   const scopeReview = scope.filter(c => c.status === 'review').length
   const scopeDrawing = scope.filter(c => c.status === 'drawing').length
@@ -50,8 +48,6 @@ export function CharacterPage({ pid, cid }: { pid: string; cid: string }) {
     ? <SheetStep pid={pid} ch={ch} onApproved={afterSheet} />
     : step === 'views'
       ? <ViewsStep pid={pid} ch={ch} onAdopted={afterViews} onGoSheet={() => go('sheet')} />
-      : step === 'gview'
-        ? <ViewsStep pid={pid} ch={ch} clip="gview" onAdopted={afterViews} onGoSheet={() => go('views')} />
       : step === 'export'
         ? <ExportStep pid={pid} approved={motions.filter(c => c.status === 'approved').length} total={motions.length} />
         : <MotionsStep pid={pid} ch={ch} />

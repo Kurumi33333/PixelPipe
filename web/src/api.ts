@@ -123,7 +123,7 @@ export interface Origin { prompt: string | null; sent_prompt: string | null; ver
 
 /** One character design sheet draw (handbook §23). */
 /** The steps of a character that can have rejected pictures cleared out (handbook §65). */
-export type PurgeScope = 'sheets' | 'views' | 'gview' | 'motions'
+export type PurgeScope = 'sheets' | 'views' | 'motions'
 export interface SheetRow { origin?: Origin; progress?: { started_at: number | null; typical_s: number }; id: number; status: string; pick: 'pending' | 'approved' | 'rejected'; error: string | null; created_at: string }
 
 export interface CharacterDetail extends CharacterSummary {
@@ -307,7 +307,7 @@ export const api = {
   reprocess: (pid: string, cid: number) => req<Candidate>('POST', `${P(pid)}/candidates/${cid}/reprocess`),
   approve: (pid: string, cid: number) => req<{ path: string; replaced: number[] }>('POST', `${P(pid)}/candidates/${cid}/approve`),
   approveSet: (pid: string, cid: number) => req<CharacterDetail>('POST', `${P(pid)}/candidates/${cid}/approve-set`),
-  viewSets: (pid: string, cid: string, clip: 'view' | 'gview' = 'view') => req<ViewSet[]>('GET', `${P(pid)}/characters/${cid}/view-sets?clip=${clip}`),
+  viewSets: (pid: string, cid: string) => req<ViewSet[]>('GET', `${P(pid)}/characters/${cid}/view-sets`),
   unapprove: (pid: string, cid: number, restore?: number) => req<Candidate>('POST', `${P(pid)}/candidates/${cid}/unapprove`, { restore: restore ?? null }),
   deleteCandidate: (pid: string, cid: number) => req<{ deleted: number[] }>('DELETE', `${P(pid)}/candidates/${cid}`),
   purgeRejected: (pid: string, cid: string, scope: PurgeScope) => req<{ deleted: number[] }>('POST', `${P(pid)}/characters/${cid}/purge-rejected`, { scope }),
