@@ -3,7 +3,7 @@
 // row of four big tiles on the right, joined to the reference by a curve. Drawing is the floating "抽 N 组" over the bottom-right corner.
 import { CheckIcon, ImageOffIcon, RotateCwIcon, XIcon } from 'lucide-react'
 import { motion } from 'motion/react'
-import { useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { BranchPanel, EditField, EditToggle } from '@/components/edit-change'
 import { DrawControls, useDrawCount } from '@/components/draw-controls'
 import { Links } from '@/components/links'
@@ -16,10 +16,10 @@ import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Spinner } from '@/components/ui/spinner'
 import { cn } from '@/lib/utils'
-import { DIR_SHORT, ENGINE_LABEL, api, type Candidate, type Cell, type CharacterDetail } from './api'
+import { DIR_SHORT, ENGINE_LABEL, api, type Candidate, type Cell, type CharacterDetail, type ViewSet } from './api'
 import { GateIssues, VERDICT_TEXT, VerdictBadge } from './common'
 import { PixelPlayer, frameBust, useFramesById } from './pixel'
-import { currentEngine, useCharacterMutations, useSpecMutations, useStatus, useViewSets } from './queries'
+import { currentEngine, useCharacterMutations, useGenerations, useSpecMutations, useStatus, useViewSets } from './queries'
 
 // tiles that change place glide there (the same tween as the design sheet)
 const GLIDE = { type: 'tween', duration: 0.22, ease: [0.22, 1, 0.36, 1] } as const
@@ -28,9 +28,19 @@ const COLS = 'grid grid-cols-[repeat(auto-fit,minmax(7.5rem,1fr))] gap-4'
 
 export function ViewsStep({ pid, ch, onAdopted, onGoSheet }: { pid: string; ch: CharacterDetail; onAdopted: () => void; onGoSheet: () => void }) {
   const views = VIEW_ORDER.map(d => ch.cells.find(c => c.clip === 'view' && c.direction === d)).filter((c): c is Cell => !!c)
-  const pending = Math.max(0, ...views.map(c => c.pending_draws))
   const ready = views.some(c => c.ready)
-  const { data: sets } = useViewSets(pid, ch.id, pending > 0)
+  // what is being drawn: whole rows (hung on the first view) and one-picture edits (each knows the cut it was drawn from)
+  const { data: gens = [] } = useGenerations(pid)
+  const specIds = new Set(views.map(c => c.spec_id))
+  const drawing = gens.filter(g => specIds.has(g.spec_id) && (g.status === 'queued' || g.status === 'running'))
+  const pending = drawing.filter(g => g.edit_of == null).length
+  const { data: sets, refetch } = useViewSets(pid, ch.id, drawing.length > 0)
+  // the generation turns "done" a moment before its cuts are written: look again just after the last one finishes
+  const wasDrawing = useRef(false)
+  useEffect(() => {
+    if (wasDrawing.current && !drawing.length) { const t = [setTimeout(refetch, 800), setTimeout(refetch, 3000)]; return () => t.forEach(clearTimeout) }
+    wasDrawing.current = drawing.length > 0
+  }, [drawing.length, refetch])
   const cm = useCharacterMutations(pid, ch.id)
   const m = useSpecMutations(pid, views[0]?.spec_id ?? 0)   // any of the four cells draws the whole row
   const { data: status } = useStatus()
@@ -63,6 +73,43 @@ export function ViewsStep({ pid, ch, onAdopted, onGoSheet }: { pid: string; ch: 
       </div>
     </div>
   )
+
+  const tile = (c: Candidate, d: string) => (
+    <CutTile key={d} pid={pid} cand={c} dir={d} focus={focus} settled={done.has(d)} onApprove={() => m.approve.mutate(c.id)} busy={m.drawEdits.isPending}
+      editing={editId === c.id} onToggleEdit={() => setEditId(editId === c.id ? null : c.id)} onEdit={change => m.drawEdits.mutate({ cid: c.id, change, n: 2, engine })} />
+  )
+  // what was made from one picture of a set hangs under that set, joined to the picture it came from by a curve (as in the design step)
+  const branch = (s: ViewSet): ReactNode => {
+    const ids = Object.values(s.views).map(c => c.id)
+    const made = (sets ?? []).filter(x => x.edit_of != null && ids.includes(x.edit_of))
+    const queued = drawing.filter(g => g.edit_of != null && ids.includes(g.edit_of))
+    if (!made.length && !queued.length) return null
+    return (
+      <div className={cn(stack('sm'), 'pl-16')} data-testid="view-edits">
+        <div className={row('md', { wrap: true, align: 'start' })}>
+          {queued.map(g => (
+            <div key={`q${g.id}`} data-to={`e${g.edit_of}`} className="relative grid aspect-square w-44 place-items-center rounded-lg border-2 border-dashed border-foreground/40 bg-stage text-white/70">
+              <span className={row('sm', { align: 'center' })}><Spinner />修改中</span>
+            </div>
+          ))}
+          {made.map(x => {
+            const d = Object.keys(x.views)[0]
+            const c = x.views[d]
+            return (
+              <div key={x.key} data-to={`e${x.edit_of}`} className={cn(stack('xs'), 'w-44')}>
+                {tile(c, d)}
+                <div className={row('xs', { align: 'center' })}>
+                  <Muted className="min-w-0 flex-1 truncate" title={x.edit_change ?? ''}>改：{x.edit_change}</Muted>
+                  <Button size="icon-sm" variant="ghost" className="text-fail" aria-label="淘汰这张修改稿" disabled={c.status !== 'pending'} onClick={() => rejectSet([c])}><XIcon /></Button>
+                </div>
+              </div>
+            )
+          })}
+        </div>
+        {made.map(x => branch(x))}
+      </div>
+    )
+  }
 
   return (
     <Workspace rail={rail} floating={ready ? controls : undefined} data-testid="views-step">
@@ -102,39 +149,36 @@ export function ViewsStep({ pid, ch, onAdopted, onGoSheet }: { pid: string; ch: 
               {sets && !sets.length && !pending && (
                 <Muted size="sm">还没有抽过。点右下角「抽 {n} 组」，一次得到正、左、右、背四面。单独一面不满意，可以只采用其余几面，再抽一组补那一面。</Muted>
               )}
-              {sets?.map((s, i) => {
+              {sets?.filter(s => s.edit_of == null).map((s, i, top) => {
                 const cuts = VIEW_ORDER.map(d => s.views[d]).filter(Boolean)
                 const all = cuts.length > 0 && cuts.every(c => c.status === 'approved')
                 const dead = cuts.every(c => c.status === 'rejected' || c.status === 'error')
                 return (
-                  <motion.div key={s.key} layout="position" transition={GLIDE} className={cn(stack('xs'), dead && 'opacity-50')} data-testid="view-set">
-                    <div className={cn(row('sm', { align: 'center', wrap: true }), 'justify-between')}>
-                      <div className={row('sm', { align: 'center' })}>
-                        <span className="text-sm font-medium">{s.edit_change ? '修改稿' : `第 ${sets.length - i} 组`}</span>
-                        {s.edit_change && <Muted className="max-w-64 truncate" title={s.edit_change}>{s.edit_change}</Muted>}
-                        {s.engine === 'nanobanana' && <Badge variant="outline" className="text-[10px] font-normal">Nano Banana</Badge>}
-                        {all && <Badge variant="secondary" className="bg-pass/20 text-pass">已采用</Badge>}
-                      </div>
-                      <div className={row('xs')}>
-                        <Button size="sm" disabled={all || dead || cm.approveSet.isPending} onClick={() => cm.approveSet.mutate(cuts[0].id, { onSuccess: onAdopted })}>
-                          <CheckIcon data-icon="inline-start" />采用这组
-                        </Button>
-                        {!s.edit_change && (
+                  <motion.div key={s.key} layout="position" transition={GLIDE} className={stack('sm')} data-testid="view-set">
+                    <div className={cn(stack('xs'), dead && 'opacity-50')}>
+                      <div className={cn(row('sm', { align: 'center', wrap: true }), 'justify-between')}>
+                        <div className={row('sm', { align: 'center' })}>
+                          <span className="text-sm font-medium">第 {top.length - i} 组</span>
+                          {s.engine === 'nanobanana' && <Badge variant="outline" className="text-[10px] font-normal">Nano Banana</Badge>}
+                          {all && <Badge variant="secondary" className="bg-pass/20 text-pass">已采用</Badge>}
+                        </div>
+                        <div className={row('xs')}>
+                          <Button size="sm" disabled={all || dead || cm.approveSet.isPending} onClick={() => cm.approveSet.mutate(cuts[0].id, { onSuccess: onAdopted })}>
+                            <CheckIcon data-icon="inline-start" />采用这组
+                          </Button>
                           <Button size="sm" variant="ghost" disabled={m.draw.isPending} onClick={() => m.draw.mutate({ n: 1, engine })} title="整组按设计稿重新抽一组">
                             <RotateCwIcon data-icon="inline-start" />重抽这组
                           </Button>
-                        )}
-                        <Button size="sm" variant="ghost" className="text-fail" disabled={!cuts.some(c => c.status === 'pending')} onClick={() => rejectSet(cuts)}>
-                          <XIcon data-icon="inline-start" />淘汰这组
-                        </Button>
+                          <Button size="sm" variant="ghost" className="text-fail" disabled={!cuts.some(c => c.status === 'pending')} onClick={() => rejectSet(cuts)}>
+                            <XIcon data-icon="inline-start" />淘汰这组
+                          </Button>
+                        </div>
+                      </div>
+                      <div data-to="down" className={COLS}>
+                        {VIEW_ORDER.map(d => s.views[d] ? tile(s.views[d], d) : <div key={d} />)}
                       </div>
                     </div>
-                    <div data-to="down" className={COLS}>
-                      {VIEW_ORDER.map(d => s.views[d]
-                        ? <CutTile key={d} pid={pid} cand={s.views[d]} dir={d} focus={focus} settled={done.has(d)} onApprove={() => m.approve.mutate(s.views[d].id)} busy={m.drawEdits.isPending} editing={editId === s.views[d].id} onToggleEdit={() => setEditId(editId === s.views[d].id ? null : s.views[d].id)}
-                          onEdit={change => m.drawEdits.mutate({ cid: s.views[d].id, change, n: 2, engine })} />
-                        : <div key={d} />)}
-                    </div>
+                    {branch(s)}
                   </motion.div>
                 )
               })}
@@ -172,7 +216,7 @@ function CutTile({ pid, cand, dir, focus, settled, busy, editing, onToggleEdit, 
   const approved = cand.status === 'approved'
   return (
     <motion.div layout="position" transition={GLIDE} className={cn(stack('xs'), 'min-w-0 transition-opacity', settled && !approved && 'opacity-45 grayscale hover:opacity-100 hover:grayscale-0')}>
-    <div className={cn(STAGE_TILE, cand.status === 'rejected' && 'opacity-40', focus && focus !== dir && 'opacity-40')}>
+    <div data-from={`e${cand.id}`} data-from-edge="bottom" className={cn(STAGE_TILE, cand.status === 'rejected' && 'opacity-40', focus && focus !== dir && 'opacity-40')}>
       {!cand.report ? <Spinner className="text-white/70" />
         : cand.status === 'error' ? <span className="px-2 text-center text-xs text-white/60">转换失败</span>
           : <PixelPlayer frames={frames} order={[1]} ms={1000} zoom={4} className="absolute inset-0 size-full object-contain p-1.5" />}

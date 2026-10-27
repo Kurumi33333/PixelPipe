@@ -205,6 +205,7 @@ export interface ViewSet {
   generation_id: number
   engine: Engine | null
   created_at: string
+  edit_of: number | null   // the candidate this one-picture edit was drawn from
   edit_change: string | null   // set when this "set" is a one-picture edit of another cut
   views: Record<string, Candidate>
 }
@@ -232,7 +233,7 @@ export interface Status {
   nanobanana?: NanoUsage
 }
 
-export interface Generation { progress?: { started_at: number | null; typical_s: number }; id: number; spec_id: number; status: string; error: string | null; engine?: Engine; created_at: string }
+export interface Generation { progress?: { started_at: number | null; typical_s: number }; id: number; spec_id: number; status: string; error: string | null; engine?: Engine; created_at: string; edit_of?: number | null }
 
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
   const r = await fetch(url, {

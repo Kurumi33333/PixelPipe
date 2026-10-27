@@ -39,7 +39,7 @@ Image content: ONE single environment prop for a 2D game, drawn as true low-reso
 - Image aspect: landscape, roughly {aspect}.
 """
 
-ENV_VIEW_ONE_EDIT_TEMPLATE = """{header}
+VIEW_ONE_EDIT_TEMPLATE = """{header}
 
 Image content: ONE pixel-art character, a single {view_name} view, redrawn with exactly ONE change.
 - Reference: the FIRST attached image is the drawn view. Redraw it identically: same character, same strict {view_name} view, same pose, same size, same pixel grid, same palette. The SECOND attached image is the character's approved design sheet; it is the truth for any detail the change touches.
@@ -69,7 +69,7 @@ def compile_candidate_edit_prompt(project: Project, change: str, direction: str 
     return MOTION_EDIT_TEMPLATE.format(**common)
 
 
-REFERENCE_LINE = "\n- Reference: the attached image is this prop's approved design sheet. Draw exactly this prop (same colours, shapes, proportions); do not copy the sheet's layout."
+ENV_REFERENCE_LINE = "\n- Reference: the attached image is this prop's approved design sheet. Draw exactly this prop (same colours, shapes, proportions); do not copy the sheet's layout."
 
 # Tool-default clip wording (structure only, no numbers). Projects can override.
 CLIP_PROMPTS = {

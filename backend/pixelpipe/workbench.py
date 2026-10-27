@@ -108,7 +108,8 @@ class Workbench(RosterMixin, WorkflowMixin):
     def generations_list(self) -> list[dict]:
         typical = self._typical_s("generations")
         rows = self.db.all("SELECT id, spec_id, status, error, created_at, meta FROM generations ORDER BY id DESC LIMIT 100")
-        return [{**{k: r[k] for k in ("id", "spec_id", "status", "error", "created_at")}, "progress": self._progress(r, typical)} for r in rows]
+        return [{**{k: r[k] for k in ("id", "spec_id", "status", "error", "created_at")}, "progress": self._progress(r, typical),
+                 "edit_of": (r["meta"] or {}).get("edit_of")} for r in rows]
 
     def _gen_origin(self, gen_id: int, cache: dict | None = None) -> dict:
         if cache is not None and gen_id in cache:
@@ -706,7 +707,7 @@ class Workbench(RosterMixin, WorkflowMixin):
             r["origin"] = self._gen_origin(r["generation_id"], cache)   # one draw: the same origin on its four cuts
             key = str(Path(r["raw_path"]).parent)
             st = sets.setdefault(key, {"key": key, "generation_id": r["generation_id"], "engine": r["engine"], "created_at": r["created_at"],
-                                       "edit_change": r["origin"].get("edit_change"), "views": {}})
+                                       "edit_change": r["origin"].get("edit_change"), "edit_of": r["origin"].get("edit_of"), "views": {}})
             st["views"][specs[r["spec_id"]]] = r
         return sorted(sets.values(), key=lambda s: -min(v["id"] for v in s["views"].values()))
 
