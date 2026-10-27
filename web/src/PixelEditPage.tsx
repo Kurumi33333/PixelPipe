@@ -2,7 +2,7 @@
 // Edits are stored as `candidates.edits["1"]` (paint + erase on top of the untouched `frames_orig`), so any retouch can be taken back.
 // Costs no draw credits: this is the hand tool, unlike "改一处重抽" which asks the model.
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { BrushIcon, EraserIcon, GridIcon, PaintBucketIcon, PipetteIcon, Redo2Icon, RotateCcwIcon, SaveIcon, Undo2Icon } from 'lucide-react'
+import { BrushIcon, EraserIcon, GridIcon, PaintBucketIcon, PipetteIcon, Redo2Icon, RotateCcwIcon, SaveIcon, Undo2Icon, ZoomInIcon, ZoomOutIcon } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
@@ -53,7 +53,7 @@ function line(x0: number, y0: number, x1: number, y1: number): [number, number][
 export function PixelEditDialog({ pid, candId, open, onClose }: { pid: string; candId: number; open: boolean; onClose: () => void }) {
   return (
     <Dialog open={open} onOpenChange={o => { if (!o) onClose() }}>
-      <DialogContent className="max-h-[calc(100%-2rem)] overflow-y-auto sm:max-w-[min(56rem,calc(100%-2rem))]" data-testid="pixel-edit-dialog">
+      <DialogContent className={cn(stack("sm"), "h-[calc(100%-2rem)] sm:max-w-[min(80rem,calc(100%-2rem))]")} data-testid="pixel-edit-dialog">
         {open && <PixelEditor pid={pid} candId={candId} />}
       </DialogContent>
     </Dialog>
@@ -88,7 +88,23 @@ function PixelEditor({ pid, candId }: { pid: string; candId: number }) {
   useEffect(() => { if (!color && colors.length) setColor(colors[0]) }, [colors, color])
 
   const w = frameW(orig), h = frameH(orig)
-  const zoom = w ? Math.max(3, Math.min(16, Math.floor(560 / Math.max(w, h)))) : 8
+  // zoom is the viewer's (wheel, +/-, fit); the first fit uses the room the stage has
+  const stage = useRef<HTMLDivElement>(null)
+  const [zoomV, setZoomV] = useState(0)
+  const fit = useCallback(() => {
+    const r = stage.current?.getBoundingClientRect()
+    if (r && w) setZoomV(Math.max(2, Math.min(40, Math.floor(Math.min((r.width - 48) / w, (r.height - 48) / h)))))
+  }, [w, h])
+  useEffect(() => { if (!zoomV && w) fit() }, [zoomV, w, fit])
+  const zoom = zoomV || 8
+  const zoomBy = (d: number) => setZoomV(z => Math.max(1, Math.min(48, (z || 8) + d)))
+  useEffect(() => {
+    const el = stage.current
+    if (!el) return
+    const wheel = (ev: WheelEvent) => { if (ev.ctrlKey || ev.metaKey || ev.altKey) { ev.preventDefault(); zoomBy(ev.deltaY < 0 ? 1 : -1) } }
+    el.addEventListener('wheel', wheel, { passive: false })
+    return () => el.removeEventListener('wheel', wheel)
+  }, [w])
   const shown = useMemo(() => (orig ? applyEdit(orig, showOrig ? undefined : edit) : undefined), [orig, edit, showOrig])
 
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -208,53 +224,54 @@ function PixelEditor({ pid, candId }: { pid: string; candId: number }) {
 
   if (candQ.isError) return <Muted size="sm">找不到这张图。</Muted>
   const painted = edit.paint?.length ?? 0
+  const tools = (
+    <div className={cn(stack('xs'), 'w-9 shrink-0')} role="toolbar" aria-label="工具" aria-orientation="vertical">
+      {TOOLS.map(t => (
+        <Button key={t.id} size="icon-sm" variant={tool === t.id ? 'default' : 'ghost'} aria-pressed={tool === t.id} aria-label={t.label} title={`${t.label}（${t.key}）`} onClick={() => setTool(t.id)}><t.icon /></Button>
+      ))}
+    </div>
+  )
   return (
-    <div className={stack('md')}>
-      <div className={row('md', { align: 'center' })}>
-        <DialogTitle>像素精修 · 候选 #{candId}</DialogTitle>
-        {isEmptyEdit(saved) ? null : <span className="rounded-md bg-muted px-2 py-0.5 text-xs">已精修</span>}
-      </div>
-      <div className={row('lg', { wrap: true })}>
-        <div className={stack('sm')}>
-          <div className={row('xs', { wrap: true })} role="toolbar" aria-label="工具">
-            {TOOLS.map(t => (
-              <Button key={t.id} size="sm" variant={tool === t.id ? 'default' : 'outline'} aria-pressed={tool === t.id} title={`${t.label}（${t.key}）`} onClick={() => setTool(t.id)}>
-                <t.icon data-icon="inline-start" />{t.label}
-              </Button>
-            ))}
-            <Button size="sm" variant={grid ? 'secondary' : 'ghost'} aria-pressed={grid} title="像素网格" onClick={() => setGrid(g => !g)}><GridIcon data-icon="inline-start" />网格</Button>
-          </div>
-          <div className="w-fit overflow-hidden rounded-lg bg-stage p-3">
-            <canvas ref={canvas} width={w * zoom} height={h * zoom} style={{ width: w * zoom, height: h * zoom, touchAction: 'none', cursor: tool === 'pick' ? 'crosshair' : 'cell' }}
-              className="pixel block" data-testid="pixel-canvas" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} />
-          </div>
-          <Muted>{w}×{h} 像素 · 每格放大 {zoom} 倍 · 只能用角色调色板里的颜色，保证四面颜色一致。</Muted>
+    <>
+      {/* options bar, like Photoshop's: title on the left, view and history in the middle, save on the right */}
+      <div className={cn(row('sm', { align: 'center', wrap: true }), 'pr-8')}>
+        <DialogTitle className="text-sm">像素精修 · #{candId}{isEmptyEdit(saved) ? '' : '（已精修）'}</DialogTitle>
+        <div className={row('xs', { align: 'center' })}>
+          <Button size="icon-sm" variant="ghost" aria-label="撤销" title="撤销（Ctrl+Z）" disabled={!past.length} onClick={undo}><Undo2Icon /></Button>
+          <Button size="icon-sm" variant="ghost" aria-label="重做" title="重做（Ctrl+Y）" disabled={!future.length} onClick={redo}><Redo2Icon /></Button>
+          <Button size="icon-sm" variant="ghost" aria-label="缩小" title="缩小（Ctrl+滚轮）" onClick={() => zoomBy(-1)}><ZoomOutIcon /></Button>
+          <button type="button" className="w-12 text-center text-xs tabular-nums hover:underline" title="适合窗口" onClick={fit}>{zoom * 100}%</button>
+          <Button size="icon-sm" variant="ghost" aria-label="放大" title="放大（Ctrl+滚轮）" onClick={() => zoomBy(1)}><ZoomInIcon /></Button>
+          <Button size="icon-sm" variant={grid ? 'secondary' : 'ghost'} aria-pressed={grid} aria-label="网格" title="像素网格" onClick={() => setGrid(g => !g)}><GridIcon /></Button>
+          <Button size="sm" variant="ghost" aria-pressed={showOrig} onPointerDown={() => setShowOrig(true)} onPointerUp={() => setShowOrig(false)} onPointerLeave={() => setShowOrig(false)}>按住看原图</Button>
         </div>
-        <div className={cn(stack('md'), 'w-64 shrink-0')}>
+        <div className={cn(row('xs', { align: 'center' }), 'ml-auto')}>
+          <Button size="sm" variant="outline" disabled={saving || (isEmptyEdit(edit) && isEmptyEdit(saved))} title="丢掉全部手工改动，回到转换后的样子" onClick={() => { checkpoint(); commit(EMPTY_EDIT); if (!isEmptyEdit(saved)) void save(EMPTY_EDIT) }}><RotateCcwIcon data-icon="inline-start" />还原</Button>
+          <Button size="sm" disabled={!dirty || saving} onClick={() => save(edit)} data-testid="pixel-save"><SaveIcon data-icon="inline-start" />保存</Button>
+        </div>
+      </div>
+      <div className={cn(row('sm'), 'min-h-0 flex-1')}>
+        {tools}
+        <div ref={stage} className="grid min-h-0 min-w-0 flex-1 place-items-center overflow-auto rounded-lg bg-stage p-3 [scrollbar-gutter:stable]">
+          <canvas ref={canvas} width={w * zoom} height={h * zoom} style={{ width: w * zoom, height: h * zoom, touchAction: 'none', cursor: tool === 'pick' ? 'crosshair' : 'cell' }}
+            className="pixel m-auto block" data-testid="pixel-canvas" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} />
+        </div>
+        <div className={cn(stack('md'), 'w-52 shrink-0 overflow-y-auto [scrollbar-gutter:stable]')}>
           <div className={stack('xs')}>
             <span className="text-xs font-medium">调色板（{colors.length}）</span>
             <div className={row('xs', { wrap: true })} role="radiogroup" aria-label="调色板">
               {colors.map(c => (
                 <button key={c} type="button" role="radio" aria-checked={c === color} aria-label={c} title={c} data-testid="swatch"
                   onClick={() => { setColor(c); if (tool === 'erase' || tool === 'pick') setTool('brush') }}
-                  style={{ background: c }} className={cn('size-6 rounded-sm ring-1 ring-inset ring-foreground/25', c === color && 'ring-2 ring-foreground')} />
+                  style={{ background: c }} className={cn('size-5 rounded-sm ring-1 ring-inset ring-foreground/25', c === color && 'ring-2 ring-foreground')} />
               ))}
             </div>
           </div>
-          <div className={row('xs', { wrap: true })}>
-            <Button size="sm" variant="outline" disabled={!past.length} onClick={undo}><Undo2Icon data-icon="inline-start" />撤销</Button>
-            <Button size="sm" variant="outline" disabled={!future.length} onClick={redo}><Redo2Icon data-icon="inline-start" />重做</Button>
-            <Button size="sm" variant="ghost" aria-pressed={showOrig} onPointerDown={() => setShowOrig(true)} onPointerUp={() => setShowOrig(false)} onPointerLeave={() => setShowOrig(false)}>按住看原图</Button>
-          </div>
-          <Muted>本次改动：画了 {painted} 格，擦了 {edit.erase.length} 格。</Muted>
-          <div className={row('xs', { wrap: true })}>
-            <Button size="sm" disabled={!dirty || saving} onClick={() => save(edit)} data-testid="pixel-save"><SaveIcon data-icon="inline-start" />保存精修</Button>
-            <Button size="sm" variant="outline" disabled={saving || (isEmptyEdit(edit) && isEmptyEdit(saved))} title="丢掉全部手工改动，回到转换后的样子" onClick={() => { checkpoint(); commit(EMPTY_EDIT); if (!isEmptyEdit(saved)) void save(EMPTY_EDIT) }}><RotateCcwIcon data-icon="inline-start" />还原</Button>
-          </div>
+          <Muted>{w}×{h} 像素 · 画了 {painted} 格，擦了 {edit.erase.length} 格。只能用调色板里的颜色。</Muted>
           {cand?.status === 'approved' && <Muted>这张已采用：保存会同步改掉已采用的图；以它为底画出的图（3/4、动作）可能需要重抽。</Muted>}
-          <Muted>手工修改不花生图次数。想让 AI 改一处，回到图块点魔棒「改一处重抽」。</Muted>
+          <Muted>手工修改不花生图次数。想让 AI 改一处，点图块上的魔棒。</Muted>
         </div>
       </div>
-    </div>
+    </>
   )
 }
