@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 
 from . import config, fakegen, generation, schemas
-from .workbench import REJECT_TAGS, get_workbench, queue_size
+from .workbench import REJECT_TAGS, WORKERS, get_workbench, queue_size, running_size
 
 app = FastAPI(title="PixelPipe", version="0.1.0")
 app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
@@ -46,7 +46,7 @@ def status():
     gen = "fake" if fakegen.enabled() else "disabled" if os.environ.get("PIXELPIPE_DISABLE_GENERATION") else "codex"
     from . import nanobanana
 
-    return {"queue": queue_size(), "quota": generation.quota_snapshot(), "reject_tags": REJECT_TAGS, "generation": gen,
+    return {"queue": queue_size(), "running": running_size(), "workers": WORKERS, "quota": generation.quota_snapshot(), "reject_tags": REJECT_TAGS, "generation": gen,
             "weekly_limit_pct": generation.weekly_limit_pct(), "nanobanana": nanobanana.usage()}
 
 

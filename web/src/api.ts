@@ -226,8 +226,12 @@ export interface NanoUsage {
 }
 
 export interface Status {
+  /** draws still waiting for a worker */
   queue: number
-  /** how many generations run at once (1..4) */
+  /** draws a worker is busy with right now */
+  running?: number
+  /** how many generations can run at once */
+  workers?: number
   quota: { five_hour_pct: number | null; weekly_pct: number | null } | null
   /** draws are refused once quota.weekly_pct reaches this */
   weekly_limit_pct: number

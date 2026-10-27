@@ -58,15 +58,23 @@ def get_workbench(project_id: str) -> "Workbench":
 WORKERS = 4   # generations run four at a time; fixed, not user-adjustable
 
 
+_running = 0   # draws a worker is busy with right now; qsize() only counts the ones still waiting
+
+
 def _worker_loop() -> None:
+    global _running
     while True:
         project_id, kind, row_id = _jobs.get()
+        with _lock:
+            _running += 1
         try:
             wb = get_workbench(project_id)
             wb.run_sheet(row_id) if kind == "sheet" else wb.run_generation(row_id)
         except Exception:  # keep the worker alive; the error is stored on the generation
             traceback.print_exc()
         finally:
+            with _lock:
+                _running -= 1
             _jobs.task_done()
 
 
@@ -79,6 +87,10 @@ def _ensure_worker() -> None:
 
 def queue_size() -> int:
     return _jobs.qsize()
+
+
+def running_size() -> int:
+    return _running
 
 
 class Workbench(RosterMixin, WorkflowMixin):

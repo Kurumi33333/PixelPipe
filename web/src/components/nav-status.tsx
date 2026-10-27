@@ -9,6 +9,9 @@ const left = (used: number | null | undefined) => (used == null ? '—' : `${Mat
 export function NavStatus() {
   const { data: s } = useStatus()
   const weekly = s?.quota?.weekly_pct
+  const running = s?.running ?? 0
+  const waiting = s?.queue ?? 0
+  const busy = running + waiting > 0
   const capped = weekly != null && s != null && weekly >= s.weekly_limit_pct
   return (
     <SidebarMenu>
@@ -25,10 +28,21 @@ export function NavStatus() {
         </SidebarMenuItem>
       )}
       <SidebarMenuItem>
-        <SidebarMenuButton tooltip={`生图队列 ${s?.queue ?? '—'}`} className="cursor-default">
-          <ListOrderedIcon />
+        <SidebarMenuButton
+          tooltip={s ? `生图队列：${running} 张正在画${s.workers ? `（最多同时 ${s.workers} 张）` : ''}，${waiting} 张排队等候` : '生图队列'}
+          className="cursor-default"
+          data-testid="gen-queue"
+        >
+          <ListOrderedIcon className={busy ? 'text-primary' : undefined} />
           <span>生图队列</span>
-          <span className="ml-auto text-xs text-muted-foreground tabular-nums">{s?.queue ?? '—'}</span>
+          <span className="ml-auto text-xs tabular-nums text-muted-foreground">
+            {!s ? '—' : !busy ? '空闲' : (
+              <>
+                <span className="text-primary">{running} 画图中</span>
+                {waiting > 0 && ` · ${waiting} 排队`}
+              </>
+            )}
+          </span>
         </SidebarMenuButton>
       </SidebarMenuItem>
       <SidebarMenuItem>

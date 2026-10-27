@@ -24,7 +24,7 @@ function onError(e: unknown) {
 }
 
 // --- queries ------------------------------------------------------------------------
-export const useStatus = () => useQuery({ queryKey: qk.status, queryFn: api.status, refetchInterval: 5000 })
+export const useStatus = () => useQuery({ queryKey: qk.status, queryFn: api.status, refetchInterval: 2000 })
 export const useProjects = () => useQuery({ queryKey: qk.projects, queryFn: api.projects })
 export function useArtStyle(pid: string) {
   const qc = useQueryClient()
