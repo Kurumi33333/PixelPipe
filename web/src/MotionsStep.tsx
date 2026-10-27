@@ -1,7 +1,7 @@
 // The motions step (handbook §59.61), same bones as the design step: a rail of clips on the left (each with four dots, one per
 // direction), and the page is the picked clip — its four directions as big tiles (the picked one has the white border), and under
 // them the candidates of the picked direction as big looping tiles with their actions on the corners. Drawing is the floating
-// "抽 N 张" over the bottom-right corner; an adopted motion picks the next unfinished cell by itself.
+// "抽 N 张" over the bottom-right corner. Adopting stays on the cell; the user picks the next one.
 import { CheckIcon, DicesIcon, ListOrderedIcon, RotateCwIcon, XIcon } from 'lucide-react'
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { DrawProgress } from '@/components/draw-progress'
@@ -57,11 +57,8 @@ export function MotionsStep({ pid, ch }: { pid: string; ch: CharacterDetail }) {
   const open = (list: Cell[]) => list.filter(c => c.ready && c.status !== 'approved' && c.pending_draws === 0).map(c => c.spec_id)
   const run = (list: Cell[]) => { const specs = open(list); if (specs.length) bulk.mutate({ specs, n, noGuide: !guide }) }
 
-  const afterAdopted = (from: Cell) => {
-    const i = motions.findIndex(c => c.spec_id === from.spec_id)
-    const next = firstOpen([...motions.slice(i + 1), ...motions.slice(0, i)])
-    if (next) setPicked(next.spec_id)
-  }
+  // the cell on screen stays put once shown: adopting a candidate never moves the page to another cell (§85)
+  useEffect(() => { if (picked == null && cell) setPicked(cell.spec_id) }, [picked, cell])
 
   const rail = (
     <div className={cn(stack('xs'), 'min-h-0 w-44 shrink-0 border-r pr-3')} data-testid="motion-rail">
@@ -117,7 +114,7 @@ export function MotionsStep({ pid, ch }: { pid: string; ch: CharacterDetail }) {
                 {dirs.map(d => { const c = row4.find(x => x.direction === d); return c ? <DirTile key={d} pid={pid} cell={c} active={c.spec_id === cell.spec_id} onPick={() => setPicked(c.spec_id)} /> : null })}
               </div>
             </section>
-          <Wall key={cell.spec_id} pid={pid} cell={cell} title={`${ch.clip_labels[clip] ?? clip} · ${DIR_SHORT[cell.direction]}`} why={why} onAdopted={() => afterAdopted(cell)} onDelete={id => del.one.mutate(id)} deleting={del.one.isPending} />
+          <Wall key={cell.spec_id} pid={pid} cell={cell} title={`${ch.clip_labels[clip] ?? clip} · ${DIR_SHORT[cell.direction]}`} why={why} onDelete={id => del.one.mutate(id)} deleting={del.one.isPending} />
           </div>
         </Links>
       )}
@@ -240,14 +237,14 @@ function DirTile({ pid, cell, active, onPick }: { pid: string; cell: Cell; activ
 }
 
 /** The candidates of the picked cell, best first, as big looping tiles. */
-function Wall({ pid, cell, title, why, onAdopted, onDelete, deleting }: { pid: string; cell: Cell; title: string; why: string | null; onAdopted: () => void; onDelete: (cid: number) => void; deleting: boolean }) {
+function Wall({ pid, cell, title, why, onDelete, deleting }: { pid: string; cell: Cell; title: string; why: string | null; onDelete: (cid: number) => void; deleting: boolean }) {
   const [ordering, setOrdering] = useState<number | null>(null)   // the candidate whose frame order is being edited
   const { data: gens = [] } = useGenerations(pid)
   const pending = gens.filter(g => g.spec_id === cell.spec_id && (g.status === 'queued' || g.status === 'running'))
   const { data: cands } = useCandidates(pid, cell.spec_id, pending.length > 0)
   const { data: spec } = useSpec(pid, cell.spec_id)
   const { data: status } = useStatus()
-  const m = useSpecMutations(pid, cell.spec_id, { onAdopted })
+  const m = useSpecMutations(pid, cell.spec_id)
   const br = useBranching()   // which candidate's branch panel is open
   const sorted = [...(cands ?? [])].sort((a, b) => rank(a) - rank(b) || b.id - a.id)
   // a candidate drawn as one change to another hangs under that one (shared with the other steps: components/branching.tsx)
