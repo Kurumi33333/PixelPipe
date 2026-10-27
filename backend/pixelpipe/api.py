@@ -412,6 +412,7 @@ def spec(pid: str, sid: int):
 class Draw(BaseModel):
     n: int = 4
     engine: str = "codex"   # codex / nanobanana
+    proportion: bool = False   # add the slim-proportions line to the prompt (experiment)
     no_guide: bool = False   # a simple motion: no pose-guide image and no pose line in the prompt
 
 
@@ -427,7 +428,7 @@ def pose_guide(pid: str, sid: int):
 def draw(pid: str, sid: int, body: Draw):
     if not 1 <= body.n <= 16:
         raise HTTPException(400, "n must be between 1 and 16")
-    return {"generations": _call(wb(pid).draw, sid, body.n, body.engine, body.no_guide)}
+    return {"generations": _call(wb(pid).draw, sid, body.n, body.engine, body.no_guide, body.proportion)}
 
 
 class CandidateEdits(BaseModel):

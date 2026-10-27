@@ -641,7 +641,7 @@ class Workbench(RosterMixin, WorkflowMixin):
         sid = self.db.insert("specs", character_id=character_id, animation_set=aset, clip=clip, direction=direction)
         return self.spec(sid)
 
-    def spec(self, sid: int, no_guide: bool = False) -> dict:
+    def spec(self, sid: int, no_guide: bool = False, proportion: bool = False) -> dict:
         s = self.db.one("SELECT * FROM specs WHERE id = ?", sid)
         if not s:
             raise KeyError(f"unknown spec {sid}")
@@ -654,7 +654,7 @@ class Workbench(RosterMixin, WorkflowMixin):
                                      reference=self._sheet_ref(s["character_id"]) is not None,
                                      static=bool(cls.get("static")), block_px=cls.get("block_hint_px", 6), view=cls.get("view"),
                                      pose_guide=bool(s["clip_def"].get("pose_guide")) and not no_guide, pose_legs=str(s["clip_def"].get("pose_guide") or "").endswith("_legs"),
-                                     pose_steps=None if no_guide else self._pose_steps(s["clip_def"]))
+                                     pose_steps=None if no_guide else self._pose_steps(s["clip_def"]), proportion=proportion)
         return s
 
     def list_specs(self) -> list[dict]:
@@ -665,7 +665,7 @@ class Workbench(RosterMixin, WorkflowMixin):
         return rows
 
     # --- gacha -------------------------------------------------------------------------
-    def draw(self, spec_id: int, n: int, engine: str = "codex", no_guide: bool = False) -> list[int]:
+    def draw(self, spec_id: int, n: int, engine: str = "codex", no_guide: bool = False, proportion: bool = False) -> list[int]:
         s = self.spec(spec_id)
         if engine == "codex" and not fakegen.enabled():
             generation.quota_guard()
@@ -678,7 +678,7 @@ class Workbench(RosterMixin, WorkflowMixin):
             return self._draw_game_view(s, n, engine)
         if s["clip_def"].get("view"):   # the draws of the four-view set all hang on its first view
             spec_id = self._view_specs(ch["id"]).get(VIEW_ORDER[0], s)["id"]
-        ids = [self.db.insert("generations", spec_id=spec_id, status="queued", engine=engine, **({"meta": {"no_guide": True}} if no_guide else {}))
+        ids = [self.db.insert("generations", spec_id=spec_id, status="queued", engine=engine, **({"meta": {"no_guide": no_guide, "proportion": proportion}} if no_guide or proportion else {}))
                for _ in range(n)]
         for gid in ids:
             _jobs.put((self.p.id, "gen", gid))
@@ -750,8 +750,9 @@ class Workbench(RosterMixin, WorkflowMixin):
         edit = (g["meta"] or {}).get("edit_raw")   # one change to one picture (a view cut or a motion sheet)
         view_set = bool(spec["clip_def"].get("view"))   # a drawn row of four views, cut apart
         no_guide = bool((g["meta"] or {}).get("no_guide"))   # a simple motion drawn without the pose guide image and prompt line
-        if no_guide:
-            spec = self.spec(g["spec_id"], no_guide=True)
+        proportion = bool((g["meta"] or {}).get("proportion"))   # the prompt also pins the reference character's slim proportions
+        if no_guide or proportion:
+            spec = self.spec(g["spec_id"], no_guide=no_guide, proportion=proportion)
         game_set = bool((g["meta"] or {}).get("game_set"))   # the four flat views redrawn together in the game camera
         try:
             if fakegen.enabled() and view_set:
@@ -775,7 +776,7 @@ class Workbench(RosterMixin, WorkflowMixin):
         except Exception as e:
             self.db.update("generations", gen_id, status="failed", error=str(e))
             return
-        for k_ in ("edit_change", "edit_raw", "edit_of", "game_set", "no_guide"):
+        for k_ in ("edit_change", "edit_raw", "edit_of", "game_set", "no_guide", "proportion"):
             if (g["meta"] or {}).get(k_) is not None:
                 meta[k_] = g["meta"][k_]
         self.db.update("generations", gen_id, status=meta["status"], meta=meta)
