@@ -91,6 +91,21 @@ export function MotionsStep({ pid, ch, scope = 'motions' }: { pid: string; ch: C
     </div>
   )
 
+  // the game-camera views are four pictures like the four views: the rail holds the four directions (as the views step's rail holds the adopted four)
+  const dirRail = (
+    <div className={cn(stack('xs'), 'min-h-0 w-36 shrink-0 border-r pr-3')} data-testid="gview-rail">
+      <div className={row('xs', { align: 'center' })}>
+        <Muted size="sm" className="flex-1">游戏视角</Muted>
+        <Muted className="tabular-nums">{motions.filter(c => c.status === 'approved').length}/{motions.length}</Muted>
+        <Button size="icon-sm" variant="ghost" aria-label="四个方向都抽" title={`四个方向都抽（${open(motions).length} 格 × ${n} 张）`}
+          disabled={!open(motions).length || bulk.isPending} onClick={() => run(motions)}><DicesIcon /></Button>
+      </div>
+      <div className={cn(stack('sm'), 'min-h-0 flex-1 overflow-y-auto pb-8 pt-1')}>
+        {dirs.map(d => { const c = row4.find(x => x.direction === d); return c ? <DirTile key={d} pid={pid} cell={c} active={cell != null && c.spec_id === cell.spec_id} onPick={() => setPicked(c.spec_id)} /> : null })}
+      </div>
+    </div>
+  )
+
   const why = cell && !cell.ready
     ? (gv ? `先采用「${DIR_SHORT[cell.direction]}」那一面的平面四面，游戏视角以它为底重画。` : `先采用「${DIR_SHORT[cell.direction]}」那一面，这个方向的动作以它为参考。`) : null
   const controls = cell && (
@@ -99,22 +114,24 @@ export function MotionsStep({ pid, ch, scope = 'motions' }: { pid: string; ch: C
   )
 
   return (
-    <Workspace rail={gv ? undefined : rail} floating={controls} data-testid="motions-step">
+    <Workspace rail={gv ? dirRail : rail} floating={controls} data-testid="motions-step">
       {cell && (
         <Links className="grid grid-cols-[11rem_minmax(0,1fr)] items-start gap-x-16" data-testid="motions-family">
           <MotionRefs pid={pid} ch={ch} cell={cell} />
           <div className={cn(stack('lg'), 'min-w-0')}>
-          <section className={stack('sm')} aria-label={`${ch.clip_labels[clip] ?? clip}的四个方向`}>
-            <div className={cn(row('sm', { align: 'center', wrap: true }), 'justify-between')}>
-              <h2 className="text-sm font-medium" data-testid="active-cell">{ch.clip_labels[clip] ?? clip}</h2>
-              <Button size="sm" variant="ghost" disabled={!open(row4).length || bulk.isPending} onClick={() => run(row4)}>
-                <DicesIcon data-icon="inline-start" />{gv ? '四个方向都抽' : '这个动作的四个方向都抽'}（{open(row4).length} 格 × {n} 张）
-              </Button>
-            </div>
-            <div className="grid grid-cols-[repeat(auto-fit,minmax(7.5rem,1fr))] gap-4">
-              {dirs.map(d => { const c = row4.find(x => x.direction === d); return c ? <DirTile key={d} pid={pid} cell={c} active={c.spec_id === cell.spec_id} onPick={() => setPicked(c.spec_id)} /> : null })}
-            </div>
-          </section>
+          {!gv && (
+            <section className={stack('sm')} aria-label={`${ch.clip_labels[clip] ?? clip}的四个方向`}>
+              <div className={cn(row('sm', { align: 'center', wrap: true }), 'justify-between')}>
+                <h2 className="text-sm font-medium" data-testid="active-cell">{ch.clip_labels[clip] ?? clip}</h2>
+                <Button size="sm" variant="ghost" disabled={!open(row4).length || bulk.isPending} onClick={() => run(row4)}>
+                  <DicesIcon data-icon="inline-start" />这个动作的四个方向都抽（{open(row4).length} 格 × {n} 张）
+                </Button>
+              </div>
+              <div className="grid grid-cols-[repeat(auto-fit,minmax(7.5rem,1fr))] gap-4">
+                {dirs.map(d => { const c = row4.find(x => x.direction === d); return c ? <DirTile key={d} pid={pid} cell={c} active={c.spec_id === cell.spec_id} onPick={() => setPicked(c.spec_id)} /> : null })}
+              </div>
+            </section>
+          )}
           <Wall key={cell.spec_id} pid={pid} cell={cell} title={`${ch.clip_labels[clip] ?? clip} · ${DIR_SHORT[cell.direction]}`} why={why} onAdopted={() => afterAdopted(cell)} />
           </div>
         </Links>
