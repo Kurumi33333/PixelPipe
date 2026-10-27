@@ -21,7 +21,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Spinner } from '@/components/ui/spinner'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { cn } from '@/lib/utils'
-import { CELL_LABEL, DIR_SHORT, ENGINE_LABEL, GATE_LABEL, type Candidate, type Cell, type CellStatus, type CharacterDetail, type Verdict, api } from './api'
+import { CELL_LABEL, DIR_SHORT, ENGINE_LABEL, GATE_LABEL, type Candidate, type Cell, type CellStatus, type CharacterDetail, type Generation, type Verdict, api } from './api'
 import { GateIssues, VERDICT_TEXT, VerdictBadge } from './common'
 import { PixelPlayer, frameBust, useFrames, useFramesById } from './pixel'
 import { currentEngine, useBulkDraw, useCandidates, useGenerations, useSpec, useSpecMutations, useDeleteRejected, useStatus } from './queries'
@@ -237,6 +237,13 @@ function DirTile({ pid, cell, active, onPick }: { pid: string; cell: Cell; activ
   )
 }
 
+/** Draws still in flight, one entry per picture: the rows of a motion drawn row by row (§101) belong to one tile. */
+function drawsInFlight(gens: Generation[]): Generation[][] {
+  const sets = new Map<string, Generation[]>()
+  for (const g of gens) sets.set(g.group ?? `#${g.id}`, [...(sets.get(g.group ?? `#${g.id}`) ?? []), g])
+  return [...sets.values()]
+}
+
 /** The candidates of the picked cell, best first, as big looping tiles. */
 function Wall({ pid, cell, title, why, onDelete, deleting }: { pid: string; cell: Cell; title: string; why: string | null; onDelete: (cid: number) => void; deleting: boolean }) {
   const [ordering, setOrdering] = useState<number | null>(null)   // the candidate whose frame order is being edited
@@ -270,9 +277,9 @@ function Wall({ pid, cell, title, why, onDelete, deleting }: { pid: string; cell
       {why && <Muted size="sm">{why}</Muted>}
       {cands && !sorted.length && !pending.length && !why && <Muted size="sm">还没有候选。点右下角「抽」。</Muted>}
       <Links className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,16rem),1fr))] gap-4">
-        {pending.filter(g => g.edit_of == null).map(g => (
-          <div key={g.id} className="relative grid aspect-square place-items-center rounded-lg border-2 border-dashed border-foreground/40 bg-stage text-white/70">
-            <DrawProgress status={g.status} progress={g.progress} label={`#${g.id} · ${g.row != null ? `第 ${g.row + 1} 排 · ` : ''}`} />
+        {drawsInFlight(pending.filter(g => g.edit_of == null)).map(set => (
+          <div key={set[0].id} className={cn(stack('sm'), 'relative aspect-square justify-center rounded-lg border-2 border-dashed border-foreground/40 bg-stage p-3 text-white/70')}>
+            {set.map(g => <DrawProgress key={g.id} status={g.status} progress={g.progress} label={`#${g.id} · ${g.row != null ? `第 ${g.row + 1} 排 · ` : ''}`} />)}
           </div>
         ))}
         {roots.map(c => (

@@ -243,7 +243,7 @@ export interface Status {
   nanobanana?: NanoUsage
 }
 
-export interface Generation { progress?: { started_at: number | null; typical_s: number }; id: number; spec_id: number; status: string; error: string | null; engine?: Engine; created_at: string; edit_of?: number | null; row?: number | null }
+export interface Generation { progress?: { started_at: number | null; typical_s: number }; id: number; spec_id: number; status: string; error: string | null; engine?: Engine; created_at: string; edit_of?: number | null; row?: number | null; group?: string | null }
 
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
   const r = await fetch(url, {

@@ -140,7 +140,7 @@ class Workbench(RosterMixin, WorkflowMixin):
         typical = self._typical_s("generations")
         rows = self.db.all("SELECT id, spec_id, status, error, created_at, meta FROM generations ORDER BY id DESC LIMIT 100")
         return [{**{k: r[k] for k in ("id", "spec_id", "status", "error", "created_at")}, "progress": self._progress(r, typical),
-                 "edit_of": (r["meta"] or {}).get("edit_of"), "row": (r["meta"] or {}).get("row")} for r in rows]
+                 "edit_of": (r["meta"] or {}).get("edit_of"), "row": (r["meta"] or {}).get("row"), "group": (r["meta"] or {}).get("group")} for r in rows]
 
     def _gen_origin(self, gen_id: int, cache: dict | None = None) -> dict:
         if cache is not None and gen_id in cache:
