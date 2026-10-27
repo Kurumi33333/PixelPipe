@@ -9,7 +9,7 @@ import {
   SparklesIcon, Undo2Icon, XIcon,
 } from 'lucide-react'
 import type * as React from 'react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -82,6 +82,8 @@ export function OrderEditor({ pid, cand, ms, guide, open, onOpenChange, onSave, 
   const [tab, setTab] = useState('order')
   const [retouchFrame, setRetouchFrame] = useState(1)
   const [allMs, setAllMs] = useState(ms)
+  // guide cell (1-based) -> the drawn frame bound to it; drawn by hand, then 'reorder by links' makes the play order from it
+  const [links, setLinks] = useState<Record<number, number>>({})
   const onPos = useCallback((p: number) => setCur(p), [])
 
   const { slots, edits } = snap
@@ -156,6 +158,10 @@ export function OrderEditor({ pid, cand, ms, guide, open, onOpenChange, onSave, 
     setDragging(null)
     const a = String(e.active.id)
     const over = e.over ? String(e.over.id) : null
+    if (over?.startsWith('guide-')) {
+      if (a.startsWith('pool-')) setLinks(l => ({ ...l, [Number(over.slice(6))]: Number(a.slice(5)) }))
+      return
+    }
     if (a.startsWith('pool-')) {
       if (!over || over === 'pool') return
       const f = Number(a.slice(5))
@@ -250,9 +256,16 @@ export function OrderEditor({ pid, cand, ms, guide, open, onOpenChange, onSave, 
                   <Button size="sm" variant="secondary" onClick={() => setSlots(s => s.map(x => ({ ...x, ms: Math.max(20, Math.min(5000, allMs)) })))}>应用到全部</Button>
                   <Button size="sm" variant="ghost" onClick={() => setSlots(s => s.map(x => ({ ...x, ms })))}>恢复默认 {ms}ms</Button>
                 </div>
-                <PoolZone total={total} frames={frames} used={used} zoom={thumbZoom} onAppend={f => setSlots(s => [...s, slot(f, ms)])}
-                  onRetouch={f => { setRetouchFrame(f); setTab('retouch') }} />
-                {guideThumbs.length > 0 && <GuideZone thumbs={guideThumbs} />}
+                <LinkBoard links={links}>
+                  <PoolZone total={total} frames={frames} used={used} zoom={thumbZoom} onAppend={f => setSlots(s => [...s, slot(f, ms)])}
+                    onRetouch={f => { setRetouchFrame(f); setTab('retouch') }} />
+                  {guideThumbs.length > 0 && (
+                    <GuideZone thumbs={guideThumbs} links={links}
+                      onUnlink={i => setLinks(l => { const n = { ...l }; delete n[i]; return n })}
+                      onClear={() => setLinks({})}
+                      onApply={() => setSlots(() => Object.entries(links).sort((x, y) => +x[0] - +y[0]).map(([, f]) => slot(f, ms)))} />
+                  )}
+                </LinkBoard>
               </TabsContent>
               <TabsContent value="retouch" className={cn(stack('sm'), 'min-h-0')}>
                 <FrameRetouch pid={pid} candId={cand.id} raw={raw} total={total} edits={edits} frame={retouchFrame}
@@ -352,20 +365,67 @@ function PoolZone({ total, frames, used, zoom, onAppend, onRetouch }: {
   )
 }
 
-/** The pose guide's cells in frame order, right under the pool: guide N is what frame N was asked to look like. */
-function GuideZone({ thumbs }: { thumbs: HTMLCanvasElement[] }) {
+/** Wraps the pool and the guide row and draws a line from each linked drawn frame down to its guide cell. */
+function LinkBoard({ links, children }: { links: Record<number, number>; children: React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [lines, setLines] = useState<{ x1: number; y1: number; x2: number; y2: number }[]>([])
+  const key = JSON.stringify(links)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const measure = () => {
+      const o = el.getBoundingClientRect()
+      const out: typeof lines = []
+      for (const [g, f] of Object.entries(links)) {
+        const a = el.querySelector(`[data-testid=pool-frame][data-frame="${f}"]`)?.getBoundingClientRect()
+        const b = el.querySelector(`[data-guide="${g}"]`)?.getBoundingClientRect()
+        if (a && b) out.push({ x1: a.left + a.width / 2 - o.left, y1: a.bottom - o.top, x2: b.left + b.width / 2 - o.left, y2: b.top - o.top })
+      }
+      setLines(out)
+    }
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <div ref={ref} className={cn(stack('lg'), 'relative')} data-testid="link-board">
+      {children}
+      <svg className="pointer-events-none absolute inset-0 size-full overflow-visible text-primary" aria-hidden>
+        {lines.map((l, i) => <line key={i} x1={l.x1} y1={l.y1} x2={l.x2} y2={l.y2} stroke="currentColor" strokeWidth={2} strokeLinecap="round" opacity={0.85} />)}
+      </svg>
+    </div>
+  )
+}
+
+/** The pose guide's cells in frame order. Drag a drawn frame onto a guide cell to link them; reorder makes the play order from the links. */
+function GuideZone({ thumbs, links, onUnlink, onClear, onApply }: {
+  thumbs: HTMLCanvasElement[]; links: Record<number, number>; onUnlink: (i: number) => void; onClear: () => void; onApply: () => void
+}) {
+  const n = Object.keys(links).length
   return (
     <section className={stack('xs')}>
-      <h3 className="text-xs text-muted-foreground">引导图序列（与上方「全部帧」同号对照，看是哪一帧偏离了引导）</h3>
+      <div className={row('sm', { align: 'center', wrap: true })}>
+        <h3 className="text-xs text-muted-foreground">引导图序列（把上方画好的帧拖到最像的引导格上连线；点引导格取消连线）</h3>
+        <Button size="sm" variant="secondary" disabled={!n} onClick={onApply} data-testid="link-apply">按连线重排（{n}/{thumbs.length}）</Button>
+        <Button size="sm" variant="ghost" disabled={!n} onClick={onClear}>清除连线</Button>
+      </div>
       <div className={cn(row('sm', { wrap: true }), 'p-2')} data-testid="guide-zone">
-        {thumbs.map((t, i) => (
-          <div key={i} className="relative shrink-0 overflow-hidden rounded-md border border-border" data-testid="guide-frame" data-frame={i + 1}>
-            <GuideCell canvas={t} />
-            <span className="absolute top-0.5 left-1 text-[11px] text-muted-foreground">{i + 1}</span>
-          </div>
-        ))}
+        {thumbs.map((t, i) => <GuideFrame key={i} i={i + 1} canvas={t} frame={links[i + 1]} onUnlink={() => onUnlink(i + 1)} />)}
       </div>
     </section>
+  )
+}
+
+function GuideFrame({ i, canvas, frame, onUnlink }: { i: number; canvas: HTMLCanvasElement; frame?: number; onUnlink: () => void }) {
+  const { setNodeRef, isOver } = useDroppable({ id: `guide-${i}` })
+  return (
+    <div ref={setNodeRef} data-testid="guide-frame" data-frame={i} data-guide={i} onClick={frame ? onUnlink : undefined}
+      className={cn('relative shrink-0 overflow-hidden rounded-md border', isOver ? 'border-primary' : frame ? 'border-primary/60' : 'border-border', frame && 'cursor-pointer')}>
+      <GuideCell canvas={canvas} />
+      <span className="absolute top-0.5 left-1 text-[11px] text-muted-foreground">{i}</span>
+      {frame && <span className="absolute right-1 bottom-1 rounded bg-primary px-1 text-[10px] text-primary-foreground">帧 {frame}</span>}
+    </div>
   )
 }
 
