@@ -3,7 +3,6 @@
 // curves, and the whole page scrolls. A focus with nothing made from it is shown big, with the sheets it descends from small on its
 // left and a dashed "make something from this" slot on its right. Sheets drawn from scratch sit in a rail on the left, each counting its
 // variants. Drawing new sheets is the "+" above the rail: a dialog with the look, the prompts and the count (inline while there are no sheets yet).
-import { motion } from 'motion/react'
 import { CheckIcon, GitBranchIcon, GitCompareIcon, PlusIcon, XIcon } from 'lucide-react'
 import { useState } from 'react'
 import { DrawControls, useDrawCount } from '@/components/draw-controls'
@@ -17,15 +16,12 @@ import { CHIP, Pop, Ring } from '@/components/tile'
 import { Workspace } from '@/components/workspace'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
+import { Branchable, useBranching } from '@/components/branching'
 import { BranchPanel, EditField } from '@/components/edit-change'
 import { cn } from '@/lib/utils'
 import { api, type CharacterDetail, type SheetRow } from './api'
 import { useCharacterMutations } from './queries'
 import { SheetPrompts } from './SheetPrompts'
-
-// cards that change place glide there: `layout="position"` animates the move only (never the size, so nothing stretches), and the
-// tween has no overshoot, so nothing bounces
-const GLIDE = { type: 'tween', duration: 0.22, ease: [0.22, 1, 0.36, 1] } as const
 
 /** A tile is a fixed 3:2 box but the drawn sheets are 1.46-1.56:1, so `object-contain` leaves bars above and below. A finished sheet's
  *  tile is the chroma key colour itself, so the bars read as part of the picture; a sheet still drawing keeps the neutral stage. */
@@ -53,12 +49,13 @@ export function SheetStep({ pid, ch, onApproved }: { pid: string; ch: CharacterD
   const rootOfFocus = focus ? (chain[0] ?? focus).id : null
 
   // a variant that has variants of its own opens as the new focus; one without opens its branch panel right beside it
-  const [branchId, setBranchId] = useState<number | null>(null)
+  const br = useBranching()
+  const branchId = br.openId
   const card = (s: SheetRow, parent?: SheetRow) => {
     const n = kidsOf(s.id).length
     return (
       <SheetCard pid={pid} ch={ch} s={s} parent={parent} approved={s.id === ch.sheet_id} onZoom={() => open(s)} onApproved={onApproved}
-        onFocus={s.id === focus?.id ? undefined : n > 0 ? () => setFocusId(s.id) : () => setBranchId(branchId === s.id ? null : s.id)}
+        onFocus={s.id === focus?.id ? undefined : n > 0 ? () => setFocusId(s.id) : () => br.toggle(s.id)}
         variants={n} branching={branchId === s.id} />
     )
   }
@@ -116,10 +113,9 @@ export function SheetStep({ pid, ch, onApproved }: { pid: string; ch: CharacterD
                 <>
                   {children.map(c => (
                     // a variant's own branch panel opens right under it, in the same cell, so the two read as one thing
-                    <motion.div key={c.id} layout="position" transition={GLIDE} className={cn(stack('sm'), 'min-w-0')}>
+                    <Branchable key={c.id} className={stack('sm')} open={branchId === c.id && c.status === 'done'} panel={<Branch pid={pid} ch={ch} from={c} attached />}>
                       {card(c, focus)}
-                      {branchId === c.id && c.status === 'done' && <Pop key={`b${c.id}`}><Branch pid={pid} ch={ch} from={c} attached /></Pop>}
-                    </motion.div>
+                    </Branchable>
                   ))}
                 </>
               </div>

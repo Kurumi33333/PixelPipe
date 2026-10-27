@@ -2,16 +2,17 @@
 // direction), and the page is the picked clip — its four directions as big tiles (the picked one has the white border), and under
 // them the candidates of the picked direction as big looping tiles with their actions on the corners. Drawing is the floating
 // "抽 N 张" over the bottom-right corner; an adopted motion picks the next unfinished cell by itself.
-import { motion } from 'motion/react'
 import { Link } from '@tanstack/react-router'
 import { CheckIcon, DicesIcon, ListOrderedIcon, RotateCwIcon, XIcon } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState, type ReactNode } from 'react'
 import { DrawProgress } from '@/components/draw-progress'
 import { DrawControls, useDrawCount } from '@/components/draw-controls'
 import { Muted, row, stack } from '@/components/layout'
-import { BranchPanel, EditField, EditToggle } from '@/components/edit-change'
+import { Branchable, EditBranches, branchFrom, useBranching } from '@/components/branching'
+import { EditPanel, EditToggle } from '@/components/edit-change'
+import { Links } from '@/components/links'
 import { OriginButton } from '@/components/origin-button'
-import { CHIP, Pop, Ring } from '@/components/tile'
+import { CHIP, Ring } from '@/components/tile'
 import { Workspace } from '@/components/workspace'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -26,9 +27,6 @@ import { rank } from './SpecView'
 import { useNavigate } from '@tanstack/react-router'
 
 const DIR_ORDER = ['s', 'w', 'e', 'n']
-// tiles that change place glide there (the same tween as the design sheet)
-const GLIDE = { type: 'tween', duration: 0.22, ease: [0.22, 1, 0.36, 1] } as const
-
 const STAGE_TILE = 'relative grid aspect-square w-full place-items-center overflow-hidden rounded-lg bg-stage'
 
 const DOT: Record<CellStatus, string> = {
@@ -149,8 +147,21 @@ function Wall({ pid, cell, title, why, onAdopted }: { pid: string; cell: Cell; t
   const { data: spec } = useSpec(pid, cell.spec_id)
   const { data: status } = useStatus()
   const m = useSpecMutations(pid, cell.spec_id, { onAdopted })
-  const [editId, setEditId] = useState<number | null>(null)   // the candidate whose branch panel is open: kept here so every tile glides
+  const br = useBranching()   // which candidate's branch panel is open
   const sorted = [...(cands ?? [])].sort((a, b) => rank(a) - rank(b) || b.id - a.id)
+  // a candidate drawn as one change to another hangs under that one (shared with the other steps: components/branching.tsx)
+  const ids = new Set(sorted.map(c => c.id))
+  const parentOf = (c: Candidate) => c.origin?.edit_of ?? null
+  const roots = sorted.filter(c => !ids.has(parentOf(c) ?? -1))
+  const tileOf = (c: Candidate) => (
+    <CandidateTile key={c.id} pid={pid} cand={c} editing={br.isOpen(c.id)} onToggleEdit={() => br.toggle(c.id)} ms={spec?.clip_def?.ms ?? 120} tags={status?.reject_tags ?? []} m={m}
+      onEdit={() => navigate({ to: '/p/$pid/spec/$sid', params: { pid, sid: String(cell.spec_id) }, search: { edit: c.id } })} />
+  )
+  const branchOf = (c: Candidate, cls?: string): ReactNode => (
+    <EditBranches className={cls}
+      queued={pending.filter(g => g.edit_of === c.id).map(g => ({ key: g.id, source: c.id }))}
+      made={sorted.filter(x => parentOf(x) === c.id).map(x => ({ key: x.id, source: c.id, node: tileOf(x), below: branchOf(x) }))} />
+  )
   return (
     <section className={stack('sm')} aria-label={`${title}的候选`} data-testid="cell-candidates">
       <div className={row('sm', { align: 'baseline' })}>
@@ -160,17 +171,19 @@ function Wall({ pid, cell, title, why, onAdopted }: { pid: string; cell: Cell; t
       </div>
       {why && <Muted size="sm">{why}</Muted>}
       {cands && !sorted.length && !pending.length && !why && <Muted size="sm">还没有候选。点右下角「抽」。</Muted>}
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,16rem),1fr))] gap-4">
-        {pending.map(g => (
+      <Links className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,16rem),1fr))] gap-4">
+        {pending.filter(g => g.edit_of == null).map(g => (
           <div key={g.id} className="relative grid aspect-square place-items-center rounded-lg border-2 border-dashed border-foreground/40 bg-stage text-white/70">
             <DrawProgress status={g.status} progress={g.progress} label={`#${g.id} · `} />
           </div>
         ))}
-        {sorted.map(c => (
-          <CandidateTile key={c.id} pid={pid} cand={c} editing={editId === c.id} onToggleEdit={() => setEditId(editId === c.id ? null : c.id)} ms={spec?.clip_def?.ms ?? 120} tags={status?.reject_tags ?? []} m={m}
-            onEdit={() => navigate({ to: '/p/$pid/spec/$sid', params: { pid, sid: String(cell.spec_id) }, search: { edit: c.id } })} />
+        {roots.map(c => (
+          <Fragment key={c.id}>
+            {tileOf(c)}
+            {branchOf(c, 'col-span-full')}
+          </Fragment>
         ))}
-      </div>
+      </Links>
     </section>
   )
 }
@@ -187,8 +200,10 @@ function CandidateTile({ pid, cand, ms, tags, m, onEdit, editing, onToggleEdit }
   const failed = cand.status === 'error'
   const approved = cand.status === 'approved'
   return (
-    <motion.div layout="position" transition={GLIDE} className={cn(stack('xs'), 'min-w-0')} data-testid="candidate-tile" data-status={cand.status}>
-      <div className={cn(STAGE_TILE, cand.status === 'rejected' && 'opacity-40')}>
+    <Branchable open={editing} data-testid="candidate-tile" data-status={cand.status}
+      panel={<EditPanel title={`＋ 以 #${cand.id} 为基础`} placeholder="只改一处，如：腰带换成红色" hint="全新会话：只以这一张为参考。" busy={m.drawEdits.isPending}
+        onSubmit={change => m.drawEdits.mutate({ cid: cand.id, change, n: 2, engine: currentEngine() })} onClose={onToggleEdit} />}>
+      <div {...branchFrom(cand.id)} className={cn(STAGE_TILE, cand.status === 'rejected' && 'opacity-40')}>
         {processing && <span className="flex items-center text-xs text-white/60"><Spinner className="mr-1.5" />转换中</span>}
         {failed && <span className="px-3 text-center text-xs text-white/70">{r?.error}</span>}
         {!processing && !failed && cand.play_order && <PixelPlayer frames={frames} order={cand.play_order} ms={ms} durations={cand.play_ms} zoom={3} className="absolute inset-0 size-full object-contain p-1.5" />}
@@ -240,16 +255,6 @@ function CandidateTile({ pid, cand, ms, tags, m, onEdit, editing, onToggleEdit }
       )}
       <GateIssues report={r} />
       {cand.reject_reasons?.length ? <p className="text-[11px] text-fail">淘汰原因：{cand.reject_reasons.join('、')}</p> : null}
-      {/* its branch panel opens right under it; the other tiles glide out of the way */}
-      {editing && (
-        <Pop key="branch">
-          <BranchPanel title={`＋ 以 #${cand.id} 为基础`} attached onClose={onToggleEdit}>
-            <EditField autoFocus placeholder="只改一处，如：腰带换成红色" busy={m.drawEdits.isPending}
-              onSubmit={change => { m.drawEdits.mutate({ cid: cand.id, change, n: 2, engine: currentEngine() }); onToggleEdit() }} />
-            <Muted>全新会话：只以这一张为参考。</Muted>
-          </BranchPanel>
-        </Pop>
-      )}
-    </motion.div>
+    </Branchable>
   )
 }

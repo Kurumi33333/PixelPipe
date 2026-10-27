@@ -4,7 +4,7 @@ import { PencilIcon, XIcon } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { row, stack } from '@/components/layout'
+import { Muted, row, stack } from '@/components/layout'
 import { cn } from '@/lib/utils'
 
 /** The input and its "改 ×2" button; the sentence is cleared once sent. */
@@ -39,5 +39,17 @@ export function BranchPanel({ title, attached, onClose, children, className, ...
       </div>
       {children}
     </div>
+  )
+}
+
+/** The branch panel every picture opens: the one-change field and what the new session will be given. */
+export function EditPanel({ title, placeholder, hint, busy, onSubmit, onClose }: {
+  title: string; placeholder: string; hint: string; busy?: boolean; onSubmit: (change: string) => void; onClose: () => void
+}) {
+  return (
+    <BranchPanel title={title} attached onClose={onClose}>
+      <EditField autoFocus placeholder={placeholder} busy={busy} onSubmit={change => { onSubmit(change); onClose() }} />
+      <Muted>{hint}</Muted>
+    </BranchPanel>
   )
 }

@@ -4,12 +4,13 @@
 import { CheckIcon, ImageOffIcon, RotateCwIcon, XIcon } from 'lucide-react'
 import { motion } from 'motion/react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { BranchPanel, EditField, EditToggle } from '@/components/edit-change'
+import { Branchable, EditBranches, GLIDE, branchFrom, useBranching } from '@/components/branching'
+import { EditPanel, EditToggle } from '@/components/edit-change'
 import { DrawControls, useDrawCount } from '@/components/draw-controls'
 import { Links } from '@/components/links'
 import { OriginButton } from '@/components/origin-button'
 import { Muted, row, stack } from '@/components/layout'
-import { CHIP, Pop, Ring } from '@/components/tile'
+import { CHIP, Ring } from '@/components/tile'
 import { Workspace } from '@/components/workspace'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -21,8 +22,6 @@ import { GateIssues, VERDICT_TEXT, VerdictBadge } from './common'
 import { PixelPlayer, frameBust, useFramesById } from './pixel'
 import { currentEngine, useCharacterMutations, useGenerations, useSpecMutations, useStatus, useViewSets } from './queries'
 
-// tiles that change place glide there (the same tween as the design sheet)
-const GLIDE = { type: 'tween', duration: 0.22, ease: [0.22, 1, 0.36, 1] } as const
 const VIEW_ORDER = ['s', 'w', 'e', 'n']   // left to right in a drawn row, as on the design sheet
 const COLS = 'grid grid-cols-[repeat(auto-fit,minmax(7.5rem,1fr))] gap-4'
 
@@ -48,7 +47,7 @@ export function ViewsStep({ pid, ch, onAdopted, onGoSheet }: { pid: string; ch: 
   const engine = currentEngine()
   // a direction that already has its face: the other sets' tiles for it step back (still clickable) so attention stays on what is open
   const done = new Set(views.filter(c => c.status === 'approved').map(c => c.direction))
-  const [editId, setEditId] = useState<number | null>(null)   // the cut whose branch panel is open: kept here so every tile glides
+  const br = useBranching()   // which cut's branch panel is open
   const [focus, setFocus] = useState<string | null>(null)   // the direction picked in the rail: it is marked in every drawn set
 
   const rejectSet = async (cuts: Candidate[]) => {
@@ -76,38 +75,30 @@ export function ViewsStep({ pid, ch, onAdopted, onGoSheet }: { pid: string; ch: 
 
   const tile = (c: Candidate, d: string) => (
     <CutTile key={d} pid={pid} cand={c} dir={d} focus={focus} settled={done.has(d)} onApprove={() => m.approve.mutate(c.id)} busy={m.drawEdits.isPending}
-      editing={editId === c.id} onToggleEdit={() => setEditId(editId === c.id ? null : c.id)} onEdit={change => m.drawEdits.mutate({ cid: c.id, change, n: 2, engine })} />
+      editing={br.isOpen(c.id)} onToggleEdit={() => br.toggle(c.id)} onEdit={change => m.drawEdits.mutate({ cid: c.id, change, n: 2, engine })} />
   )
-  // what was made from one picture of a set hangs under that set, joined to the picture it came from by a curve (as in the design step)
+  // what was made from one picture of a set hangs under that set (shared with the other steps: components/branching.tsx)
   const branch = (s: ViewSet): ReactNode => {
     const ids = Object.values(s.views).map(c => c.id)
-    const made = (sets ?? []).filter(x => x.edit_of != null && ids.includes(x.edit_of))
-    const queued = drawing.filter(g => g.edit_of != null && ids.includes(g.edit_of))
-    if (!made.length && !queued.length) return null
     return (
-      <div className={cn(stack('sm'), 'pt-8')} data-testid="view-edits">
-        <div className={row('md', { wrap: true, align: 'start' })}>
-          {queued.map(g => (
-            <div key={`q${g.id}`} data-to={`e${g.edit_of}`} className="relative grid aspect-square w-44 place-items-center rounded-lg border-2 border-dashed border-foreground/40 bg-stage text-white/70">
-              <span className={row('sm', { align: 'center' })}><Spinner />修改中</span>
-            </div>
-          ))}
-          {made.map(x => {
-            const d = Object.keys(x.views)[0]
-            const c = x.views[d]
-            return (
-              <div key={x.key} data-to={`e${x.edit_of}`} className={cn(stack('xs'), 'w-44')}>
+      <EditBranches
+        queued={drawing.filter(g => g.edit_of != null && ids.includes(g.edit_of)).map(g => ({ key: g.id, source: g.edit_of as number }))}
+        made={(sets ?? []).filter(x => x.edit_of != null && ids.includes(x.edit_of)).map(x => {
+          const d = Object.keys(x.views)[0]
+          const c = x.views[d]
+          return {
+            key: x.key, source: x.edit_of as number, below: branch(x),
+            node: (
+              <div className={stack('xs')}>
                 {tile(c, d)}
                 <div className={row('xs', { align: 'center' })}>
                   <Muted className="min-w-0 flex-1 truncate" title={x.edit_change ?? ''}>改：{x.edit_change}</Muted>
                   <Button size="icon-sm" variant="ghost" className="text-fail" aria-label="淘汰这张修改稿" disabled={c.status !== 'pending'} onClick={() => rejectSet([c])}><XIcon /></Button>
                 </div>
               </div>
-            )
-          })}
-        </div>
-        {made.map(x => branch(x))}
-      </div>
+            ),
+          }
+        })} />
     )
   }
 
@@ -215,8 +206,9 @@ function CutTile({ pid, cand, dir, focus, settled, busy, editing, onToggleEdit, 
   const v = cand.report?.overall
   const approved = cand.status === 'approved'
   return (
-    <motion.div layout="position" transition={GLIDE} className={cn(stack('xs'), 'min-w-0 transition-opacity', settled && !approved && 'opacity-45 grayscale hover:opacity-100 hover:grayscale-0')}>
-    <div data-from={`e${cand.id}`} data-from-edge="bottom" className={cn(STAGE_TILE, cand.status === 'rejected' && 'opacity-40', focus && focus !== dir && 'opacity-40')}>
+    <Branchable open={editing} className={cn('transition-opacity', settled && !approved && 'opacity-45 grayscale hover:opacity-100 hover:grayscale-0')}
+      panel={<EditPanel title={`＋ 以${DIR_SHORT[dir]} #${cand.id} 为基础`} placeholder="只改一处，如：背包上补上卷轴" hint="全新会话：只以这一面（和设计稿）为参考。" busy={busy} onSubmit={onEdit} onClose={onToggleEdit} />}>
+    <div {...branchFrom(cand.id)} className={cn(STAGE_TILE, cand.status === 'rejected' && 'opacity-40', focus && focus !== dir && 'opacity-40')}>
       {!cand.report ? <Spinner className="text-white/70" />
         : cand.status === 'error' ? <span className="px-2 text-center text-xs text-white/60">转换失败</span>
           : <PixelPlayer frames={frames} order={[1]} ms={1000} zoom={4} className="absolute inset-0 size-full object-contain p-1.5" />}
@@ -237,15 +229,6 @@ function CutTile({ pid, cand, dir, focus, settled, busy, editing, onToggleEdit, 
     </div>
     {/* why it did not pass, in words: one line per gate */}
     <GateIssues report={cand.report} />
-    {/* its branch panel opens right under it; the other tiles glide out of the way */}
-    {editing && (
-      <Pop key="branch">
-        <BranchPanel title={`＋ 以${DIR_SHORT[dir]} #${cand.id} 为基础`} attached onClose={onToggleEdit}>
-          <EditField autoFocus placeholder="只改一处，如：背包上补上卷轴" busy={busy} onSubmit={change => { onEdit(change); onToggleEdit() }} />
-          <Muted>全新会话：只以这一面（和设计稿）为参考。</Muted>
-        </BranchPanel>
-      </Pop>
-    )}
-    </motion.div>
+    </Branchable>
   )
 }
