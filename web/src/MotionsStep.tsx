@@ -2,15 +2,16 @@
 // direction), and the page is the picked clip — its four directions as big tiles (the picked one has the white border), and under
 // them the candidates of the picked direction as big looping tiles with their actions on the corners. Drawing is the floating
 // "抽 N 张" over the bottom-right corner; an adopted motion picks the next unfinished cell by itself.
+import { motion } from 'motion/react'
 import { Link } from '@tanstack/react-router'
 import { CheckIcon, DicesIcon, ListOrderedIcon, RotateCwIcon, XIcon } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { DrawProgress } from '@/components/draw-progress'
 import { DrawControls, useDrawCount } from '@/components/draw-controls'
 import { Muted, row, stack } from '@/components/layout'
-import { EditOverlay, EditToggle } from '@/components/edit-change'
+import { BranchPanel, EditField, EditToggle } from '@/components/edit-change'
 import { OriginButton } from '@/components/origin-button'
-import { CHIP, Ring } from '@/components/tile'
+import { CHIP, Pop, Ring } from '@/components/tile'
 import { Workspace } from '@/components/workspace'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -25,6 +26,9 @@ import { rank } from './SpecView'
 import { useNavigate } from '@tanstack/react-router'
 
 const DIR_ORDER = ['s', 'w', 'e', 'n']
+// tiles that change place glide there (the same tween as the design sheet)
+const GLIDE = { type: 'tween', duration: 0.22, ease: [0.22, 1, 0.36, 1] } as const
+
 const STAGE_TILE = 'relative grid aspect-square w-full place-items-center overflow-hidden rounded-lg bg-stage'
 
 const DOT: Record<CellStatus, string> = {
@@ -183,7 +187,7 @@ function CandidateTile({ pid, cand, ms, tags, m, onEdit }: {
   const failed = cand.status === 'error'
   const approved = cand.status === 'approved'
   return (
-    <div className={stack('xs')} data-testid="candidate-tile" data-status={cand.status}>
+    <motion.div layout="position" transition={GLIDE} className={cn(stack('xs'), 'min-w-0')} data-testid="candidate-tile" data-status={cand.status}>
       <div className={cn(STAGE_TILE, cand.status === 'rejected' && 'opacity-40')}>
         {processing && <span className="flex items-center text-xs text-white/60"><Spinner className="mr-1.5" />转换中</span>}
         {failed && <span className="px-3 text-center text-xs text-white/70">{r?.error}</span>}
@@ -203,7 +207,7 @@ function CandidateTile({ pid, cand, ms, tags, m, onEdit }: {
           <div className={cn(CHIP, 'bottom-2 left-2')}>
             {!failed && <Button size="icon-sm" variant="ghost" aria-label="帧序" title="调帧序" onClick={onEdit}><ListOrderedIcon /></Button>}
             <Button size="icon-sm" variant="ghost" aria-label="重新转换" title="用当前算法从原图重新转换" onClick={() => m.reprocess.mutate(cand.id)}><RotateCwIcon /></Button>
-            {!failed && <EditToggle onClick={() => setEditing(true)} />}
+            {!failed && <EditToggle active={editing} onClick={() => setEditing(!editing)} />}
           </div>
         )}
         {!processing && !failed && (
@@ -213,8 +217,6 @@ function CandidateTile({ pid, cand, ms, tags, m, onEdit }: {
               : <Button size="sm" variant="ghost" disabled={m.approve.isPending} onClick={() => m.approve.mutate(cand.id)}><CheckIcon data-icon="inline-start" />采用</Button>}
           </div>
         )}
-        {editing && <EditOverlay label={`#${cand.id}：只改一处`} placeholder="如：腰带换成红色" busy={m.drawEdits.isPending} onClose={() => setEditing(false)}
-          onSubmit={change => m.drawEdits.mutate({ cid: cand.id, change, n: 2, engine: currentEngine() })} />}
         {rejecting && (
           <div className={cn(stack('sm'), 'absolute inset-0 z-30 animate-in overflow-auto bg-black/85 p-3 text-white duration-150 fade-in')}>
               <span className="text-xs">淘汰 #{cand.id}，原因（可不选）</span>
@@ -238,6 +240,16 @@ function CandidateTile({ pid, cand, ms, tags, m, onEdit }: {
       )}
       <GateIssues report={r} />
       {cand.reject_reasons?.length ? <p className="text-[11px] text-fail">淘汰原因：{cand.reject_reasons.join('、')}</p> : null}
-    </div>
+      {/* its branch panel opens right under it; the other tiles glide out of the way */}
+      {editing && (
+        <Pop key="branch">
+          <BranchPanel title={`＋ 以 #${cand.id} 为基础`} attached onClose={() => setEditing(false)}>
+            <EditField autoFocus placeholder="只改一处，如：腰带换成红色" busy={m.drawEdits.isPending}
+              onSubmit={change => { m.drawEdits.mutate({ cid: cand.id, change, n: 2, engine: currentEngine() }); setEditing(false) }} />
+            <Muted>全新会话：只以这一张为参考。</Muted>
+          </BranchPanel>
+        </Pop>
+      )}
+    </motion.div>
   )
 }

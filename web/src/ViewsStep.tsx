@@ -2,13 +2,14 @@
 // sheets), the approved design sheet is the reference pinned top-left, and every drawn set (one draw = all four views, cut apart) is a
 // row of four big tiles on the right, joined to the reference by a curve. Drawing is the floating "抽 N 组" over the bottom-right corner.
 import { CheckIcon, ImageOffIcon, RotateCwIcon, XIcon } from 'lucide-react'
+import { motion } from 'motion/react'
 import { useState } from 'react'
-import { EditOverlay, EditToggle } from '@/components/edit-change'
+import { BranchPanel, EditField, EditToggle } from '@/components/edit-change'
 import { DrawControls, useDrawCount } from '@/components/draw-controls'
 import { Links } from '@/components/links'
 import { OriginButton } from '@/components/origin-button'
 import { Muted, row, stack } from '@/components/layout'
-import { CHIP, Ring } from '@/components/tile'
+import { CHIP, Pop, Ring } from '@/components/tile'
 import { Workspace } from '@/components/workspace'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -20,6 +21,8 @@ import { GateIssues, VERDICT_TEXT, VerdictBadge } from './common'
 import { PixelPlayer, frameBust, useFramesById } from './pixel'
 import { currentEngine, useCharacterMutations, useSpecMutations, useStatus, useViewSets } from './queries'
 
+// tiles that change place glide there (the same tween as the design sheet)
+const GLIDE = { type: 'tween', duration: 0.22, ease: [0.22, 1, 0.36, 1] } as const
 const VIEW_ORDER = ['s', 'w', 'e', 'n']   // left to right in a drawn row, as on the design sheet
 const COLS = 'grid grid-cols-[repeat(auto-fit,minmax(7.5rem,1fr))] gap-4'
 
@@ -167,20 +170,19 @@ function CutTile({ pid, cand, dir, focus, settled, busy, onApprove, onEdit }: {
   const v = cand.report?.overall
   const approved = cand.status === 'approved'
   return (
-    <div className={cn(stack('xs'), 'transition-opacity', settled && !approved && 'opacity-45 grayscale hover:opacity-100 hover:grayscale-0')}>
+    <motion.div layout="position" transition={GLIDE} className={cn(stack('xs'), 'min-w-0 transition-opacity', settled && !approved && 'opacity-45 grayscale hover:opacity-100 hover:grayscale-0')}>
     <div className={cn(STAGE_TILE, cand.status === 'rejected' && 'opacity-40', focus && focus !== dir && 'opacity-40')}>
       {!cand.report ? <Spinner className="text-white/70" />
         : cand.status === 'error' ? <span className="px-2 text-center text-xs text-white/60">转换失败</span>
           : <PixelPlayer frames={frames} order={[1]} ms={1000} zoom={4} className="absolute inset-0 size-full object-contain p-1.5" />}
-      {(approved || focus === dir) && <Ring className={approved ? 'ring-pass' : 'ring-white'} />}
+      {(approved || editing || focus === dir) && <Ring className={approved ? 'ring-pass' : 'ring-white'} />}
       <div className={cn(CHIP, 'left-2 top-2')}>
         <span className="px-2 text-xs">{DIR_SHORT[dir]}</span>
         <OriginButton origin={cand.origin} title={`${DIR_SHORT[dir]} · 候选 #${cand.id}`} />
       </div>
       {cand.report && cand.status !== 'error' && (
-        <div className={cn(CHIP, 'bottom-2 left-2')}><EditToggle onClick={() => setEditing(true)} /></div>
+        <div className={cn(CHIP, 'bottom-2 left-2', editing && 'bg-white [&_button]:text-black [&_button:hover]:bg-black/10')}><EditToggle active={editing} onClick={() => setEditing(!editing)} /></div>
       )}
-      {editing && <EditOverlay label={`${DIR_SHORT[dir]} #${cand.id}：只改一处`} placeholder="如：背包上补上卷轴" busy={busy} onSubmit={onEdit} onClose={() => setEditing(false)} />}
       {v && !approved && <span className="absolute right-2 top-2 z-10"><VerdictBadge v={v}>{VERDICT_TEXT[v]}</VerdictBadge></span>}
       <div className={cn(CHIP, 'bottom-2 right-2')}>
         {approved
@@ -190,6 +192,15 @@ function CutTile({ pid, cand, dir, focus, settled, busy, onApprove, onEdit }: {
     </div>
     {/* why it did not pass, in words: one line per gate */}
     <GateIssues report={cand.report} />
-    </div>
+    {/* its branch panel opens right under it; the other tiles glide out of the way */}
+    {editing && (
+      <Pop key="branch">
+        <BranchPanel title={`＋ 以${DIR_SHORT[dir]} #${cand.id} 为基础`} attached onClose={() => setEditing(false)}>
+          <EditField autoFocus placeholder="只改一处，如：背包上补上卷轴" busy={busy} onSubmit={change => { onEdit(change); setEditing(false) }} />
+          <Muted>全新会话：只以这一面（和设计稿）为参考。</Muted>
+        </BranchPanel>
+      </Pop>
+    )}
+    </motion.div>
   )
 }

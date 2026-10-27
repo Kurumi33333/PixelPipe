@@ -1,7 +1,7 @@
 // "Change one thing" (handbook §59.62), the one edit control of the whole workbench: the design sheet's branch, a view's tile and a
 // motion candidate's tile all use these, so a change here shows up everywhere. The picture is the only reference; the sentence is the change.
 import { PencilIcon, XIcon } from 'lucide-react'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { row, stack } from '@/components/layout'
@@ -20,22 +20,24 @@ export function EditField({ placeholder, busy, onSubmit, autoFocus }: { placehol
   )
 }
 
-/** The pencil that opens a tile's edit overlay (sits inside one of the tile's corner chips). */
-export function EditToggle({ onClick, title = '只改一处，重画这张' }: { onClick: () => void; title?: string }) {
-  return <Button size="icon-sm" variant="ghost" aria-label="修改这张" title={title} onClick={onClick}><PencilIcon /></Button>
+/** The pencil that opens a picture's branch panel (sits inside one of the tile's corner chips); lit while the panel is open. */
+export function EditToggle({ active, onClick, title = '以这张为基础，只改一处' }: { active?: boolean; onClick: () => void; title?: string }) {
+  return <Button size="icon-sm" variant="ghost" aria-pressed={active} aria-label="修改这张" title={title} onClick={onClick}><PencilIcon /></Button>
 }
 
-/** Covers a tile (which must be `relative`) with the edit field. */
-export function EditOverlay({ label, placeholder, busy, onSubmit, onClose, className }: {
-  label: string; placeholder: string; busy?: boolean; onSubmit: (change: string) => void; onClose: () => void; className?: string
+/** The dashed "make something from this" panel (§59.41): opens right under the picture it is about, so the two read as one thing, and
+ *  the pictures around it glide out of the way. `attached` ties it to the picture above with a short stroke. */
+export function BranchPanel({ title, attached, onClose, children, className, ...rest }: {
+  title: string; attached?: boolean; onClose?: () => void; children: ReactNode; className?: string; 'data-testid'?: string; 'data-to'?: string
 }) {
   return (
-    <div className={cn(stack('sm'), 'absolute inset-0 z-30 animate-in justify-center bg-black/85 p-3 text-white duration-150 fade-in', className)} data-testid="edit-overlay">
+    <div className={cn(stack('xs'), 'relative rounded-md border-2 border-dashed bg-background p-3', attached ? 'self-stretch border-white/60' : 'self-start border-foreground/30', className)} data-testid="branch-panel" {...rest}>
+      {attached && <span aria-hidden className="absolute -top-2 left-1/2 h-2 w-0.5 bg-white/60" />}
       <div className={cn(row('xs', { align: 'center' }), 'justify-between')}>
-        <span className="text-xs">{label}</span>
-        <Button size="icon-sm" variant="ghost" aria-label="取消" onClick={onClose}><XIcon /></Button>
+        <span className="text-xs font-medium">{title}</span>
+        {onClose && <Button size="icon-sm" variant="ghost" aria-label="收起" onClick={onClose}><XIcon /></Button>}
       </div>
-      <EditField autoFocus placeholder={placeholder} busy={busy} onSubmit={c => { onSubmit(c); onClose() }} />
+      {children}
     </div>
   )
 }
