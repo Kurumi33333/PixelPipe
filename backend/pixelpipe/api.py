@@ -481,6 +481,18 @@ def set_order(pid: str, cid: int, body: Order):
     return _call(wb(pid).set_animation, cid, body.order, body.durations, body.edits)
 
 
+@app.get("/api/projects/{pid}/candidates/{cid}")
+def get_candidate(pid: str, cid: int):
+    """One candidate (the pixel-retouch page opens it by id)."""
+    return _call(wb(pid).candidate, cid)
+
+
+@app.get("/api/projects/{pid}/candidates/{cid}/palette")
+def edit_palette(pid: str, cid: int):
+    """The colours a hand-painted pixel of this picture may use."""
+    return _call(wb(pid).edit_palette, cid)
+
+
 @app.post("/api/projects/{pid}/candidates/{cid}/reject")
 def reject(pid: str, cid: int, body: Reject):
     return _call(wb(pid).reject, cid, body.reasons)

@@ -1,0 +1,251 @@
+// Pixel retouch page (handbook §67): hand-edit one still of a four-view / game-view cut, pixel by pixel, with palette colours only.
+// Edits are stored as `candidates.edits["1"]` (paint + erase on top of the untouched `frames_orig`), so any retouch can be taken back.
+// Costs no draw credits: this is the hand tool, unlike "改一处重抽" which asks the model.
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useRouter } from '@tanstack/react-router'
+import { ArrowLeftIcon, BrushIcon, EraserIcon, GridIcon, PaintBucketIcon, PipetteIcon, Redo2Icon, RotateCcwIcon, SaveIcon, Undo2Icon } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Button } from '@/components/ui/button'
+import { toast } from '@/components/ui/toast'
+import { Muted, Page, PageTitle, row, stack } from '@/components/layout'
+import { cn } from '@/lib/utils'
+import { api, type FrameEdit } from './api'
+import { applyEdit, EMPTY_EDIT, frameH, frameW, isEmptyEdit, type Frame } from './frameEdit'
+import { useFramesById } from './pixel'
+import { errorText } from './queries'
+
+const MAX_PIXELS = 8192
+type Tool = 'brush' | 'erase' | 'pick' | 'fill'
+const TOOLS: { id: Tool; label: string; key: string; icon: typeof BrushIcon }[] = [
+  { id: 'brush', label: '画笔', key: 'B', icon: BrushIcon },
+  { id: 'erase', label: '橡皮', key: 'E', icon: EraserIcon },
+  { id: 'pick', label: '吸管', key: 'I', icon: PipetteIcon },
+  { id: 'fill', label: '填充', key: 'G', icon: PaintBucketIcon },
+]
+
+const hex = (r: number, g: number, b: number) => '#' + [r, g, b].map(v => v.toString(16).padStart(2, '0')).join('')
+const same = (e: FrameEdit, f: FrameEdit) => JSON.stringify(e) === JSON.stringify(f)
+
+function pixelsOf(f: Frame): ImageData {
+  const c = document.createElement('canvas')
+  c.width = frameW(f); c.height = frameH(f)
+  const ctx = c.getContext('2d', { willReadFrequently: true })!
+  ctx.drawImage(f, 0, 0)
+  return ctx.getImageData(0, 0, c.width, c.height)
+}
+
+/** Integer cells on the line between two pixels, so a fast stroke leaves no gaps. */
+function line(x0: number, y0: number, x1: number, y1: number): [number, number][] {
+  const out: [number, number][] = []
+  const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1
+  let err = dx + dy
+  for (;;) {
+    out.push([x0, y0])
+    if (x0 === x1 && y0 === y1) break
+    const e2 = 2 * err
+    if (e2 >= dy) { err += dy; x0 += sx }
+    if (e2 <= dx) { err += dx; y0 += sy }
+  }
+  return out
+}
+
+export function PixelEditPage({ pid, candId }: { pid: string; candId: number }) {
+  const router = useRouter()
+  const qc = useQueryClient()
+  const candQ = useQuery({ queryKey: ['project', pid, 'candidate', candId], queryFn: () => api.candidate(pid, candId) })
+  const palQ = useQuery({ queryKey: ['project', pid, 'candidate', candId, 'palette'], queryFn: () => api.palette(pid, candId), staleTime: Infinity })
+  const cand = candQ.data
+  const colors = useMemo(() => palQ.data?.colors ?? [], [palQ.data])
+  // the untouched converted picture: frames_orig once a retouch exists, else the live frame
+  const orig = useFramesById(pid, cand?.report ? candId : null, 1, '', cand?.edits ? 'frames_orig' : 'frames')[0] as Frame | undefined
+
+  const saved: FrameEdit = cand?.edits?.['1'] ?? EMPTY_EDIT
+  const [edit, setEditState] = useState<FrameEdit>(EMPTY_EDIT)
+  const editRef = useRef(edit)
+  const [past, setPast] = useState<FrameEdit[]>([])
+  const [future, setFuture] = useState<FrameEdit[]>([])
+  const [tool, setTool] = useState<Tool>('brush')
+  const [color, setColor] = useState('')
+  const [grid, setGrid] = useState(true)
+  const [showOrig, setShowOrig] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const loaded = useRef(false)
+
+  const setEdit = useCallback((e: FrameEdit) => { editRef.current = e; setEditState(e) }, [])
+  useEffect(() => {
+    if (cand && !loaded.current) { loaded.current = true; setEdit({ ...EMPTY_EDIT, ...saved }) }
+  }, [cand, saved, setEdit])
+  useEffect(() => { if (!color && colors.length) setColor(colors[0]) }, [colors, color])
+
+  const w = frameW(orig), h = frameH(orig)
+  const zoom = w ? Math.max(3, Math.min(16, Math.floor(560 / Math.max(w, h)))) : 8
+  const shown = useMemo(() => (orig ? applyEdit(orig, showOrig ? undefined : edit) : undefined), [orig, edit, showOrig])
+
+  const canvas = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    const c = canvas.current
+    if (!c || !shown) return
+    const ctx = c.getContext('2d')!
+    ctx.imageSmoothingEnabled = false
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { ctx.fillStyle = (x + y) % 2 ? '#2f343b' : '#3a4048'; ctx.fillRect(x * zoom, y * zoom, zoom, zoom) }
+    ctx.drawImage(shown, 0, 0, w * zoom, h * zoom)
+    if (grid && zoom >= 6) {
+      ctx.fillStyle = 'rgba(255,255,255,0.10)'
+      for (let x = 1; x < w; x++) ctx.fillRect(x * zoom, 0, 1, h * zoom)
+      for (let y = 1; y < h; y++) ctx.fillRect(0, y * zoom, w * zoom, 1)
+    }
+  }, [shown, w, h, zoom, grid])
+
+  const commit = (e: FrameEdit) => { setEdit(e); setFuture([]) }
+  const checkpoint = () => setPast(p => [...p, editRef.current])
+  const undo = () => setPast(p => { if (!p.length) return p; setFuture(f => [editRef.current, ...f]); setEdit(p[p.length - 1]); return p.slice(0, -1) })
+  const redo = () => setFuture(f => { if (!f.length) return f; setPast(p => [...p, editRef.current]); setEdit(f[0]); return f.slice(1) })
+
+  const put = (e: FrameEdit, x: number, y: number, mode: 'paint' | 'erase'): FrameEdit => {
+    const paint = (e.paint ?? []).filter(([px, py]) => px !== x || py !== y)
+    const erase = e.erase.filter(([px, py]) => px !== x || py !== y)
+    return mode === 'paint' ? { ...e, paint: [...paint, [x, y, color]], erase } : { ...e, paint, erase: [...erase, [x, y]] }
+  }
+  const cellAt = (ev: React.PointerEvent): [number, number] | null => {
+    const r = canvas.current!.getBoundingClientRect()
+    const x = Math.floor(((ev.clientX - r.left) / r.width) * w), y = Math.floor(((ev.clientY - r.top) / r.height) * h)
+    return x >= 0 && y >= 0 && x < w && y < h ? [x, y] : null
+  }
+  const last = useRef<[number, number] | null>(null)
+  const stroke = (cells: [number, number][]) => {
+    let e = editRef.current
+    for (const [x, y] of cells) e = put(e, x, y, tool === 'erase' ? 'erase' : 'paint')
+    if ((e.paint?.length ?? 0) > MAX_PIXELS || e.erase.length > MAX_PIXELS) { toast.add({ title: '改动的像素太多了', type: 'error' }); return }
+    setEdit(e)
+  }
+  const flood = (x: number, y: number) => {
+    if (!shown || !color) return
+    const d = pixelsOf(shown).data
+    const at = (i: number) => (d[i * 4 + 3] === 0 ? 'clear' : hex(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]))
+    const target = at(y * w + x)
+    if (target === color) return
+    const seen = new Uint8Array(w * h), todo = [y * w + x], hit: [number, number][] = []
+    while (todo.length) {
+      const i = todo.pop()!
+      if (seen[i]) continue
+      seen[i] = 1
+      if (at(i) !== target) continue
+      hit.push([i % w, Math.floor(i / w)])
+      if (hit.length > MAX_PIXELS) break
+      const px = i % w
+      if (px > 0) todo.push(i - 1)
+      if (px < w - 1) todo.push(i + 1)
+      if (i >= w) todo.push(i - w)
+      if (i < w * (h - 1)) todo.push(i + w)
+    }
+    if (hit.length > 2000) { toast.add({ title: '这块区域太大，不适合填充', description: '填充只用来补小块，请改用画笔', type: 'error' }); return }
+    checkpoint()
+    commit(hit.reduce((e, [px, py]) => put(e, px, py, 'paint'), editRef.current))
+  }
+  const onDown = (ev: React.PointerEvent) => {
+    const c = cellAt(ev)
+    if (!c || !shown) return
+    ev.currentTarget.setPointerCapture(ev.pointerId)
+    if (tool === 'pick') {
+      const d = pixelsOf(shown).data, i = (c[1] * w + c[0]) * 4
+      if (d[i + 3] === 0) return
+      const got = hex(d[i], d[i + 1], d[i + 2])
+      setColor(got); setTool('brush')
+      if (!colors.includes(got)) toast.add({ title: '这个颜色不在调色板里', description: '画笔会用调色板里最近的色块', type: 'error' })
+      return
+    }
+    if (tool === 'fill') { flood(c[0], c[1]); return }
+    checkpoint(); setFuture([])
+    last.current = c
+    stroke([c])
+  }
+  const onMove = (ev: React.PointerEvent) => {
+    if (!last.current || (tool !== 'brush' && tool !== 'erase')) return
+    const c = cellAt(ev)
+    if (!c || (c[0] === last.current[0] && c[1] === last.current[1])) return
+    stroke(line(last.current[0], last.current[1], c[0], c[1]))
+    last.current = c
+  }
+  const onUp = () => { last.current = null }
+
+  useEffect(() => {
+    const k = (ev: KeyboardEvent) => {
+      if ((ev.target as HTMLElement)?.closest?.('input,textarea')) return
+      if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'z') { ev.preventDefault(); if (ev.shiftKey) redo(); else undo(); return }
+      if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'y') { ev.preventDefault(); redo(); return }
+      const t = TOOLS.find(x => x.key.toLowerCase() === ev.key.toLowerCase())
+      if (t && !ev.ctrlKey && !ev.metaKey) setTool(t.id)
+    }
+    window.addEventListener('keydown', k)
+    return () => window.removeEventListener('keydown', k)
+  })
+
+  const dirty = !same(isEmptyEdit(edit) ? EMPTY_EDIT : edit, isEmptyEdit(saved) ? EMPTY_EDIT : { ...EMPTY_EDIT, ...saved })
+  const save = async (next: FrameEdit) => {
+    if (!cand) return
+    setSaving(true)
+    try {
+      const r = await api.setOrder(pid, candId, { order: cand.play_order?.length ? cand.play_order : [1], edits: isEmptyEdit(next) ? {} : { '1': next } })
+      qc.setQueryData(['project', pid, 'candidate', candId], r)
+      await qc.invalidateQueries({ queryKey: ['project', pid] })
+      loaded.current = false
+      setPast([]); setFuture([])
+      toast.add({ title: isEmptyEdit(next) ? '已还原为转换后的样子' : '精修已保存', type: 'success' })
+    } catch (e) {
+      toast.add({ title: '保存失败', description: errorText(e), type: 'error' })
+    } finally { setSaving(false) }
+  }
+
+  if (candQ.isError) return <Page><PageTitle>像素精修</PageTitle><Muted size="sm">找不到这张图。</Muted></Page>
+  const painted = edit.paint?.length ?? 0
+  return (
+    <Page className="min-h-0 flex-1 overflow-y-auto" gap="md" data-testid="pixel-edit-page">
+      <div className={row('md', { align: 'center' })}>
+        <Button size="sm" variant="ghost" onClick={() => router.history.back()}><ArrowLeftIcon data-icon="inline-start" />返回</Button>
+        <PageTitle>像素精修 · 候选 #{candId}</PageTitle>
+        {isEmptyEdit(saved) ? null : <span className="rounded-md bg-muted px-2 py-0.5 text-xs">已精修</span>}
+      </div>
+      <div className={row('lg', { wrap: true })}>
+        <div className={stack('sm')}>
+          <div className={row('xs', { wrap: true })} role="toolbar" aria-label="工具">
+            {TOOLS.map(t => (
+              <Button key={t.id} size="sm" variant={tool === t.id ? 'default' : 'outline'} aria-pressed={tool === t.id} title={`${t.label}（${t.key}）`} onClick={() => setTool(t.id)}>
+                <t.icon data-icon="inline-start" />{t.label}
+              </Button>
+            ))}
+            <Button size="sm" variant={grid ? 'secondary' : 'ghost'} aria-pressed={grid} title="像素网格" onClick={() => setGrid(g => !g)}><GridIcon data-icon="inline-start" />网格</Button>
+          </div>
+          <div className="w-fit overflow-hidden rounded-lg bg-stage p-3">
+            <canvas ref={canvas} width={w * zoom} height={h * zoom} style={{ width: w * zoom, height: h * zoom, touchAction: 'none', cursor: tool === 'pick' ? 'crosshair' : 'cell' }}
+              className="pixel block" data-testid="pixel-canvas" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} />
+          </div>
+          <Muted>{w}×{h} 像素 · 每格放大 {zoom} 倍 · 只能用角色调色板里的颜色，保证四面颜色一致。</Muted>
+        </div>
+        <div className={cn(stack('md'), 'w-64 shrink-0')}>
+          <div className={stack('xs')}>
+            <span className="text-xs font-medium">调色板（{colors.length}）</span>
+            <div className={row('xs', { wrap: true })} role="radiogroup" aria-label="调色板">
+              {colors.map(c => (
+                <button key={c} type="button" role="radio" aria-checked={c === color} aria-label={c} title={c} data-testid="swatch"
+                  onClick={() => { setColor(c); if (tool === 'erase' || tool === 'pick') setTool('brush') }}
+                  style={{ background: c }} className={cn('size-6 rounded-sm ring-1 ring-inset ring-foreground/25', c === color && 'ring-2 ring-foreground')} />
+              ))}
+            </div>
+          </div>
+          <div className={row('xs', { wrap: true })}>
+            <Button size="sm" variant="outline" disabled={!past.length} onClick={undo}><Undo2Icon data-icon="inline-start" />撤销</Button>
+            <Button size="sm" variant="outline" disabled={!future.length} onClick={redo}><Redo2Icon data-icon="inline-start" />重做</Button>
+            <Button size="sm" variant="ghost" aria-pressed={showOrig} onPointerDown={() => setShowOrig(true)} onPointerUp={() => setShowOrig(false)} onPointerLeave={() => setShowOrig(false)}>按住看原图</Button>
+          </div>
+          <Muted>本次改动：画了 {painted} 格，擦了 {edit.erase.length} 格。</Muted>
+          <div className={row('xs', { wrap: true })}>
+            <Button size="sm" disabled={!dirty || saving} onClick={() => save(edit)} data-testid="pixel-save"><SaveIcon data-icon="inline-start" />保存精修</Button>
+            <Button size="sm" variant="outline" disabled={saving || (isEmptyEdit(edit) && isEmptyEdit(saved))} title="丢掉全部手工改动，回到转换后的样子" onClick={() => { checkpoint(); commit(EMPTY_EDIT); if (!isEmptyEdit(saved)) void save(EMPTY_EDIT) }}><RotateCcwIcon data-icon="inline-start" />还原</Button>
+          </div>
+          {cand?.status === 'approved' && <Muted>这张已采用：保存会同步改掉已采用的图；以它为底画出的图（3/4、动作）可能需要重抽。</Muted>}
+          <Muted>手工修改不花生图次数。想让 AI 改一处，回到图块点魔棒「改一处重抽」。</Muted>
+        </div>
+      </div>
+    </Page>
+  )
+}

@@ -100,7 +100,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Get Candidate
+         * @description One candidate (the pixel-retouch page opens it by id).
+         */
+        get: operations["get_candidate_api_projects__pid__candidates__cid__get"];
         put?: never;
         post?: never;
         /** Delete Candidate */
@@ -197,6 +201,26 @@ export interface paths {
         get?: never;
         /** Set Order */
         put: operations["set_order_api_projects__pid__candidates__cid__order_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/candidates/{cid}/palette": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Edit Palette
+         * @description The colours a hand-painted pixel of this picture may use.
+         */
+        get: operations["edit_palette_api_projects__pid__candidates__cid__palette_get"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -1754,6 +1778,38 @@ export interface operations {
             };
         };
     };
+    get_candidate_api_projects__pid__candidates__cid__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+                cid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     delete_candidate_api_projects__pid__candidates__cid__delete: {
         parameters: {
             query?: never;
@@ -1936,6 +1992,38 @@ export interface operations {
                 "application/json": components["schemas"]["Order"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edit_palette_api_projects__pid__candidates__cid__palette_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+                cid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

@@ -1,9 +1,9 @@
-// Client-side twin of backend imaging/edit.py: flip → shift by whole pixels → erase pixels,
+// Client-side twin of backend imaging/edit.py: flip → shift by whole pixels → erase pixels → paint pixels,
 // so the editor previews exactly what the server will write.
 import type { FrameEdit } from './api'
 
 export const EMPTY_EDIT: FrameEdit = { flip: false, dx: 0, dy: 0, erase: [] }
-export const isEmptyEdit = (e?: FrameEdit) => !e || (!e.flip && !e.dx && !e.dy && !e.erase.length)
+export const isEmptyEdit = (e?: FrameEdit) => !e || (!e.flip && !e.dx && !e.dy && !e.erase.length && !e.paint?.length)
 
 export type Frame = HTMLImageElement | HTMLCanvasElement
 export const frameW = (f?: Frame) => (f ? ('naturalWidth' in f ? f.naturalWidth : f.width) : 0)
@@ -21,6 +21,7 @@ export function applyEdit(src: Frame, e?: FrameEdit): Frame {
   ctx.drawImage(src, 0, 0)
   ctx.setTransform(1, 0, 0, 1, 0, 0)
   for (const [x, y] of e!.erase) ctx.clearRect(x, y, 1, 1)
+  for (const [x, y, c] of e!.paint ?? []) { ctx.clearRect(x, y, 1, 1); ctx.fillStyle = c; ctx.fillRect(x, y, 1, 1) }
   return c
 }
 

@@ -1,6 +1,6 @@
 // "Change one thing" (handbook §59.62), the one edit control of the whole workbench: the design sheet's branch, a view's tile and a
 // motion candidate's tile all use these, so a change here shows up everywhere. The picture is the only reference; the sentence is the change.
-import { PencilIcon, XIcon } from 'lucide-react'
+import { WandSparklesIcon, XIcon } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -20,9 +20,9 @@ export function EditField({ placeholder, busy, onSubmit, autoFocus }: { placehol
   )
 }
 
-/** The pencil that opens a picture's branch panel (sits inside one of the tile's corner chips); lit while the panel is open. */
-export function EditToggle({ active, onClick, title = '以这张为基础，只改一处' }: { active?: boolean; onClick: () => void; title?: string }) {
-  return <Button size="icon-sm" variant="ghost" aria-pressed={active} aria-label="修改这张" title={title} onClick={onClick}><PencilIcon /></Button>
+/** The wand (AI redraw of one change; the pencil is the hand pixel retouch) that opens a picture's branch panel (sits inside one of the tile's corner chips); lit while the panel is open. */
+export function EditToggle({ active, onClick, title = '改一处重抽（AI，花次数）' }: { active?: boolean; onClick: () => void; title?: string }) {
+  return <Button size="icon-sm" variant="ghost" aria-pressed={active} aria-label="修改这张" title={title} onClick={onClick}><WandSparklesIcon /></Button>
 }
 
 /** The dashed "make something from this" panel (§59.41): opens right under the picture it is about, so the two read as one thing, and

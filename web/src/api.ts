@@ -179,7 +179,7 @@ export interface Report {
   conversion?: { cell: [number, number]; block_px: [number, number]; native_sizes: [number, number][]; notes: string[] }
 }
 
-export interface FrameEdit { flip: boolean; dx: number; dy: number; erase: [number, number][] }
+export interface FrameEdit { flip: boolean; dx: number; dy: number; erase: [number, number][]; /** hand-painted pixels, palette colours only */ paint?: [number, number, string][] }
 export type Edits = Record<string, FrameEdit>
 export interface AnimationPayload { order: number[]; durations?: number[]; edits?: Edits }
 
@@ -300,6 +300,8 @@ export const api = {
   draw: (pid: string, sid: number, n: number, engine: Engine = 'codex') => req<{ generations: number[] }>('POST', `${P(pid)}/specs/${sid}/draw`, { n, engine }),
   candidates: (pid: string, sid: number) => req<Candidate[]>('GET', `${P(pid)}/specs/${sid}/candidates`),
   generations: (pid: string) => req<Generation[]>('GET', `${P(pid)}/generations`),
+  candidate: (pid: string, cid: number) => req<Candidate>('GET', `${P(pid)}/candidates/${cid}`),
+  palette: (pid: string, cid: number) => req<{ colors: string[] }>('GET', `${P(pid)}/candidates/${cid}/palette`),
   setOrder: (pid: string, cid: number, p: AnimationPayload) => req<Candidate>('PUT', `${P(pid)}/candidates/${cid}/order`, p),
   reject: (pid: string, cid: number, reasons: string[]) => req<Candidate>('POST', `${P(pid)}/candidates/${cid}/reject`, { reasons }),
   reprocess: (pid: string, cid: number) => req<Candidate>('POST', `${P(pid)}/candidates/${cid}/reprocess`),

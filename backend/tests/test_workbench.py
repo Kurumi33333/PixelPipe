@@ -71,7 +71,7 @@ def test_benchmark_import_review_promote_export(client, tmp_projects):
 
     for name in ("sheet.png", "preview.gif", "frames/01.png", "raw.png"):
         assert client.get(f"/api/projects/t_echo/candidates/{cid}/file/{name}").status_code == 200
-    assert client.get(f"/api/projects/t_echo/candidates/{cid}/file/../../project.json").status_code in (404, 405)   # never served
+    assert client.get(f"/api/projects/t_echo/candidates/{cid}/file/../../project.json").status_code in (404, 405, 422)   # never served
 
     human = [1, 3, 6, 4, 8, 5, 2, 7]
     assert client.put(f"/api/projects/t_echo/candidates/{cid}/order", json={"order": human}).json()["play_order"] == human
@@ -192,6 +192,27 @@ def test_animation_edits_durations_and_export(client, tmp_projects):
     client.post("/api/projects/t_echo/export/unity", json={"assets_dir": str(unity)})
     man = json.loads((unity / "adventurer" / "walk_s.pixelpipe.json").read_text())
     assert [f["duration_ms"] for f in man["frames"]] == durs
+
+
+def test_paint_edits_stay_in_the_palette(client, tmp_projects):
+    import numpy as np
+    from PIL import Image
+
+    s = _spec(client)
+    cid = client.post(f"/api/projects/t_echo/specs/{s['id']}/import", json={"path": str(BENCH_RAW)}).json()["candidate"]
+    url = f"/api/projects/t_echo/candidates/{cid}"
+    conv = next((tmp_projects / "t_echo").rglob(f"cand_{cid:05d}"))
+    colors = client.get(f"{url}/palette").json()["colors"]
+    assert colors and all(len(c) == 7 for c in colors)
+    order = [1, 2, 3, 4, 5, 6, 7, 8]
+    ok = {"1": {"erase": [[3, 3]], "paint": [[3, 3, colors[0]], [4, 4, colors[-1]]]}}   # painting wins over erasing the same pixel
+    r = client.put(f"{url}/order", json={"order": order, "edits": ok})
+    assert r.status_code == 200, r.text
+    assert r.json()["edits"]["1"]["erase"] == [] and len(r.json()["edits"]["1"]["paint"]) == 2
+    px = np.asarray(Image.open(conv / "frames" / "01.png").convert("RGBA"))
+    assert px[3, 3, 3] == 255 and "#%02x%02x%02x" % tuple(px[3, 3, :3]) == colors[0]
+    assert client.put(f"{url}/order", json={"order": order, "edits": {"1": {"paint": [[1, 1, "#010203"]]}}}).status_code == 400
+    assert client.put(f"{url}/order", json={"order": order, "edits": {"1": {"paint": [[1, 1, "red"]]}}}).status_code == 400
 
 
 def test_anchor_locks_palette_and_identity_gate(client, tmp_path):

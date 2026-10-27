@@ -907,6 +907,7 @@ class Workbench(RosterMixin, WorkflowMixin):
 
     def process_candidate(self, cid: int) -> dict:
         cand = self.candidate(cid)
+        prev_edits = cand.get("edits")
         spec = self.spec(cand["spec_id"])
         ch = self.character(spec["character_id"])
         cls = self.p.cls(ch["asset_class"])
@@ -949,6 +950,12 @@ class Workbench(RosterMixin, WorkflowMixin):
         status = "pending" if cand["status"] == "error" else cand["status"]
         shutil.rmtree(out / "frames_orig", ignore_errors=True)  # a fresh conversion drops manual touch-ups
         self.db.update("candidates", cid, conv_dir=str(out), report=report, play_order=order, play_ms=None, edits=None, status=status)
+        if prev_edits and static:   # a still keeps what was painted on it
+            try:
+                self._replay_edits(cid, prev_edits, np.array(look["palette"], int) if look else None)
+            except ValueError as e:
+                report["conversion"]["notes"].append(f"hand edits dropped: {e}")
+                self.db.update("candidates", cid, report=report)
         return self.candidate(cid)
 
     def _render(self, out: Path, frames, order, ms) -> None:
@@ -999,6 +1006,9 @@ class Workbench(RosterMixin, WorkflowMixin):
             originals = {int(p.stem): np.asarray(Image.open(p).convert("RGBA")) for p in sorted(orig.glob("*.png"))}
             h, w = next(iter(originals.values())).shape[:2]
             edits = clean_edits(edits, len(originals), (h, w))
+            outside = {c for e in edits.values() for _, _, c in e["paint"]} - set(self.edit_palette(cid)["colors"])
+            if outside:
+                raise ValueError(f"colours outside the character's palette: {', '.join(sorted(outside))}")
             for k, arr in originals.items():
                 Image.fromarray(apply_edit(arr, edits[str(k)]) if str(k) in edits else arr, "RGBA").save(conv / "frames" / f"{k:02d}.png")
             self.db.update("candidates", cid, edits=edits or None)
@@ -1014,7 +1024,63 @@ class Workbench(RosterMixin, WorkflowMixin):
             durations = None
         self._render(conv, frames, order, durations or default)
         self.db.update("candidates", cid, play_order=order, play_ms=durations)
-        return self.candidate(cid)
+        cand = self.candidate(cid)
+        if cand["status"] == "approved":   # the promoted copy follows the edit
+            self._resync_approved(cand, spec)
+        return cand
+
+    def _resync_approved(self, cand: dict, spec: dict) -> None:
+        dst = self.p.approved_dir / spec["character_id"] / f"{spec['clip']}_{spec['direction']}"
+        if not dst.is_dir():
+            return
+        conv = Path(cand["conv_dir"])
+        shutil.rmtree(dst / "frames", ignore_errors=True)
+        shutil.copytree(conv / "frames", dst / "frames")
+        for name in ("sheet.png", "preview.gif"):
+            shutil.copy(conv / name, dst / name)
+        meta_file = dst / "asset.json"
+        if meta_file.is_file():
+            meta = json.loads(meta_file.read_text(encoding="utf-8"))
+            meta["playback"]["order"] = cand["play_order"]
+            meta.setdefault("provenance", {})["edited"] = bool(cand.get("edits"))
+            meta_file.write_text(json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8")
+
+    def edit_palette(self, cid: int) -> dict:
+        """The colours a hand-painted pixel may use: the palette the picture was converted to (its look), else the colours it has."""
+        cand = self.candidate(cid)
+        conv = Path(cand["conv_dir"] or "")
+        look = conv / "look.json"
+        if look.is_file():
+            colors = [tuple(c) for c in json.loads(look.read_text(encoding="utf-8"))["palette"]]
+        else:
+            seen: set[tuple] = set()
+            for f in sorted((conv / ("frames_orig" if (conv / "frames_orig").is_dir() else "frames")).glob("*.png")):
+                a = np.asarray(Image.open(f).convert("RGBA"))
+                seen |= {tuple(int(v) for v in px[:3]) for px in a.reshape(-1, 4) if px[3] > 0}
+            colors = sorted(seen)
+        return {"colors": ["#%02x%02x%02x" % tuple(c[:3]) for c in colors]}
+
+    def _replay_edits(self, cid: int, prev: dict, palette: np.ndarray | None) -> None:
+        """A picture converted again keeps its hand edits: painted colours go to the nearest colour of the new palette,
+        and edits that no longer fit the frame size are dropped."""
+        from .imaging.edit import hex_rgb
+
+        conv = Path(self.candidate(cid)["conv_dir"])
+        h, w = np.asarray(Image.open(sorted((conv / "frames").glob("*.png"))[0])).shape[:2]
+        out: dict = {}
+        for k, e in prev.items():
+            if any(x >= w or y >= h for x, y in e.get("erase", [])) or any(x >= w or y >= h for x, y, _ in e.get("paint", [])):
+                continue
+            paint = []
+            for x, y, c in e.get("paint", []):
+                if palette is not None and len(palette):
+                    rgb = np.array(hex_rgb(c))
+                    near = palette[int(np.argmin(((palette[:, :3] - rgb) ** 2).sum(1)))]
+                    c = "#%02x%02x%02x" % tuple(int(v) for v in near[:3])
+                paint.append([x, y, c])
+            out[k] = {**e, "paint": paint}
+        if out:
+            self.set_animation(cid, self.candidate(cid)["play_order"] or [1], None, out)
 
     def reject(self, cid: int, reasons: list[str]) -> dict:
         self.db.update("candidates", cid, status="rejected", reject_reasons=reasons)

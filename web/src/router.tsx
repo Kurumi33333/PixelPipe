@@ -6,6 +6,7 @@
 //   /p/$pid/world           -> world-building document (design level 2)
 //   /p/$pid/roster           -> asset roster (design level 3)
 //   /p/$pid/c/$cid           -> character: bible, identity anchor, fill, asset matrix
+//   /p/$pid/c/$cid/pixel/$candId -> pixel retouch of one still
 //   /p/$pid/review           -> review inbox across characters
 //   /p/$pid/spec/$sid?edit=7 -> spec page, optionally with the order editor of candidate 7
 import { createRootRoute, createRoute, createRouter, Navigate, Outlet } from '@tanstack/react-router'
@@ -14,6 +15,7 @@ import { CharacterPage } from './CharacterPage'
 import { ExportPage } from './ExportPage'
 import { FormatPage } from './FormatSpec'
 import { Overview } from './Overview'
+import { PixelEditPage } from './PixelEditPage'
 import { RosterPage } from './RosterPage'
 import { WorldPage } from './WorldPage'
 import { WorkflowPage } from './WorkflowPage'
@@ -61,6 +63,15 @@ const characterRoute = createRoute({
   component: function CharacterRoute() {
     const { pid, cid } = characterRoute.useParams()
     return <CharacterPage key={`${pid}-${cid}`} pid={pid} cid={cid} />
+  },
+})
+
+const pixelRoute = createRoute({
+  getParentRoute: () => projectRoute,
+  path: 'c/$cid/pixel/$candId',
+  component: function PixelRoute() {
+    const { pid, candId } = pixelRoute.useParams()
+    return <PixelEditPage key={`${pid}-${candId}`} pid={pid} candId={Number(candId)} />
   },
 })
 
@@ -130,7 +141,7 @@ export const specRoute = createRoute({
   },
 })
 
-const routeTree = rootRoute.addChildren([indexRoute, projectRoute.addChildren([overviewRoute, workflowRoute, worldRoute, rosterRoute, characterRoute, reviewRoute, formatRoute, exportRoute, specRoute])])
+const routeTree = rootRoute.addChildren([indexRoute, projectRoute.addChildren([overviewRoute, workflowRoute, worldRoute, rosterRoute, characterRoute, pixelRoute, reviewRoute, formatRoute, exportRoute, specRoute])])
 
 export const router = createRouter({ routeTree, defaultPreload: 'intent' })
 
