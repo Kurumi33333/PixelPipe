@@ -67,3 +67,6 @@ web/test-results/
 web/playwright-report/
 web/dist/
 projects/*/backups/
+
+# Flow automation screenshots stay local (the login profile is under projects/*/local/, already ignored)
+scripts/flow/*.png

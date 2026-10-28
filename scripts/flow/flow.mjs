@@ -1,0 +1,175 @@
+// Google Flow automation: generate one video from a first-frame image + a motion reference video, download it.
+// Every step logs one short line; any failure leaves a screenshot in projects/echo/local/flow-fail.png and throws FlowError(code).
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import crypto from 'node:crypto'
+import { openFlow, PROFILE } from './session.mjs'
+
+export const PROJECT = process.env.FLOW_PROJECT || 'e0280f9c-0688-457a-b9cf-dcc020d8c62e'
+const LOCK = PROFILE + '.lock'
+const t0 = Date.now()
+export const log = m => console.error(`[flow ${((Date.now() - t0) / 1000).toFixed(0).padStart(3)}s] ${m}`)
+
+/** code: BUSY (profile in use) | PROJECT (project id not found) | LOGIN (session expired) | NOREF (media not found) | SETTINGS | SUBMIT | FAILED (Flow rejected) | TIMEOUT | DOWNLOAD */
+export class FlowError extends Error { constructor(code, msg) { super(msg); this.code = code } }
+
+function lock() {
+  fs.mkdirSync(path.dirname(LOCK), { recursive: true })
+  try { fs.writeFileSync(LOCK, String(process.pid), { flag: 'wx' }) } catch {
+    const pid = Number(fs.readFileSync(LOCK, 'utf8'))
+    let alive = true
+    try { process.kill(pid, 0) } catch { alive = false }
+    if (alive) throw new FlowError('BUSY', `another flow job is running (pid ${pid})`)
+    fs.writeFileSync(LOCK, String(process.pid))   // stale lock of a dead process
+  }
+}
+const unlock = () => { try { fs.unlinkSync(LOCK) } catch { /* already gone */ } }
+
+/** Runs fn(page) in a headless signed-in Flow session on the project page; always closes the browser and releases the lock. */
+export async function withFlow(fn, { headless = true } = {}) {
+  lock()
+  let ctx
+  try {
+    ctx = await openFlow({ headless })
+    const page = ctx.pages()[0] ?? await ctx.newPage()
+    await page.setViewportSize({ width: 756, height: 801 })   // the layout the selectors were written for (wide windows move the prompt into a side chat)
+    try {
+      await openProject(page)
+      return await fn(page)
+    } catch (e) {
+      const shot = path.join(path.dirname(PROFILE), 'flow-fail.png')
+      await page.screenshot({ path: shot }).catch(() => {})
+      log(`FAILED ${e.code ?? ''} ${e.message.split('\n')[0]} (screenshot: ${shot})`)
+      throw e
+    }
+  } finally {
+    await ctx?.close().catch(() => {})
+    unlock()
+  }
+}
+
+async function openProject(page) {
+  await page.goto(`https://flow.google.com/project/${PROJECT}`, { waitUntil: 'domcontentloaded' })
+  // signed in = the prompt box is there; a redirect to Google or the landing page means the session expired
+  const ok = await page.getByRole('textbox', { name: '您希望创作什么？' }).waitFor({ timeout: 25000 }).then(() => true, () => false)
+  if (!ok) {
+    if (await page.getByText(/找不到项目|Project not found/).count()) throw new FlowError('PROJECT', `project ${PROJECT} not found (set FLOW_PROJECT)`)
+    throw new FlowError('LOGIN', 'not signed in or project not reachable: run `node scripts/flow/login.mjs`')
+  }
+  log('project open')
+}
+
+const settingsPill = page => page.getByText(/Nano Banana|视频 · |图片 · /).first()
+
+/** Video, ingredients mode, 16:9, 720p, x1 (duration follows the reference video once one is attached). Verified from the button text. */
+async function applySettings(page, { seconds }) {
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    await settingsPill(page).click()
+    await page.waitForTimeout(500)
+    await page.getByText('视频', { exact: true }).last().click()
+    await page.getByText('素材', { exact: true }).last().click().catch(() => {})
+    await page.getByText('16:9', { exact: true }).click().catch(() => {})
+    await page.getByText('720p', { exact: true }).click()
+    if (seconds) await page.getByText(`${seconds} 秒`, { exact: true }).click({ timeout: 2000 }).catch(() => {})
+    await page.getByText('x1', { exact: true }).click()
+    await page.keyboard.press('Escape')
+    await page.waitForTimeout(400)
+    const pill = ((await settingsPill(page).textContent()) ?? '').replace(/\s+/g, ' ').trim()
+    if (/视频 · 720p/.test(pill) && /x1/.test(pill) && /16_9/.test(pill)) { log(`settings: ${pill}`); return pill }
+    log(`settings not applied (try ${attempt}): ${pill}`)
+  }
+  throw new FlowError('SETTINGS', 'could not set video / 720p / x1 / 16:9')
+}
+
+async function openMediaList(page) {
+  await page.getByRole('button', { name: '在提示框中添加素材' }).click()
+  await page.getByRole('textbox', { name: '搜索资源' }).waitFor({ timeout: 10000 })
+}
+
+/** Uploads a local image under a content-hashed name, so unchanged files are reused and changed ones never hit a stale copy. Returns the asset name. */
+async function ensureImage(page, file) {
+  const buf = fs.readFileSync(file)
+  const name = `${path.basename(file, path.extname(file))}-${crypto.createHash('sha1').update(buf).digest('hex').slice(0, 8)}${path.extname(file)}`
+  await openMediaList(page)
+  const search = page.getByRole('textbox', { name: '搜索资源' })
+  const has = async () => { await search.fill(name); await page.waitForTimeout(1000); return page.locator('button.asset-item', { hasText: name }).count() }
+  if (await has()) { log(`image reused: ${name}`); await search.fill(''); return name }
+  await search.fill('')
+  const tmp = path.join(os.tmpdir(), name)
+  fs.writeFileSync(tmp, buf)
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser', { timeout: 15000 }), page.getByRole('button', { name: '上传媒体内容' }).click()])
+  await chooser.setFiles(tmp)
+  for (let i = 0; i < 30 && !(await has()); i++) await page.waitForTimeout(1000)
+  if (!(await has())) throw new FlowError('SUBMIT', `upload of ${name} did not appear in the media list`)
+  // the item first shows as "正在上传…" and is re-rendered when done: clicking it meanwhile hangs
+  const busy = page.locator('button.asset-item', { hasText: '正在上传' })
+  for (let i = 0; i < 60 && await busy.count(); i++) await page.waitForTimeout(1000)
+  if (await busy.count()) throw new FlowError('SUBMIT', `upload of ${name} still in progress after 60s`)
+  log(`image uploaded: ${name}`)
+  return name
+}
+
+/** Picks a media item by title from the open list (searching first: the list is virtual-scrolled). */
+async function pickMedia(page, title) {
+  const search = page.getByRole('textbox', { name: '搜索资源' })
+  await search.fill(title)
+  await page.waitForTimeout(1200)
+  const item = page.locator('button.asset-item').filter({ hasText: title }).first()
+  if (!(await item.count())) throw new FlowError('NOREF', `media "${title}" not found in the project`)
+  await item.click({ timeout: 10000 }).catch(async () => { log('item click retry'); await page.waitForTimeout(1500); await item.evaluate(b => b.click()) })
+  await page.waitForTimeout(800)
+}
+
+const firstTileText = page => page.locator('flow-video-tile').first().innerText().catch(() => '')
+
+/**
+ * Generates one video; resolves once Flow shows it finished (the newest video tile).
+ * opts: { image, refVideo, prompt, seconds (only without a reference video), timeoutMs }
+ */
+export async function generate(page, { image, refVideo, prompt, seconds, timeoutMs = 8 * 60 * 1000 }) {
+  if (!fs.existsSync(image)) throw new FlowError('NOREF', `image not found: ${image}`)
+  if (!prompt?.trim()) throw new FlowError('SUBMIT', 'empty prompt')
+  const imgName = await ensureImage(page, image)
+  await pickMedia(page, imgName)
+  if (refVideo) { await openMediaList(page); await pickMedia(page, refVideo) }
+  await page.keyboard.press('Escape')
+  await applySettings(page, { seconds: refVideo ? 0 : seconds })   // last: attaching media resets the settings
+  await page.getByRole('textbox', { name: '您希望创作什么？' }).fill(prompt)
+  const before = await firstTileText(page)
+  await page.getByRole('button', { name: '开始生成' }).click()
+  log('submitted')
+  // the new tile is the first video tile: wait for it to appear, then for its progress to finish
+  let seen = false
+  let lastPct = ''
+  const end = Date.now() + timeoutMs
+  while (Date.now() < end) {
+    await page.waitForTimeout(3000)
+    const txt = await firstTileText(page)
+    if (!seen && txt !== before) { seen = true; log('generating') }
+    if (!seen) continue
+    const pct = txt.match(/(\d+)%/)?.[1]
+    if (/失败|无法生成|failed|error/i.test(txt) && !pct) throw new FlowError('FAILED', `Flow rejected the generation: ${txt.replace(/\s+/g, ' ').slice(0, 120)}`)
+    if (pct && pct !== lastPct) { lastPct = pct; if (Number(pct) % 25 < 5) log(`progress ${pct}%`) }
+    if (!pct && txt.trim()) { log('done'); return { tile: txt.replace(/\s+/g, ' ').trim().slice(0, 60) } }
+  }
+  throw new FlowError('TIMEOUT', `generation not finished after ${Math.round(timeoutMs / 1000)}s`)
+}
+
+/** Downloads the newest video tile at 720p original size to outFile. */
+export async function downloadNewest(page, outFile) {
+  const tile = page.locator('flow-video-tile').first()
+  await tile.hover()
+  await tile.locator('button[aria-label="更多选项"]').evaluate(b => b.click())
+  await page.getByRole('menuitem', { name: /下载/ }).click()
+  const [dl] = await Promise.all([
+    page.waitForEvent('download', { timeout: 90000 }).catch(() => { throw new FlowError('DOWNLOAD', 'no download started') }),
+    page.getByRole('menuitem', { name: /720p/ }).click(),
+  ])
+  fs.mkdirSync(path.dirname(outFile), { recursive: true })
+  await dl.saveAs(outFile)
+  const size = fs.statSync(outFile).size
+  if (size < 50_000) throw new FlowError('DOWNLOAD', `downloaded file too small (${size} bytes)`)
+  log(`saved ${outFile} (${(size / 1e6).toFixed(1)} MB)`)
+  return outFile
+}
