@@ -148,9 +148,18 @@ class Workbench(RosterMixin, WorkflowMixin):
 
     def generations_list(self) -> list[dict]:
         typical = self._typical_s("generations")
-        rows = self.db.all("SELECT id, spec_id, status, error, created_at, meta FROM generations ORDER BY id DESC LIMIT 100")
-        return [{**{k: r[k] for k in ("id", "spec_id", "status", "error", "created_at")}, "progress": self._progress(r, typical),
+        rows = self.db.all("SELECT id, spec_id, status, error, created_at, engine, meta FROM generations ORDER BY id DESC LIMIT 100")
+        return [{**{k: r[k] for k in ("id", "spec_id", "status", "error", "created_at", "engine")}, "progress": self._progress(r, typical),
+                 "has_video": bool((r["meta"] or {}).get("video")),
                  "edit_of": (r["meta"] or {}).get("edit_of"), "row": (r["meta"] or {}).get("row"), "group": (r["meta"] or {}).get("group")} for r in rows]
+
+    def generation_video(self, gen_id: int) -> Path:
+        """The video a video job downloaded from Flow (kept next to the frames made from it)."""
+        g = self.db.one("SELECT run_dir, meta FROM generations WHERE id = ?", gen_id)
+        f = Path((g or {}).get("run_dir") or "", "video.mp4")
+        if not g or not f.is_file() or self._inside(f) is None:
+            raise KeyError(f"generation {gen_id} has no video")
+        return f
 
     def _gen_origin(self, gen_id: int, cache: dict | None = None) -> dict:
         if cache is not None and gen_id in cache:
@@ -846,6 +855,21 @@ class Workbench(RosterMixin, WorkflowMixin):
         self._add_candidate(gen_id, spec["id"], raw)   # still "running" until the candidate is converted and gated: the cell never shows a gap
         self.db.update("generations", gen_id, status="done", meta={**self.db.one("SELECT meta FROM generations WHERE id = ?", gen_id)["meta"],
                                                                   "elapsed_s": round(time.time() - m["started_at"], 1)})
+
+    def rebuild_video_candidate(self, cand_id: int) -> None:
+        """A candidate that came from a Flow video is cut from that video again (after the frame-cutting algorithm changed); the
+        video is kept, so it costs no Flow points. Other candidates are left alone."""
+        cand = self.candidate(cand_id)
+        g = self.db.one("SELECT run_dir, meta FROM generations WHERE id = ?", cand["generation_id"]) or {}
+        if (g.get("meta") or {}).get("kind") != "video":
+            return
+        video = Path(g["run_dir"] or "", "video.mp4")
+        if not video.is_file():
+            return
+        spec = self.spec(cand["spec_id"])
+        frames, info = video_to_frames(str(video), spec["clip_def"]["frames"])
+        videojob.frames_to_sheet(frames, self.p.sheet_layout(spec["clip_def"]["frames"]), self.p.chroma_rgb()).save(cand["raw_path"])
+        self.db.update("generations", cand["generation_id"], meta={**g["meta"], "video_info": info})
 
     def _view_cut_ref(self, cand: dict) -> Path | None:
         src = Path(cand["conv_dir"] or "", "frames", "01.png")

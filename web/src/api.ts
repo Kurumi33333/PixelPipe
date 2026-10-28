@@ -249,7 +249,7 @@ export interface Status {
 
 /** A video job (§116) reports the real step it is on: the ordered steps, the current one, Flow's own percentage, and when each step began. */
 export interface VideoStages { stages: { key: string; label: string }[]; stage: string | null; stage_pct: number | null; stage_log: [string, number][] }
-export interface Generation { progress?: { started_at: number | null; typical_s: number } & Partial<VideoStages>; id: number; spec_id: number; status: string; error: string | null; engine?: Engine; created_at: string; edit_of?: number | null; row?: number | null; group?: string | null }
+export interface Generation { has_video?: boolean; progress?: { started_at: number | null; typical_s: number } & Partial<VideoStages>; id: number; spec_id: number; status: string; error: string | null; engine?: Engine; created_at: string; edit_of?: number | null; row?: number | null; group?: string | null }
 
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
   const r = await fetch(url, {
@@ -306,6 +306,7 @@ export const api = {
   approveSheet: (pid: string, cid: string, sid: number) => req<CharacterDetail>('POST', `${P(pid)}/characters/${cid}/sheets/${sid}/approve`),
   rejectSheet: (pid: string, cid: string, sid: number) => req<CharacterDetail>('POST', `${P(pid)}/characters/${cid}/sheets/${sid}/reject`),
   poseGuideImage: (pid: string, sid: number) => `${P(pid)}/specs/${sid}/pose-guide`,
+  generationVideo: (pid: string, gid: number) => `${P(pid)}/generations/${gid}/video`,
   sheetImage: (pid: string, sid: number) => `${P(pid)}/sheets/${sid}/image`,
   review: (pid: string) => req<ReviewItem[]>('GET', `${P(pid)}/review`),
   specs: (pid: string) => req<Spec[]>('GET', `${P(pid)}/specs`),

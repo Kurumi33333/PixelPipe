@@ -5,6 +5,7 @@
 import { CheckIcon, DicesIcon, ListOrderedIcon, RotateCwIcon, XIcon } from 'lucide-react'
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { DrawProgress, VideoProgress } from '@/components/draw-progress'
+import { VideoPreview } from '@/components/video-preview'
 import { DrawControls, DrawSourceSwitch, useDrawCount, type DrawSource } from '@/components/draw-controls'
 import { Muted, row, stack } from '@/components/layout'
 import { Branchable, EditBranches, branchFrom, useBranching } from '@/components/branching'
@@ -45,6 +46,7 @@ export function MotionsStep({ pid, ch }: { pid: string; ch: CharacterDetail }) {
   const row4 = motions.filter(c => c.clip === clip)
 
   const bulk = useBulkDraw(pid)
+  const { data: allGens = [] } = useGenerations(pid)
   const del = useDeleteRejected(pid, ch.id)
   const rejectedCount = motions.reduce((n, c) => n + c.rejected, 0)
   const purge = <PurgeRejected count={rejectedCount} step="动作" busy={del.purge.isPending} onConfirm={() => del.purge.mutate('motions')} />
@@ -103,7 +105,10 @@ export function MotionsStep({ pid, ch }: { pid: string; ch: CharacterDetail }) {
   const why = cell && !cell.ready ? `先采用「${DIR_SHORT[cell.direction]}」那一面，这个方向的动作以它为参考。` : null
   const controls = cell && (
     <DrawControls n={video ? vn : n} step={video ? vstep : step} unit={video ? '段' : '张'} max={video ? 4 : 8} disabled={!cell.ready}
-      above={<DrawSourceSwitch video value={video ? 'video' : engine} onChange={changeSource} />}
+      above={<div className={row('xs', { align: 'center' })}>
+        <DrawSourceSwitch video value={video ? 'video' : engine} onChange={changeSource} />
+        <VideoPreview pid={pid} gens={allGens.filter(g => g.spec_id === cell.spec_id)} title={`${ch.clip_labels[clip] ?? clip} · ${DIR_SHORT[cell.direction]}`} />
+      </div>}
       hint={<span>
         {video ? '约 1 分钟/段 · ' : `${ENGINE_LABEL[engine]} · ${guide ? '带引导图' : '不带引导图'} · `}队列 <span className="inline-block min-w-[2ch] text-left">{status?.queue ?? 0}</span>
       </span>}

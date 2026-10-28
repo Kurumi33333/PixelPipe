@@ -509,6 +509,11 @@ def candidates(pid: str, sid: int):
     return wb(pid).list_candidates(sid)
 
 
+@app.get("/api/projects/{pid}/generations/{gid}/video")
+def generation_video(pid: str, gid: int):
+    return FileResponse(_call(wb(pid).generation_video, gid), media_type="video/mp4", headers={"Cache-Control": "no-cache"})
+
+
 @app.get("/api/projects/{pid}/generations")
 def generations(pid: str):
     return wb(pid).generations_list()
@@ -552,6 +557,7 @@ def reprocess(pid: str, cid: int):
     """Re-run conversion + gates from the untouched raw image (after algorithm changes)."""
     w = wb(pid)
     try:
+        w.rebuild_video_candidate(cid)
         return w.process_candidate(cid)
     except (KeyError, ValueError) as e:
         w.db.update("candidates", cid, status="error", report={"error": str(e)})

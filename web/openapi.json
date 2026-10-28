@@ -3209,6 +3209,52 @@
         "summary": "Generations"
       }
     },
+    "/api/projects/{pid}/generations/{gid}/video": {
+      "get": {
+        "operationId": "generation_video_api_projects__pid__generations__gid__video_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "gid",
+            "required": true,
+            "schema": {
+              "title": "Gid",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Generation Video"
+      }
+    },
     "/api/projects/{pid}/library": {
       "get": {
         "operationId": "library_counts_api_projects__pid__library_get",

@@ -62,7 +62,51 @@ def detect_scale(ims: list[np.ndarray], box: tuple[int, int, int, int], lo: floa
         c = f[y0:y1, x0:x1].astype(np.float32)
         xs.append(fit(np.abs(np.diff(c, axis=1)).sum((0, 2))))
         ys.append(fit(np.abs(np.diff(c, axis=0)).sum((1, 2))))
-    return round(float(np.median(xs)), 2), round(float(np.median(ys)), 2)
+    sx, sy = float(np.median(xs)), float(np.median(ys))
+    if abs(sx - sy) < .1 * (sx + sy) / 2:   # the generator's grid is square; two noisy fits of it are better as one
+        sx = sy = (sx + sy) / 2
+    return round(sx, 2), round(sy, 2)
+
+
+def fit_phase(im: np.ndarray, box: tuple[int, int, int, int], sx: float, sy: float) -> tuple[float, float]:
+    """Where this frame's own art grid starts inside the box (the grid slides from frame to frame, so one fixed grid for the
+    whole clip straddles two art pixels in most frames and the result jitters)."""
+    x0, y0, x1, y1 = box
+    c = im[y0:y1, x0:x1].astype(np.float32)
+
+    def fit(g, s):
+        ph = np.arange(0, s, .25)
+        return float(ph[int(np.argmax([g[np.arange(p, len(g) - 1, s).round().astype(int)].mean() for p in ph]))])
+    return fit(np.abs(np.diff(c, axis=1)).sum((0, 2)), sx), fit(np.abs(np.diff(c, axis=0)).sum((1, 2)), sy)
+
+
+def align_frames(out: list[np.ndarray], max_dx: int = 3, max_dy: int = 2) -> list[int]:
+    """Whole-cell shifts that hold the head and torso still across the loop (the generator re-draws the figure every frame, so it
+    wobbles by a cell or two; the legs are left to move). Returns the (dx, dy) applied to each frame, in place."""
+    tops = [int(np.nonzero(f[:, :, 3].any(1))[0][0]) for f in out]
+    ref = out[int(np.argsort(tops)[len(tops) // 2])]
+    r0 = int(np.nonzero(ref[:, :, 3].any(1))[0][0])
+    r1 = r0 + int((np.nonzero(ref[:, :, 3].any(1))[0][-1] - r0) * .5)
+    pad = max(max_dx, max_dy)
+    ra = (ref[:, :, 3] > 0).astype(np.int16)
+    shifts = []
+    for k, f in enumerate(out):
+        fa = np.pad((f[:, :, 3] > 0).astype(np.int16), pad)
+        best = (1e9, 0, 0)
+        for dy in range(-max_dy, max_dy + 1):
+            for dx in range(-max_dx, max_dx + 1):
+                w = fa[pad - dy + r0: pad - dy + r1, pad - dx: pad - dx + ra.shape[1]]
+                e = int(np.abs(w - ra[r0:r1]).sum()) + (abs(dx) + abs(dy))   # ties go to the smaller move
+                if e < best[0]:
+                    best = (e, dx, dy)
+        _, dx, dy = best
+        if dx or dy:
+            g = np.zeros_like(f)
+            H, W = f.shape[:2]
+            g[max(dy, 0):H + min(dy, 0), max(dx, 0):W + min(dx, 0)] = f[max(-dy, 0):H + min(-dy, 0), max(-dx, 0):W + min(-dx, 0)]
+            out[k] = g
+        shifts.append([dx, dy])
+    return shifts
 
 
 def video_to_frames(video: str, frames: int = 8, scale: float | None = None, colors: int = 40, thr: float = 70,
@@ -116,12 +160,15 @@ def video_to_frames(video: str, frames: int = 8, scale: float | None = None, col
     cx, cy = x0 + (np.arange(gw) + .5) * sx, y0 + (np.arange(gh) + .5) * sy
     hx, hy = sx * .3, sy * .3   # median of the central 60% of each cell: avoids the blended cell borders
 
+    Hh, Ww = c.shape[:2]
+
     def sample(im):
+        px_, py_ = fit_phase(im, (x0, y0, x1, y1), sx, sy)   # this frame's own grid
         out = np.zeros((gh, gw, 3), np.uint8)
-        for j, y in enumerate(cy):
-            ya = int(round(y - hy)); yb = max(int(round(y + hy)), ya + 1)
-            for i, x in enumerate(cx):
-                xa = int(round(x - hx)); xb = max(int(round(x + hx)), xa + 1)
+        for j, y in enumerate(cy + py_ + .5):
+            ya = min(max(int(round(y - hy)), 0), Hh - 2); yb = min(max(int(round(y + hy)), ya + 1), Hh)
+            for i, x in enumerate(cx + px_ + .5):
+                xa = min(max(int(round(x - hx)), 0), Ww - 2); xb = min(max(int(round(x + hx)), xa + 1), Ww)
                 out[j, i] = np.median(im[ya:yb, xa:xb].reshape(-1, 3), axis=0)
         return out
     px = [sample(ims[i]) for i in idx]
@@ -145,6 +192,7 @@ def video_to_frames(video: str, frames: int = 8, scale: float | None = None, col
         nb = cv2.filter2D(al.astype(np.float32), -1, np.ones((3, 3), np.float32), borderType=cv2.BORDER_CONSTANT) - al   # specks
         al = _biggest(al & (nb > 2))
         out.append(np.dstack([rgb[:, :, ::-1], (al * 255).astype(np.uint8)]))
+    shifts = align_frames(out)
     if colors:   # one palette for the whole loop: merges the near-identical shades video compression made
         allpx = np.concatenate([f[:, :, :3][f[:, :, 3] > 0] for f in out]).astype(np.float32)
         _, _, cen = cv2.kmeans(allpx, colors, None, (cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_MAX_ITER, 40, .2), 3, cv2.KMEANS_PP_CENTERS)
@@ -161,6 +209,6 @@ def video_to_frames(video: str, frames: int = 8, scale: float | None = None, col
         return float(((fa != ga).sum() + col) / (fa | ga).sum())
     adj = [step(out[k], out[k + 1]) for k in range(frames - 1)]
     seam = step(out[-1], out[0])
-    info = {"frames": N, "size": [gw, gh], "scale": [sx, sy], "period": round(period, 2), "loop_err": round(cand[0][0], 4), "picked": idx,
+    info = {"frames": N, "size": [gw, gh], "scale": [sx, sy], "period": round(period, 2), "loop_err": round(cand[0][0], 4), "picked": idx, "align": shifts,
             "seam_ratio": round(seam / max(float(np.median(adj)), 1e-6), 2)}
     return out, info
