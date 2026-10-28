@@ -180,7 +180,7 @@ PROFILE_BY_CLIP = {"walk": LOCOMOTION, "run": LOCOMOTION, "move": LOCOMOTION, "i
 
 def gate_profile(clip_def: dict) -> str:
     """`gate_profile` in the clip definition wins; else by clip name; else by loop flag."""
-    return clip_def.get("gate_profile") or PROFILE_BY_CLIP.get(clip_def["clip"]) or (LOOP if clip_def.get("loop") else ONESHOT)
+    return clip_def.get("gate_profile") or PROFILE_BY_CLIP.get(clip_def.get("base") or clip_def["clip"]) or (LOOP if clip_def.get("loop") else ONESHOT)
 
 
 def sequence_order(frames) -> dict:

@@ -43,13 +43,13 @@
       {"clip": "idle", "label": "待机", "frames": 6, "ms": 160, "loop": true, "pose_guide": "idle", "directions": ["s", "n", "e", "w"], "prompt": "idle breathing loop: subtle breathing, a gentle sway of any loose hair or cloth the character has, feet stay planted; the last frame flows back into the first."},
       {"clip": "walk", "label": "行走", "frames": 8, "ms": 120, "loop": true, "pose_guide": "walk_body","directions": ["s", "n", "e", "w"]},
       {"clip": "run", "label": "跑步", "frames": 8, "ms": 80, "loop": true, "pose_guide": "run", "directions": ["s", "n", "e", "w"]},
-      {"clip": "stance", "label": "战斗姿势", "frames": 1, "ms": 1000, "loop": false, "pose_still": true, "directions": ["s", "n", "e", "w"]},
-      {"clip": "battle_idle", "label": "战斗待机", "frames": 6, "ms": 160, "loop": true, "pose_guide": "battle_idle", "start": "stance", "directions": ["s", "n", "e", "w"]},
-      {"clip": "attack", "label": "普通攻击", "frames": 8, "ms": 90, "loop": false, "pose_guide": "attack", "start": "stance", "directions": ["s", "n", "e", "w"]},
+      {"clip": "stance", "per_grip": true, "label": "战斗姿势", "frames": 1, "ms": 1000, "loop": false, "pose_still": true, "directions": ["s", "n", "e", "w"]},
+      {"clip": "battle_idle", "per_grip": true, "label": "战斗待机", "frames": 6, "ms": 160, "loop": true, "pose_guide": "battle_idle", "start": "stance", "directions": ["s", "n", "e", "w"]},
+      {"clip": "attack", "per_grip": true, "label": "普通攻击", "frames": 8, "ms": 90, "loop": false, "pose_guide": "attack", "start": "stance", "directions": ["s", "n", "e", "w"]},
       {"clip": "hurt", "label": "受击", "frames": 3, "ms": 100, "loop": false, "pose_guide": "hurt", "start": "stance", "directions": ["s", "n", "e", "w"]},
       {"clip": "dash", "label": "闪避", "frames": 6, "ms": 70, "loop": false, "pose_guide": "dash", "start": "stance", "directions": ["s", "n", "e", "w"]},
-      {"clip": "cast", "label": "施法", "frames": 6, "ms": 80, "loop": false, "pose_guide": "cast", "start": "stance", "directions": ["s", "n", "e", "w"]},
-      {"clip": "charge", "label": "蓄力", "frames": 6, "ms": 120, "loop": true, "pose_guide": "charge", "start": "stance", "directions": ["s", "n", "e", "w"]},
+      {"clip": "cast", "per_grip": true, "label": "施法", "frames": 6, "ms": 80, "loop": false, "pose_guide": "cast", "start": "stance", "directions": ["s", "n", "e", "w"]},
+      {"clip": "charge", "per_grip": true, "label": "蓄力", "frames": 6, "ms": 120, "loop": true, "pose_guide": "charge", "start": "stance", "directions": ["s", "n", "e", "w"]},
       {"clip": "interact", "label": "互动", "frames": 6, "ms": 120, "loop": false, "pose_guide": "interact", "directions": ["s", "n", "e", "w"]}
     ],
     "creature_basic": [
@@ -122,6 +122,20 @@
       "identity_anchor": {"clip": "idle", "direction": "e"},
       "draws_per_cell": 4
     }
+  },
+  "grip_classes": {
+    "onehand": {"label": "单手近战", "prompt": "Grip: one-handed melee: the character's own one-handed weapon is drawn and held in the main hand; the off hand is free",
+                "zh": "握法：单手近战——角色自己的单手武器拔出、握在主手，副手空着",
+                "clips": {"cast": {"prompt": "quick spell cast with the free off hand while the weapon stays in the main hand, no chant: gather, thrust the off hand forward to release, settle back into the starting stance; no glow, projectile or effect (spell effects are separate assets)"},
+                          "charge": {"prompt": "holding a charged spell in the free off hand, the weapon still in the main hand: off hand held forward, body braced and steady, only a slight tremble and breath; no glow or effect; loops seamlessly"}}},
+    "bare": {"label": "空手", "prompt": "Grip: bare-handed: nothing in either hand, any weapon the character carries stays sheathed at the hip; fists for a fight",
+             "zh": "握法：空手——两手都空着，身上的武器留在鞘里不拔；打架用拳头",
+             "clips": {"attack": {"pose_guide": "attack_bare", "prompt": "quick bare-handed one-two punch: jab, cross, back to the starting stance; never drawing or adding a weapon"}}},
+    "staff": {"label": "法杖", "prompt": "Grip: staff: a plain long wooden staff about the character's height, held upright in both hands or the main hand",
+              "zh": "握法：法杖——一根和身高差不多的朴素长木杖，双手或主手竖握",
+              "clips": {"attack": {"prompt": "basic staff strike: wind-up, swing the staff forward, follow-through, back to the starting stance"},
+                        "cast": {"prompt": "quick spell cast with the staff, no chant: raise the staff, thrust its tip forward to release, settle back into the starting stance; no glow, projectile or effect (spell effects are separate assets)"},
+                        "charge": {"prompt": "holding a charged spell with the staff: staff tip pointed forward, body braced and steady, only a slight tremble and breath; no glow or effect; loops seamlessly"}}}
   },
   "mirror_policy": "only when the design is left/right symmetric and a human confirms it",
   "unity": {"version": "6000.3.26f1", "driver": "animator_controller"}

@@ -123,11 +123,41 @@ class Project:
         except KeyError as e:
             raise KeyError(f"project {self.id!r} has no asset class {name!r}") from e
 
-    def clip_def(self, animation_set: str, clip: str) -> dict:
+    @property
+    def grip_classes(self) -> dict:
+        return self.cfg.get("grip_classes", {})
+
+    def grip_clips(self, animation_set: str, grip: str) -> list[str]:
+        """The clips of the set a grip class has its own cells of (§165): the per_grip ones, minus those the class leaves out."""
+        g = self.grip_classes[grip]
+        return [c["clip"] for c in self.cfg["animation_sets"].get(animation_set, [])
+                if c.get("per_grip") and g.get("clips", {}).get(c["clip"], {}) is not None]
+
+    def clip_def(self, animation_set: str, clip: str, grip: str | None = None) -> dict:
+        """The clip's definition. 'attack@staff' is the staff cell of a per-grip clip (§165): the base clip with the class's
+        overrides and its grip line. A plain name is the character's primary grip (`grip`), the cells drawn before grip classes."""
+        base, _, suffix = clip.partition("@")
         for c in self.cfg["animation_sets"].get(animation_set, []):
-            if c["clip"] == clip:
-                return c
-        raise KeyError(f"project {self.id!r}: clip {clip!r} not in animation set {animation_set!r}")
+            if c["clip"] == base:
+                break
+        else:
+            raise KeyError(f"project {self.id!r}: clip {clip!r} not in animation set {animation_set!r}")
+        g = suffix or grip
+        if not g or not c.get("per_grip") or g not in self.grip_classes:
+            if suffix:
+                raise KeyError(f"project {self.id!r}: clip {base!r} has no grip class {suffix!r}")
+            return c
+        cls = self.grip_classes[g]
+        over = cls.get("clips", {}).get(base, {})
+        if over is None:
+            raise KeyError(f"project {self.id!r}: grip class {g!r} has no {base!r}")
+        out = {**c, **over, "clip": clip, "base": base, "grip": g, "grip_line": cls.get("prompt", ""), "grip_zh": cls.get("zh", "")}
+        if suffix:
+            out["label"] = f"{c.get('label', base)}·{cls.get('label', g)}"
+            start = c.get("start")
+            if start and any(x["clip"] == start and x.get("per_grip") for x in self.cfg["animation_sets"][animation_set]):
+                out["start"] = f"{start}@{g}"   # a staff attack starts from the staff stance
+        return out
 
     def sheet_layout(self, frames: int) -> tuple[int, int]:
         """Grid for a clip: the project default when it fits the frame count exactly,

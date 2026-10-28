@@ -85,7 +85,12 @@ export interface Cell {
   /** ms: the clip's frame time; play_ms: per-slot durations set by hand */
   show_candidate: { id: number; play_order: number[] | null; play_ms?: number[] | null; ms?: number; frames: number } | null
   is_anchor: boolean
+  /** the grip class the cell belongs to (§165): 'attack@staff' is staff's, a plain per-grip clip the primary's; null = every grip */
+  grip?: string | null
 }
+
+/** A grip class (§165): what the hands hold; it has its own cells of the per-grip clips (stance, attack, cast…). */
+export interface GripClass { id: string; label: string; clips: string[] }
 
 export interface CharacterBible {
   id: string
@@ -103,6 +108,8 @@ export interface CharacterBible {
   sheet_prompt?: string
   sheet_negative?: string
   look?: Record<string, string>
+  /** grip classes the character uses, primary first (its cells keep the plain clip names) */
+  grips?: string[]
 }
 
 // Response types come from the backend's OpenAPI schema (src/api.gen.ts, regenerate with `npm run gen:api`).
@@ -142,6 +149,10 @@ export interface CharacterDetail extends CharacterSummary {
   sheets: SheetRow[]
   cells: Cell[]
   clip_labels: Record<string, string>
+  grips: string[]
+  /** the clips each grip class has its own cells of */
+  per_grip: string[]
+  grip_classes: GripClass[]
   draws_per_cell: number
   anchor_slot: { clip: string; direction: string } | null
   roster_source: { idea: string; source: string } | null

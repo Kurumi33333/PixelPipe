@@ -102,9 +102,13 @@ CLIP_ZH = {
 
 def _clip(clip: dict) -> tuple[str, str, str]:
     if clip.get("prompt"):
-        return clip["prompt"], clip["prompt"], f"project.json 动作集里 {clip['clip']} 的 prompt（项目覆盖）"
-    name = clip["clip"]
-    return CLIP_PROMPTS.get(name, name), CLIP_ZH.get(name, name), "代码默认动作文字（CLIP_PROMPTS）"
+        en, zh, src = clip["prompt"], clip["prompt"], f"project.json 动作集里 {clip['clip']} 的 prompt（项目覆盖）"
+    else:
+        name = clip.get("base") or clip["clip"]
+        en, zh, src = CLIP_PROMPTS.get(name, name), CLIP_ZH.get(name, name), "代码默认动作文字（CLIP_PROMPTS）"
+    if clip.get("grip_line"):   # §165: the grip class says what is in the hands
+        en, zh, src = f"{en}. {clip['grip_line']}", f"{zh}。{clip.get('grip_zh') or clip['grip_line']}", f"{src} + 握法大类 {clip['grip']}"
+    return en, zh, src
 
 
 DIRECTIONS = {

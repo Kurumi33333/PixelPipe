@@ -34,7 +34,7 @@ from .store import Store, now
 from .wb_roster import RosterMixin, asset_category
 from .wb_workflow import WorkflowMixin
 
-BIBLE_FIELDS = ("name", "description", "key_features", "forbidden", "idea", "proportions", "outfit", "accessories", "palette", "category", "sheet_prompt", "sheet_negative", "look")
+BIBLE_FIELDS = ("name", "description", "key_features", "forbidden", "idea", "proportions", "outfit", "accessories", "palette", "category", "sheet_prompt", "sheet_negative", "look", "grips")
 REJECT_TAGS = ["不顺", "像踏步", "半步/单侧", "换人了", "比例不对", "画大了", "道具错", "有残留", "其他"]
 
 
@@ -200,16 +200,26 @@ class Workbench(RosterMixin, WorkflowMixin):
             out[tid] = {**t, "slots": self._slots(t["animation_set"])}
         return out
 
-    def _slots(self, animation_set: str) -> list[dict]:
-        return [{"clip": c["clip"], "label": c.get("label", c["clip"]), "direction": d}
-                for c in self.p.cfg["animation_sets"].get(animation_set, []) for d in c["directions"]]
+    def _slots(self, animation_set: str, grips: list[str] | tuple = ()) -> list[dict]:
+        """One slot per (clip, direction). The first grip class owns the plain per-grip clips; every further one adds its own
+        'clip@grip' cells (§165)."""
+        clips = list(self.p.cfg["animation_sets"].get(animation_set, []))
+        clips += [self.p.clip_def(animation_set, f"{k}@{g}") for g in grips[1:] for k in self.p.grip_clips(animation_set, g)]
+        return [{"clip": c["clip"], "label": c.get("label", c["clip"]), "direction": d} for c in clips for d in c["directions"]]
+
+    def _grips(self, ch: dict) -> list[str]:
+        """The character's grip classes (§165), primary first; [] for a character without them (the plain clips only)."""
+        return [g for g in (ch["bible"].get("grips") or []) if g in self.p.grip_classes]
+
+    def _clip_def(self, spec: dict) -> dict:
+        return self.p.clip_def(spec["animation_set"], spec["clip"], next(iter(self._grips(self.character(spec["character_id"]))), None))
 
     def _instantiate(self, cid: str) -> None:
         """Expand the character's template into one spec per (clip, direction) cell."""
         ch = self.character(cid)
         aset = ch["bible"].get("animation_set")
         have = {(s["clip"], s["direction"]) for s in self.db.all("SELECT clip, direction FROM specs WHERE character_id = ?", cid)}
-        for slot in self._slots(aset):
+        for slot in self._slots(aset, self._grips(ch)):
             if (slot["clip"], slot["direction"]) not in have:
                 self.db.insert("specs", character_id=cid, animation_set=aset, clip=slot["clip"], direction=slot["direction"], from_template=1)
 
@@ -269,9 +279,14 @@ class Workbench(RosterMixin, WorkflowMixin):
     def update_bible(self, cid: str, fields: dict, confirm: bool = False) -> dict:
         ch = self.character(cid)
         bible = {**ch["bible"], **{k: v for k, v in fields.items() if k in BIBLE_FIELDS}}
+        bad = [g for g in bible.get("grips") or [] if g not in self.p.grip_classes]
+        if bad:
+            raise ValueError(f"unknown grip class {', '.join(bad)} (known: {', '.join(self.p.grip_classes)})")
         self.db.update("characters", cid, bible=bible, name=bible["name"],
                        bible_status="confirmed" if confirm else ch["bible_status"])
         self._write_character_file(cid)
+        if "grips" in fields:   # a grip class added: its cells; one taken away keeps its drawn cells, only hidden (§165)
+            self._instantiate(cid)
         return self.character_detail(cid)
 
     def _cell(self, spec: dict, anchor_id: int | None) -> dict:
@@ -294,7 +309,7 @@ class Workbench(RosterMixin, WorkflowMixin):
         else:
             status = "empty"
         show = approved or (reviewable[0] if reviewable else None)
-        cd = self.p.clip_def(spec["animation_set"], spec["clip"])
+        cd = self._clip_def(spec)
         return {
             "spec_id": sid, "clip": spec["clip"], "direction": spec["direction"], "status": status,
             "start": cd.get("start", "view"), "still": bool(cd.get("pose_still")),   # what it is drawn from; a still is drawn, never a video (§156)
@@ -311,9 +326,16 @@ class Workbench(RosterMixin, WorkflowMixin):
         ch = self.character(cid)
         specs = self.db.all("SELECT * FROM specs WHERE character_id = ? ORDER BY id", cid)
         aset = ch["bible"].get("animation_set")
-        labels = {c["clip"]: c.get("label", c["clip"]) for c in self.p.cfg["animation_sets"].get(aset, [])}
+        grips = self._grips(ch)
+        labels = {s["clip"]: s["label"] for s in self._slots(aset, grips)}
         rank = {k: i for i, k in enumerate(labels)}   # the animation set's order: a clip added later (the stance, §156) sits where the set puts it
+        # the cells of a grip class taken off the character stay in the store (their draws are kept) but are not shown (§165)
+        specs = [s for s in specs if s["clip"] in rank or "@" not in s["clip"]]
         cells = [self._cell(s, ch["anchor_candidate_id"]) for s in sorted(specs, key=lambda s: rank.get(s["clip"], len(rank)))]
+        per_grip = [c["clip"] for c in self.p.cfg["animation_sets"].get(aset, []) if c.get("per_grip")]
+        for c in cells:   # which grip class a cell belongs to: the plain per-grip clips are the primary's
+            base, _, g = c["clip"].partition("@")
+            c["grip"] = g or (grips[0] if grips and base in per_grip else None)
         t = self.p.cfg.get("asset_templates", {}).get(ch["template"] or "", {})
         anchor = t.get("identity_anchor")
         typical = self._typical_s("sheets")
@@ -332,6 +354,8 @@ class Workbench(RosterMixin, WorkflowMixin):
                 c["status"] = "drawing"
         return {
             **ch, "sheets": sheets, "roster_source": src, "cells": cells, "clip_labels": labels, "template_label": t.get("label"),
+            "grips": grips, "per_grip": per_grip,
+            "grip_classes": [{"id": k, "label": v.get("label", k), "clips": self.p.grip_clips(aset, k)} for k, v in self.p.grip_classes.items()],
             "draws_per_cell": t.get("draws_per_cell", 4), "anchor_slot": anchor,
             "progress": {"approved": sum(c["status"] == "approved" for c in cells), "total": len(cells),
                          "review": sum(c["to_review"] for c in cells),
@@ -708,8 +732,8 @@ class Workbench(RosterMixin, WorkflowMixin):
         for r in rows:
             ch = labels.get(r["character_id"])
             if ch is None:
-                aset = (self.character(r["character_id"])["bible"] or {}).get("animation_set")
-                ch = labels[r["character_id"]] = {c["clip"]: c.get("label", c["clip"]) for c in self.p.cfg["animation_sets"].get(aset, [])}
+                who = self.character(r["character_id"])
+                ch = labels[r["character_id"]] = {s["clip"]: s["label"] for s in self._slots(who["bible"].get("animation_set"), self._grips(who))}
             r["clip_label"] = ch.get(r["clip"], r["clip"])
         cache: dict = {}
         for r in rows:
@@ -738,7 +762,7 @@ class Workbench(RosterMixin, WorkflowMixin):
         s = self.db.one("SELECT * FROM specs WHERE id = ?", sid)
         if not s:
             raise KeyError(f"unknown spec {sid}")
-        s["clip_def"] = self.p.clip_def(s["animation_set"], s["clip"])
+        s["clip_def"] = self._clip_def(s)
         guide = self._guide_for(s["clip_def"], s["direction"])   # its file version goes into the image URL: a redrawn guide is never shown from cache
         s["pose_guide_rev"] = int(guide.stat().st_mtime) if guide else None
         reasons = [r for row in self.db.all("SELECT reject_reasons FROM candidates WHERE spec_id = ? AND status = 'rejected'", sid)
@@ -769,7 +793,7 @@ class Workbench(RosterMixin, WorkflowMixin):
         dirs = {"s": "正面", "n": "背面", "e": "右侧", "w": "左侧"}
         seen_view = False
         for sp in self.db.all("SELECT * FROM specs WHERE character_id = ? ORDER BY id", cid):
-            cd = self.p.clip_def(sp["animation_set"], sp["clip"])
+            cd = self._clip_def(sp)
             if cd.get("view"):
                 if not seen_view:   # one prompt draws all four views
                     out.append({"key": f"spec:{sp['id']}", "group": "四面", "label": "四面（一次画四个朝向）"})
@@ -1535,7 +1559,7 @@ class Workbench(RosterMixin, WorkflowMixin):
             sheet = Image.open(a.parent / "sheet.png")
             n = len(meta["playback"]["order"])
             cw, ch = sheet.width // n, sheet.height
-            clip = f"{meta['clip']}_{meta['direction']}"
+            clip = f"{meta['clip'].replace('@', '_')}_{meta['direction']}"   # attack@staff -> attack_staff_s (§165)
             cls = self.p.cls(self.character(meta["character"])["asset_class"])
             pivot = [0.5, 0.5] if cls.get("pivot") == "center" else [(cw // 2) / cw, 0.0]
             out = Path(assets_dir) / meta["character"]

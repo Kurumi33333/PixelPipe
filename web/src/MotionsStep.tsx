@@ -2,7 +2,7 @@
 // direction), and the page is the picked clip — its four directions as big tiles (the picked one has the white border), and under
 // them the candidates of the picked direction as big looping tiles with their actions on the corners. Drawing is the floating
 // "抽 N 张" over the bottom-right corner. Adopting stays on the cell; the user picks the next one.
-import { CheckIcon, DicesIcon, Grid3x3Icon, ListOrderedIcon, RotateCwIcon, XIcon } from 'lucide-react'
+import { CheckIcon, DicesIcon, Grid3x3Icon, HandIcon, ListOrderedIcon, RotateCwIcon, XIcon } from 'lucide-react'
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { DrawProgress, VideoProgress } from '@/components/draw-progress'
 import { VideoChip } from '@/components/video-preview'
@@ -25,7 +25,7 @@ import { cn } from '@/lib/utils'
 import { CELL_LABEL, DIR_SHORT, ENGINE_LABEL, GATE_LABEL, type Candidate, type Cell, type CellStatus, type CharacterDetail, type Generation, type Verdict, api } from './api'
 import { GateIssues, VERDICT_TEXT, VerdictBadge } from './common'
 import { PixelPlayer, frameBust, useFrames, useFramesById, useSheetFrames } from './pixel'
-import { currentEngine, useEngine, useBulkDraw, useBulkDrawVideo, useDrawVideo, useCandidates, useGenerations, useSpec, useSpecMutations, useDeleteRejected, useStatus } from './queries'
+import { currentEngine, useCharacterMutations, useEngine, useBulkDraw, useBulkDrawVideo, useDrawVideo, useCandidates, useGenerations, useSpec, useSpecMutations, useDeleteRejected, useStatus } from './queries'
 import { OrderDialog } from '@/components/order-dialog'
 
 const DIR_ORDER = ['s', 'w', 'e', 'n']
@@ -38,6 +38,19 @@ const DOT: Record<CellStatus, string> = {
 export function MotionsStep({ pid, ch }: { pid: string; ch: CharacterDetail }) {
   const motions = useMemo(() => ch.cells.filter(c => c.clip !== 'view'), [ch.cells])
   const clips = useMemo(() => [...new Set(motions.map(c => c.clip))], [motions])
+  // the rail in groups (§165): the clips every grip shares, then one group per grip class the character uses (primary first)
+  const groups = useMemo(() => {
+    const gripOf = (k: string) => motions.find(c => c.clip === k)?.grip ?? null
+    const perGrip = (k: string) => ch.per_grip.includes(k.split('@')[0])
+    const label = (g: string) => ch.grip_classes.find(x => x.id === g)?.label ?? g
+    return [
+      { key: 'common', label: '通用', clips: clips.filter(k => !perGrip(k)) },
+      ...(ch.grips.length
+        ? ch.grips.map((g, i) => ({ key: g, label: `${label(g)}${i === 0 ? ' · 主' : ''}`, clips: clips.filter(k => gripOf(k) === g) }))
+        : [{ key: 'battle', label: '战斗（未设握法）', clips: clips.filter(perGrip) }]),
+    ].filter(g => g.clips.length)
+  }, [clips, motions, ch.per_grip, ch.grips, ch.grip_classes])
+  const shortLabel = (k: string) => ch.clip_labels[k.split('@')[0]] ?? k   // inside a grip group the group says the grip
   const dirs = useMemo(() => DIR_ORDER.filter(d => motions.some(c => c.direction === d)), [motions])
   const firstOpen = (list: Cell[]) => list.find(c => c.status !== 'approved' && c.ready) ?? list.find(c => c.status !== 'approved')
   const [picked, setPicked] = useState<number | null>(null)
@@ -95,28 +108,34 @@ export function MotionsStep({ pid, ch }: { pid: string; ch: CharacterDetail }) {
       <div className={row('xs', { align: 'center' })}>
         <Muted size="sm" className="flex-1">动作</Muted>
         {purge}
+        <GripPicker pid={pid} ch={ch} />
         <Button size="icon-sm" variant="ghost" aria-label="抽全部可抽的格子" title={`抽全部可抽的格子（${runLabel(motions)}）${video && !affordable(motions) ? '：积分不够' : ''}`}
           disabled={!canRun(motions)} onClick={() => run(motions)}><DicesIcon /></Button>
       </div>
-      <div className={cn(stack('xs'), 'min-h-0 flex-1 overflow-y-auto pb-8 pt-1')}>
-        {clips.map(k => {
-          const cells = motions.filter(c => c.clip === k)
-          const done = cells.filter(c => c.status === 'approved').length
-          return (
-            <button key={k} type="button" onClick={() => setPicked(firstOpen(cells)?.spec_id ?? cells[0].spec_id)} aria-pressed={k === clip}
-              aria-label={`${ch.clip_labels[k] ?? k}：${done}/${cells.length}`}
-              className={cn(stack('xs'), 'relative shrink-0 rounded-md px-2.5 py-2 text-left text-sm hover:bg-accent', k === clip && 'bg-accent')}>
-              <span className={cn(row('xs', { align: 'center' }), 'justify-between')}>
-                <span className={cn(k !== clip && 'text-muted-foreground')}>{ch.clip_labels[k] ?? k}</span>
-                <span className="text-[11px] tabular-nums text-muted-foreground">{done}/{cells.length}</span>
-              </span>
-              <span className={row('xs')}>
-                {DIR_ORDER.map(d => { const c = cells.find(x => x.direction === d); return c ? <span key={d} title={`${DIR_SHORT[d]}：${CELL_LABEL[c.status]}`} className={cn('size-1.5 rounded-full', DOT[c.status])} /> : null })}
-              </span>
-              <Ring className={k === clip ? 'ring-white' : 'ring-transparent'} />
-            </button>
-          )
-        })}
+      <div className={cn(stack('md'), 'min-h-0 flex-1 overflow-y-auto pb-8 pt-1')}>
+        {groups.map(g => (
+          <div key={g.key} className={stack('xs')} role="group" aria-label={g.label} data-testid="motion-group">
+            <Muted size="sm" className="px-2.5 text-[11px]">{g.label}</Muted>
+            {g.clips.map(k => {
+              const cells = motions.filter(c => c.clip === k)
+              const done = cells.filter(c => c.status === 'approved').length
+              return (
+                <button key={k} type="button" onClick={() => setPicked(firstOpen(cells)?.spec_id ?? cells[0].spec_id)} aria-pressed={k === clip}
+                  aria-label={`${ch.clip_labels[k] ?? k}：${done}/${cells.length}`}
+                  className={cn(stack('xs'), 'relative shrink-0 rounded-md px-2.5 py-2 text-left text-sm hover:bg-accent', k === clip && 'bg-accent')}>
+                  <span className={cn(row('xs', { align: 'center' }), 'justify-between')}>
+                    <span className={cn(k !== clip && 'text-muted-foreground')}>{shortLabel(k)}</span>
+                    <span className="text-[11px] tabular-nums text-muted-foreground">{done}/{cells.length}</span>
+                  </span>
+                  <span className={row('xs')}>
+                    {DIR_ORDER.map(d => { const c = cells.find(x => x.direction === d); return c ? <span key={d} title={`${DIR_SHORT[d]}：${CELL_LABEL[c.status]}`} className={cn('size-1.5 rounded-full', DOT[c.status])} /> : null })}
+                  </span>
+                  <Ring className={k === clip ? 'ring-white' : 'ring-transparent'} />
+                </button>
+              )
+            })}
+          </div>
+        ))}
       </div>
     </div>
   )
@@ -158,6 +177,46 @@ export function MotionsStep({ pid, ch }: { pid: string; ch: CharacterDetail }) {
         </Links>
       )}
     </Workspace>
+  )
+}
+
+/** Which grip classes the character fights with (§165). Each one has its own cells of the per-grip clips; the primary keeps the plain
+ *  names (the battle clips drawn before grip classes). Taking one off only hides its cells: what was drawn stays. */
+function GripPicker({ pid, ch }: { pid: string; ch: CharacterDetail }) {
+  const [open, setOpen] = useState(false)
+  const { updateBible } = useCharacterMutations(pid, ch.id)
+  const save = (grips: string[]) => updateBible.mutate({ fields: { grips }, confirm: false })
+  const toggle = (g: string) => save(ch.grips.includes(g) ? ch.grips.filter(x => x !== g) : [...ch.grips, g])
+  const primary = (g: string) => save([g, ...ch.grips.filter(x => x !== g)])
+  const clipLabel = (k: string) => ch.clip_labels[k] ?? k
+  return (
+    <>
+      <Button size="icon-sm" variant="ghost" aria-label="握法大类" title="握法大类：这个角色用哪几种握法打（空手、单手近战、法杖…）" onClick={() => setOpen(true)}><HandIcon /></Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="max-w-md sm:max-w-md">
+          <DialogHeader><DialogTitle>握法大类</DialogTitle></DialogHeader>
+          <div className={stack('sm')} data-testid="grip-picker">
+            {ch.grip_classes.map(g => {
+              const on = ch.grips.includes(g.id), first = ch.grips[0] === g.id
+              return (
+                <div key={g.id} className={cn(row('sm', { align: 'center' }), 'rounded-md px-2 py-1.5 hover:bg-accent')}>
+                  <label className={cn(row('sm', { align: 'center' }), 'flex-1 cursor-pointer text-sm')}>
+                    <Checkbox checked={on} disabled={updateBible.isPending} onCheckedChange={() => toggle(g.id)} />
+                    <span className={stack('xs')}>
+                      <span>{g.label}</span>
+                      <Muted size="sm" className="text-[11px]">{g.clips.map(clipLabel).join('、')}</Muted>
+                    </span>
+                  </label>
+                  {first ? <Badge variant="outline">主</Badge>
+                    : on && <Button size="sm" variant="ghost" disabled={updateBible.isPending} onClick={() => primary(g.id)}>设为主</Button>}
+                </div>
+              )
+            })}
+            <Muted size="sm">主握法的格子沿用不带后缀的名字（之前画的战斗动作都算它的）；其余每个握法多出一组格子，导出名如 attack_staff_s。取消勾选只隐藏格子，画过的保留。</Muted>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </>
   )
 }
 
