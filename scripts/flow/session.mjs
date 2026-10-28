@@ -6,10 +6,10 @@ import { fileURLToPath } from 'node:url'
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 export const PROFILE = path.join(root, 'projects/echo/local/flow-profile')   // projects/*/local/ is git-ignored
 
-export async function openFlow({ headless = true } = {}) {
+export async function openFlow({ headless = true, slowMo = 0 } = {}) {
   // real Chrome + no automation banner: Google refuses sign-in in the bundled Chromium
   return chromium.launchPersistentContext(PROFILE, {
-    channel: 'chrome', headless, viewport: { width: 1400, height: 900 },
+    channel: 'chrome', headless, slowMo, viewport: { width: 1400, height: 900 },
     ignoreDefaultArgs: ['--enable-automation'],
     args: ['--disable-blink-features=AutomationControlled'],
   })

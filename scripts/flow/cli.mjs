@@ -1,5 +1,5 @@
 // node scripts/flow/cli.mjs check
-// node scripts/flow/cli.mjs video --image a.png --ref "Figure walking in place" --prompt-file p.txt --out out.mp4 [--seconds 4]
+// node scripts/flow/cli.mjs video --image a.png --ref "Figure walking in place" --prompt-file p.txt --out out.mp4 [--seconds 4] [--model "Omni 1.1 Flash"] [--headed]
 // Prints one JSON line on stdout ({ok:true,...} or {ok:false,code,error}); logs go to stderr. Exit code 0 ok, 1 failure.
 import fs from 'node:fs'
 import { withFlow, generate, downloadNewest, FlowError } from './flow.mjs'
@@ -20,10 +20,10 @@ try {
     if (!fs.existsSync(arg('image'))) throw new FlowError('NOREF', `image not found: ${arg('image')}`)
     if (!prompt.trim()) throw new FlowError('SUBMIT', 'empty prompt')
     const res = await withFlow(async page => {
-      const g = await generate(page, { image: arg('image'), refVideo: arg('ref'), prompt, seconds: arg('seconds') && Number(arg('seconds')) })
+      const g = await generate(page, { image: arg('image'), refVideo: arg('ref'), prompt, seconds: arg('seconds') && Number(arg('seconds')), model: arg('model') })
       await downloadNewest(page, out)
       return g
-    })
+    }, { headless: !rest.includes('--headed'), slowMo: rest.includes('--headed') ? 300 : 0 })   // --headed: visible browser, slowed down so the steps can be followed
     done({ ok: true, out, ...res })
   } else if (cmd === 'download') {   // newest tile of the project, e.g. to pick up a video whose job died after the purchase
     if (!arg('out')) throw new FlowError('SUBMIT', 'usage: download --out <mp4>')

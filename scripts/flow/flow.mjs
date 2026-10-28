@@ -27,11 +27,11 @@ function lock() {
 const unlock = () => { try { fs.unlinkSync(LOCK) } catch { /* already gone */ } }
 
 /** Runs fn(page) in a headless signed-in Flow session on the project page; always closes the browser and releases the lock. */
-export async function withFlow(fn, { headless = true } = {}) {
+export async function withFlow(fn, { headless = true, slowMo = 0 } = {}) {
   lock()
   let ctx
   try {
-    ctx = await openFlow({ headless })
+    ctx = await openFlow({ headless, slowMo })
     const page = ctx.pages()[0] ?? await ctx.newPage()
     await page.setViewportSize({ width: 756, height: 801 })   // the layout the selectors were written for (wide windows move the prompt into a side chat)
     try {
@@ -70,13 +70,24 @@ async function openProject(page) {
 const settingsPill = page => page.getByText(/Nano Banana|视频 · |图片 · /).first()
 
 /** Video, ingredients mode, 16:9, 720p, x1 (duration follows the reference video once one is attached). Verified from the button text. */
-async function applySettings(page, { seconds }) {
+async function applySettings(page, { seconds, model }) {
   for (let attempt = 1; attempt <= 2; attempt++) {
     await settingsPill(page).click()
     await page.waitForTimeout(500)
     await page.getByText('视频', { exact: true }).last().click()
     await page.getByText('素材', { exact: true }).last().click().catch(() => {})
     await page.getByText('16:9', { exact: true }).click().catch(() => {})
+    if (model) {   // the dropdown shows the current model; it is opened (and another one picked) only when it differs
+      const shown = () => page.evaluate(() => [...document.querySelectorAll('button,[role=combobox]')].filter(e => e.offsetParent && /^(volume_up\s*)?(Omni|Veo)/.test(e.innerText.trim())).map(e => e.innerText.replace(/arrow_drop_down|volume_up/g, '').trim())[0] ?? '')
+      if ((await shown()) !== model) {
+        await page.evaluate(() => [...document.querySelectorAll('button,[role=combobox]')].find(e => e.offsetParent && /^(Omni|Veo)/.test(e.innerText.trim()))?.click())
+        await page.waitForTimeout(500)
+        await page.locator('[role=option]').filter({ hasText: model }).first().evaluate(o => o.click())
+        await page.waitForTimeout(500)
+        if ((await shown()) !== model) throw new FlowError('SETTINGS', `could not select model ${model} (shows "${await shown()}")`)
+      }
+      log(`model: ${model}`)
+    }
     await page.getByText('720p', { exact: true }).click()
     if (seconds) await page.getByText(`${seconds} 秒`, { exact: true }).click({ timeout: 2000 }).catch(() => {})
     await page.getByText('x1', { exact: true }).click()
@@ -133,16 +144,16 @@ const tileReady = page => page.locator('flow-video-tile').first().evaluate(t => 
 
 /**
  * Generates one video; resolves once Flow shows it finished (the newest video tile).
- * opts: { image, refVideo, prompt, seconds (only without a reference video), timeoutMs }
+ * opts: { image, refVideo, prompt, seconds (only without a reference video), model (e.g. "Omni 1.1 Flash", "Veo 3.1 - Fast"), timeoutMs }
  */
-export async function generate(page, { image, refVideo, prompt, seconds, timeoutMs = 8 * 60 * 1000 }) {
+export async function generate(page, { image, refVideo, prompt, seconds, model, timeoutMs = 8 * 60 * 1000 }) {
   if (!fs.existsSync(image)) throw new FlowError('NOREF', `image not found: ${image}`)
   if (!prompt?.trim()) throw new FlowError('SUBMIT', 'empty prompt')
   const imgName = await ensureImage(page, image)
   await pickMedia(page, imgName)
   if (refVideo) { await openMediaList(page); await pickMedia(page, refVideo) }
   await page.keyboard.press('Escape')
-  await applySettings(page, { seconds: refVideo ? 0 : seconds })   // last: attaching media resets the settings
+  await applySettings(page, { seconds: refVideo ? 0 : seconds, model })   // last: attaching media resets the settings
   await page.getByRole('textbox', { name: '您希望创作什么？' }).fill(prompt)
   const before = await firstTileText(page)
   await page.getByRole('button', { name: '开始生成' }).click()
