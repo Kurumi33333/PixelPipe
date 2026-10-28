@@ -64,7 +64,8 @@ export function MotionsStep({ pid, ch }: { pid: string; ch: CharacterDetail }) {
   const changeGuide = (on: boolean) => { setGuide(on); try { localStorage.setItem('pp.motionGuide', on ? '1' : '0') } catch { /* not remembered */ } }
   const { data: status } = useStatus()
   // what a bulk draw fills: cells that can be drawn now (their reference exists), have nothing adopted and nothing in flight
-  const open = (list: Cell[]) => list.filter(c => c.ready && c.status !== 'approved' && c.pending_draws === 0).map(c => c.spec_id)
+  // (a video bulk draw leaves out the single stills: they are drawn, §156)
+  const open = (list: Cell[]) => list.filter(c => c.ready && c.status !== 'approved' && c.pending_draws === 0 && !(video && c.still)).map(c => c.spec_id)
   // in video mode a bulk draw queues vn videos per cell (§153): they cost Flow points, so the label says how many and a draw the balance cannot pay is off
   const bulkVideo = useBulkDrawVideo(pid)
   const perVideo = status?.flow?.last_cost ?? 7
@@ -114,21 +115,23 @@ export function MotionsStep({ pid, ch }: { pid: string; ch: CharacterDetail }) {
     </div>
   )
 
-  const why = cell && !cell.ready ? `先采用「${DIR_SHORT[cell.direction]}」那一面，这个方向的动作以它为参考。` : null
+  const startLabel = (c: Cell) => c.start && c.start !== 'view' ? `的${ch.clip_labels[c.start] ?? c.start}` : '那一面'
+  const why = cell && !cell.ready ? `先采用「${DIR_SHORT[cell.direction]}」${startLabel(cell)}，这个方向的动作以它为参考。` : null
+  const vid = video && !cell?.still   // a single still (the battle stance) is always drawn
   const controls = cell && (
-    <DrawControls n={video ? vn : n} step={video ? vstep : step} unit={video ? '段' : '张'} max={video ? 4 : 8} disabled={!cell.ready}
-      above={<DrawSourceSwitch video value={video ? 'video' : engine} onChange={changeSource} />}
+    <DrawControls n={vid ? vn : n} step={vid ? vstep : step} unit={vid ? '段' : '张'} max={vid ? 4 : 8} disabled={!cell.ready}
+      above={cell.still ? undefined : <DrawSourceSwitch video value={video ? 'video' : engine} onChange={changeSource} />}
       hint={<span>
-        {video ? '约 1 分钟/段 · ' : `${ENGINE_LABEL[engine]} · ${guide ? '带引导图' : '不带引导图'} · `}队列 <span className="inline-block min-w-[2ch] text-left">{status?.queue ?? 0}</span>
+        {vid ? '约 1 分钟/段 · ' : `${ENGINE_LABEL[engine]} · ${cell.still ? '单张姿势 · ' : guide ? '带引导图 · ' : '不带引导图 · '}`}队列 <span className="inline-block min-w-[2ch] text-left">{status?.queue ?? 0}</span>
       </span>}
-      onDraw={() => video ? drawVideo.mutate({ sid: cell.spec_id, n: vn }) : bulk.mutate({ specs: [cell.spec_id], n, noGuide: !guide })} busy={video ? drawVideo.isPending : bulk.isPending} />
+      onDraw={() => vid ? drawVideo.mutate({ sid: cell.spec_id, n: vn }) : bulk.mutate({ specs: [cell.spec_id], n, noGuide: !guide })} busy={vid ? drawVideo.isPending : bulk.isPending} />
   )
 
   return (
     <Workspace rail={rail} floating={controls} data-testid="motions-step">
       {cell && (
         <Links className="grid grid-cols-[11rem_minmax(0,1fr)] items-start gap-x-16" data-testid="motions-family">
-          <MotionRefs pid={pid} ch={ch} cell={cell} guide={guide} onGuide={changeGuide} video={video} />
+          <MotionRefs pid={pid} ch={ch} cell={cell} guide={guide} onGuide={changeGuide} video={vid} />
           <div className={cn(stack('lg'), 'min-w-0')}>
             <section className={stack('sm')} aria-label={`${ch.clip_labels[clip] ?? clip}的四个方向`}>
               <div className={cn(row('sm', { align: 'center', wrap: true }), 'justify-between')}>
@@ -138,7 +141,8 @@ export function MotionsStep({ pid, ch }: { pid: string; ch: CharacterDetail }) {
                 </Button>
               </div>
               <div className="grid grid-cols-[repeat(auto-fit,minmax(7.5rem,1fr))] gap-4">
-                {dirs.map(d => { const c = row4.find(x => x.direction === d); return c ? <DirTile key={d} pid={pid} cell={c} active={c.spec_id === cell.spec_id} onPick={() => setPicked(c.spec_id)} /> : null })}
+                {dirs.map(d => { const c = row4.find(x => x.direction === d); return c ? <DirTile key={d} pid={pid} cell={c} active={c.spec_id === cell.spec_id} onPick={() => setPicked(c.spec_id)}
+                  waitText={`先采用该方向${c.start && c.start !== 'view' ? `的${ch.clip_labels[c.start] ?? c.start}` : '的面'}`} /> : null })}
               </div>
             </section>
           <Wall key={cell.spec_id} pid={pid} cell={cell} title={`${ch.clip_labels[clip] ?? clip} · ${DIR_SHORT[cell.direction]}`} why={why} onDelete={id => del.one.mutate(id)} deleting={del.one.isPending} />
@@ -153,8 +157,10 @@ export function MotionsStep({ pid, ch }: { pid: string; ch: CharacterDetail }) {
  *  and joined by curves to the candidates drawn from them (as the design sheet is in the views step). */
 function MotionRefs({ pid, ch, cell, guide, onGuide, video }: { pid: string; ch: CharacterDetail; cell: Cell; guide: boolean; onGuide: (on: boolean) => void; video: boolean }) {
   const { data: spec } = useSpec(pid, cell.spec_id)
-  // a motion is drawn from the adopted flat view of its direction (§77: HD-2D sprites are drawn eye-level)
-  const view = ch.cells.find(c => c.clip === 'view' && c.direction === cell.direction)
+  // a motion is drawn from the adopted flat view of its direction (§77: HD-2D sprites are drawn eye-level); a battle clip from the
+  // adopted stance of its direction (§156)
+  const start = cell.start ?? 'view'
+  const view = ch.cells.find(c => c.clip === start && c.direction === cell.direction)
   const vc = view?.status === 'approved' ? view.show_candidate : null
   const frames = useFramesById(pid, vc?.id ?? null, 1)
   const n = spec?.clip_def?.frames ?? 0
@@ -163,7 +169,7 @@ function MotionRefs({ pid, ch, cell, guide, onGuide, video }: { pid: string; ch:
   const guideSrc = spec?.clip_def?.pose_guide ? `${api.poseGuideImage(pid, cell.spec_id)}?g=${spec.clip_def.pose_guide}&v=${spec.pose_guide_rev ?? 0}` : null
   const guideFrames = useSheetFrames(guideSrc, n)
   const [open, setOpen] = useState<'view' | 'guide' | null>(null)
-  const dir = DIR_SHORT[cell.direction]
+  const dir = start === 'view' ? DIR_SHORT[cell.direction] : `${DIR_SHORT[cell.direction]}${ch.clip_labels[start] ?? start}`
   const clickable = 'cursor-zoom-in focus-visible:outline-2 focus-visible:outline-ring'
   return (
     <div className={cn(stack('sm'), 'sticky top-0')} data-testid="motion-refs">
@@ -195,7 +201,8 @@ function MotionRefs({ pid, ch, cell, guide, onGuide, video }: { pid: string; ch:
           </div>
         </div>
       )}
-      <Muted>{video ? '视频从这一面出发，走路动作由模型自己做，不用引导图。' : guide || !guideSrc ? '每次抽图都以这两样为参考：这一面的样子，和逐帧的姿势顺序（左到右、上到下）。点开可放大。' : '已关闭引导图：这次只以这一面的样子为参考。'}</Muted>
+      <Muted>{cell.still ? '以这一面为参考，画同一个人摆出这个姿势（单张）。采用后，这个方向的战斗动作都从它出发。'
+        : video ? (start === 'view' ? '视频从这一面出发，动作由模型自己做，不用引导图。' : `视频从${dir}出发（第一帧就是架势），不用引导图。`) : guide || !guideSrc ? '每次抽图都以这两样为参考：这一面的样子，和逐帧的姿势顺序（左到右、上到下）。点开可放大。' : '已关闭引导图：这次只以这一面的样子为参考。'}</Muted>
       <Dialog open={open != null} onOpenChange={o => { if (!o) setOpen(null) }}>
         <DialogContent className="max-w-4xl sm:max-w-4xl">
           <DialogHeader><DialogTitle>{open === 'view' ? `采用的${dir}` : `${dir}的引导图`}</DialogTitle></DialogHeader>
@@ -216,7 +223,7 @@ function MotionRefs({ pid, ch, cell, guide, onGuide, video }: { pid: string; ch:
 }
 
 /** One direction of the picked clip: what is adopted there (or why not yet) — and the thing you click to work on it. */
-function DirTile({ pid, cell, active, onPick }: { pid: string; cell: Cell; active: boolean; onPick: () => void }) {
+function DirTile({ pid, cell, active, onPick, waitText }: { pid: string; cell: Cell; active: boolean; onPick: () => void; waitText: string }) {
   const sc = cell.show_candidate
   const frames = useFramesById(pid, sc?.id ?? null, sc?.frames ?? 0)
   const waiting = cell.status === 'empty' && !cell.ready
@@ -227,7 +234,7 @@ function DirTile({ pid, cell, active, onPick }: { pid: string; cell: Cell; activ
       {sc?.play_order && frames.length
         ? <PixelPlayer frames={frames} order={sc.play_order} ms={sc.ms ?? 120} durations={sc.play_ms ?? undefined} zoom={3} className="absolute inset-0 size-full object-contain p-1.5" />
         : cell.status === 'drawing' ? <Spinner className="text-white/70" />
-          : <span className="px-2 text-center text-xs text-white/40">{waiting ? '先采用该方向的面' : '还没有'}</span>}
+          : <span className="px-2 text-center text-xs text-white/40">{waiting ? waitText : '还没有'}</span>}
       <Ring className={active ? 'ring-white' : cell.status === 'approved' ? 'ring-pass/60' : 'ring-transparent'} />
       <span className={cn(CHIP, 'left-2 top-2 px-2 text-xs')}>{DIR_SHORT[cell.direction]}</span>
       <span className={cn(CHIP, 'bottom-2 left-2 px-2 text-xs', cell.status === 'approved' && 'text-pass', cell.status === 'review' && 'text-warn')}>

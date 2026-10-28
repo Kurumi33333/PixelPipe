@@ -294,13 +294,15 @@ class Workbench(RosterMixin, WorkflowMixin):
         else:
             status = "empty"
         show = approved or (reviewable[0] if reviewable else None)
+        cd = self.p.clip_def(spec["animation_set"], spec["clip"])
         return {
             "spec_id": sid, "clip": spec["clip"], "direction": spec["direction"], "status": status,
+            "start": cd.get("start", "view"), "still": bool(cd.get("pose_still")),   # what it is drawn from; a still is drawn, never a video (§156)
             "pending_draws": gens, "to_review": len(reviewable),
             "rejected": sum(c["status"] == "rejected" for c in cands), "candidates": len(cands),
             # its timing too (the clip's frame time, or the durations set by hand), so the tile plays at the candidate's speed
             "show_candidate": show and {"id": show["id"], "play_order": show["play_order"], "play_ms": show["play_ms"],
-                                        "ms": self.p.clip_def(spec["animation_set"], spec["clip"])["ms"],
+                                        "ms": cd["ms"],
                                         "frames": len((show["report"] or {}).get("conversion", {}).get("native_sizes", []))},
             "is_anchor": bool(approved and anchor_id and approved["id"] == anchor_id),
         }
@@ -308,9 +310,10 @@ class Workbench(RosterMixin, WorkflowMixin):
     def character_detail(self, cid: str) -> dict:
         ch = self.character(cid)
         specs = self.db.all("SELECT * FROM specs WHERE character_id = ? ORDER BY id", cid)
-        cells = [self._cell(s, ch["anchor_candidate_id"]) for s in specs]
         aset = ch["bible"].get("animation_set")
         labels = {c["clip"]: c.get("label", c["clip"]) for c in self.p.cfg["animation_sets"].get(aset, [])}
+        rank = {k: i for i, k in enumerate(labels)}   # the animation set's order: a clip added later (the stance, §156) sits where the set puts it
+        cells = [self._cell(s, ch["anchor_candidate_id"]) for s in sorted(specs, key=lambda s: rank.get(s["clip"], len(rank)))]
         t = self.p.cfg.get("asset_templates", {}).get(ch["template"] or "", {})
         anchor = t.get("identity_anchor")
         typical = self._typical_s("sheets")
@@ -351,8 +354,9 @@ class Workbench(RosterMixin, WorkflowMixin):
         """The order of work: views and props need the approved design sheet, motions need the approved view of their direction."""
         if cell["clip"] == "view" or self.p.cls(d["asset_class"]).get("static"):
             return d["sheet_id"] is not None
-        # a motion needs the picture it is drawn from: the adopted flat view of its direction (§77: HD-2D sprites are drawn eye-level)
-        views = [c for c in d["cells"] if c["clip"] == "view"]
+        # a motion needs the picture it is drawn from: the adopted flat view of its direction (§77: HD-2D sprites are drawn eye-level),
+        # or for a battle clip the adopted stance of its direction (§156)
+        views = [c for c in d["cells"] if c["clip"] == cell.get("start", "view")]
         return not views or any(c["direction"] == cell["direction"] and c["status"] == "approved" for c in views)
 
     def set_anchor(self, cid: str, candidate_id: int) -> dict:
@@ -415,7 +419,7 @@ class Workbench(RosterMixin, WorkflowMixin):
     def _refs(self, spec: dict, no_guide: bool = False, row: int | None = None) -> list[Path]:
         # the four views are redrawn from the design sheet; a motion gets only the approved view of its own direction (the sheet when the
         # template has no views) and the pose guide of the motion
-        view = None if spec["clip_def"].get("view") else self._view_ref(spec["character_id"], spec["direction"])
+        view = None if spec["clip_def"].get("view") else self._view_ref(spec["character_id"], spec["direction"], spec["clip_def"].get("start", "view"))
         refs = [r for r in (view or self._sheet_ref(spec["character_id"]),) if r]
         if row is not None and spec["clip_def"].get("pose_guide") and not no_guide:
             refs.append(self._row_guide(spec["clip_def"], spec["direction"], row))
@@ -440,14 +444,15 @@ class Workbench(RosterMixin, WorkflowMixin):
         cols, rows = self.p.sheet_layout(cd["frames"])
         return guide_path(self.p.root, cd["pose_guide"], direction, tuple(self.p.gen["canvas"]), cols, rows, cd["frames"])
 
-    def _view_ref(self, cid: str, direction: str) -> Path | None:
-        """The approved still of one view as a reference image: enlarged 4x on the chroma background so the model sees the pixel blocks."""
+    def _view_ref(self, cid: str, direction: str, clip: str = "view") -> Path | None:
+        """The approved still of one view (or of another single still, e.g. the battle stance, §156) as a reference image: enlarged 4x
+        on the chroma background so the model sees the pixel blocks."""
         row = self.db.one("SELECT c.conv_dir FROM candidates c JOIN specs s ON s.id = c.spec_id "
-                          "WHERE s.character_id = ? AND s.clip = 'view' AND s.direction = ? AND c.status = 'approved'", cid, direction)
+                          "WHERE s.character_id = ? AND s.clip = ? AND s.direction = ? AND c.status = 'approved'", cid, clip, direction)
         src = row and Path(row["conv_dir"], "frames", "01.png")
         if not src or not src.is_file():
             return None
-        out = self.p.approved_dir / cid / f"view_{direction}_ref.png"
+        out = self.p.approved_dir / cid / f"{clip}_{direction}_ref.png"
         if not out.is_file() or out.stat().st_mtime < src.stat().st_mtime:
             f = Image.open(src).convert("RGBA")
             img = Image.new("RGBA", (f.width + 16, f.height + 16), (*self.p.chroma_rgb(), 255))
@@ -772,7 +777,7 @@ class Workbench(RosterMixin, WorkflowMixin):
                 continue
             label = f"{cd.get('label') or sp['clip']} · {dirs.get(sp['direction'], sp['direction'])}"
             out.append({"key": f"spec:{sp['id']}", "group": "单张" if static else "动作", "label": label})
-            if not static:
+            if not static and not cd.get("pose_still"):
                 out.append({"key": f"video:{sp['id']}", "group": "视频", "label": f"{label} · 视频"})
         if seen_view:
             out.append({"key": "edit_view", "group": "改一处", "label": "单张 · 改一处"})
@@ -816,7 +821,9 @@ class Workbench(RosterMixin, WorkflowMixin):
             s = self.spec(int(sid), no_guide=no_guide)
             if kind == "video":
                 segs = build_video(self.p, s["direction"], s["clip"], None, s["clip_def"])
-                ref(self._view_ref(cid, s["direction"]), "视频首帧：这一面已采用的单张（放大 4 倍铺在底色上）——长相的唯一来源", "这一面还没有采用的单张，不能出视频")
+                st = s["clip_def"].get("start", "view")
+                ref(self._view_ref(cid, s["direction"], st), "视频首帧：这一面已采用的" + ("单张" if st == "view" else "战斗姿势") + "（放大 4 倍铺在底色上）——长相的唯一来源",
+                    "这一面还没有采用的" + ("单张" if st == "view" else "战斗姿势") + "，不能出视频")
                 note = "发给 Google Flow（Omni 1.1 Flash，4 秒），整段是一句话，没有给 Agent 的指令。"
             else:
                 segs = build_prompt(**self._prompt_args(s, no_guide))
@@ -828,6 +835,8 @@ class Workbench(RosterMixin, WorkflowMixin):
                         ref(path, "设计稿——四面的长相全部照它" if s["clip_def"].get("view") else "设计稿（这一面还没采用单张，先用设计稿）——长相来源")
                     elif path == self._view_ref(cid, s["direction"]):
                         ref(path, "这一面已采用的单张（放大 4 倍铺在底色上）——长相的唯一来源")
+                    elif s["clip_def"].get("start") and path == self._view_ref(cid, s["direction"], s["clip_def"]["start"]):
+                        ref(path, "这一面已采用的战斗姿势（放大 4 倍铺在底色上）——长相和起始姿势的来源")
                     else:
                         ref(path, "姿势引导图（永远是最后一张）——只管姿势，不管长相")
         sent = " ".join(x.en for x in segs if x.en) if key.startswith("video:") else text(segs)
@@ -900,10 +909,11 @@ class Workbench(RosterMixin, WorkflowMixin):
         """Queue n video jobs for a motion cell: Flow makes a walk video from the character's approved view, the video becomes a
         real-pixel frame loop, and that loop is a candidate like any drawn one. Each job costs Flow points."""
         s = self.spec(spec_id)
-        if s["clip_def"].get("view"):
-            raise ValueError("views are not drawn from a video")
-        if not self._view_ref(s["character_id"], s["direction"]):
-            raise ValueError(f"adopt the {s['direction']} view first: the video starts from it")
+        if s["clip_def"].get("view") or s["clip_def"].get("pose_still"):
+            raise ValueError("single stills are drawn, not made from a video")
+        start = s["clip_def"].get("start", "view")
+        if not self._view_ref(s["character_id"], s["direction"], start):
+            raise ValueError(f"adopt the {s['direction']} {start} first: the video starts from it")
         ids = [self.db.insert("generations", spec_id=spec_id, status="queued", engine="video",
                               meta={"kind": "video", "stage": "queue", "stage_log": [["queue", time.time()]], "ref_video": ref_video or videojob.DEFAULT_REF})
                for _ in range(n)]
@@ -947,7 +957,7 @@ class Workbench(RosterMixin, WorkflowMixin):
         self.db.update("generations", gen_id, status="running", run_dir=str(run_dir), meta={**meta, "started_at": time.time()})
         try:
             if not video.is_file():   # a restart after the video came in does not buy it again
-                image = self._view_ref(spec["character_id"], spec["direction"])
+                image = self._view_ref(spec["character_id"], spec["direction"], cdef.get("start", "view"))
                 self._vstage(gen_id, "queue")
                 with videojob.FLOW_LOCK:   # one Flow session at a time; the others wait here as "queue"
                     res = videojob.run_flow(image, prompt, video, meta.get("ref_video"), lambda k, pct: self._vstage(gen_id, k, pct))
@@ -1023,7 +1033,8 @@ class Workbench(RosterMixin, WorkflowMixin):
             else:
                 prompt, refs = spec["prompt"], self._refs(spec, no_guide, row)
                 if edit:   # the picture first; a view also gets the design sheet as the truth for what the change touches
-                    prompt = compile_candidate_edit_prompt(self.p, g["meta"]["edit_change"], spec["direction"] if view_set else None)
+                    prompt = compile_candidate_edit_prompt(self.p, g["meta"]["edit_change"],
+                                                           spec["direction"] if view_set or spec["clip_def"].get("pose_still") else None)
                     refs = [Path(edit), *([self._sheet_ref(spec["character_id"])] if view_set else [])]
                     refs = [r for r in refs if r]
                 meta = generation.generate(prompt, refs, run_dir, self.p.gen["timeout_s"], REPO_ROOT, engine=g["engine"] or "codex")
@@ -1233,7 +1244,8 @@ class Workbench(RosterMixin, WorkflowMixin):
         cdef = spec["clip_def"]
         layout = self.p.sheet_layout(cdef["frames"])
         sheet = Image.open(cand["raw_path"])
-        static = bool(cls.get("static")) or bool(cdef.get("view"))   # a view is one still figure: converted and gated like a prop
+        # a view or a pose still (§156) is one still figure: converted and gated like a prop
+        static = bool(cls.get("static")) or bool(cdef.get("view")) or bool(cdef.get("pose_still"))
         # the anchor clip is the character's identity: its colours become the locked palette and G7's yardstick
         anchor = self._anchor(ch["id"])
         identity = self._identity(ch["id"]) if anchor and anchor["id"] != cid and not static else None
@@ -1242,7 +1254,7 @@ class Workbench(RosterMixin, WorkflowMixin):
         if cdef.get("view"):
             look = self._look_override.get(cid) or self._view_look(cand)
             lock = np.array(look["palette"], int)
-        elif not static and self.p.art.get("lock_palette", True) and (cp := self.character_palette(ch["id"])):
+        elif (not static or cdef.get("pose_still")) and self.p.art.get("lock_palette", True) and (cp := self.character_palette(ch["id"])):
             lock = np.array(cp, int)   # the colours the four views were converted to, so a motion cannot drift from them
         gen = self.db.one("SELECT meta FROM generations WHERE id = ?", cand["generation_id"]) or {}
         if (gen.get("meta") or {}).get("kind") == "video" and not static:   # real pixels already registered by video_to_frames: no re-alignment
@@ -1262,7 +1274,7 @@ class Workbench(RosterMixin, WorkflowMixin):
             conv.frames, share = stabilize(conv.frames)
             conv.redraw = redraw_share(conv.frames)   # after smoothing: shimmer is gone, what still changes is motion or a redraw
             conv.notes.append(f"colour shimmer smoothed across frames ({share:.0%} of pixels)")
-        report = run_static(sheet, conv, self.p, cls, size_band=not cdef.get("view")) if static else run_all(
+        report = run_static(sheet, conv, self.p, cls, size_band=not (cdef.get("view") or cdef.get("pose_still"))) if static else run_all(
             sheet, conv, self.p, cls, layout, cdef["frames"], front_view=spec["direction"] in ("s", "n"), profile=gate_profile(cdef),
             identity=identity, pose=self._pose_expected(cdef, spec["direction"]), own_height=self._own_height(ch["id"], cid),
             timed=(gen.get("meta") or {}).get("kind") == "video")

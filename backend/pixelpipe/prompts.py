@@ -74,7 +74,8 @@ CLIP_PROMPTS = {
     "idle": "idle loop: subtle breathing, feet stay planted; the last frame flows back into the first",
     "walk": "walk cycle: one even cycle, a full step with each foot, arms swinging alternately, small natural motion; loops seamlessly",
     "run": "run cycle: one even cycle with both legs, arms pumping alternately; loops seamlessly",
-    "battle_idle": "battle-ready stance loop: subtle breathing and weight shift; loops seamlessly",
+    "stance": "battle-ready stance: feet apart, knees slightly bent, weight forward, guard raised (anything the character carries held ready)",
+    "battle_idle": "battle-ready stance loop: hold the stance, only subtle breathing and a slight weight shift, never relaxing out of it; loops seamlessly",
     "attack": "basic attack: wind-up, swing, follow-through, recovery",
     "hurt": "getting hit: flinch back and recover",
     "dash": "quick forward dash",
@@ -84,7 +85,8 @@ CLIP_ZH = {
     "idle": "待机循环：轻微呼吸，双脚不动；最后一帧自然接回第一帧",
     "walk": "行走循环：一个均匀的周期，两只脚各迈一步，双臂交替摆动，动作小而自然；无缝循环",
     "run": "跑步循环：一个均匀的周期，双腿都跑到，双臂交替摆动；无缝循环",
-    "battle_idle": "战斗待机循环：轻微呼吸和重心移动；无缝循环",
+    "stance": "战斗架势：两脚分开、膝盖微屈、重心前倾、举起防守（随身带的东西握在手里备战）",
+    "battle_idle": "战斗待机循环：保持架势，只有轻微呼吸和重心移动，不放松回站姿；无缝循环",
     "attack": "普通攻击：蓄力、挥出、收势、恢复",
     "hurt": "受击：向后一缩再恢复",
     "dash": "快速向前冲刺",
@@ -457,6 +459,29 @@ def build_motion(project: Project, character: dict, clip: dict, direction: str, 
     ]
 
 
+# --- a pose still (§156): the adopted view of one direction redrawn in another pose; the battle clips start from it -----------
+def build_pose_still(project: Project, character: dict, clip: dict, direction: str, avoid: list[str] | None = None) -> list[Seg]:
+    clip_en, clip_zh, clip_src = _clip(clip)
+    v, vz = DIR_NAMES.get(direction, direction), DIR_NAMES_ZH.get(direction, direction)
+    forbidden = never_add(character["bible"], "extra props, extra characters")
+    return [
+        _header(),
+        Seg("task", "画什么", f"Image content: ONE pixel-art character, a single {v} view, the same character as the attached image in a new pose.",
+            f"画一个像素角色的{vz}单张：和参考图同一个人，换一个姿势。", CODE),
+        Seg("pose", "姿势", f"- Pose: {clip_en}.", f"姿势：{clip_zh}。", clip_src),
+        Seg("reference", "参考图怎么用", f"- Reference: the attached image is this character's approved {v} view. Same character, same strict {v} facing, "
+            "same size, same pixel grid and block size, same palette and proportions; only the pose changes.",
+            f"参考图：附上的是这个角色已采用的{vz}。同一个人、同一朝向、同样大小、像素格和块大小、配色和比例，只改姿势。", CODE),
+        Seg("forbidden", "不要画", f"- Never add: {forbidden}.", f"不要画：{forbidden}。",
+            "角色档案：负向提示" if (character["bible"].get("sheet_negative") or "").strip() else "代码默认"),
+        _avoid(avoid),
+        Seg("layout", "版式", "- Layout: the figure alone in the middle, about half of the image height, wide empty space around it, feet on a baseline.",
+            "版式：人物单独在画面中间，约占一半高，四周留空，脚在基线上。", CODE),
+        _background(project, ", no shadow, no text, no labels, no frame, no grid lines.", "，不要阴影、文字、标注、边框或网格线。"),
+        _aspect_seg(project),
+    ]
+
+
 # --- one environment prop: no animation, a pixel-art still ------------------------------------------------------------------
 ENV_DEFAULT_VIEW = "three-quarter top-down view like a classic 16-bit RPG: seen from slightly above, the front face and a little of the roof or crown visible."
 
@@ -505,6 +530,8 @@ def build_prompt(project: Project, character: dict, clip: dict, direction: str, 
         return build_views(project, character)
     if static:  # one environment prop, no animation (asset class with "static": true)
         return build_env(project, character, avoid, reference, block_px, view)
+    if clip.get("pose_still"):
+        return build_pose_still(project, character, clip, direction, avoid)
     return build_motion(project, character, clip, direction, avoid, reference, pose_guide, pose_steps, pose_legs, pose_sides, row)
 
 
@@ -520,9 +547,12 @@ def compile_prompt(project: Project, character: dict, clip: dict, direction: str
 def build_video(project: Project, direction: str, clip: str = "walk", ref_video: str | None = None, clip_def: dict | None = None) -> list[Seg]:
     clip_en, clip_zh, clip_src = _clip(clip_def or {"clip": clip})
     name, key, czh = _chroma(project)
+    # a battle clip starts from the adopted stance (§156): the first image already shows the pose, so no lead-in to reach it
+    start = " The first image already shows the starting pose: begin moving from it right away." if (clip_def or {}).get("start") else ""
+    start_zh = "第一张图已经是起始姿势：直接从它开始动。" if start else ""
     return [
-        Seg("task", "画什么", f"Pixel-art animation of the character in the first image: {clip_en}, in place, {DIRECTIONS[direction]}.",
-            f"让第一张图里的角色动起来（像素风）：{clip_zh}；原地；{DIRECTIONS_ZH[direction]}。", clip_src),
+        Seg("task", "画什么", f"Pixel-art animation of the character in the first image: {clip_en}, in place, {DIRECTIONS[direction]}.{start}",
+            f"让第一张图里的角色动起来（像素风）：{clip_zh}；原地；{DIRECTIONS_ZH[direction]}。{start_zh}", clip_src),
         Seg("look", "长相", "Keep the character exactly as in the first image.", "角色完全照第一张图，不改任何样子（长相只来自参考图）。", CODE),
         Seg("pace", "节奏", "Steady, even pace through the whole clip.", "整段节奏均匀、稳定。", CODE),
         Seg("ref_video", "动作参考视频", "Follow the motion of the reference video." if ref_video else "", "动作跟随参考视频。" if ref_video else "", f"视频任务指定的参考视频：{ref_video}" if ref_video else ""),

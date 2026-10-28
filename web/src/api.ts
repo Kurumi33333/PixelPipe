@@ -76,6 +76,10 @@ export interface Cell {
   to_review: number
   /** may be drawn now: views and props need the approved sheet, motions the approved view of their direction */
   ready: boolean
+  /** the clip whose adopted still of the same direction it is drawn from: 'view', or 'stance' for the battle clips (§156) */
+  start?: string
+  /** a single still in a new pose (the battle stance): drawn by Codex, never a video */
+  still?: boolean
   rejected: number
   candidates: number
   /** ms: the clip's frame time; play_ms: per-slot durations set by hand */
