@@ -25,7 +25,7 @@ import { cn } from '@/lib/utils'
 import { CELL_LABEL, DIR_SHORT, ENGINE_LABEL, GATE_LABEL, type Candidate, type Cell, type CellStatus, type CharacterDetail, type Generation, type Verdict, api } from './api'
 import { GateIssues, VERDICT_TEXT, VerdictBadge } from './common'
 import { PixelPlayer, frameBust, useFrames, useFramesById, useSheetFrames } from './pixel'
-import { currentEngine, useEngine, useBulkDraw, useDrawVideo, useCandidates, useGenerations, useSpec, useSpecMutations, useDeleteRejected, useStatus } from './queries'
+import { currentEngine, useEngine, useBulkDraw, useBulkDrawVideo, useDrawVideo, useCandidates, useGenerations, useSpec, useSpecMutations, useDeleteRejected, useStatus } from './queries'
 import { OrderDialog } from '@/components/order-dialog'
 
 const DIR_ORDER = ['s', 'w', 'e', 'n']
@@ -65,7 +65,20 @@ export function MotionsStep({ pid, ch }: { pid: string; ch: CharacterDetail }) {
   const { data: status } = useStatus()
   // what a bulk draw fills: cells that can be drawn now (their reference exists), have nothing adopted and nothing in flight
   const open = (list: Cell[]) => list.filter(c => c.ready && c.status !== 'approved' && c.pending_draws === 0).map(c => c.spec_id)
-  const run = (list: Cell[]) => { const specs = open(list); if (specs.length) bulk.mutate({ specs, n, noGuide: !guide }) }
+  // in video mode a bulk draw queues vn videos per cell (§153): they cost Flow points, so the label says how many and a draw the balance cannot pay is off
+  const bulkVideo = useBulkDrawVideo(pid)
+  const perVideo = status?.flow?.last_cost ?? 7
+  const cost = (list: Cell[]) => open(list).length * vn * perVideo
+  const affordable = (list: Cell[]) => status?.flow?.balance == null || cost(list) <= status.flow.balance
+  const bulkBusy = video ? bulkVideo.isPending : bulk.isPending
+  const canRun = (list: Cell[]) => open(list).length > 0 && !bulkBusy && (!video || affordable(list))
+  const runLabel = (list: Cell[]) => video ? `${open(list).length} 格 × ${vn} 段，约 ${cost(list)} 积分` : `${open(list).length} 格 × ${n} 张`
+  const run = (list: Cell[]) => {
+    const specs = open(list)
+    if (!specs.length) return
+    if (video) bulkVideo.mutate({ specs, n: vn })
+    else bulk.mutate({ specs, n, noGuide: !guide })
+  }
 
   // the cell on screen stays put once shown: adopting a candidate never moves the page to another cell (§85)
   useEffect(() => { if (picked == null && cell) setPicked(cell.spec_id) }, [picked, cell])
@@ -75,8 +88,8 @@ export function MotionsStep({ pid, ch }: { pid: string; ch: CharacterDetail }) {
       <div className={row('xs', { align: 'center' })}>
         <Muted size="sm" className="flex-1">动作</Muted>
         {purge}
-        <Button size="icon-sm" variant="ghost" aria-label="抽全部可抽的格子" title={video ? '视频每段都花积分，逐格抽' : `抽全部可抽的格子（${open(motions).length} 格 × ${n} 张）`}
-          disabled={video || !open(motions).length || bulk.isPending} onClick={() => run(motions)}><DicesIcon /></Button>
+        <Button size="icon-sm" variant="ghost" aria-label="抽全部可抽的格子" title={`抽全部可抽的格子（${runLabel(motions)}）${video && !affordable(motions) ? '：积分不够' : ''}`}
+          disabled={!canRun(motions)} onClick={() => run(motions)}><DicesIcon /></Button>
       </div>
       <div className={cn(stack('xs'), 'min-h-0 flex-1 overflow-y-auto pb-8 pt-1')}>
         {clips.map(k => {
@@ -120,8 +133,8 @@ export function MotionsStep({ pid, ch }: { pid: string; ch: CharacterDetail }) {
             <section className={stack('sm')} aria-label={`${ch.clip_labels[clip] ?? clip}的四个方向`}>
               <div className={cn(row('sm', { align: 'center', wrap: true }), 'justify-between')}>
                 <h2 className="text-sm font-medium" data-testid="active-cell">{ch.clip_labels[clip] ?? clip}</h2>
-                <Button size="sm" variant="ghost" disabled={video || !open(row4).length || bulk.isPending} title={video ? '视频每段都花积分，逐格抽' : undefined} onClick={() => run(row4)}>
-                  <DicesIcon data-icon="inline-start" />这个动作的四个方向都抽（{open(row4).length} 格 × {n} 张）
+                <Button size="sm" variant="ghost" disabled={!canRun(row4)} title={video && !affordable(row4) ? '积分不够' : undefined} onClick={() => run(row4)}>
+                  <DicesIcon data-icon="inline-start" />这个动作的四个方向都抽（{runLabel(row4)}）
                 </Button>
               </div>
               <div className="grid grid-cols-[repeat(auto-fit,minmax(7.5rem,1fr))] gap-4">

@@ -315,6 +315,22 @@ export function useBulkDraw(pid: string) {
   })
 }
 
+/** The video route in bulk (§153): n video jobs per cell. They join the one job queue; Flow makes one video at a time. */
+export function useBulkDrawVideo(pid: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (v: { specs: number[]; n: number }) => {
+      for (const sid of v.specs) await api.drawVideo(pid, sid, v.n)
+      return v
+    },
+    onSuccess: v => {
+      qc.invalidateQueries({ queryKey: ['project', pid] })
+      toast.add({ title: `已加入队列：${v.specs.length} 格 × ${v.n} 段视频`, description: `约 ${v.specs.length * v.n * 7} 积分；一次只跑一段，每段约 1 分钟`, type: 'success' })
+    },
+    onError,
+  })
+}
+
 /** Permanent deletion of what was rejected (handbook §65): one picture, or everything rejected in one step of a character. */
 export function useDeleteRejected(pid: string, cid: string) {
   const qc = useQueryClient()
