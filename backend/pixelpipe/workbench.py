@@ -269,7 +269,7 @@ class Workbench(RosterMixin, WorkflowMixin):
 
     def _cell(self, spec: dict, anchor_id: int | None) -> dict:
         sid = spec["id"]
-        cands = self.db.all("SELECT id, status, report, play_order FROM candidates WHERE spec_id = ? ORDER BY id", sid)
+        cands = self.db.all("SELECT id, status, report, play_order, play_ms FROM candidates WHERE spec_id = ? ORDER BY id", sid)
         gens = self.db.one("SELECT COUNT(*) n FROM generations WHERE spec_id = ? AND status IN ('queued','running')", sid)["n"]
         approved = next((c for c in cands if c["status"] == "approved"), None)
         # once a cell has its pick, the other pending draws are spares (still listed on the spec page), not review work
@@ -291,7 +291,9 @@ class Workbench(RosterMixin, WorkflowMixin):
             "spec_id": sid, "clip": spec["clip"], "direction": spec["direction"], "status": status,
             "pending_draws": gens, "to_review": len(reviewable),
             "rejected": sum(c["status"] == "rejected" for c in cands), "candidates": len(cands),
-            "show_candidate": show and {"id": show["id"], "play_order": show["play_order"],
+            # its timing too (the clip's frame time, or the durations set by hand), so the tile plays at the candidate's speed
+            "show_candidate": show and {"id": show["id"], "play_order": show["play_order"], "play_ms": show["play_ms"],
+                                        "ms": self.p.clip_def(spec["animation_set"], spec["clip"])["ms"],
                                         "frames": len((show["report"] or {}).get("conversion", {}).get("native_sizes", []))},
             "is_anchor": bool(approved and anchor_id and approved["id"] == anchor_id),
         }

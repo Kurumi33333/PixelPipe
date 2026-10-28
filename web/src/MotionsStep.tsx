@@ -212,7 +212,7 @@ function DirTile({ pid, cell, active, onPick }: { pid: string; cell: Cell; activ
       data-testid="matrix-cell" data-status={cell.status}
       className={cn(STAGE_TILE, 'cursor-pointer', cell.status === 'empty' && 'border-2 border-dashed border-foreground/30')}>
       {sc?.play_order && frames.length
-        ? <PixelPlayer frames={frames} order={sc.play_order} ms={140} zoom={3} className="absolute inset-0 size-full object-contain p-1.5" />
+        ? <PixelPlayer frames={frames} order={sc.play_order} ms={sc.ms ?? 120} durations={sc.play_ms ?? undefined} zoom={3} className="absolute inset-0 size-full object-contain p-1.5" />
         : cell.status === 'drawing' ? <Spinner className="text-white/70" />
           : <span className="px-2 text-center text-xs text-white/40">{waiting ? '先采用该方向的面' : '还没有'}</span>}
       <Ring className={active ? 'ring-white' : cell.status === 'approved' ? 'ring-pass/60' : 'ring-transparent'} />

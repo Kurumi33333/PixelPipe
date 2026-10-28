@@ -78,7 +78,8 @@ export interface Cell {
   ready: boolean
   rejected: number
   candidates: number
-  show_candidate: { id: number; play_order: number[] | null; frames: number } | null
+  /** ms: the clip's frame time; play_ms: per-slot durations set by hand */
+  show_candidate: { id: number; play_order: number[] | null; play_ms?: number[] | null; ms?: number; frames: number } | null
   is_anchor: boolean
 }
 
