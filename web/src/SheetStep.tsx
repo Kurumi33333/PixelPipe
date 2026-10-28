@@ -93,8 +93,8 @@ export function SheetStep({ pid, ch, onApproved }: { pid: string; ch: CharacterD
 
   return (
     <>
-    <Workspace rail={rail} data-testid="sheet-step">
-      {!sheets.length && <DrawPanel pid={pid} ch={ch} />}
+    <Workspace rail={rail} data-testid="sheet-step" floating={!sheets.length && <SheetDrawControls pid={pid} ch={ch} />}>
+      {!sheets.length && <div data-testid="sheet-drawbar"><SheetPrompts pid={pid} ch={ch} /></div>}
       {!focus
         ? (sheets.length > 0 && <Muted size="sm">设计稿正在生成……</Muted>)
         : children.length > 0
@@ -250,27 +250,29 @@ function Branch({ pid, ch, from, attached }: { pid: string; ch: CharacterDetail;
 
 const DRAW_N_KEY = 'pixelpipe.sheetDrawN'
 
-/**
- * Everything that decides a draw of new sheets from scratch: look, prompts, how many. In the dialog the content scrolls under an
- * edge blur and the count + draw button float over its bottom-right corner; inline (no sheets yet) they simply follow the content.
- */
-function DrawPanel({ pid, ch, onDrawn }: { pid: string; ch: CharacterDetail; onDrawn?: () => void }) {
+/** Engine, count and the draw button for new sheets from scratch. */
+function SheetDrawControls({ pid, ch, onDrawn, className }: { pid: string; ch: CharacterDetail; onDrawn?: () => void; className?: string }) {
   const m = useCharacterMutations(pid, ch.id)
   const [n, step] = useDrawCount(DRAW_N_KEY)
   const [engine, setEngine] = useEngine()
-  const floating = !!onDrawn
-  const controls = (
-    <DrawControls n={n} step={step} unit="张" busy={m.drawSheets.isPending} onDraw={() => m.drawSheets.mutate({ n, engine }, { onSuccess: onDrawn })}
-      above={<DrawSourceSwitch value={engine} onChange={s => s !== 'video' && setEngine(s)} />}
-      className={floating ? 'absolute bottom-0 right-0 z-10' : 'sticky -bottom-16 z-10 self-end'} />
-  )
   return (
-    <div className={cn(stack('md'), floating ? 'relative min-h-0 flex-1' : 'shrink-0')} data-testid="sheet-drawbar">
-      {/* in the dialog the scroller runs out to 2px short of the card's edges (scrollbar nearly flush, nothing clipped) and pads itself; the
+    <DrawControls n={n} step={step} unit="张" busy={m.drawSheets.isPending} onDraw={() => m.drawSheets.mutate({ n, engine }, { onSuccess: onDrawn })}
+      above={<DrawSourceSwitch value={engine} onChange={s => s !== 'video' && setEngine(s)} />} className={className} />
+  )
+}
+
+/**
+ * Everything that decides a draw of new sheets from scratch, in the dialog: the content scrolls under an edge blur and the count +
+ * draw button float over its bottom-right corner. (With no sheets yet the page itself shows the look and floats the controls.)
+ */
+function DrawPanel({ pid, ch, onDrawn }: { pid: string; ch: CharacterDetail; onDrawn: () => void }) {
+  return (
+    <div className={cn(stack('md'), 'relative min-h-0 flex-1')} data-testid="sheet-drawbar">
+      {/* the scroller runs out to 2px short of the card's edges (scrollbar nearly flush, nothing clipped) and pads itself; the
           blur box has the same extent, so nothing of the content shows outside it; the bottom padding clears the floating controls */}
-      <div className={cn(floating ? '-mx-4 -mb-3.5 min-h-0 flex-1 overflow-y-auto px-4 pb-[84px] pt-1' : 'shrink-0')}><SheetPrompts pid={pid} ch={ch} /></div>
-      {floating && <EdgeBlur className="-inset-x-4 -bottom-4" height={96} />}
-      {controls}
+      <div className="-mx-4 -mb-3.5 min-h-0 flex-1 overflow-y-auto px-4 pb-[84px] pt-1"><SheetPrompts pid={pid} ch={ch} /></div>
+      <EdgeBlur className="-inset-x-4 -bottom-4" height={96} />
+      <SheetDrawControls pid={pid} ch={ch} onDrawn={onDrawn} className="absolute bottom-0 right-0 z-10" />
     </div>
   )
 }
