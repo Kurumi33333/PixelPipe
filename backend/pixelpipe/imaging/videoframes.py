@@ -169,7 +169,7 @@ def pick_loop(rgba: np.ndarray, count: int, gait: bool, side: bool) -> tuple[lis
     f = np.concatenate([rgba[..., :3] * al / 255., al], -1)
     X = (f[:, int(f.shape[1] * .55):] if gait else f).reshape(n, -1)   # a gait is read in the legs
     D = np.sqrt(np.maximum(((X[:, None] - X[None]) ** 2).mean(-1), 0))
-    kmax = n // 2 + 10
+    kmax = n // 2 + 10 if gait else n - 12   # a slow stance loop (battle idle) can take most of the clip for one cycle (§155)
     lag = np.array([np.inf] + [float(np.mean([D[i, i + k] for i in range(n - k)])) for k in range(1, min(kmax, n - 4))])
     def first_dip(lo, depth):
         return next((k for k in range(lo, len(lag) - 1)
@@ -186,7 +186,7 @@ def pick_loop(rgba: np.ndarray, count: int, gait: bool, side: bool) -> tuple[lis
         lo = int(np.ceil(1.6 * st))
         k1, doubled = min(lo + int(np.argmin(lag[lo:int(2.5 * st) + 1])), len(lag) - 2), True
     else:
-        k1 = first_dip(8, .75)
+        k1 = first_dip(8, .75) if gait else first_dip(8, .75) or first_dip(8, .8)   # subtle breathing repeats less sharply
         if k1 is None:
             raise VideoError("LOOP", "no repeating cycle in the clip")
         if gait and 2 * k1 + 2 < len(lag):   # a front / back clip that does show a step dip: the full cycle repeats clearly better
