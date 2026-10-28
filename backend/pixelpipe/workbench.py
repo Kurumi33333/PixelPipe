@@ -40,6 +40,8 @@ REJECT_TAGS = ["不顺", "像踏步", "半步/单侧", "换人了", "比例不�
 
 # --- global generation queue ----------------------------------------------------------
 _jobs: "queue.Queue[tuple[str, str, int]]" = queue.Queue()  # (project, "gen" | "sheet", row id)
+# Flow videos have their own line and worker (§154): Flow and Codex never wait for each other, and the Flow browser takes one video at a time
+_video_jobs: "queue.Queue[tuple[str, str, int]]" = queue.Queue()
 _workers: list[threading.Thread] = []
 _benches: dict[str, "Workbench"] = {}
 _lock = threading.Lock()
@@ -64,10 +66,10 @@ WORKERS = 4   # generations run four at a time; fixed, not user-adjustable
 _running = 0   # draws a worker is busy with right now; qsize() only counts the ones still waiting
 
 
-def _worker_loop() -> None:
+def _worker_loop(jobs: "queue.Queue[tuple[str, str, int]]") -> None:
     global _running
     while True:
-        project_id, kind, row_id = _jobs.get()
+        project_id, kind, row_id = jobs.get()
         with _lock:
             _running += 1
         try:
@@ -78,18 +80,23 @@ def _worker_loop() -> None:
         finally:
             with _lock:
                 _running -= 1
-            _jobs.task_done()
+            jobs.task_done()
 
 
 def _ensure_worker() -> None:
     _workers[:] = [w for w in _workers if w.is_alive()]
-    while len(_workers) < WORKERS:
-        w = threading.Thread(target=_worker_loop, name=f"pixelpipe-gen-{len(_workers)}", daemon=True)
+    names = {w.name for w in _workers}
+    for i in range(WORKERS):
+        if f"pixelpipe-gen-{i}" not in names:
+            w = threading.Thread(target=_worker_loop, args=(_jobs,), name=f"pixelpipe-gen-{i}", daemon=True)
+            w.start(); _workers.append(w)
+    if "pixelpipe-video" not in names:
+        w = threading.Thread(target=_worker_loop, args=(_video_jobs,), name="pixelpipe-video", daemon=True)
         w.start(); _workers.append(w)
 
 
 def queue_size() -> int:
-    return _jobs.qsize()
+    return _jobs.qsize() + _video_jobs.qsize()
 
 
 def running_size() -> int:
@@ -115,7 +122,7 @@ class Workbench(RosterMixin, WorkflowMixin):
                         continue
                 if r["status"] == "running":
                     self.db.update(table, r["id"], status="queued", meta={**(r["meta"] or {}), "resume": True})
-                _jobs.put((self.p.id, kind, r["id"]))
+                (_video_jobs if (r["meta"] or {}).get("kind") == "video" else _jobs).put((self.p.id, kind, r["id"]))
                 _ensure_worker()
 
     # --- characters ------------------------------------------------------------------
@@ -901,7 +908,7 @@ class Workbench(RosterMixin, WorkflowMixin):
                               meta={"kind": "video", "stage": "queue", "stage_log": [["queue", time.time()]], "ref_video": ref_video or videojob.DEFAULT_REF})
                for _ in range(n)]
         for gid in ids:
-            _jobs.put((self.p.id, "gen", gid))
+            _video_jobs.put((self.p.id, "gen", gid))
         _ensure_worker()
         return ids
 
