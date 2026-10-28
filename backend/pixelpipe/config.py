@@ -26,6 +26,13 @@ DEFAULTS: dict = {
         "cycle_amp_balance": 0.7, "cycle_dur_balance": 0.6,
         # Gait continuity (G8); `gait_bands` overrides individual (warn, fail) bands. Off for the fake-art test projects.
         "gait": True,
+        # Feet line (G4): (pass up to, warn up to) px of spread of the lowest row; head centre spread allowed for a pass.
+        "baseline_feet": [1, 2], "baseline_head": 2,
+        # Video candidates (§152) are read on one fixed grid from consecutive frames: nothing can be misplaced or shuffled, so the bands
+        # that catch that in drawn sheets only measure the motion itself (a run bounces and leaves the ground). These replace the above.
+        "video": {"smooth_mean": 30.0, "smooth_max": 36.0, "baseline_feet": [10, 16], "baseline_head": 5,
+                  "gait_bands": {"head_w": [0.22, 0.3], "max_step": [0.4, 0.5], "bob": [0.08, 0.12], "bob_jump": [0.07, 0.12],
+                                 "area_dev": [0.1, 0.15]}},
     },
     "classes": {},
     "animation_sets": {},

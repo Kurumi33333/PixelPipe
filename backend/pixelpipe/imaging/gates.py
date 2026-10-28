@@ -59,7 +59,7 @@ def g3_grid(conv: Conversion) -> tuple[str, dict]:
         "block_px": [round(px, 3), round(py, 3)], "non_square": round(non_square, 4), "x_scale_spread": round(spread, 4)}
 
 
-def g4_baseline(frames) -> tuple[str, dict]:
+def g4_baseline(frames, cfg: dict | None = None) -> tuple[str, dict]:
     feet, heads = [], []
     for f in frames:
         a = f[..., 3] > 0
@@ -68,7 +68,8 @@ def g4_baseline(frames) -> tuple[str, dict]:
         top = a[: ys.min() + max(1, int((ys.max() - ys.min()) * 0.3))]
         heads.append(float(np.nonzero(top)[1].mean()))
     fs, hs = max(feet) - min(feet), max(heads) - min(heads)
-    return _v(fs <= 1 and hs <= 2, warn=fs <= 2), {"feet_spread": fs, "head_x_spread": round(hs, 2)}
+    (fp, fw), hp = (cfg or {}).get("baseline_feet", (1, 2)), (cfg or {}).get("baseline_head", 2)
+    return _v(fs <= fp and hs <= hp, warn=fs <= fw), {"feet_spread": fs, "head_x_spread": round(hs, 2)}
 
 
 def g10_frames(conv: Conversion, cfg: dict) -> tuple[str, dict]:
@@ -313,6 +314,8 @@ def run_all(sheet: Image.Image, conv: Conversion, project, cls: dict, layout, ex
     rgb = np.asarray(sheet.convert("RGB")).astype(int)
     bg = chroma_mask(rgb, project.chroma_rgb())
     cfg = project.gates
+    if timed:   # a video candidate: its own bands (§152)
+        cfg = {**cfg, **cfg.get("video", {}), "gait_bands": {**cfg.get("gait_bands", {}), **cfg.get("video", {}).get("gait_bands", {})}}
     skip = set(cls.get("skip_gates", []))
     if profile == ONESHOT:
         order = sequence_order(conv.frames)
@@ -324,7 +327,7 @@ def run_all(sheet: Image.Image, conv: Conversion, project, cls: dict, layout, ex
         "G1_background": g1_background(rgb, bg, conv.boxes),
         "G2_layout": g2_layout(rgb.shape, conv.boxes, layout, expected),
         "G3_grid": g3_grid(conv),
-        "G4_baseline": g4_baseline(conv.frames),
+        "G4_baseline": g4_baseline(conv.frames, cfg),
         "G5_motion": g5_motion(order, cfg, profile),
         "G5b_cycle": g5b_cycle(order),
         "G6_size": g6_size(conv, cls, own_height),
