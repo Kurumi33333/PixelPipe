@@ -797,7 +797,7 @@ class Workbench(RosterMixin, WorkflowMixin):
         run_dir = self.p.runs_dir / f"gen_{gen_id:05d}"
         run_dir.mkdir(parents=True, exist_ok=True)
         video = run_dir / "video.mp4"
-        prompt = videojob.video_prompt(spec["direction"], spec["clip"])
+        prompt = videojob.video_prompt(spec["direction"], spec["clip"], meta.get("ref_video"))
         (run_dir / "prompt.md").write_text(prompt, encoding="utf-8")
         self.db.update("generations", gen_id, status="running", run_dir=str(run_dir), meta={**meta, "started_at": time.time()})
         try:

@@ -432,7 +432,7 @@ def draw(pid: str, sid: int, body: Draw):
 
 class DrawVideo(BaseModel):
     n: int = 1
-    ref_video: str | None = None   # title of the motion reference video in the Flow project (default: videojob.DEFAULT_REF)
+    ref_video: str | None = None   # title of the motion reference video in the Flow project (default none: videojob.DEFAULT_REF)
 
 
 @app.post("/api/projects/{pid}/specs/{sid}/draw-video")

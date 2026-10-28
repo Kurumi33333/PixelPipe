@@ -34,3 +34,10 @@ def test_frames_to_sheet_is_accepted_by_the_conversion():
     sheet = videojob.frames_to_sheet(frames, (4, 2), (255, 0, 255))
     conv = convert_sheet(sheet, (255, 0, 255), 8, 16)
     assert len(conv.frames) == 8
+
+
+def test_prompt_follows_reference_only_when_given():
+    assert "reference video" not in videojob.video_prompt("e", "walk")
+    assert "reference video" in videojob.video_prompt("e", "walk", "Figure walking in place")
+    assert "chibi" in videojob.video_prompt("e")
+    assert videojob.DEFAULT_REF is None and videojob.DEFAULT_SECONDS == 4

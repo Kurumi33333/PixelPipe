@@ -19,7 +19,11 @@ STAGES = [("queue", "排队"), ("prepare", "准备素材"), ("video", "生成视
           ("loop", "找循环"), ("pixelize", "像素化"), ("clean", "去色"), ("gates", "入候选")]
 STAGE_KEYS = [k for k, _ in STAGES]
 
-DEFAULT_REF = "Figure walking in place"   # the motion reference video already in the Flow project
+# Defaults of the video route (§121): no motion reference video (it dragged the character into a tall realistic body and locks the clip
+# to 8 s), Omni 1.1 Flash, 4 s (7 points). A reference video can still be named per job: "Figure walking in place" is in the Flow project.
+DEFAULT_REF: str | None = None
+DEFAULT_MODEL = "Omni 1.1 Flash"
+DEFAULT_SECONDS = 4
 
 FLOW_LOCK = threading.Lock()   # the Flow browser profile is single-user: video jobs take turns (the rest of the pool keeps drawing)
 
@@ -33,10 +37,11 @@ class FlowFailed(Exception):
         self.code = code
 
 
-def video_prompt(direction: str, clip: str = "walk") -> str:
+def video_prompt(direction: str, clip: str = "walk", ref_video: str | None = None) -> str:
     return (f"Pixel-art character {clip} cycle, in place, {_FACING.get(direction, _FACING['e'])}. Keep the character design identical to the "
-            "first image (same face, hair, clothes, backpack, colours). Follow the motion of the reference video. Fixed camera, no zoom, no "
-            "pan. Flat solid magenta (#FF00FF) background, no ground, no shadow, no text. Keep the hard pixel-art look.")
+            "first image (same face, hair, clothes, backpack, colours, chibi proportions with a big head and short legs). "
+            + ("Follow the motion of the reference video. " if ref_video else "")
+            + "Fixed camera, no zoom, no pan. Flat solid magenta (#FF00FF) background, no ground, no shadow, no text. Keep the hard pixel-art look.")
 
 
 def flow_stage(line: str) -> tuple[str, int | None] | None:
@@ -56,13 +61,17 @@ def flow_stage(line: str) -> tuple[str, int | None] | None:
     return None
 
 
-def run_flow(image: Path, prompt: str, out: Path, ref_video: str | None, on_stage: Callable[[str, int | None], None], timeout_s: int = 900) -> dict:
+def run_flow(image: Path, prompt: str, out: Path, ref_video: str | None, on_stage: Callable[[str, int | None], None], timeout_s: int = 900,
+             model: str = DEFAULT_MODEL, seconds: int = DEFAULT_SECONDS) -> dict:
     """Runs `node scripts/flow/cli.mjs video`, following its log lines as stages; raises FlowFailed(code) from its JSON verdict."""
     pf = out.with_suffix(".prompt.txt")
     pf.write_text(prompt, encoding="utf-8")
     cmd = ["node", str(REPO_ROOT / "scripts" / "flow" / "cli.mjs"), "video", "--image", str(image), "--prompt-file", str(pf), "--out", str(out)]
+    cmd += ["--model", model]
     if ref_video:
-        cmd += ["--ref", ref_video]
+        cmd += ["--ref", ref_video]   # the clip length then follows the reference video (8 s)
+    else:
+        cmd += ["--seconds", str(seconds)]
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", cwd=str(REPO_ROOT))
     timer = threading.Timer(timeout_s, proc.kill)
     timer.start()

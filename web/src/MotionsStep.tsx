@@ -102,10 +102,10 @@ export function MotionsStep({ pid, ch }: { pid: string; ch: CharacterDetail }) {
     <DrawControls n={video ? vn : n} step={video ? vstep : step} unit={video ? '段' : '张'} max={video ? 4 : 8} disabled={!cell.ready}
       hint={<span className={row('sm', { align: 'center' })}>
         <ToggleGroup variant="outline" size="sm" value={[source]} onValueChange={v => v[0] && changeSource(v[0] as 'video' | 'image')} aria-label="候选来源">
-          <ToggleGroupItem value="video" title="Flow 生成行走视频，再转成像素帧（默认；每段约 20 积分）">视频</ToggleGroupItem>
+          <ToggleGroupItem value="video" title="Flow 生成行走视频，再转成像素帧（默认；每段约 7 积分）">视频</ToggleGroupItem>
           <ToggleGroupItem value="image" title="Codex 逐格画精灵表">生图</ToggleGroupItem>
         </ToggleGroup>
-        {video ? `约 3 分钟/段 · 队列 ${status?.queue ?? 0}` : `${ENGINE_LABEL[engine]} · ${guide ? '带引导图' : '不带引导图'} · 队列 ${status?.queue ?? 0}`}
+        {video ? `约 1 分钟/段 · 队列 ${status?.queue ?? 0}` : `${ENGINE_LABEL[engine]} · ${guide ? '带引导图' : '不带引导图'} · 队列 ${status?.queue ?? 0}`}
       </span>}
       onDraw={() => video ? drawVideo.mutate({ sid: cell.spec_id, n: vn }) : bulk.mutate({ specs: [cell.spec_id], n, noGuide: !guide })} busy={video ? drawVideo.isPending : bulk.isPending} />
   )
@@ -114,7 +114,7 @@ export function MotionsStep({ pid, ch }: { pid: string; ch: CharacterDetail }) {
     <Workspace rail={rail} floating={controls} data-testid="motions-step">
       {cell && (
         <Links className="grid grid-cols-[11rem_minmax(0,1fr)] items-start gap-x-16" data-testid="motions-family">
-          <MotionRefs pid={pid} ch={ch} cell={cell} guide={guide} onGuide={changeGuide} />
+          <MotionRefs pid={pid} ch={ch} cell={cell} guide={guide} onGuide={changeGuide} video={video} />
           <div className={cn(stack('lg'), 'min-w-0')}>
             <section className={stack('sm')} aria-label={`${ch.clip_labels[clip] ?? clip}的四个方向`}>
               <div className={cn(row('sm', { align: 'center', wrap: true }), 'justify-between')}>
@@ -137,7 +137,7 @@ export function MotionsStep({ pid, ch }: { pid: string; ch: CharacterDetail }) {
 
 /** What every draw of the picked cell is given: the adopted view of its direction and the pose guide (the frame sequence), pinned top-left
  *  and joined by curves to the candidates drawn from them (as the design sheet is in the views step). */
-function MotionRefs({ pid, ch, cell, guide, onGuide }: { pid: string; ch: CharacterDetail; cell: Cell; guide: boolean; onGuide: (on: boolean) => void }) {
+function MotionRefs({ pid, ch, cell, guide, onGuide, video }: { pid: string; ch: CharacterDetail; cell: Cell; guide: boolean; onGuide: (on: boolean) => void; video: boolean }) {
   const { data: spec } = useSpec(pid, cell.spec_id)
   // a motion is drawn from the adopted flat view of its direction (§77: HD-2D sprites are drawn eye-level)
   const view = ch.cells.find(c => c.clip === 'view' && c.direction === cell.direction)
@@ -160,7 +160,7 @@ function MotionRefs({ pid, ch, cell, guide, onGuide }: { pid: string; ch: Charac
         <Ring className={vc ? 'ring-pass/60' : 'ring-transparent'} />
         <span className={cn(CHIP, 'left-2 top-2 px-2 text-xs')}>采用的{dir}</span>
       </button>
-      {guideSrc && (
+      {guideSrc && !video && (   // the video route needs no pose guide: the model walks on its own
         <div className={stack('sm')}>
           <label className={cn(row('sm', { align: 'center' }), 'cursor-pointer text-xs')} title="勾选：姿势引导图作为最后一张参考图，提示词里说明每格的姿势；不勾：只给上面那张角色参考图，动作全靠文字">
             <Checkbox checked={guide} onCheckedChange={v => onGuide(v === true)} />用引导图抽卡
@@ -181,7 +181,7 @@ function MotionRefs({ pid, ch, cell, guide, onGuide }: { pid: string; ch: Charac
           </div>
         </div>
       )}
-      <Muted>{guide || !guideSrc ? '每次抽图都以这两样为参考：这一面的样子，和逐帧的姿势顺序（左到右、上到下）。点开可放大。' : '已关闭引导图：这次只以这一面的样子为参考。'}</Muted>
+      <Muted>{video ? '视频从这一面出发，走路动作由模型自己做，不用引导图。' : guide || !guideSrc ? '每次抽图都以这两样为参考：这一面的样子，和逐帧的姿势顺序（左到右、上到下）。点开可放大。' : '已关闭引导图：这次只以这一面的样子为参考。'}</Muted>
       <Dialog open={open != null} onOpenChange={o => { if (!o) setOpen(null) }}>
         <DialogContent className="max-w-4xl sm:max-w-4xl">
           <DialogHeader><DialogTitle>{open === 'view' ? `采用的${dir}` : `${dir}的引导图`}</DialogTitle></DialogHeader>

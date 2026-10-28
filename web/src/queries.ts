@@ -268,7 +268,7 @@ export function useDrawVideo(pid: string) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (v: { sid: number; n: number }) => api.drawVideo(pid, v.sid, v.n),
-    onSuccess: (r, v) => { qc.invalidateQueries({ queryKey: ['project', pid] }); toast.add({ title: `已加入队列：${r.generations.length} 段视频`, description: `每段约 3 分钟、约 20 积分（${v.n} 段同时只跑一段），完成后出现在候选墙上`, type: 'success' }) },
+    onSuccess: (r, v) => { qc.invalidateQueries({ queryKey: ['project', pid] }); toast.add({ title: `已加入队列：${r.generations.length} 段视频`, description: `每段约 1 分钟、约 7 积分（${v.n} 段同时只跑一段），完成后出现在候选墙上`, type: 'success' }) },
     onError,
   })
 }
