@@ -26,7 +26,7 @@ from . import agent, fakegen, flowpoints, generation, videojob
 from .config import REPO_ROOT, Project, load_project
 from .imaging.sheetcheck import check_sheet, split_views
 from .imaging.videoframes import VideoError, video_to_frames
-from .imaging.convert import convert_sheet, mirror_half, preview_gif, shared_look, sheet_image
+from .imaging.convert import convert_sheet, convert_video_sheet, mirror_half, preview_gif, shared_look, sheet_image
 from .imaging.edit import apply_edit, clean_edits
 from .imaging.gates import LOCOMOTION, LOOP, gate_profile, identity_from_frames, run_all, run_static
 from .prompts import LOOK_KEYS, VIEW_ORDER, compile_prompt, compile_sheet_prompt, compile_sheet_edit_prompt, compile_candidate_edit_prompt, pinned_looks, rework_hints, roll_variation, variation_text
@@ -1130,11 +1130,15 @@ class Workbench(RosterMixin, WorkflowMixin):
             lock = np.array(look["palette"], int)
         elif not static and self.p.art.get("lock_palette", True) and (cp := self.character_palette(ch["id"])):
             lock = np.array(cp, int)   # the colours the four views were converted to, so a motion cannot drift from them
-        conv = convert_sheet(sheet, self.p.chroma_rgb(), cdef["frames"], cls.get("palette_colors") or self.p.art["palette_colors"],
-                             tuple(cls["cell"]) if cls.get("cell") else None, single=static, palette=lock,
-                             equalize=gate_profile(cdef) == LOCOMOTION, fit_height=look["height"] if look else None,
-                             target_height=self._own_height(ch["id"], cid) if gate_profile(cdef) == LOCOMOTION else None,
-                             scale_to=None if static else self._view_height(ch["id"], spec["direction"]))
+        gen = self.db.one("SELECT meta FROM generations WHERE id = ?", cand["generation_id"]) or {}
+        if (gen.get("meta") or {}).get("kind") == "video" and not static:   # real pixels already registered by video_to_frames: no re-alignment
+            conv = convert_video_sheet(sheet, self.p.chroma_rgb(), layout, cls.get("palette_colors") or self.p.art["palette_colors"], palette=lock)
+        else:
+            conv = convert_sheet(sheet, self.p.chroma_rgb(), cdef["frames"], cls.get("palette_colors") or self.p.art["palette_colors"],
+                                 tuple(cls["cell"]) if cls.get("cell") else None, single=static, palette=lock,
+                                 equalize=gate_profile(cdef) == LOCOMOTION, fit_height=look["height"] if look else None,
+                                 target_height=self._own_height(ch["id"], cid) if gate_profile(cdef) == LOCOMOTION else None,
+                                 scale_to=None if static else self._view_height(ch["id"], spec["direction"]))
         if cdef.get("mirror_half") and spec["direction"] in ("s", "n") and len(conv.frames) % 2 == 0:
             conv.frames = mirror_half(conv.frames)
             conv.notes.append("second half mirrored from the first")

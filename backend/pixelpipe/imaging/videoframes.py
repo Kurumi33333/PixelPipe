@@ -68,16 +68,44 @@ def detect_scale(ims: list[np.ndarray], box: tuple[int, int, int, int], lo: floa
     return round(sx, 2), round(sy, 2)
 
 
-def fit_phase(im: np.ndarray, box: tuple[int, int, int, int], sx: float, sy: float) -> tuple[float, float]:
+def fit_phase(im, box: tuple[int, int, int, int], sx: float, sy: float) -> tuple[float, float]:
     """Where this frame's own art grid starts inside the box (the grid slides from frame to frame, so one fixed grid for the
     whole clip straddles two art pixels in most frames and the result jitters)."""
     x0, y0, x1, y1 = box
-    c = im[y0:y1, x0:x1].astype(np.float32)
+    cs = [i[y0:y1, x0:x1].astype(np.float32) for i in (im if isinstance(im, list) else [im])]   # several frames: their evidence adds up
 
     def fit(g, s):
         ph = np.arange(0, s, .25)
         return float(ph[int(np.argmax([g[np.arange(p, len(g) - 1, s).round().astype(int)].mean() for p in ph]))])
-    return fit(np.abs(np.diff(c, axis=1)).sum((0, 2)), sx), fit(np.abs(np.diff(c, axis=0)).sum((1, 2)), sy)
+    return fit(sum(np.abs(np.diff(c, axis=1)).sum((0, 2)) for c in cs), sx), fit(sum(np.abs(np.diff(c, axis=0)).sum((1, 2)) for c in cs), sy)
+
+
+def register(ims: list[np.ndarray], masks: list[np.ndarray], ref: int, need: set[int], band: tuple[float, float] = (.25, .6)) -> list[np.ndarray]:
+    """Moves every frame so the torso of the figure sits where it does in frame `ref` (sub-pixel phase correlation on the body
+    between shoulders and hips; the head and the legs are what moves, so they are left out). The generator redraws the figure each
+    frame and it wanders a few video pixels; a fixed pixel grid on top of that wanders across the art pixels and the loop flickers."""
+    H, W = ims[0].shape[:2]
+    bx, by, bw, bh = cv2.boundingRect(masks[ref].astype(np.uint8))
+    y0, y1 = by + int(bh * band[0]), by + int(bh * band[1])
+    x0, x1 = max(bx - 16, 0), min(bx + bw + 16, W)
+    win = cv2.createHanningWindow((x1 - x0, y1 - y0), cv2.CV_32F)
+
+    def patch(i, m):
+        g = cv2.cvtColor(ims[i], cv2.COLOR_BGR2GRAY).astype(np.float32)
+        g = np.where(m, g, g[m].mean() if m.any() else 0).astype(np.float32)
+        return g[y0:y1, x0:x1]
+    ref_patch = patch(ref, masks[ref])
+    out = []
+    for i, im in enumerate(ims):
+        if i == ref or i not in need:
+            out.append(im)
+            continue
+        (dx, dy), _ = cv2.phaseCorrelate(ref_patch, patch(i, masks[i]), win)
+        if abs(dx) > 40 or abs(dy) > 40:   # nonsense: leave the frame where it is
+            out.append(im)
+            continue
+        out.append(cv2.warpAffine(im, np.float32([[1, 0, -dx], [0, 1, -dy]]), (W, H), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE))
+    return out
 
 
 def align_frames(out: list[np.ndarray], max_dx: int = 3, max_dy: int = 2) -> list[int]:
@@ -110,7 +138,7 @@ def align_frames(out: list[np.ndarray], max_dx: int = 3, max_dy: int = 2) -> lis
 
 
 def video_to_frames(video: str, frames: int = 8, scale: float | None = None, colors: int = 40, thr: float = 70,
-                    on_stage: Callable[[str], None] = lambda s: None) -> tuple[list[np.ndarray], dict]:
+                    mode: str = "stable", tmed: int = 3, align: bool = False, on_stage: Callable[[str], None] = lambda s: None) -> tuple[list[np.ndarray], dict]:
     """Returns (RGBA frames, one art pixel per px) and the measurements (period, scale, seam ratio, ...)."""
     on_stage("extract")
     ims = read_frames(video)
@@ -162,8 +190,12 @@ def video_to_frames(video: str, frames: int = 8, scale: float | None = None, col
 
     Hh, Ww = c.shape[:2]
 
-    def sample(im):
-        px_, py_ = fit_phase(im, (x0, y0, x1, y1), sx, sy)   # this frame's own grid
+    def _sample_with(px_, py_):
+        def smp(im):
+            return _grid_sample(im, px_, py_)
+        return smp
+
+    def _grid_sample(im, px_, py_):
         out = np.zeros((gh, gw, 3), np.uint8)
         for j, y in enumerate(cy + py_ + .5):
             ya = min(max(int(round(y - hy)), 0), Hh - 2); yb = min(max(int(round(y + hy)), ya + 1), Hh)
@@ -171,7 +203,19 @@ def video_to_frames(video: str, frames: int = 8, scale: float | None = None, col
                 xa = min(max(int(round(x - hx)), 0), Ww - 2); xb = min(max(int(round(x + hx)), xa + 1), Ww)
                 out[j, i] = np.median(im[ya:yb, xa:xb].reshape(-1, 3), axis=0)
         return out
-    px = [sample(ims[i]) for i in idx]
+
+    def sample(im):   # mode "frame": this frame's own grid
+        return _grid_sample(im, *fit_phase(im, (x0, y0, x1, y1), sx, sy))
+    half = tmed // 2
+    need = {min(max(i + d, 0), N - 1) for i in idx for d in range(-half, half + 1)}
+    src = register(ims, masks, idx[0], need) if mode == "stable" else ims   # "frame": the old per-frame grid; "fixed": one grid, no registration
+    gx, gy = fit_phase([src[i] for i in idx], (x0, y0, x1, y1), sx, sy) if mode in ("stable", "fixed") else (0., 0.)
+    if mode in ("stable", "fixed"):
+        sample = _sample_with(gx, gy)
+
+    def window(i):   # the frame and its neighbours: the generator's per-frame flicker (hair strands, cloth edges) is voted out
+        return np.median([sample(src[min(max(i + d, 0), N - 1)]) for d in range(-half, half + 1)], axis=0).astype(np.uint8) if tmed > 1 else sample(src[i])
+    px = [window(i) for i in idx]
 
     on_stage("clean")
     out = []
@@ -192,7 +236,7 @@ def video_to_frames(video: str, frames: int = 8, scale: float | None = None, col
         nb = cv2.filter2D(al.astype(np.float32), -1, np.ones((3, 3), np.float32), borderType=cv2.BORDER_CONSTANT) - al   # specks
         al = _biggest(al & (nb > 2))
         out.append(np.dstack([rgb[:, :, ::-1], (al * 255).astype(np.uint8)]))
-    shifts = align_frames(out)
+    shifts = align_frames(out) if align else []
     if colors:   # one palette for the whole loop: merges the near-identical shades video compression made
         allpx = np.concatenate([f[:, :, :3][f[:, :, 3] > 0] for f in out]).astype(np.float32)
         _, _, cen = cv2.kmeans(allpx, colors, None, (cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_MAX_ITER, 40, .2), 3, cv2.KMEANS_PP_CENTERS)

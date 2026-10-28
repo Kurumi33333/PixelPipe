@@ -371,6 +371,52 @@ def convert_sheet(
     )
 
 
+def convert_video_sheet(sheet: Image.Image, key: tuple[int, int, int], layout: tuple[int, int], colors: int = 32,
+                        palette: np.ndarray | None = None, zoom: int = 4, pad: int = 12) -> Conversion:
+    """A sheet made by `videojob.frames_to_sheet` already is real pixels (zoom x zoom blocks at a known offset in equal cells), registered
+    to one another by `video_to_frames`. Read the blocks back directly and keep every sprite where the video put it: cropping each to its
+    own box and aligning by head / feet (what `convert_sheet` does for drawn sheets) would put the jitter right back."""
+    cols, rows = layout
+    rgb = np.asarray(sheet.convert("RGB")).astype(int)
+    fg_all = ~chroma_mask(rgb, key)
+    cw, ch = rgb.shape[1] // cols, rgb.shape[0] // rows
+    w, h = (cw - 2 * pad) // zoom, (ch - 2 * pad) // zoom
+    natives = []
+    for i in range(cols * rows):
+        x0, y0 = (i % cols) * cw + pad, (i // cols) * ch + pad
+        c = rgb[y0 + zoom // 2:y0 + h * zoom:zoom, x0 + zoom // 2:x0 + w * zoom:zoom]
+        a = fg_all[y0 + zoom // 2:y0 + h * zoom:zoom, x0 + zoom // 2:x0 + w * zoom:zoom]
+        natives.append((c, a))
+    boxes = []   # where each sprite sits on the sheet, for the gates that look at the drawn picture
+    for i in range(cols * rows):
+        sub = fg_all[(i // cols) * ch:(i // cols + 1) * ch, (i % cols) * cw:(i % cols + 1) * cw]
+        r, c = np.nonzero(sub)
+        ox, oy = (i % cols) * cw, (i // cols) * ch
+        boxes.append((ox + int(c.min()), oy + int(r.min()), ox + int(c.max()) + 1, oy + int(r.max()) + 1) if len(r) else (ox, oy, ox + 1, oy + 1))
+    union = np.any([a for _, a in natives], axis=0)
+    ys, xs = np.nonzero(union)
+    if not len(ys):
+        raise ValueError("no figure in any frame")
+    crop = (slice(ys.min(), ys.max() + 1), slice(xs.min(), xs.max() + 1))   # the same window for every frame
+    natives = [(c[crop], a[crop]) for c, a in natives]
+    native_pixels = np.concatenate([c[a] for c, a in natives])
+    palette = np.asarray(palette, int) if palette is not None and len(palette) else build_palette(native_pixels, colors)
+    frames = []
+    for c, a in natives:
+        rgba = np.zeros((*a.shape, 4), dtype=np.uint8)
+        snapped = palette[despeckle(snap_to_palette(c, palette), a)].astype(np.uint8)
+        rgba[a, :3] = snapped[a]
+        rgba[a, 3] = 255
+        frames.append(rgba)
+    hh, ww = frames[0].shape[:2]
+    return Conversion(
+        frames=frames, cell=(ww, hh), block_px=(float(zoom), float(zoom)),
+        native_sizes=[(int(a.any(0).sum()), int(a.any(1).sum())) for _, a in natives],
+        palette=palette, boxes=boxes, fits_class_cell=True, notes=["video frames kept in their common layout (no per-frame re-alignment)"],
+        native_pixels=native_pixels, raw_height=float(hh), raw_heights=[hh] * len(frames), scaled_to=None,
+    )
+
+
 def shared_look(sheets: list[Image.Image], key: tuple[int, int, int], colors: int) -> dict:
     """What the cuts of one character's still views must share: ONE palette built from all of them together, and one height
     (the median native height). Each cut is first converted on its own, only to read its native pixels and size."""
