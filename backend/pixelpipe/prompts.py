@@ -464,7 +464,10 @@ ENV_DEFAULT_VIEW = "three-quarter top-down view like a classic 16-bit RPG: seen 
 def build_env(project: Project, character: dict, avoid: list[str] | None = None, reference: bool = False, block_px: int = 6,
               view: str | None = None) -> list[Seg]:
     bible = character["bible"]
-    obj = (bible.get("sheet_prompt") or "").strip() or "the prop in the reference image"
+    typed = (bible.get("sheet_prompt") or "").strip()
+    # with a reference the look comes from the picture only (§136); the typed description is used only when there is no picture
+    obj = "the prop in the reference image" if reference or not typed else typed
+    obj_zh = "参考图里的那个道具（不描述长相）" if obj != typed else obj
     style, style_src = _style(project)
     forbidden = never_add(bible, "people, animals, text")
     v = view or project.art.get("env_view") or ENV_DEFAULT_VIEW
@@ -473,7 +476,7 @@ def build_env(project: Project, character: dict, avoid: list[str] | None = None,
     return [
         _header(),
         Seg("task", "画什么", "Image content: ONE single environment prop for a 2D game, drawn as true low-resolution pixel art.", "画一个 2D 游戏用的环境道具，真正的低分辨率像素画。", CODE),
-        Seg("object", "物件", f"- Object: {obj}. Style: {style}.", f"物件：{obj}。画风：{style}", "角色档案：正向提示 + " + style_src),
+        Seg("object", "物件", f"- Object: {obj}. Style: {style}.", f"物件：{obj_zh}。画风：{style}", ("角色档案：正向提示 + " if obj == typed else "代码模板 + ") + style_src),
         Seg("forbidden", "不要画", f"- Never add: {forbidden}.", f"不要画：{forbidden}。", "角色档案：负向提示" if (bible.get("sheet_negative") or "").strip() else "代码默认"),
         Seg("pixels", "像素画规则", "- Pixel art rules: the picture must look like it was drawn on a small pixel grid and enlarged with nearest-neighbour: every pixel is a "
             f"clearly visible square block of the same size (each block about {block_px} screen pixels), hard edges, NO anti-aliasing, NO smooth gradients, NO painterly "

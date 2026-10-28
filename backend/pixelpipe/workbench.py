@@ -811,17 +811,16 @@ class Workbench(RosterMixin, WorkflowMixin):
                 note = "发给 Google Flow（Omni 1.1 Flash，4 秒），整段是一句话，没有给 Agent 的指令。"
             else:
                 segs = build_prompt(**self._prompt_args(s, no_guide))
-                if s["clip_def"].get("view"):
-                    ref(sheet, "设计稿——四面的长相全部照它", "还没有采用的设计稿")
-                else:
-                    view = None if self.p.cls(ch["asset_class"]).get("static") else self._view_ref(cid, s["direction"])
-                    if view:
-                        ref(view, "这一面已采用的单张（放大 4 倍铺在底色上）——长相的唯一来源")
+                sent = self._refs(s, no_guide)   # exactly what the draw attaches; only the captions are added here
+                if not sent:
+                    ref(None, "长相来源", "还没有采用的设计稿")
+                for path in sent:
+                    if path == sheet:
+                        ref(path, "设计稿——四面的长相全部照它" if s["clip_def"].get("view") else "设计稿（这一面还没采用单张，先用设计稿）——长相来源")
+                    elif path == self._view_ref(cid, s["direction"]):
+                        ref(path, "这一面已采用的单张（放大 4 倍铺在底色上）——长相的唯一来源")
                     else:
-                        ref(sheet, "设计稿（这一面还没采用单张，先用设计稿）——长相来源", "还没有采用的设计稿")
-                    guide = self._guide_for(s["clip_def"], s["direction"]) if not no_guide else None
-                    if guide:
-                        ref(guide, "姿势引导图（永远是最后一张）——只管姿势，不管长相")
+                        ref(path, "姿势引导图（永远是最后一张）——只管姿势，不管长相")
         sent = " ".join(x.en for x in segs if x.en) if key.startswith("video:") else text(segs)
         return {"key": key, "segments": explain(segs), "prompt": sent, "refs": refs, "note": note}
 
