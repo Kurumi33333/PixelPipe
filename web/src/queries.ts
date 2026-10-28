@@ -263,6 +263,16 @@ export function currentEngine(): Engine {
   try { return localStorage.getItem('pp.engine') === 'nanobanana' ? 'nanobanana' : 'codex' } catch { return 'codex' }
 }
 
+/** The video route (§116): n Flow videos for one motion cell, each turned into a candidate; every one costs Flow points. */
+export function useDrawVideo(pid: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (v: { sid: number; n: number }) => api.drawVideo(pid, v.sid, v.n),
+    onSuccess: (r, v) => { qc.invalidateQueries({ queryKey: ['project', pid] }); toast.add({ title: `已加入队列：${r.generations.length} 段视频`, description: `每段约 3 分钟、约 20 积分（${v.n} 段同时只跑一段），完成后出现在候选墙上`, type: 'success' }) },
+    onError,
+  })
+}
+
 /** Draw into many cells with one click: one queue entry per spec (the same endpoint a single cell uses), n pictures each. */
 export function useBulkDraw(pid: string) {
   const qc = useQueryClient()

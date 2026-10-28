@@ -4,7 +4,7 @@
 // "抽 N 张" over the bottom-right corner. Adopting stays on the cell; the user picks the next one.
 import { CheckIcon, DicesIcon, ListOrderedIcon, RotateCwIcon, XIcon } from 'lucide-react'
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { DrawProgress } from '@/components/draw-progress'
+import { DrawProgress, VideoProgress } from '@/components/draw-progress'
 import { DrawControls, useDrawCount } from '@/components/draw-controls'
 import { Muted, row, stack } from '@/components/layout'
 import { Branchable, EditBranches, branchFrom, useBranching } from '@/components/branching'
@@ -24,7 +24,7 @@ import { cn } from '@/lib/utils'
 import { CELL_LABEL, DIR_SHORT, ENGINE_LABEL, GATE_LABEL, type Candidate, type Cell, type CellStatus, type CharacterDetail, type Generation, type Verdict, api } from './api'
 import { GateIssues, VERDICT_TEXT, VerdictBadge } from './common'
 import { PixelPlayer, frameBust, useFrames, useFramesById, useSheetFrames } from './pixel'
-import { currentEngine, useBulkDraw, useCandidates, useGenerations, useSpec, useSpecMutations, useDeleteRejected, useStatus } from './queries'
+import { currentEngine, useBulkDraw, useDrawVideo, useCandidates, useGenerations, useSpec, useSpecMutations, useDeleteRejected, useStatus } from './queries'
 import { OrderDialog } from '@/components/order-dialog'
 
 const DIR_ORDER = ['s', 'w', 'e', 'n']
@@ -50,6 +50,12 @@ export function MotionsStep({ pid, ch }: { pid: string; ch: CharacterDetail }) {
   const purge = <PurgeRejected count={rejectedCount} step="动作" busy={del.purge.isPending} onConfirm={() => del.purge.mutate('motions')} />
   const [n, step] = useDrawCount('pixelpipe.cellDrawN')
   const engine = currentEngine()
+  // where candidates come from: a Flow video turned into pixel frames (default, §116) or the drawn sheet; remembered per viewer
+  const [source, setSource] = useState<'video' | 'image'>(() => { try { return localStorage.getItem('pp.motionSource') === 'image' ? 'image' : 'video' } catch { return 'video' } })
+  const changeSource = (v: 'video' | 'image') => { setSource(v); try { localStorage.setItem('pp.motionSource', v) } catch { /* not remembered */ } }
+  const video = source === 'video'
+  const drawVideo = useDrawVideo(pid)
+  const [vn, vstep] = useDrawCount('pixelpipe.videoDrawN', 1)
   const [guide, setGuide] = useState(() => { try { return localStorage.getItem('pp.motionGuide') !== '0' } catch { return true } })   // draw with the pose-guide image + prompt line
   const changeGuide = (on: boolean) => { setGuide(on); try { localStorage.setItem('pp.motionGuide', on ? '1' : '0') } catch { /* not remembered */ } }
   const { data: status } = useStatus()
@@ -65,8 +71,8 @@ export function MotionsStep({ pid, ch }: { pid: string; ch: CharacterDetail }) {
       <div className={row('xs', { align: 'center' })}>
         <Muted size="sm" className="flex-1">动作</Muted>
         {purge}
-        <Button size="icon-sm" variant="ghost" aria-label="抽全部可抽的格子" title={`抽全部可抽的格子（${open(motions).length} 格 × ${n} 张）`}
-          disabled={!open(motions).length || bulk.isPending} onClick={() => run(motions)}><DicesIcon /></Button>
+        <Button size="icon-sm" variant="ghost" aria-label="抽全部可抽的格子" title={video ? '视频每段都花积分，逐格抽' : `抽全部可抽的格子（${open(motions).length} 格 × ${n} 张）`}
+          disabled={video || !open(motions).length || bulk.isPending} onClick={() => run(motions)}><DicesIcon /></Button>
       </div>
       <div className={cn(stack('xs'), 'min-h-0 flex-1 overflow-y-auto pb-8 pt-1')}>
         {clips.map(k => {
@@ -93,8 +99,15 @@ export function MotionsStep({ pid, ch }: { pid: string; ch: CharacterDetail }) {
 
   const why = cell && !cell.ready ? `先采用「${DIR_SHORT[cell.direction]}」那一面，这个方向的动作以它为参考。` : null
   const controls = cell && (
-    <DrawControls n={n} step={step} unit="张" disabled={!cell.ready} hint={`${ENGINE_LABEL[engine]} · ${guide ? '带引导图' : '不带引导图'} · 队列 ${status?.queue ?? 0}`}
-      onDraw={() => bulk.mutate({ specs: [cell.spec_id], n, noGuide: !guide })} busy={bulk.isPending} />
+    <DrawControls n={video ? vn : n} step={video ? vstep : step} unit={video ? '段' : '张'} max={video ? 4 : 8} disabled={!cell.ready}
+      hint={<span className={row('sm', { align: 'center' })}>
+        <ToggleGroup variant="outline" size="sm" value={[source]} onValueChange={v => v[0] && changeSource(v[0] as 'video' | 'image')} aria-label="候选来源">
+          <ToggleGroupItem value="video" title="Flow 生成行走视频，再转成像素帧（默认；每段约 20 积分）">视频</ToggleGroupItem>
+          <ToggleGroupItem value="image" title="Codex 逐格画精灵表">生图</ToggleGroupItem>
+        </ToggleGroup>
+        {video ? `约 3 分钟/段 · 队列 ${status?.queue ?? 0}` : `${ENGINE_LABEL[engine]} · ${guide ? '带引导图' : '不带引导图'} · 队列 ${status?.queue ?? 0}`}
+      </span>}
+      onDraw={() => video ? drawVideo.mutate({ sid: cell.spec_id, n: vn }) : bulk.mutate({ specs: [cell.spec_id], n, noGuide: !guide })} busy={video ? drawVideo.isPending : bulk.isPending} />
   )
 
   return (
@@ -106,7 +119,7 @@ export function MotionsStep({ pid, ch }: { pid: string; ch: CharacterDetail }) {
             <section className={stack('sm')} aria-label={`${ch.clip_labels[clip] ?? clip}的四个方向`}>
               <div className={cn(row('sm', { align: 'center', wrap: true }), 'justify-between')}>
                 <h2 className="text-sm font-medium" data-testid="active-cell">{ch.clip_labels[clip] ?? clip}</h2>
-                <Button size="sm" variant="ghost" disabled={!open(row4).length || bulk.isPending} onClick={() => run(row4)}>
+                <Button size="sm" variant="ghost" disabled={video || !open(row4).length || bulk.isPending} title={video ? '视频每段都花积分，逐格抽' : undefined} onClick={() => run(row4)}>
                   <DicesIcon data-icon="inline-start" />这个动作的四个方向都抽（{open(row4).length} 格 × {n} 张）
                 </Button>
               </div>
@@ -223,6 +236,9 @@ function Wall({ pid, cell, title, why, onDelete, deleting }: { pid: string; cell
   const [ordering, setOrdering] = useState<number | null>(null)   // the candidate whose frame order is being edited
   const { data: gens = [] } = useGenerations(pid)
   const pending = gens.filter(g => g.spec_id === cell.spec_id && (g.status === 'queued' || g.status === 'running'))
+  // a video job that failed stays on the wall (its error says which step and why) until a later draw of this cell finishes; drawn ones fail quietly as before
+  const lastDone = Math.max(0, ...gens.filter(g => g.spec_id === cell.spec_id && g.status === 'done').map(g => g.id))
+  const failedVideos = gens.filter(g => g.spec_id === cell.spec_id && g.status === 'failed' && g.progress?.stages && g.id > lastDone).slice(0, 3)
   const { data: cands } = useCandidates(pid, cell.spec_id, pending.length > 0)
   const { data: spec } = useSpec(pid, cell.spec_id)
   const { data: status } = useStatus()
@@ -253,7 +269,16 @@ function Wall({ pid, cell, title, why, onDelete, deleting }: { pid: string; cell
       <Links className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,16rem),1fr))] gap-4">
         {drawsInFlight(pending.filter(g => g.edit_of == null)).map(set => (
           <div key={set[0].id} className={cn(stack('sm'), 'relative aspect-square justify-center rounded-lg border-2 border-dashed border-foreground/40 bg-stage p-3 text-white/70')}>
-            {set.map(g => <DrawProgress key={g.id} status={g.status} progress={g.progress} label={`#${g.id} · ${g.row != null ? `第 ${g.row + 1} 排 · ` : ''}`} />)}
+            {set.map(g => g.progress?.stages
+              ? <VideoProgress key={g.id} status={g.status} progress={g.progress} label={`#${g.id} · `} />
+              : <DrawProgress key={g.id} status={g.status} progress={g.progress} label={`#${g.id} · ${g.row != null ? `第 ${g.row + 1} 排 · ` : ''}`} />)}
+          </div>
+        ))}
+        {failedVideos.map(g => (
+          <div key={g.id} className={cn(stack('xs'), 'relative aspect-square justify-center rounded-lg border-2 border-dashed border-fail/60 bg-stage p-3 text-xs text-white/80')} data-testid="video-failed">
+            <span className="font-medium text-fail">#{g.id} · 视频失败</span>
+            <span>{g.error}</span>
+            <span className="opacity-60">停在「{g.progress?.stages?.find(s => s.key === g.progress?.stage)?.label ?? '开始前'}」；再点右下角「抽」重试。</span>
           </div>
         ))}
         {roots.map(c => (
@@ -291,7 +316,7 @@ function CandidateTile({ pid, cand, onDelete, deleting, ms, tags, m, onEdit, edi
         <div className={cn(CHIP, 'left-2 top-2')}>
           <span className="px-1.5 text-xs">#{cand.id}</span>
           <OriginButton origin={cand.origin} title={`候选 #${cand.id}`} />
-          {cand.engine === 'nanobanana' && <Badge variant="outline" className="mr-1 border-white/40 text-[10px] font-normal text-white" data-testid="engine-badge">Nano Banana</Badge>}
+          {(cand.engine === 'nanobanana' || cand.engine === 'video') && <Badge variant="outline" className="mr-1 border-white/40 text-[10px] font-normal text-white" data-testid="engine-badge">{ENGINE_LABEL[cand.engine]}</Badge>}
         </div>
         {!processing && cand.status !== 'rejected' && (
           <div className={cn(CHIP, 'right-2 top-2')}>

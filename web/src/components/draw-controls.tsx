@@ -19,8 +19,8 @@ export function useDrawCount(key: string, fallback = 2) {
 }
 
 /** The count stepper + the draw button, one pill the step pages float over their bottom-right corner (`className` places it). */
-export function DrawControls({ n, step, unit, busy, disabled, onDraw, hint, className }: {
-  n: number; step: (d: number) => void; unit: string; busy?: boolean; disabled?: boolean; onDraw: () => void; hint?: ReactNode; className?: string
+export function DrawControls({ n, step, unit, busy, disabled, onDraw, hint, className, max = 8 }: {
+  n: number; step: (d: number) => void; unit: string; max?: number; busy?: boolean; disabled?: boolean; onDraw: () => void; hint?: ReactNode; className?: string
 }) {
   return (
     <div className={cn(row('sm', { align: 'center' }), 'justify-end', className)} data-testid="draw-controls">
@@ -28,7 +28,7 @@ export function DrawControls({ n, step, unit, busy, disabled, onDraw, hint, clas
       <div className={cn(row('xs', { align: 'center' }), 'rounded-lg bg-muted p-0.5')} role="group" aria-label={`抽几${unit}`}>
         <Button size="icon-sm" variant="ghost" aria-label={`少一${unit}`} disabled={n <= 1} onClick={() => step(-1)}><MinusIcon /></Button>
         <span className="w-6 text-center text-sm tabular-nums" aria-live="polite">{n}</span>
-        <Button size="icon-sm" variant="ghost" aria-label={`多一${unit}`} disabled={n >= 8} onClick={() => step(1)}><PlusIcon /></Button>
+        <Button size="icon-sm" variant="ghost" aria-label={`多一${unit}`} disabled={n >= max} onClick={() => step(1)}><PlusIcon /></Button>
       </div>
       <Button size="lg" onClick={onDraw} disabled={disabled || busy}>
         {busy ? <Spinner data-icon="inline-start" /> : <DicesIcon data-icon="inline-start" />}抽 {n} {unit}

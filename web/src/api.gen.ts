@@ -228,6 +228,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{pid}/candidates/{cid}/redraw-row": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Redraw Row
+         * @description Draw one row of a row-by-row motion again; the rest of the sheet is kept.
+         */
+        post: operations["redraw_row_api_projects__pid__candidates__cid__redraw_row_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{pid}/candidates/{cid}/reject": {
         parameters: {
             query?: never;
@@ -949,6 +969,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{pid}/specs/{sid}/draw-video": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Draw Video
+         * @description The video route (§116): each job makes a walk video in Flow and turns it into a candidate; it costs Flow points.
+         */
+        post: operations["draw_video_api_projects__pid__specs__sid__draw_video_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{pid}/specs/{sid}/import": {
         parameters: {
             query?: never;
@@ -1200,6 +1240,16 @@ export interface components {
              */
             no_guide: boolean;
         };
+        /** DrawVideo */
+        DrawVideo: {
+            /**
+             * N
+             * @default 1
+             */
+            n: number;
+            /** Ref Video */
+            ref_video?: string | null;
+        };
         /** Export */
         Export: {
             /** Assets Dir */
@@ -1348,6 +1398,21 @@ export interface components {
         Purge: {
             /** Scope */
             scope: string;
+        };
+        /** RedrawRow */
+        RedrawRow: {
+            /**
+             * Engine
+             * @default codex
+             */
+            engine: string;
+            /**
+             * N
+             * @default 1
+             */
+            n: number;
+            /** Row */
+            row: number;
         };
         /** Reject */
         Reject: {
@@ -2029,6 +2094,42 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    redraw_row_api_projects__pid__candidates__cid__redraw_row_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+                cid: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RedrawRow"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -3469,6 +3570,42 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["Draw"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    draw_video_api_projects__pid__specs__sid__draw_video_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+                sid: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DrawVideo"];
             };
         };
         responses: {

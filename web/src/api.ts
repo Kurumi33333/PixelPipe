@@ -216,8 +216,8 @@ export interface ViewSet {
   views: Record<string, Candidate>
 }
 
-export type Engine = 'codex' | 'nanobanana'
-export const ENGINE_LABEL: Record<Engine, string> = { codex: 'Codex', nanobanana: 'Nano Banana' }
+export type Engine = 'codex' | 'nanobanana' | 'video'
+export const ENGINE_LABEL: Record<Engine, string> = { codex: 'Codex', nanobanana: 'Nano Banana', video: '视频' }
 
 /** What this tool spent through Antigravity (its own quota is server-side and not readable headless). */
 export interface NanoUsage {
@@ -243,7 +243,9 @@ export interface Status {
   nanobanana?: NanoUsage
 }
 
-export interface Generation { progress?: { started_at: number | null; typical_s: number }; id: number; spec_id: number; status: string; error: string | null; engine?: Engine; created_at: string; edit_of?: number | null; row?: number | null; group?: string | null }
+/** A video job (§116) reports the real step it is on: the ordered steps, the current one, Flow's own percentage, and when each step began. */
+export interface VideoStages { stages: { key: string; label: string }[]; stage: string | null; stage_pct: number | null; stage_log: [string, number][] }
+export interface Generation { progress?: { started_at: number | null; typical_s: number } & Partial<VideoStages>; id: number; spec_id: number; status: string; error: string | null; engine?: Engine; created_at: string; edit_of?: number | null; row?: number | null; group?: string | null }
 
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
   const r = await fetch(url, {
@@ -306,6 +308,7 @@ export const api = {
     req<Spec>('POST', `${P(pid)}/specs`, { character_id, clip, direction }),
   redrawRow: (pid: string, cid: number, row: number, n = 1, engine: Engine = 'codex') => req<{ generations: number[] }>('POST', `${P(pid)}/candidates/${cid}/redraw-row`, { row, n, engine }),
   drawCandidateEdits: (pid: string, cid: number, change: string, n: number, engine: Engine = 'codex') => req<{ generations: number[] }>('POST', `${P(pid)}/candidates/${cid}/edits`, { change, n, engine }),
+  drawVideo: (pid: string, sid: number, n: number) => req<{ generations: number[] }>('POST', `${P(pid)}/specs/${sid}/draw-video`, { n }),
   draw: (pid: string, sid: number, n: number, engine: Engine = 'codex', noGuide = false) => req<{ generations: number[] }>('POST', `${P(pid)}/specs/${sid}/draw`, { n, engine, no_guide: noGuide }),
   candidates: (pid: string, sid: number) => req<Candidate[]>('GET', `${P(pid)}/specs/${sid}/candidates`),
   generations: (pid: string) => req<Generation[]>('GET', `${P(pid)}/generations`),

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { Spinner } from '@/components/ui/spinner'
 import { row, stack } from '@/components/layout'
 import { cn } from '@/lib/utils'
+import type { Generation } from '@/api'
 
 export interface DrawProgressInfo { started_at: number | null; typical_s: number }
 
@@ -30,6 +31,44 @@ export function DrawProgress({ status, progress, label }: { status: string; prog
         <div className={cn('h-full rounded-full transition-[width] duration-1000', slow ? 'bg-warn' : 'bg-primary')} style={{ width: `${pct}%` }} />
       </div>
       <span className="opacity-70">已用 {Math.round(elapsed)} 秒，通常约 {Math.round(progress.typical_s)} 秒（估算）{slow ? ' · 比平时慢' : ''}</span>
+    </div>
+  )
+}
+
+const fmt = (s: number) => (s >= 60 ? `${Math.floor(s / 60)} 分 ${Math.round(s % 60)} 秒` : `${Math.round(s)} 秒`)
+
+/** A video job's real steps (§116): done ones with how long they took, the current one with Flow's own percentage or its running time,
+ *  the rest dimmed. The steps and their start times come from the backend, nothing here is estimated. */
+export function VideoProgress({ label, progress, status }: { label: string; progress: NonNullable<Generation['progress']>; status: string }) {
+  const [now, setNow] = useState(() => Date.now() / 1000)
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now() / 1000), 1000)
+    return () => clearInterval(t)
+  }, [])
+  const steps = progress.stages ?? []
+  const log = progress.stage_log ?? []
+  const at = (k: string) => log.find(([key]) => key === k)?.[1]
+  const cur = steps.findIndex(s => s.key === progress.stage)
+  return (
+    <div className={cn(stack('xs'), 'w-full text-xs')} data-testid="video-progress">
+      <span className="font-medium">{label}视频 · 第 {cur + 1}/{steps.length} 步{status === 'queued' ? ' · 等待开始' : ''}</span>
+      {steps.map((s, i) => {
+        const t0 = at(s.key)
+        const next = steps.slice(i + 1).map(n => at(n.key)).find(v => v != null)
+        const state = i < cur || (t0 != null && next != null) ? 'done' : i === cur ? 'now' : 'todo'
+        return (
+          <span key={s.key} data-step={s.key} data-state={state} className={cn(row('xs', { align: 'center' }), 'justify-between', state === 'todo' && 'opacity-40')}>
+            <span className={row('xs', { align: 'center' })}>
+              {state === 'now' ? <Spinner /> : <span className={cn('inline-block w-3.5 text-center', state === 'done' && 'text-pass')}>{state === 'done' ? '✓' : '·'}</span>}
+              <span className={cn(state === 'now' && 'font-medium')}>{s.label}</span>
+            </span>
+            <span className="tabular-nums opacity-80">
+              {state === 'done' && t0 != null && next != null && fmt(next - t0)}
+              {state === 'now' && (progress.stage_pct != null ? `${progress.stage_pct}%` : t0 != null ? fmt(Math.max(0, now - t0)) : '')}
+            </span>
+          </span>
+        )
+      })}
     </div>
   )
 }
