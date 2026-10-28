@@ -100,11 +100,12 @@ export function MotionsStep({ pid, ch }: { pid: string; ch: CharacterDetail }) {
   const why = cell && !cell.ready ? `先采用「${DIR_SHORT[cell.direction]}」那一面，这个方向的动作以它为参考。` : null
   const controls = cell && (
     <DrawControls n={video ? vn : n} step={video ? vstep : step} unit={video ? '段' : '张'} max={video ? 4 : 8} disabled={!cell.ready}
-      hint={<span className={row('sm', { align: 'center' })}>
+      above={
         <ToggleGroup variant="outline" size="sm" value={[source]} onValueChange={v => v[0] && changeSource(v[0] as 'video' | 'image')} aria-label="候选来源">
           <ToggleGroupItem value="video" title="Flow 生成行走视频，再转成像素帧（默认；每段约 7 积分）">视频</ToggleGroupItem>
           <ToggleGroupItem value="image" title="Codex 逐格画精灵表">生图</ToggleGroupItem>
-        </ToggleGroup>
+        </ToggleGroup>}
+      hint={<span>
         {video ? `约 1 分钟/段 · 队列 ${status?.queue ?? 0}` : `${ENGINE_LABEL[engine]} · ${guide ? '带引导图' : '不带引导图'} · 队列 ${status?.queue ?? 0}`}
       </span>}
       onDraw={() => video ? drawVideo.mutate({ sid: cell.spec_id, n: vn }) : bulk.mutate({ specs: [cell.spec_id], n, noGuide: !guide })} busy={video ? drawVideo.isPending : bulk.isPending} />

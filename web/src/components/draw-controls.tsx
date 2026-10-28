@@ -3,7 +3,7 @@ import { useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { cn } from '@/lib/utils'
-import { row } from '@/components/layout'
+import { row, stack } from '@/components/layout'
 
 /** How many to draw at once, remembered across visits under `key` (a per-viewer convenience, so storage may be missing). */
 export function useDrawCount(key: string, fallback = 2) {
@@ -19,11 +19,13 @@ export function useDrawCount(key: string, fallback = 2) {
 }
 
 /** The count stepper + the draw button, one pill the step pages float over their bottom-right corner (`className` places it). */
-export function DrawControls({ n, step, unit, busy, disabled, onDraw, hint, className, max = 8 }: {
-  n: number; step: (d: number) => void; unit: string; max?: number; busy?: boolean; disabled?: boolean; onDraw: () => void; hint?: ReactNode; className?: string
+export function DrawControls({ n, step, unit, busy, disabled, onDraw, hint, above, className, max = 8 }: {
+  n: number; step: (d: number) => void; unit: string; max?: number; busy?: boolean; disabled?: boolean; onDraw: () => void; hint?: ReactNode; above?: ReactNode; className?: string
 }) {
   return (
-    <div className={cn(row('sm', { align: 'center' }), 'justify-end', className)} data-testid="draw-controls">
+    <div className={cn(stack('xs', 'end'), className)} data-testid="draw-controls">
+    {above}
+    <div className={cn(row('sm', { align: 'center' }), 'justify-end')}>
       {hint && <span className="text-xs text-muted-foreground">{hint}</span>}
       <div className={cn(row('xs', { align: 'center' }), 'rounded-lg bg-muted p-0.5')} role="group" aria-label={`抽几${unit}`}>
         <Button size="icon-sm" variant="ghost" aria-label={`少一${unit}`} disabled={n <= 1} onClick={() => step(-1)}><MinusIcon /></Button>
@@ -33,6 +35,7 @@ export function DrawControls({ n, step, unit, busy, disabled, onDraw, hint, clas
       <Button size="lg" onClick={onDraw} disabled={disabled || busy}>
         {busy ? <Spinner data-icon="inline-start" /> : <DicesIcon data-icon="inline-start" />}抽 {n} {unit}
       </Button>
+    </div>
     </div>
   )
 }
