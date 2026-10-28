@@ -7,7 +7,6 @@ import { CheckIcon, GitBranchIcon, GitCompareIcon, PlusIcon, XIcon } from 'lucid
 import { useState } from 'react'
 import { DrawControls, DrawSourceSwitch, useDrawCount } from '@/components/draw-controls'
 import { DrawProgress } from '@/components/draw-progress'
-import { EdgeBlur } from '@/components/edge-blur'
 import { ImageZoom, type Zoom } from '@/components/image-zoom'
 import { Muted, row, stack } from '@/components/layout'
 import { Links } from '@/components/links'
@@ -94,7 +93,7 @@ export function SheetStep({ pid, ch, onApproved }: { pid: string; ch: CharacterD
   return (
     <>
     <Workspace rail={rail} data-testid="sheet-step" floating={!sheets.length && <SheetDrawControls pid={pid} ch={ch} />}>
-      {!sheets.length && <div data-testid="sheet-drawbar"><SheetPrompts pid={pid} ch={ch} /></div>}
+      {!sheets.length && <div className="-mb-20 min-h-0 flex-1" data-testid="sheet-drawbar"><SheetPrompts pid={pid} ch={ch} /></div>}
       {!focus
         ? (sheets.length > 0 && <Muted size="sm">设计稿正在生成……</Muted>)
         : children.length > 0
@@ -138,7 +137,7 @@ export function SheetStep({ pid, ch, onApproved }: { pid: string; ch: CharacterD
           )}
     </Workspace>
       <Dialog open={drawOpen} onOpenChange={setDrawOpen}>
-        <DialogContent className="flex max-h-[88vh] flex-col overflow-hidden border ring-0 [clip-path:inset(0_round_14px)] sm:max-w-4xl">
+        <DialogContent className="flex h-[min(90vh,56rem)] flex-col overflow-hidden border ring-0 [clip-path:inset(0_round_14px)] sm:max-w-5xl">
           <DialogHeader><DialogTitle>抽新设计稿</DialogTitle></DialogHeader>
           <DrawPanel pid={pid} ch={ch} onDrawn={() => setDrawOpen(false)} />
         </DialogContent>
@@ -266,12 +265,11 @@ function SheetDrawControls({ pid, ch, onDrawn, className }: { pid: string; ch: C
  * draw button float over its bottom-right corner. (With no sheets yet the page itself shows the look and floats the controls.)
  */
 function DrawPanel({ pid, ch, onDrawn }: { pid: string; ch: CharacterDetail; onDrawn: () => void }) {
+  // the dialog does not scroll as a whole (§157): the look studio fills it and scrolls only the prompt text and the picker column,
+  // whose bottom padding and blur sit under the floating controls
   return (
-    <div className={cn(stack('md'), 'relative min-h-0 flex-1')} data-testid="sheet-drawbar">
-      {/* the scroller runs out to 2px short of the card's edges (scrollbar nearly flush, nothing clipped) and pads itself; the
-          blur box has the same extent, so nothing of the content shows outside it; the bottom padding clears the floating controls */}
-      <div className="-mx-4 -mb-3.5 min-h-0 flex-1 overflow-y-auto px-4 pb-[84px] pt-1"><SheetPrompts pid={pid} ch={ch} /></div>
-      <EdgeBlur className="-inset-x-4 -bottom-4" height={96} />
+    <div className="relative min-h-0 flex-1" data-testid="sheet-drawbar">
+      <SheetPrompts pid={pid} ch={ch} />
       <SheetDrawControls pid={pid} ch={ch} onDrawn={onDrawn} className="absolute bottom-0 right-0 z-10" />
     </div>
   )

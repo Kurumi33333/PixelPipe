@@ -9,6 +9,7 @@ import { DicesIcon, Volume2Icon, VolumeXIcon, XIcon } from 'lucide-react'
 import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { row, stack } from '@/components/layout'
+import { EdgeBlur } from '@/components/edge-blur'
 import { FULL_BOX, LookFigure } from '@/components/look-figure'
 import { HAIR, SKIN, TONE, type Look } from '@/components/look-palette'
 import { setSound, soundOn, lock, rattle, tick, unlock } from '@/lib/blip'
@@ -34,11 +35,13 @@ const EMOJI: Record<string, Record<string, string>> = {
   carry: { 背包: '🎒', 长剑: '⚔️', 弓: '🏹', 法杖: '🪄', 提灯: '🏮', 书: '📖', 锤: '🔨', 匕首: '🗡️', 空手: '✋' },
 }
 const SCRUB = new Set(['age', 'ratio', 'build'])        // ordered: one drag sweeps across them
+// each group is two columns, filled in pairs (the order below); a long chip row takes the whole width
 const GROUPS = [
   { title: '身形', keys: ['sex', 'age', 'ratio', 'build'] },
-  { title: '头部', keys: ['hair_style', 'hair_color', 'skin', 'face'] },
+  { title: '头部', keys: ['hair_style', 'face', 'hair_color', 'skin'] },
   { title: '穿着与随身', keys: ['outfit', 'tone', 'carry'] },
 ]
+const WIDE = new Set(['carry'])
 const SWATCHES: Record<string, Record<string, string>> = { hair_color: HAIR, tone: TONE, skin: SKIN }
 const reduced = () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 const short = (o: string) => o.replace(' 头身', '')
@@ -109,24 +112,33 @@ export function LookStudio({ look: saved, onChange, below }: { look: Look; onCha
     { title: '其他', items: params.filter(p => !known.has(p.key)) },
   ].filter(g => g.items.length)
 
+  // Fills its parent's height (§157): the figure and the prompts on the left, the pickers on the right. Only the prompt text and, when
+  // the window is short, the picker column scroll; the picker column keeps room at the bottom for the floating draw controls.
   return (
-    <div className="grid gap-4 sm:grid-cols-[16rem_minmax(0,1fr)]" data-testid="look-params">
+    <div className="grid min-h-0 gap-6 max-sm:overflow-y-auto sm:h-full sm:grid-cols-[14rem_minmax(0,1fr)]" data-testid="look-params">
       <Stage look={look} preview={preview} params={params} fast={fast} controls={controls} onRoll={rollAll}>{below}</Stage>
-      <div className={stack('lg')}>
-        {groups.map(g => {
-          const locked = g.items.filter(p => look[p.key]).length
-          return (
-            <section key={g.title} className={stack('sm')}>
-              <div className={cn(row('xs', { align: 'center' }), 'h-6')}>
-                <h3 className="flex-1 text-xs font-semibold tracking-wide">{g.title}</h3>
-                {locked > 0 && <Button size="xs" variant="ghost" onClick={() => rerollGroup(g.items.map(p => p.key))}><DicesIcon data-icon="inline-start" />本组随机</Button>}
-              </div>
-              {g.items.map(p => (
-                <Picker key={p.key} param={p} look={look} onPick={pick} onToggle={toggle} onPreview={setPreview} onCommit={flush} />
-              ))}
-            </section>
-          )
-        })}
+      <div className="relative min-h-0">
+        <div className={cn(stack('lg'), 'h-full overflow-y-auto pb-16 pr-2 [scrollbar-gutter:stable]')}>
+          {groups.map(g => {
+            const locked = g.items.filter(p => look[p.key]).length
+            return (
+              <section key={g.title} className={stack('xs')}>
+                <div className={cn(row('xs', { align: 'center' }), 'h-6 border-b border-foreground/10')}>
+                  <h3 className="flex-1 text-xs font-semibold tracking-wide">{g.title}</h3>
+                  {locked > 0 && <Button size="xs" variant="ghost" onClick={() => rerollGroup(g.items.map(p => p.key))}><DicesIcon data-icon="inline-start" />本组随机</Button>}
+                </div>
+                <div className="grid grid-cols-2 gap-x-6 gap-y-2">
+                  {g.items.map(p => (
+                    <div key={p.key} className={cn('min-w-0', WIDE.has(p.key) && 'col-span-2')}>
+                      <Picker param={p} look={look} onPick={pick} onToggle={toggle} onPreview={setPreview} onCommit={flush} />
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )
+          })}
+        </div>
+        <EdgeBlur className="inset-x-0 bottom-0" height={72} />
       </div>
     </div>
   )
@@ -146,8 +158,8 @@ function Stage({ look, preview, params, fast, controls, onRoll, children }: { lo
   const shown: Look = {}
   params.forEach((p, i) => { shown[p.key] = preview?.key === p.key ? preview.value : look[p.key] ?? p.options[(beat + i * 3) % p.options.length] })
   return (
-    <div className={cn(stack('sm'), 'sm:sticky sm:top-0 sm:max-h-[calc(100svh-11rem)] sm:self-start sm:overflow-y-auto')}>
-      <div className="relative aspect-[4/5] overflow-hidden rounded-xl bg-[radial-gradient(ellipse_at_50%_85%,var(--color-muted),transparent_70%)] bg-muted/40">
+    <div className={cn(stack('sm'), 'min-h-0')}>
+      <div className="relative aspect-square shrink-0 overflow-hidden rounded-xl bg-[radial-gradient(ellipse_at_50%_85%,var(--color-muted),transparent_70%)] bg-muted/40">
         <motion.div animate={controls} className="absolute inset-0" style={{ transformOrigin: '50% 92%' }}><LookFigure look={shown} /></motion.div>
         <span className="absolute left-2 top-2 text-xs text-muted-foreground">{preview ? '试穿中' : lockedCount ? `已锁定 ${lockedCount} 项` : '全部随机中'}</span>
         <Button size="icon-xs" variant="ghost" className="absolute right-1.5 top-1.5" aria-pressed={sound} aria-label={sound ? '关闭音效' : '打开音效'} title={sound ? '关闭音效' : '打开音效'}
@@ -155,8 +167,8 @@ function Stage({ look, preview, params, fast, controls, onRoll, children }: { lo
           {sound ? <Volume2Icon /> : <VolumeXIcon />}
         </Button>
       </div>
-      <Button size="sm" variant="outline" onClick={onRoll} disabled={!lockedCount && !fast}><DicesIcon data-icon="inline-start" />全部随机</Button>
-      {children}
+      <Button size="sm" variant="outline" className="shrink-0" onClick={onRoll} disabled={!lockedCount && !fast}><DicesIcon data-icon="inline-start" />全部随机</Button>
+      {children && <div className={cn(stack('xs'), 'min-h-0 flex-1')}>{children}</div>}
     </div>
   )
 }
@@ -235,7 +247,7 @@ const Tile = memo(function Tile({ pkey, option, index, count, kind, look, active
   if (kind === 'chip') {
     return (
       <button type="button" {...handlers}
-        className={cn(row('xs', { align: 'center' }), 'h-8 rounded-full bg-muted/40 px-3 text-xs text-muted-foreground transition-colors hover:bg-muted/70',
+        className={cn(row('xs', { align: 'center' }), 'h-7 rounded-full bg-muted/40 px-3 text-xs text-muted-foreground transition-colors hover:bg-muted/70',
           active && 'bg-muted font-medium text-foreground ring-2 ring-inset ring-foreground')}>
         <span className="text-base leading-none">{EMOJI[pkey]?.[option]}</span>{short(option)}
       </button>
@@ -248,7 +260,7 @@ const Tile = memo(function Tile({ pkey, option, index, count, kind, look, active
     <button type="button" {...handlers} className={cn(stack('xs', 'center'), 'group relative rounded-lg text-[11px] text-muted-foreground outline-none')}>
       <span aria-hidden className={cn('pointer-events-none absolute inset-x-0 bottom-7 top-0 rounded-lg opacity-0 transition-opacity',
         'bg-[radial-gradient(ellipse_at_50%_100%,color-mix(in_oklab,var(--color-foreground)_16%,transparent),transparent_72%)]', active && 'opacity-100')} />
-      <span className={cn('relative block h-32 w-full text-foreground transition duration-150 group-hover:-translate-y-0.5 group-hover:opacity-100 group-focus-visible:opacity-100',
+      <span className={cn('relative block h-24 w-full text-foreground transition duration-150 group-hover:-translate-y-0.5 group-hover:opacity-100 group-focus-visible:opacity-100',
         anyActive && !active && 'opacity-55', active && '-translate-y-0.5')}>
         <LookFigure look={worn} still viewBox={FULL_BOX} ruler={pkey === 'ratio'} />
       </span>

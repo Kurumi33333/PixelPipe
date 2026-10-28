@@ -4,12 +4,12 @@
 import { ChevronRightIcon, CopyIcon, ImageOffIcon } from 'lucide-react'
 import { useState } from 'react'
 import { Choice } from './common'
+import { copyText } from '@/lib/copy'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { toast } from '@/components/ui/toast'
 import { Muted, PageTitle, row, stack } from '@/components/layout'
 import { cn } from '@/lib/utils'
 import { api, type PromptBookEntry } from './api'
@@ -18,12 +18,6 @@ import { useCharacters, usePromptBook, usePromptPreview } from './queries'
 const GROUPS = ['设计稿', '四面', '动作', '视频', '单张', '改一处']
 const BY_CLIP = new Set(['动作', '视频'])   // one line per motion, its directions side by side
 const DIR_SHORT: Record<string, string> = { 正面: '正', 背面: '背', 右侧: '右', 左侧: '左' }
-
-const copy = (text: string) => {
-  navigator.clipboard.writeText(text).then(
-    () => toast.add({ title: '已复制英文原文', type: 'success' }),
-    () => toast.add({ title: '复制失败', description: '浏览器拒绝了剪贴板', type: 'error' }))
-}
 
 export function PromptBookPage({ pid }: { pid: string }) {
   const { data: chars = [] } = useCharacters(pid)
@@ -116,7 +110,7 @@ function Entry({ pid, cid, entry }: { pid: string; cid: string; entry: PromptBoo
             <ToggleGroupItem value="zh">中文</ToggleGroupItem>
             <ToggleGroupItem value="en" title="实际发出去的英文">英文原文</ToggleGroupItem>
           </ToggleGroup>
-          <Button size="sm" variant="ghost" disabled={!data} onClick={() => data && copy(data.prompt)}><CopyIcon data-icon="inline-start" />复制</Button>
+          <Button size="sm" variant="ghost" disabled={!data} onClick={() => data && copyText(data.prompt, '英文原文')}><CopyIcon data-icon="inline-start" />复制</Button>
         </div>
       </header>
       {isError && <Muted size="sm" className="text-fail">{String(error)}</Muted>}
