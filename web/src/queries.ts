@@ -255,7 +255,12 @@ export function useSpecMutations(pid: string, sid: number, opts: { onAdopted?: (
         actionProps: { children: '仍然采用', onClick: () => approve.mutate({ cid: v, force: true }) } })
     },
   })
-  const reprocess = useMutation({ mutationFn: (cid: number) => api.reprocess(pid, cid), onSettled: refresh, onError })
+  const reprocess = useMutation({
+    mutationFn: (cid: number) => api.reprocess(pid, cid),
+    onSuccess: (c, cid) => toast.add({ title: `#${cid} 已重新转像素`, type: c.report?.overall === 'fail' ? 'warning' : 'success',
+      description: c.report?.overall === 'fail' ? '还有没通过的检查，看卡片下面的标签。' : '帧和检查结果都已更新。' }),
+    onSettled: refresh, onError,
+  })
   return { draw, drawEdits, redrawRow, setOrder, reject, approve, reprocess, unreject, unapprove, withUndo }
 }
 

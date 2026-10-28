@@ -301,6 +301,7 @@ function CandidateTile({ pid, cand, onDelete, deleting, ms, tags, m, onEdit, edi
   const frames = useFrames(pid, cand, frameBust(cand))
   const [rejecting, setRejecting] = useState(false)
   const [reasons, setReasons] = useState<string[]>([])
+  const [reprocessing, setReprocessing] = useState(false)   // the request runs the whole conversion (a video takes ~15 s)
   const r = cand.report
   const processing = !r
   const failed = cand.status === 'error'
@@ -313,6 +314,7 @@ function CandidateTile({ pid, cand, onDelete, deleting, ms, tags, m, onEdit, edi
         {processing && <span className="flex items-center text-xs text-white/60"><Spinner className="mr-1.5" />转换中</span>}
         {failed && <span className="px-3 text-center text-xs text-white/70">{r?.error}</span>}
         {!processing && !failed && cand.play_order && <PixelPlayer frames={frames} order={cand.play_order} ms={ms} durations={cand.play_ms} zoom={3} className="absolute inset-0 size-full object-contain p-1.5" />}
+        {reprocessing && <span className="absolute inset-0 flex items-center justify-center bg-black/55 text-xs text-white"><Spinner className="mr-1.5" />{cand.engine === 'video' ? '正在从视频重新转帧…' : '正在重新转像素…'}</span>}
         {approved && <Ring className="ring-pass" />}
         <div className={cn(CHIP, 'left-2 top-2')}>
           <span className="px-1.5 text-xs">#{cand.id}</span>
@@ -331,7 +333,7 @@ function CandidateTile({ pid, cand, onDelete, deleting, ms, tags, m, onEdit, edi
         {!processing && (
           <div className={cn(CHIP, 'bottom-2 left-2')}>
             {!failed && <Button size="icon-sm" variant="ghost" aria-label="帧序" title="调帧序" onClick={onEdit}><ListOrderedIcon /></Button>}
-            <Button size="icon-sm" variant="ghost" aria-label="重新转像素" title={cand.engine === 'video' ? '重新转像素：不重新生成视频，用当前算法把这段视频再转一次帧' : '重新转像素：不重画，用当前算法把这张原图再转一次'} onClick={() => m.reprocess.mutate(cand.id)}><Grid3x3Icon /></Button>
+            <Button size="icon-sm" variant="ghost" aria-label="重新转像素" title={cand.engine === 'video' ? '重新转像素：不重新生成视频，用当前算法把这段视频再转一次帧' : '重新转像素：不重画，用当前算法把这张原图再转一次'} disabled={reprocessing} onClick={() => { setReprocessing(true); m.reprocess.mutateAsync(cand.id).catch(() => {}).finally(() => setReprocessing(false)) }}>{reprocessing ? <Spinner /> : <Grid3x3Icon />}</Button>
             {!failed && <EditToggle active={editing} onClick={onToggleEdit} />}
           </div>
         )}
