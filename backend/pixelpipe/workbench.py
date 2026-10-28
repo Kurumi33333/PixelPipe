@@ -447,8 +447,16 @@ class Workbench(RosterMixin, WorkflowMixin):
         src = self.db.one("SELECT idea, source FROM roster WHERE character_id = ?", ch["id"]) or {}
         return pinned_looks(f"{src.get('idea') or ''} {src.get('source') or ''}")
 
-    def draw_sheets(self, cid: str, n: int) -> list[int]:
+    def _sheet_engine(self, engine: str) -> str:
+        if engine not in generation.ENGINES:
+            raise ValueError(f"unknown engine {engine}")
+        if engine == "codex" and not fakegen.enabled():
+            generation.quota_guard()
+        return engine
+
+    def draw_sheets(self, cid: str, n: int, engine: str = "codex") -> list[int]:
         """Queue n design-sheet draws for the character (one image each; pick the best, it becomes the reference)."""
+        engine = self._sheet_engine(engine)
         ch = self.character(cid)
         # The look is rolled here, one draw after the other, so a batch avoids repeats within itself: the draws run in parallel
         # and none of them has saved its result yet when the next one starts.
@@ -462,15 +470,16 @@ class Workbench(RosterMixin, WorkflowMixin):
             parts = {} if typed or skip is None else roll_variation(random.Random(), history, look, skip)
             history.append(parts)
             ids.append(self.db.insert("sheets", character_id=cid, status="queued", meta={
-                "variation_parts": parts, "variation_locked": [k for k in parts if k in look]}))
+                "variation_parts": parts, "variation_locked": [k for k in parts if k in look], "engine": engine}))
         for sid in ids:
             _jobs.put((self.p.id, "sheet", sid))
         _ensure_worker()
         return ids
 
-    def draw_sheet_variants(self, cid: str, sid: int, n: int, reroll: list[str] | None = None) -> list[int]:
+    def draw_sheet_variants(self, cid: str, sid: int, n: int, reroll: list[str] | None = None, engine: str = "codex") -> list[int]:
         """Queue n text-only draws that keep the look of sheet `sid` (every parameter it used is locked) except the `reroll` ones.
         Nothing of the old picture is attached: each draw is a fresh session, so there is no repaint and no context carried over."""
+        engine = self._sheet_engine(engine)
         s = self.sheet(sid)
         if s["character_id"] != cid:
             raise ValueError("sheet belongs to another character")
@@ -482,14 +491,15 @@ class Workbench(RosterMixin, WorkflowMixin):
             new = roll_variation(random.Random(), history, locked, self._look_skip(self.character(cid))) if parts else {}
             history.append(new)
             ids.append(self.db.insert("sheets", character_id=cid, status="queued", meta={
-                "variation_parts": new, "variation_locked": list(locked), "variant_of": sid}))
+                "variation_parts": new, "variation_locked": list(locked), "variant_of": sid, "engine": engine}))
         for i in ids:
             _jobs.put((self.p.id, "sheet", i))
         _ensure_worker()
         return ids
 
-    def draw_sheet_edits(self, cid: str, sid: int, change: str, n: int) -> list[int]:
+    def draw_sheet_edits(self, cid: str, sid: int, change: str, n: int, engine: str = "codex") -> list[int]:
         """Queue n edits of sheet `sid`: a fresh session gets the picture as its only reference plus one change sentence."""
+        engine = self._sheet_engine(engine)
         s = self.sheet(sid)
         if s["character_id"] != cid:
             raise ValueError("sheet belongs to another character")
@@ -498,7 +508,7 @@ class Workbench(RosterMixin, WorkflowMixin):
         if not s["raw_path"] or not Path(s["raw_path"]).is_file():
             raise ValueError("that sheet has no image")
         ids = [self.db.insert("sheets", character_id=cid, status="queued", meta={
-            "edit_of": sid, "edit_change": change.strip(), "variation_parts": (s["meta"] or {}).get("variation_parts") or {}}) for _ in range(n)]
+            "edit_of": sid, "edit_change": change.strip(), "variation_parts": (s["meta"] or {}).get("variation_parts") or {}, "engine": engine}) for _ in range(n)]
         for i in ids:
             _jobs.put((self.p.id, "sheet", i))
         _ensure_worker()
@@ -525,7 +535,7 @@ class Workbench(RosterMixin, WorkflowMixin):
             if fakegen.enabled():
                 meta = fakegen.generate_sheet(prompt, run_dir)
             else:
-                meta = generation.generate(prompt, refs, run_dir, self.p.gen["timeout_s"], REPO_ROOT)
+                meta = generation.generate(prompt, refs, run_dir, self.p.gen["timeout_s"], REPO_ROOT, engine=rmeta.get("engine") or "codex")
         except Exception as e:
             self.db.update("sheets", sid, status="failed", error=str(e))
             return

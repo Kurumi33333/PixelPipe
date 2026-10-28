@@ -307,37 +307,40 @@ def update_bible(pid: str, cid: str, body: Bible):
 
 class Sheets(BaseModel):
     n: int = 2
+    engine: str = "codex"
 
 
 @app.post("/api/projects/{pid}/characters/{cid}/sheets")
 def draw_sheets(pid: str, cid: str, body: Sheets):
     if not 1 <= body.n <= 8:
         raise HTTPException(400, "n must be between 1 and 8")
-    return {"sheets": _call(wb(pid).draw_sheets, cid, body.n)}
+    return {"sheets": _call(wb(pid).draw_sheets, cid, body.n, body.engine)}
 
 
 class SheetVariants(BaseModel):
     n: int = 2
     reroll: list[str] = []
+    engine: str = "codex"
 
 
 @app.post("/api/projects/{pid}/characters/{cid}/sheets/{sid}/variants")
 def draw_sheet_variants(pid: str, cid: str, sid: int, body: SheetVariants):
     if not 1 <= body.n <= 8:
         raise HTTPException(400, "n must be between 1 and 8")
-    return {"sheets": _call(wb(pid).draw_sheet_variants, cid, sid, body.n, body.reroll)}
+    return {"sheets": _call(wb(pid).draw_sheet_variants, cid, sid, body.n, body.reroll, body.engine)}
 
 
 class SheetEdits(BaseModel):
     change: str
     n: int = 2
+    engine: str = "codex"
 
 
 @app.post("/api/projects/{pid}/characters/{cid}/sheets/{sid}/edits")
 def draw_sheet_edits(pid: str, cid: str, sid: int, body: SheetEdits):
     if not 1 <= body.n <= 4:
         raise HTTPException(400, "n must be between 1 and 4")
-    return {"sheets": _call(wb(pid).draw_sheet_edits, cid, sid, body.change, body.n)}
+    return {"sheets": _call(wb(pid).draw_sheet_edits, cid, sid, body.change, body.n, body.engine)}
 
 
 class SheetImport(BaseModel):

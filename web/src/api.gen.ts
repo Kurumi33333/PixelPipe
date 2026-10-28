@@ -1559,6 +1559,11 @@ export interface components {
             /** Change */
             change: string;
             /**
+             * Engine
+             * @default codex
+             */
+            engine: string;
+            /**
              * N
              * @default 2
              */
@@ -1593,6 +1598,11 @@ export interface components {
         /** SheetVariants */
         SheetVariants: {
             /**
+             * Engine
+             * @default codex
+             */
+            engine: string;
+            /**
              * N
              * @default 2
              */
@@ -1605,6 +1615,11 @@ export interface components {
         };
         /** Sheets */
         Sheets: {
+            /**
+             * Engine
+             * @default codex
+             */
+            engine: string;
             /**
              * N
              * @default 2

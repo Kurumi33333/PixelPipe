@@ -5,7 +5,7 @@
 // variants. Drawing new sheets is the "+" above the rail: a dialog with the look, the prompts and the count (inline while there are no sheets yet).
 import { CheckIcon, GitBranchIcon, GitCompareIcon, PlusIcon, XIcon } from 'lucide-react'
 import { useState } from 'react'
-import { DrawControls, useDrawCount } from '@/components/draw-controls'
+import { DrawControls, DrawSourceSwitch, useDrawCount } from '@/components/draw-controls'
 import { DrawProgress } from '@/components/draw-progress'
 import { EdgeBlur } from '@/components/edge-blur'
 import { ImageZoom, type Zoom } from '@/components/image-zoom'
@@ -21,7 +21,7 @@ import { BranchPanel, EditField } from '@/components/edit-change'
 import { cn } from '@/lib/utils'
 import { api, type CharacterDetail, type SheetRow } from './api'
 import { PurgeRejected } from '@/components/delete-rejected'
-import { useCharacterMutations, useDeleteRejected } from './queries'
+import { useCharacterMutations, useDeleteRejected, useEngine } from './queries'
 import { SheetPrompts } from './SheetPrompts'
 
 /** A tile is a fixed 3:2 box but the drawn sheets are 1.46-1.56:1, so `object-contain` leaves bars above and below. A finished sheet's
@@ -96,7 +96,7 @@ export function SheetStep({ pid, ch, onApproved }: { pid: string; ch: CharacterD
     <Workspace rail={rail} data-testid="sheet-step">
       {!sheets.length && <DrawPanel pid={pid} ch={ch} />}
       {!focus
-        ? <Muted size="sm">{sheets.length ? '设计稿正在生成……' : '还没有设计稿：在上面设好外观，点「抽设计稿」。'}</Muted>
+        ? (sheets.length > 0 && <Muted size="sm">设计稿正在生成……</Muted>)
         : children.length > 0
           ? (
             // the variants are the point: the focus is only the reference, small and pinned to the top-left
@@ -257,10 +257,12 @@ const DRAW_N_KEY = 'pixelpipe.sheetDrawN'
 function DrawPanel({ pid, ch, onDrawn }: { pid: string; ch: CharacterDetail; onDrawn?: () => void }) {
   const m = useCharacterMutations(pid, ch.id)
   const [n, step] = useDrawCount(DRAW_N_KEY)
+  const [engine, setEngine] = useEngine()
   const floating = !!onDrawn
   const controls = (
-    <DrawControls n={n} step={step} unit="张" busy={m.drawSheets.isPending} onDraw={() => m.drawSheets.mutate(n, { onSuccess: onDrawn })}
-      className={floating ? 'absolute bottom-0 right-0 z-10' : undefined} />
+    <DrawControls n={n} step={step} unit="张" busy={m.drawSheets.isPending} onDraw={() => m.drawSheets.mutate({ n, engine }, { onSuccess: onDrawn })}
+      above={<DrawSourceSwitch value={engine} onChange={s => s !== 'video' && setEngine(s)} />}
+      className={floating ? 'absolute bottom-0 right-0 z-10' : 'sticky bottom-4 z-10 self-end'} />
   )
   return (
     <div className={cn(stack('md'), floating ? 'relative min-h-0 flex-1' : 'shrink-0')} data-testid="sheet-drawbar">

@@ -74,13 +74,13 @@ export function useCharacterMutations(pid: string, cid: string) {
     onError,
   })
   const drawSheets = useMutation({
-    mutationFn: (n: number) => api.drawSheets(pid, cid, n),
-    onSuccess: r => { refresh(); toast.add({ title: `已加入队列：${r.sheets.length} 张设定集`, description: '每张约 1 分钟', type: 'success' }) },
+    mutationFn: (v: { n: number; engine: Exclude<Engine, 'video'> }) => api.drawSheets(pid, cid, v.n, v.engine),
+    onSuccess: r => { refresh(); toast.add({ title: `已加入队列：${r.sheets.length} 张设定集`, description: `${ENGINE_LABEL[currentEngine()]} · 每张约 ${currentEngine() === 'nanobanana' ? '2–3' : '1'} 分钟`, type: 'success' }) },
     onError,
   })
   const queued = (r: { sheets: number[] }, what: string) => { refresh(); toast.add({ title: `已加入队列：${r.sheets.length} 张${what}`, description: '全新会话，不带之前的上下文', type: 'success' }) }
-  const drawVariants = useMutation({ mutationFn: (v: { sid: number; n: number }) => api.drawSheetVariants(pid, cid, v.sid, v.n), onSuccess: r => queued(r, '变体'), onError })
-  const drawEdits = useMutation({ mutationFn: (v: { sid: number; change: string; n: number }) => api.drawSheetEdits(pid, cid, v.sid, v.change, v.n), onSuccess: r => queued(r, '修改稿'), onError })
+  const drawVariants = useMutation({ mutationFn: (v: { sid: number; n: number }) => api.drawSheetVariants(pid, cid, v.sid, v.n, currentEngine()), onSuccess: r => queued(r, '变体'), onError })
+  const drawEdits = useMutation({ mutationFn: (v: { sid: number; change: string; n: number }) => api.drawSheetEdits(pid, cid, v.sid, v.change, v.n, currentEngine()), onSuccess: r => queued(r, '修改稿'), onError })
   const approveSheet = useMutation({
     mutationFn: (sid: number) => api.approveSheet(pid, cid, sid),
     onSuccess: () => { refresh(); toast.add({ title: '设定集已定稿', description: '接下来画四面，再以四面为参考画动作', type: 'success' }) },
