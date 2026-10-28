@@ -2,7 +2,7 @@
 // direction), and the page is the picked clip — its four directions as big tiles (the picked one has the white border), and under
 // them the candidates of the picked direction as big looping tiles with their actions on the corners. Drawing is the floating
 // "抽 N 张" over the bottom-right corner. Adopting stays on the cell; the user picks the next one.
-import { CheckIcon, DicesIcon, ListOrderedIcon, RotateCwIcon, XIcon } from 'lucide-react'
+import { CheckIcon, DicesIcon, Grid3x3Icon, ListOrderedIcon, RotateCwIcon, XIcon } from 'lucide-react'
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { DrawProgress, VideoProgress } from '@/components/draw-progress'
 import { VideoChip } from '@/components/video-preview'
@@ -331,7 +331,7 @@ function CandidateTile({ pid, cand, onDelete, deleting, ms, tags, m, onEdit, edi
         {!processing && (
           <div className={cn(CHIP, 'bottom-2 left-2')}>
             {!failed && <Button size="icon-sm" variant="ghost" aria-label="帧序" title="调帧序" onClick={onEdit}><ListOrderedIcon /></Button>}
-            <Button size="icon-sm" variant="ghost" aria-label="重新转换" title="用当前算法从原图重新转换" onClick={() => m.reprocess.mutate(cand.id)}><RotateCwIcon /></Button>
+            <Button size="icon-sm" variant="ghost" aria-label="重新转像素" title={cand.engine === 'video' ? '重新转像素：不重新生成视频，用当前算法把这段视频再转一次帧' : '重新转像素：不重画，用当前算法把这张原图再转一次'} onClick={() => m.reprocess.mutate(cand.id)}><Grid3x3Icon /></Button>
             {!failed && <EditToggle active={editing} onClick={onToggleEdit} />}
           </div>
         )}
