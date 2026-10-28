@@ -78,7 +78,7 @@ def _mocap(frame: int, n: int, motion: str = "walk") -> dict | None:
             j[k] = np.array(_rot_y(j[k] - np.array([cx, 0, cz]), math.radians(REST_YAW)))
     for k in j:
         j[k] = j[k] / H
-    low = min(j["toeL"][1], j["toeR"][1], j["ankleL"][1] - 0.02, j["ankleR"][1] - 0.02)
+    low = min(j["toeL"][1], j["toeR"][1], j["ankleL"][1] - 0.02, j["ankleR"][1] - 0.02, j["head"][1] - 0.13)   # head: a roll turns it lowest
     for k in j:
         j[k] = j[k] - np.array([0, low, 0])
     fwd = np.array([0.0, 0.0, 1.0])

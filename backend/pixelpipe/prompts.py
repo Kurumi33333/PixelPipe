@@ -78,7 +78,10 @@ CLIP_PROMPTS = {
     "battle_idle": "battle-ready stance loop: hold the stance, only subtle breathing and a slight weight shift, never relaxing out of it; loops seamlessly",
     "attack": "basic attack with what the character already holds (bare-handed: a punch), never adding a weapon: wind-up, strike, follow-through, back to the starting stance",
     "hurt": "getting hit: flinch back and recover",
-    "dash": "quick forward dash",
+    "dash": "quick evasive roll forward, tucking low and coming back up into the starting stance",
+    "cast": "quick spell cast with an open hand, no chant: gather, thrust the hand forward to release, settle back into the starting stance; never adding a weapon or staff, and no glow, projectile or effect (spell effects are separate assets)",
+    "charge": "holding a charged spell: hand held forward, body braced and steady, only a slight tremble and breath; no glow or effect; loops seamlessly",
+    "interact": "reaching out to interact with something in front: lean in, reach with one hand, take or touch it, straighten back up",
     "move": "movement loop for a creature: even cycle that loops seamlessly",
 }
 CLIP_ZH = {
@@ -89,7 +92,10 @@ CLIP_ZH = {
     "battle_idle": "战斗待机循环：保持架势，只有轻微呼吸和重心移动，不放松回站姿；无缝循环",
     "attack": "普通攻击：用角色手里本来就有的东西（空手就出拳），不添武器；蓄力、出手、收势、回到起始架势",
     "hurt": "受击：向后一缩再恢复",
-    "dash": "快速向前冲刺",
+    "dash": "闪避：向前快速翻滚，压低身体，再起身回到起始架势",
+    "cast": "快速施法：张开的手，不吟唱；聚力、手向前一推释放、收回到起始架势；不添武器或法杖，不画光效、弹体或特效（魔法特效是单独的素材）",
+    "charge": "蓄力维持：手向前举，身体稳住，只有轻微颤动和呼吸；不画光效；无缝循环",
+    "interact": "互动：俯身向前，伸出一只手拿起或触碰东西，再直起身",
     "move": "生物移动循环：均匀、无缝循环",
 }
 

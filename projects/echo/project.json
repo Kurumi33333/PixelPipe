@@ -2,7 +2,7 @@
   "id": "echo",
   "name": "异界回响 / PROJECT ECHO",
   "schema_version": 1,
-  "description": "Pixel-art fantasy RPG: 3/4 top-down exploration and semi-auto tactical battles in the same view, creature collecting, life sim, Lovecraftian 'echo' anomalies.",
+  "description": "Pixel-art fantasy real-time magic action RPG: a native-born hero who grows up from childhood, chantless freeform magic, AI pet companions with elemental resonance combos, seamless open world with walk-in interiors, life sim, Lovecraftian 'echo' anomalies.",
   "art": {
     "view": "flat 2D sprite at eye level, the way character sprites stand in an HD-2D game: the camera looks straight at the character, with no top-down angle and no foreshortening; the front, side and back views are exactly straight-on",
     "style_tags": "pixel art, crisp hard-edged pixels, limited palette, dark outline, no anti-aliasing",
@@ -47,7 +47,10 @@
       {"clip": "battle_idle", "label": "战斗待机", "frames": 6, "ms": 160, "loop": true, "pose_guide": "battle_idle", "start": "stance", "directions": ["s", "n", "e", "w"]},
       {"clip": "attack", "label": "普通攻击", "frames": 8, "ms": 90, "loop": false, "pose_guide": "attack", "start": "stance", "directions": ["s", "n", "e", "w"]},
       {"clip": "hurt", "label": "受击", "frames": 3, "ms": 100, "loop": false, "pose_guide": "hurt", "start": "stance", "directions": ["s", "n", "e", "w"]},
-      {"clip": "dash", "label": "冲刺", "frames": 4, "ms": 70, "loop": false, "pose_guide": "dash", "start": "stance", "directions": ["s", "n", "e", "w"]}
+      {"clip": "dash", "label": "闪避", "frames": 6, "ms": 70, "loop": false, "pose_guide": "dash", "start": "stance", "directions": ["s", "n", "e", "w"]},
+      {"clip": "cast", "label": "施法", "frames": 6, "ms": 80, "loop": false, "pose_guide": "cast", "start": "stance", "directions": ["s", "n", "e", "w"]},
+      {"clip": "charge", "label": "蓄力", "frames": 6, "ms": 120, "loop": true, "pose_guide": "charge", "start": "stance", "directions": ["s", "n", "e", "w"]},
+      {"clip": "interact", "label": "互动", "frames": 6, "ms": 120, "loop": false, "pose_guide": "interact", "directions": ["s", "n", "e", "w"]}
     ],
     "creature_basic": [
       {"clip": "idle", "label": "待机", "frames": 4, "ms": 180, "loop": true, "directions": ["e"], "mirror": ["w"]},
