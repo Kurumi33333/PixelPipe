@@ -10,7 +10,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { LookStudio, type Look } from '@/components/look-studio'
 import { Muted, stack } from '@/components/layout'
 import type { CharacterDetail } from './api'
-import { useCharacterMutations } from './queries'
+import { useCharacterMutations, useSheetPrompt } from './queries'
 
 export function SheetPrompts({ pid, ch }: { pid: string; ch: CharacterDetail }) {
   const m = useCharacterMutations(pid, ch.id)
@@ -44,6 +44,25 @@ export function SheetPrompts({ pid, ch }: { pid: string; ch: CharacterDetail }) 
           </div>
         </CollapsibleContent>
       </Collapsible>
+      <PromptPreview pid={pid} ch={ch} />
     </div>
+  )
+}
+
+/** Everything that will be sent as the prompt, as it reads now. */
+function PromptPreview({ pid, ch }: { pid: string; ch: CharacterDetail }) {
+  const { data } = useSheetPrompt(pid, ch)
+  return (
+    <Collapsible>
+      <CollapsibleTrigger render={<Button size="sm" variant="ghost" className="group" />}>
+        <ChevronRightIcon data-icon="inline-start" className="transition-transform group-data-[panel-open]:rotate-90" />发送预览
+      </CollapsibleTrigger>
+      <CollapsibleContent>
+        <div className={cn(stack('xs'), 'pt-2')}>
+          <pre className="max-h-72 overflow-y-auto whitespace-pre-wrap rounded-md bg-muted p-3 text-xs" data-testid="sheet-prompt-preview">{data?.prompt ?? '…'}</pre>
+          {!!data?.random && <Muted size="sm">另有 {data.random} 项外观没锁定，每次抽卡随机决定，所以这里看不到。</Muted>}
+        </div>
+      </CollapsibleContent>
+    </Collapsible>
   )
 }

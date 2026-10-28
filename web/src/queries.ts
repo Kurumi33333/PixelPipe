@@ -1,6 +1,6 @@
 // Server state via TanStack Query. Query keys are always scoped by project id.
 import { useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from '@/components/ui/toast'
 import { api, ENGINE_LABEL, GATE_LABEL, type AnimationPayload, type Candidate, type Engine, type PurgeScope, type RosterEntry, type RosterProposal, type Status } from './api'
 import { setUndo } from './undo'
@@ -94,6 +94,10 @@ export function useCharacterMutations(pid: string, cid: string) {
   })
   return { updateBible, drawSheets, drawVariants, drawEdits, approveSheet, rejectSheet, approveSet }
 }
+
+/** What a fresh design-sheet draw would send now (follows the look and the typed prompts). */
+export const useSheetPrompt = (pid: string, ch: { id: string; bible: unknown }) =>
+  useQuery({ queryKey: ['project', pid, 'sheet-prompt', ch.id, JSON.stringify(ch.bible)], queryFn: () => api.sheetPrompt(pid, ch.id), placeholderData: keepPreviousData })
 
 export const useWorld = (pid: string) => useQuery({ queryKey: ['project', pid, 'world'], queryFn: () => api.world(pid) })
 /** The asset roster; polled while design sheets are being drawn. */

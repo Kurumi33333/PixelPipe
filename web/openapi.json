@@ -2626,6 +2626,52 @@
         "summary": "Purge Rejected"
       }
     },
+    "/api/projects/{pid}/characters/{cid}/sheet-prompt": {
+      "get": {
+        "operationId": "sheet_prompt_api_projects__pid__characters__cid__sheet_prompt_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "title": "Cid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Sheet Prompt"
+      }
+    },
     "/api/projects/{pid}/characters/{cid}/sheets": {
       "post": {
         "operationId": "draw_sheets_api_projects__pid__characters__cid__sheets_post",

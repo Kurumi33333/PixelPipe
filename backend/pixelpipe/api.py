@@ -305,6 +305,11 @@ def update_bible(pid: str, cid: str, body: Bible):
     return _call(wb(pid).update_bible, cid, body.fields, body.confirm)
 
 
+@app.get("/api/projects/{pid}/characters/{cid}/sheet-prompt")
+def sheet_prompt(pid: str, cid: str):
+    return _call(wb(pid).preview_sheet_prompt, cid)
+
+
 class Sheets(BaseModel):
     n: int = 2
     engine: str = "codex"

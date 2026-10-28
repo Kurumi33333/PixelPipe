@@ -299,6 +299,7 @@ export const api = {
   character: (pid: string, cid: string) => req<CharacterDetail>('GET', `${P(pid)}/characters/${cid}`),
   updateBible: (pid: string, cid: string, fields: Partial<CharacterBible>, confirm: boolean) =>
     req<CharacterDetail>('PUT', `${P(pid)}/characters/${cid}/bible`, { fields, confirm }),
+  sheetPrompt: (pid: string, cid: string) => req<{ prompt: string; random: number }>('GET', `${P(pid)}/characters/${cid}/sheet-prompt`),
   drawSheets: (pid: string, cid: string, n: number, engine: Engine = 'codex') => req<{ sheets: number[] }>('POST', `${P(pid)}/characters/${cid}/sheets`, { n, engine }),
   drawSheetVariants: (pid: string, cid: string, sid: number, n: number, engine: Engine = 'codex') => req<{ sheets: number[] }>('POST', `${P(pid)}/characters/${cid}/sheets/${sid}/variants`, { n, reroll: [], engine }),
   drawSheetEdits: (pid: string, cid: string, sid: number, change: string, n: number, engine: Engine = 'codex') => req<{ sheets: number[] }>('POST', `${P(pid)}/characters/${cid}/sheets/${sid}/edits`, { change, n, engine }),

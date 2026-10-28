@@ -29,7 +29,7 @@ from .imaging.videoframes import VideoError, video_to_frames
 from .imaging.convert import convert_sheet, mirror_half, preview_gif, shared_look, sheet_image
 from .imaging.edit import apply_edit, clean_edits
 from .imaging.gates import LOCOMOTION, LOOP, gate_profile, identity_from_frames, run_all, run_static
-from .prompts import VIEW_ORDER, compile_prompt, compile_sheet_prompt, compile_sheet_edit_prompt, compile_candidate_edit_prompt, pinned_looks, rework_hints, roll_variation, variation_text
+from .prompts import LOOK_KEYS, VIEW_ORDER, compile_prompt, compile_sheet_prompt, compile_sheet_edit_prompt, compile_candidate_edit_prompt, pinned_looks, rework_hints, roll_variation, variation_text
 from .store import Store, now
 from .wb_roster import RosterMixin, asset_category
 from .wb_workflow import WorkflowMixin
@@ -453,6 +453,18 @@ class Workbench(RosterMixin, WorkflowMixin):
         if engine == "codex" and not fakegen.enabled():
             generation.quota_guard()
         return engine
+
+    def preview_sheet_prompt(self, cid: str) -> dict:
+        """The text a fresh design-sheet draw would send now: only the look parameters the user locked are in it; the rest are
+        rolled at draw time, so the preview leaves them out (`random` counts them)."""
+        ch = self.character(cid)
+        look = ch["bible"].get("look") or {}
+        typed = (ch["bible"].get("sheet_prompt") or "").strip()
+        skip = self._look_skip(ch)
+        parts = {} if typed or skip is None else {k: v for k, v in roll_variation(random.Random(), [], look, skip).items() if k in look}
+        src = self.db.one("SELECT idea, source FROM roster WHERE character_id = ?", cid) or {}
+        prompt = compile_sheet_prompt(self.p, ch, src.get("source") or src.get("idea") or "", variation_text(parts))
+        return {"prompt": prompt, "random": 0 if typed or skip is None else len([k for k in LOOK_KEYS if k not in look and k not in skip])}
 
     def draw_sheets(self, cid: str, n: int, engine: str = "codex") -> list[int]:
         """Queue n design-sheet draws for the character (one image each; pick the best, it becomes the reference)."""
