@@ -45,7 +45,7 @@ def flow_stage(line: str) -> tuple[str, int | None] | None:
     if not m:
         return None
     msg = m.group(1)
-    if msg.startswith(("project open", "image ", "settings")):
+    if msg.startswith(("opening project", "load failed", "project open", "image ", "settings")):
         return "prepare", None
     if msg.startswith(("submitted", "generating")):
         return "video", None

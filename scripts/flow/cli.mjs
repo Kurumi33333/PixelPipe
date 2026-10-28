@@ -25,8 +25,12 @@ try {
       return g
     })
     done({ ok: true, out, ...res })
+  } else if (cmd === 'download') {   // newest tile of the project, e.g. to pick up a video whose job died after the purchase
+    if (!arg('out')) throw new FlowError('SUBMIT', 'usage: download --out <mp4>')
+    await withFlow(page => downloadNewest(page, arg('out')))
+    done({ ok: true, out: arg('out') })
   } else {
-    done({ ok: false, code: 'USAGE', error: 'commands: check | video' }, 1)
+    done({ ok: false, code: 'USAGE', error: 'commands: check | video | download' }, 1)
   }
 } catch (e) {
   done({ ok: false, code: e.code ?? 'ERROR', error: e.message.split('\n')[0] }, 1)

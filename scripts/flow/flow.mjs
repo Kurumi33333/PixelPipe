@@ -11,7 +11,7 @@ const LOCK = PROFILE + '.lock'
 const t0 = Date.now()
 export const log = m => console.error(`[flow ${((Date.now() - t0) / 1000).toFixed(0).padStart(3)}s] ${m}`)
 
-/** code: BUSY (profile in use) | PROJECT (project id not found) | LOGIN (session expired) | NOREF (media not found) | SETTINGS | SUBMIT | FAILED (Flow rejected) | TIMEOUT | DOWNLOAD */
+/** code: BUSY (profile in use) | NETWORK (flow.google.com did not load) | PROJECT (project id not found) | LOGIN (session expired) | NOREF (media not found) | SETTINGS | SUBMIT | FAILED (Flow rejected) | TIMEOUT | DOWNLOAD */
 export class FlowError extends Error { constructor(code, msg) { super(msg); this.code = code } }
 
 function lock() {
@@ -50,7 +50,14 @@ export async function withFlow(fn, { headless = true } = {}) {
 }
 
 async function openProject(page) {
-  await page.goto(`https://flow.google.com/project/${PROJECT}`, { waitUntil: 'domcontentloaded' })
+  log('opening project')
+  // the first load can be slow (network to Google): two tries of 60 s before calling it a network problem
+  for (let attempt = 1; ; attempt++) {
+    try { await page.goto(`https://flow.google.com/project/${PROJECT}`, { waitUntil: 'domcontentloaded', timeout: 60000 }); break } catch (e) {
+      if (attempt >= 2) throw new FlowError('NETWORK', `could not load flow.google.com (${e.message.split('\n')[0]})`)
+      log(`load failed, retrying: ${e.message.split('\n')[0]}`)
+    }
+  }
   // signed in = the prompt box is there; a redirect to Google or the landing page means the session expired
   const ok = await page.getByRole('textbox', { name: '您希望创作什么？' }).waitFor({ timeout: 25000 }).then(() => true, () => false)
   if (!ok) {
@@ -122,6 +129,7 @@ async function pickMedia(page, title) {
 }
 
 const firstTileText = page => page.locator('flow-video-tile').first().innerText().catch(() => '')
+const tileReady = page => page.locator('flow-video-tile').first().evaluate(t => !!t.querySelector('img.thumbnail[src]')).catch(() => false)
 
 /**
  * Generates one video; resolves once Flow shows it finished (the newest video tile).
@@ -151,7 +159,8 @@ export async function generate(page, { image, refVideo, prompt, seconds, timeout
     const pct = txt.match(/(\d+)%/)?.[1]
     if (/失败|无法生成|failed|error/i.test(txt) && !pct) throw new FlowError('FAILED', `Flow rejected the generation: ${txt.replace(/\s+/g, ' ').slice(0, 120)}`)
     if (pct && (lastPct === '' || Number(pct) - Number(lastPct) >= 5 || pct === '100')) { lastPct = pct; log(`progress ${pct}%`) }
-    if (!pct && txt.trim()) { log('done'); return { tile: txt.replace(/\s+/g, ' ').trim().slice(0, 60) } }
+    // finished = no percentage AND the tile has its playable video (a queued tile also shows no percentage, only a shimmer)
+    if (!pct && txt.trim() && await tileReady(page)) { log('done'); return { tile: txt.replace(/\s+/g, ' ').trim().slice(0, 60) } }
   }
   throw new FlowError('TIMEOUT', `generation not finished after ${Math.round(timeoutMs / 1000)}s`)
 }
