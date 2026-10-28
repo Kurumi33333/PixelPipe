@@ -17,6 +17,7 @@ ap.add_argument('video'); ap.add_argument('out')
 ap.add_argument('--frames', type=int, default=8)
 ap.add_argument('--scale', type=float, default=4.52, help='video px per art pixel')
 ap.add_argument('--ms', type=int, default=120)
+ap.add_argument('--colors', type=int, default=40, help='palette size (0 = keep every colour)')
 ap.add_argument('--thr', type=float, default=70, help='colour distance from background = foreground')
 a = ap.parse_args()
 os.makedirs(a.out, exist_ok=True)
@@ -102,6 +103,38 @@ start = int(round(N * .3))
 idx = [int(round(start + k * period / a.frames)) for k in range(a.frames)]
 log(f'frames {idx}')
 frames = [to_rgba(sample(ims[i])) for i in idx]
+
+def defringe(f):
+    """After pixelising: the character has no magenta, so any pixel leaning to the background hue is a blend.
+    Those next to transparency go; interior ones take the median of their clean neighbours."""
+    rgb = f[:, :, 2::-1] if False else f[:, :, :3][:, :, ::-1]   # back to BGR
+    al = f[:, :, 3] > 0
+    bad = al & (_tint(rgb) > .35) & (rgb[:, :, 0].astype(int) > rgb[:, :, 1] + 12)   # B over G: purple/magenta cast
+    near = cv2.dilate((~al).astype(np.uint8), np.ones((5, 5), np.uint8)).astype(bool)
+    drop = bad & near
+    al = al & ~drop
+    fix = bad & ~drop
+    out = f.copy()
+    for y, x in zip(*np.nonzero(fix)):
+        win = (slice(max(y - 2, 0), y + 3), slice(max(x - 2, 0), x + 3))
+        ok = al[win] & ~bad[win]
+        if ok.any(): out[y, x, :3] = np.median(f[win][:, :, :3][ok], axis=0)
+    out[:, :, 3] = al * 255
+    m = biggest(al)
+    out[:, :, 3] = m * 255
+    return out
+frames = [defringe(f) for f in frames]
+
+if a.colors:
+    # one shared palette for the whole loop: merges the near-identical shades the video compression made
+    allpx = np.concatenate([f[:, :, :3][f[:, :, 3] > 0] for f in frames]).astype(np.float32)
+    _, _, cen = cv2.kmeans(allpx, a.colors, None, (cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_MAX_ITER, 40, .2), 3, cv2.KMEANS_PP_CENTERS)
+    cen = cen.astype(np.uint8)
+    for f in frames:
+        m = f[:, :, 3] > 0
+        px = f[:, :, :3][m].astype(np.int32)
+        f[:, :, :3][m] = cen[np.argmin(((px[:, None, :] - cen[None].astype(np.int32)) ** 2).sum(2), axis=1)]
+    log(f'palette {a.colors} colours')
 for k, f in enumerate(frames):
     Image.fromarray(f, 'RGBA').save(os.path.join(a.out, f'frame_{k:02d}.png'))
 
