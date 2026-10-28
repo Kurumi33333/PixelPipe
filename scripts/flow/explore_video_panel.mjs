@@ -1,0 +1,18 @@
+import { openFlow } from './session.mjs'
+const ctx = await openFlow({ headless: true })
+const page = ctx.pages()[0] ?? await ctx.newPage()
+await page.setViewportSize({ width: 756, height: 801 })
+await page.goto('https://flow.google.com/project/e0280f9c-0688-457a-b9cf-dcc020d8c62e', { waitUntil: 'domcontentloaded' })
+await page.waitForTimeout(7000)
+await page.getByText('Nano Banana 2.1').first().click()
+await page.waitForTimeout(800)
+await page.getByRole('tab', { name: /视频/ }).or(page.getByText('视频', { exact: true }).last()).first().click()
+await page.waitForTimeout(1500)
+await page.screenshot({ path: 'scripts/flow/s3_video.png' })
+console.log(await page.locator('[role=tab],[role=radio],[role=option],button').evaluateAll(b => b.map(x => (x.getAttribute('aria-label') || x.textContent.trim()).slice(0, 50)).filter(Boolean)))
+// model dropdown
+await page.getByText(/Veo/).first().click().catch(e => console.log('no veo dropdown', e.message.slice(0, 60)))
+await page.waitForTimeout(1200)
+await page.screenshot({ path: 'scripts/flow/s4_veo_models.png' })
+console.log(await page.locator('[role=option],[role=menuitem],[role=menuitemradio]').evaluateAll(b => b.map(x => x.textContent.trim().slice(0, 80))))
+await ctx.close()
