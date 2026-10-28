@@ -911,6 +911,12 @@ class Workbench(RosterMixin, WorkflowMixin):
             log = [*log, [key, time.time()]]
         self.db.update("generations", gen_id, meta={**m, "stage": key, "stage_pct": pct, "stage_log": log})
 
+    @staticmethod
+    def _video_cut(spec: dict) -> dict:
+        """How a motion video is cut into frames (§139): a loop clip by its cycle, a gait (walk, run) from a contact pose."""
+        cd = spec["clip_def"]
+        return {"frames": cd["frames"], "loop": bool(cd.get("loop")), "gait": gate_profile(cd) == LOCOMOTION, "side": spec["direction"] in ("e", "w")}
+
     def run_video(self, gen_id: int) -> None:
         g = self.db.one("SELECT * FROM generations WHERE id = ?", gen_id)
         meta = g["meta"] or {}
@@ -931,7 +937,7 @@ class Workbench(RosterMixin, WorkflowMixin):
                 flowpoints.record_job(gen_id, res.get("cost"), res.get("balance"))
                 self.db.update("generations", gen_id, meta={**self.db.one("SELECT meta FROM generations WHERE id = ?", gen_id)["meta"],
                                                            "flow_points": {"cost": res.get("cost"), "balance": res.get("balance")}})
-            frames, info = video_to_frames(str(video), cdef["frames"], on_stage=lambda k: self._vstage(gen_id, k))
+            frames, info = video_to_frames(str(video), **self._video_cut(spec), on_stage=lambda k: self._vstage(gen_id, k))
             self._vstage(gen_id, "gates")
             raw = run_dir / "raw_1.png"
             videojob.frames_to_sheet(frames, self.p.sheet_layout(cdef["frames"]), self.p.chroma_rgb()).save(raw)
@@ -958,7 +964,7 @@ class Workbench(RosterMixin, WorkflowMixin):
         if not video.is_file():
             return
         spec = self.spec(cand["spec_id"])
-        frames, info = video_to_frames(str(video), spec["clip_def"]["frames"])
+        frames, info = video_to_frames(str(video), **self._video_cut(spec))
         videojob.frames_to_sheet(frames, self.p.sheet_layout(spec["clip_def"]["frames"]), self.p.chroma_rgb()).save(cand["raw_path"])
         self.db.update("generations", cand["generation_id"], meta={**g["meta"], "video_info": info})
 

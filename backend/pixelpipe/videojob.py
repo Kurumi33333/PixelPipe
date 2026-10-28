@@ -16,7 +16,7 @@ from .config import REPO_ROOT
 
 # the stages a video job goes through, in order: (key, label shown to the user)
 STAGES = [("queue", "排队"), ("prepare", "准备素材"), ("video", "生成视频"), ("download", "下载视频"), ("extract", "抽帧"),
-          ("loop", "找循环"), ("pixelize", "像素化"), ("clean", "去色"), ("gates", "入候选")]
+          ("pixelize", "像素化"), ("clean", "统一配色"), ("loop", "找循环"), ("gates", "入候选")]
 STAGE_KEYS = [k for k, _ in STAGES]
 
 # Defaults of the video route (§121): no motion reference video (it dragged the character into a tall realistic body and locks the clip
