@@ -3,7 +3,7 @@
 // Edits are stored as `candidates.edits[frame]` (paint + erase on top of the untouched `frames_orig`), so any retouch can be taken back.
 // Costs no draw credits: this is the hand tool, unlike "改一处重抽" which asks the model.
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { BrushIcon, EraserIcon, GridIcon, HandIcon, PaintBucketIcon, PipetteIcon, Redo2Icon, RotateCcwIcon, SaveIcon, Undo2Icon, ZoomInIcon, ZoomOutIcon } from 'lucide-react'
+import { BrushIcon, EraserIcon, GridIcon, HandIcon, MinusIcon, PaintBucketIcon, PlusIcon, PipetteIcon, Redo2Icon, RotateCcwIcon, SaveIcon, Undo2Icon, ZoomInIcon, ZoomOutIcon } from 'lucide-react'
 import type * as React from 'react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
@@ -55,6 +55,24 @@ function line(x0: number, y0: number, x1: number, y1: number): [number, number][
 
 /** Undo history the workbench drives (the owner keeps it: the popup per still, the animation editor together with the play order). */
 export type EditHistory = { checkpoint: () => void; undo: () => void; redo: () => void; canUndo: boolean; canRedo: boolean }
+
+/** Width / height in percent (§144): − / + by 2 %, 50–150 %, a reset when changed. The caller decides which frames it applies to. */
+export function ScaleControls({ sw, sh, label, onChange }: { sw: number; sh: number; label: string; onChange: (k: 'sw' | 'sh', v: number) => void }) {
+  const set = (k: 'sw' | 'sh', v: number) => onChange(k, Math.min(150, Math.max(50, v)))
+  return (
+    <div className={stack('xs')}>
+      <span className="text-xs font-medium">{label}</span>
+      {([['sw', '宽', sw, '变瘦', '变胖'], ['sh', '高', sh, '变矮', '变高']] as const).map(([k, name, v, less, more]) => (
+        <div key={k} className={row('xs', { align: 'center' })}>
+          <Button size="icon-sm" variant="secondary" aria-label={less} title={`${less} 2%`} disabled={v <= 50} onClick={() => set(k, v - 2)}><MinusIcon /></Button>
+          <span className="w-16 text-center text-xs tabular-nums">{name} {v}%</span>
+          <Button size="icon-sm" variant="secondary" aria-label={more} title={`${more} 2%`} disabled={v >= 150} onClick={() => set(k, v + 2)}><PlusIcon /></Button>
+          {v !== 100 && <Button size="sm" variant="ghost" onClick={() => set(k, 100)}>还原</Button>}
+        </div>
+      ))}
+    </div>
+  )
+}
 
 /** The popup: opened from a tile, it loads the candidate when shown. */
 export function PixelEditDialog({ pid, candId, open, onClose }: { pid: string; candId: number; open: boolean; onClose: () => void }) {
@@ -117,6 +135,11 @@ function PixelEditor({ pid, candId }: { pid: string; candId: number }) {
         <Button size="sm" disabled={!dirty || saving} onClick={() => save(edit)} data-testid="pixel-save"><SaveIcon data-icon="inline-start" />保存</Button>
       </>}
       aside={<>
+        <ScaleControls sw={edit.sw ?? 100} sh={edit.sh ?? 100} label="胖瘦 / 高矮" onChange={(k, v) => {
+          history.checkpoint()
+          setEdit(e => { const next = { ...e, [k]: v }; if (v === 100) delete next[k]; return next })
+        }} />
+        <Muted>变瘦以中线为轴，变高变矮脚底不动；先改体型再画，画过的点不会跟着缩放。</Muted>
         {cand?.status === 'approved' && <Muted>这张已采用：保存会同步改掉已采用的图；以它为底画出的图（3/4、动作）可能需要重抽。</Muted>}
         <Muted>手工修改不花生图次数。想让 AI 改一处，点图块上的魔棒。</Muted>
       </>} />

@@ -1,11 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
-import { ArrowDownIcon, ArrowLeftIcon, ArrowRightIcon, ArrowUpIcon, FlipHorizontal2Icon, MinusIcon, PlusIcon, RotateCcwIcon } from 'lucide-react'
+import { ArrowDownIcon, ArrowLeftIcon, ArrowRightIcon, ArrowUpIcon, FlipHorizontal2Icon, RotateCcwIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Muted, row, stack } from '@/components/layout'
 import { cn } from '@/lib/utils'
 import { api, type Edits, type FrameEdit } from './api'
 import { EMPTY_EDIT, isEmptyEdit, type Frame } from './frameEdit'
-import { PixelWorkbench, type EditHistory } from './PixelEditPage'
+import { PixelWorkbench, ScaleControls, type EditHistory } from './PixelEditPage'
 import { FrameThumb } from './pixel'
 
 const key = (f: number) => String(f)
@@ -44,7 +44,7 @@ export function FrameRetouch({ pid, candId, raw, total, edits, frame, history, o
   const scaleAll = (k: 'sw' | 'sh', v: number) => onCommit(all => {
     const out = { ...all }
     for (let f = 1; f <= total; f++) {
-      const next = { ...(all[key(f)] ?? EMPTY_EDIT), [k]: Math.min(150, Math.max(50, v)) }
+      const next = { ...(all[key(f)] ?? EMPTY_EDIT), [k]: v }
       if (next[k] === 100) delete next[k]
       if (isEmptyEdit(next)) delete out[key(f)]
       else out[key(f)] = next
@@ -58,17 +58,7 @@ export function FrameRetouch({ pid, candId, raw, total, edits, frame, history, o
         title={<span className="text-sm font-medium">帧 {frame}</span>}
         actions={<Button size="sm" variant="outline" disabled={isEmptyEdit(edit)} onClick={() => onCommit(change(() => EMPTY_EDIT))}><RotateCcwIcon data-icon="inline-start" />复原此帧</Button>}
         aside={<>
-          <div className={stack('xs')}>
-            <span className="text-xs font-medium">胖瘦 / 高矮（所有帧一起）</span>
-            {([['sw', '宽', sw, '变瘦', '变胖'], ['sh', '高', sh, '变矮', '变高']] as const).map(([k, label, v, less, more]) => (
-              <div key={k} className={row('xs', { align: 'center' })}>
-                <Button size="icon-sm" variant="secondary" aria-label={less} title={`${less} 2%`} disabled={v <= 50} onClick={() => scaleAll(k, v - 2)}><MinusIcon /></Button>
-                <span className="w-16 text-center text-xs tabular-nums">{label} {v}%</span>
-                <Button size="icon-sm" variant="secondary" aria-label={more} title={`${more} 2%`} disabled={v >= 150} onClick={() => scaleAll(k, v + 2)}><PlusIcon /></Button>
-                {v !== 100 && <Button size="sm" variant="ghost" onClick={() => scaleAll(k, 100)}>还原</Button>}
-              </div>
-            ))}
-          </div>
+          <ScaleControls sw={sw} sh={sh} label="胖瘦 / 高矮（所有帧一起）" onChange={scaleAll} />
           <div className={stack('xs')}>
             <span className="text-xs font-medium">平移整帧（当前 {edit.dx}, {edit.dy}）</span>
             <div className="grid w-fit grid-cols-3 gap-1">
