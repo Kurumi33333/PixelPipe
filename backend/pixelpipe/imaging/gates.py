@@ -306,8 +306,8 @@ def run_static(sheet: Image.Image, conv: Conversion, project, cls: dict, size_ba
 
 def run_all(sheet: Image.Image, conv: Conversion, project, cls: dict, layout, expected: int,
             front_view: bool = True, profile: str = LOCOMOTION, identity: dict | None = None,
-            pose: tuple[str, dict] | None = None, own_height: float | None = None) -> dict:
-    """All gates for one candidate. Returns {'gates': {...}, 'order': {...}}."""
+            pose: tuple[str, dict] | None = None, own_height: float | None = None, timed: bool = False) -> dict:
+    """All gates for one candidate. Returns {'gates': {...}, 'order': {...}}. `timed`: the frames were cut from a video, in time order."""
     from .convert import chroma_mask
 
     rgb = np.asarray(sheet.convert("RGB")).astype(int)
@@ -316,7 +316,7 @@ def run_all(sheet: Image.Image, conv: Conversion, project, cls: dict, layout, ex
     skip = set(cls.get("skip_gates", []))
     if profile == ONESHOT:
         order = sequence_order(conv.frames)
-    elif pose is not None:   # drawn from a pose guide: the generation order IS the intended order, no re-sorting
+    elif pose is not None or timed:   # drawn from a pose guide or cut from a video: the generation order IS the intended order, no re-sorting
         order = cyclic_order(conv.frames)
     else:
         order = suggest_order(conv.frames, cfg, use_cycle=profile == LOCOMOTION and front_view and "G5b_cycle" not in skip)

@@ -1255,7 +1255,8 @@ class Workbench(RosterMixin, WorkflowMixin):
             conv.notes.append(f"colour shimmer smoothed across frames ({share:.0%} of pixels)")
         report = run_static(sheet, conv, self.p, cls, size_band=not cdef.get("view")) if static else run_all(
             sheet, conv, self.p, cls, layout, cdef["frames"], front_view=spec["direction"] in ("s", "n"), profile=gate_profile(cdef),
-            identity=identity, pose=self._pose_expected(cdef, spec["direction"]), own_height=self._own_height(ch["id"], cid))
+            identity=identity, pose=self._pose_expected(cdef, spec["direction"]), own_height=self._own_height(ch["id"], cid),
+            timed=(gen.get("meta") or {}).get("kind") == "video")
         report["conversion"] = {"cell": conv.cell, "block_px": conv.block_px, "native_sizes": conv.native_sizes, "notes": conv.notes}
         if look:
             report["conversion"]["look"] = _look_id(look)
