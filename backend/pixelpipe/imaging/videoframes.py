@@ -137,15 +137,28 @@ def pick_loop(rgba: np.ndarray, count: int, gait: bool, side: bool) -> tuple[lis
     D = np.sqrt(np.maximum(((X[:, None] - X[None]) ** 2).mean(-1), 0))
     kmax = n // 2 + 10
     lag = np.array([np.inf] + [float(np.mean([D[i, i + k] for i in range(n - k)])) for k in range(1, min(kmax, n - 4))])
-    k1 = next((k for k in range(8, len(lag) - 1)
-               if lag[k] <= lag[k - 1] and lag[k] <= lag[k + 1] and lag[k] < .75 * np.max(lag[4:k + 1])), None)
-    if k1 is None:
-        raise VideoError("LOOP", "no repeating cycle in the clip")
+    def first_dip(lo, depth):
+        return next((k for k in range(lo, len(lag) - 1)
+                     if lag[k] <= lag[k - 1] and lag[k] <= lag[k + 1] and lag[k] < depth * np.max(lag[3:k + 1])), None)
+    # A gait cycle is two steps (§147). Seen from the side the legs' outline after one step looks like the start, so the first dip
+    # is a step and the cycle the deepest dip at 1.6-2.5x it. Seen from the front or back the swapped legs do not match, there is no
+    # step dip, and the first clear dip is already the cycle. No fixed "short = step" threshold: a run's cycle (~18 frames) is
+    # shorter than a walk's step dip would suggest.
     doubled = False
-    if gait and 2 * k1 + 2 < len(lag):
-        k2 = 2 * k1 - 2 + int(np.argmin(lag[2 * k1 - 2:2 * k1 + 3]))
-        if k1 < 20 or lag[k2] < .9 * lag[k1]:   # 0.8 s or less is one step, not a cycle; or the full cycle repeats clearly better
-            k1, doubled = k2, True
+    if gait and side:
+        st = first_dip(5, .85)
+        if st is None or int(2.5 * st) + 1 >= len(lag):
+            raise VideoError("LOOP", "no repeating cycle in the clip")
+        lo = int(np.ceil(1.6 * st))
+        k1, doubled = min(lo + int(np.argmin(lag[lo:int(2.5 * st) + 1])), len(lag) - 2), True
+    else:
+        k1 = first_dip(8, .75)
+        if k1 is None:
+            raise VideoError("LOOP", "no repeating cycle in the clip")
+        if gait and 2 * k1 + 2 < len(lag):   # a front / back clip that does show a step dip: the full cycle repeats clearly better
+            k2 = 2 * k1 - 2 + int(np.argmin(lag[2 * k1 - 2:2 * k1 + 3]))
+            if lag[k2] < .8 * lag[k1]:
+                k1, doubled = k2, True
     y0, y1, y2 = lag[k1 - 1], lag[k1], lag[min(k1 + 1, len(lag) - 1)]
     den = y0 - 2 * y1 + y2
     P = float(k1 + (.5 * (y0 - y2) / den if den > 1e-9 else 0))
