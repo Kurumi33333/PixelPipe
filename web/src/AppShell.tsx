@@ -26,7 +26,7 @@ export function AppShell({ pid, children }: { pid: string; children?: ReactNode 
   const [cmdOpen, setCmdOpen] = useState(false)
   const [newProject, setNewProject] = useState(false)
   // Pages that lay themselves out to exactly one screen (and scroll inside their own panels) vs pages that scroll as a whole.
-  const fit = useRouterState({ select: st => /\/c\/[^/]+\/?$|\/review\/?$/.test(st.location.pathname) })
+  const fit = useRouterState({ select: st => /\/c\/[^/]+\/?$|\/review\/?$|\/prompts\/?$/.test(st.location.pathname) })
 
   return (
     // The window never scrolls: pages either fit one screen (`fit`) or scroll inside an overlay ScrollArea.
