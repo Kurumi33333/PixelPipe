@@ -106,7 +106,7 @@ export function MotionsStep({ pid, ch }: { pid: string; ch: CharacterDetail }) {
           <ToggleGroupItem value="image" title="Codex 逐格画精灵表">生图</ToggleGroupItem>
         </ToggleGroup>}
       hint={<span>
-        {video ? `约 1 分钟/段 · 队列 ${status?.queue ?? 0}` : `${ENGINE_LABEL[engine]} · ${guide ? '带引导图' : '不带引导图'} · 队列 ${status?.queue ?? 0}`}
+        {video ? '约 1 分钟/段 · ' : `${ENGINE_LABEL[engine]} · ${guide ? '带引导图' : '不带引导图'} · `}队列 <span className="inline-block min-w-[2ch] text-left">{status?.queue ?? 0}</span>
       </span>}
       onDraw={() => video ? drawVideo.mutate({ sid: cell.spec_id, n: vn }) : bulk.mutate({ specs: [cell.spec_id], n, noGuide: !guide })} busy={video ? drawVideo.isPending : bulk.isPending} />
   )
