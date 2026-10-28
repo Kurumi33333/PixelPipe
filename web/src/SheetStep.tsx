@@ -262,7 +262,7 @@ function DrawPanel({ pid, ch, onDrawn }: { pid: string; ch: CharacterDetail; onD
   const controls = (
     <DrawControls n={n} step={step} unit="张" busy={m.drawSheets.isPending} onDraw={() => m.drawSheets.mutate({ n, engine }, { onSuccess: onDrawn })}
       above={<DrawSourceSwitch value={engine} onChange={s => s !== 'video' && setEngine(s)} />}
-      className={floating ? 'absolute bottom-0 right-0 z-10' : 'sticky bottom-4 z-10 self-end'} />
+      className={floating ? 'absolute bottom-0 right-0 z-10' : 'sticky -bottom-16 z-10 self-end'} />
   )
   return (
     <div className={cn(stack('md'), floating ? 'relative min-h-0 flex-1' : 'shrink-0')} data-testid="sheet-drawbar">

@@ -6,9 +6,9 @@
 import { useQuery } from '@tanstack/react-query'
 import { motion, useAnimationControls } from 'motion/react'
 import { DicesIcon, Volume2Icon, VolumeXIcon, XIcon } from 'lucide-react'
-import { memo, useCallback, useEffect, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
-import { Muted, row, stack } from '@/components/layout'
+import { row, stack } from '@/components/layout'
 import { FULL_BOX, LookFigure } from '@/components/look-figure'
 import { HAIR, SKIN, TONE, type Look } from '@/components/look-palette'
 import { setSound, soundOn, lock, rattle, tick, unlock } from '@/lib/blip'
@@ -45,7 +45,8 @@ const short = (o: string) => o.replace(' 头身', '')
 
 const SAVE_AFTER_MS = 400   // a burst of changes is saved once, this long after the last one (a drag ending saves at once)
 
-export function LookStudio({ look: saved, onChange }: { look: Look; onChange: (next: Look) => void }) {
+/** `below` goes under the figure in the left column (the prompt that will be sent, the custom prompt). */
+export function LookStudio({ look: saved, onChange, below }: { look: Look; onChange: (next: Look) => void; below?: ReactNode }) {
   const { data: params = [] } = useQuery({ queryKey: ['look-params'], queryFn: api.lookParams, staleTime: Infinity })
   // What is on screen is a local draft, so dragging is instant and never waits for the server; saving is separate and debounced.
   const [draft, setDraft] = useState<Look | null>(null)
@@ -109,8 +110,8 @@ export function LookStudio({ look: saved, onChange }: { look: Look; onChange: (n
   ].filter(g => g.items.length)
 
   return (
-    <div className="grid gap-4 sm:grid-cols-[14rem_minmax(0,1fr)]" data-testid="look-params">
-      <Stage look={look} preview={preview} params={params} fast={fast} controls={controls} onRoll={rollAll} />
+    <div className="grid gap-4 sm:grid-cols-[16rem_minmax(0,1fr)]" data-testid="look-params">
+      <Stage look={look} preview={preview} params={params} fast={fast} controls={controls} onRoll={rollAll}>{below}</Stage>
       <div className={stack('lg')}>
         {groups.map(g => {
           const locked = g.items.filter(p => look[p.key]).length
@@ -132,7 +133,7 @@ export function LookStudio({ look: saved, onChange }: { look: Look; onChange: (n
 }
 
 /** The paper-doll and what goes with it. It owns the fast beat, so the pickers beside it do not re-render on every tick. */
-function Stage({ look, preview, params, fast, controls, onRoll }: { look: Look; preview: Preview; params: Param[]; fast: boolean; controls: ReturnType<typeof useAnimationControls>; onRoll: () => void }) {
+function Stage({ look, preview, params, fast, controls, onRoll, children }: { look: Look; preview: Preview; params: Param[]; fast: boolean; controls: ReturnType<typeof useAnimationControls>; onRoll: () => void; children?: ReactNode }) {
   const [beat, setBeat] = useState(0)      // advances on a timer; undecided parameters show option (beat + their own offset)
   const [sound, setSoundState] = useState(soundOn)
   useEffect(() => {
@@ -145,7 +146,7 @@ function Stage({ look, preview, params, fast, controls, onRoll }: { look: Look; 
   const shown: Look = {}
   params.forEach((p, i) => { shown[p.key] = preview?.key === p.key ? preview.value : look[p.key] ?? p.options[(beat + i * 3) % p.options.length] })
   return (
-    <div className={cn(stack('sm'), 'sm:sticky sm:top-0 sm:self-start')}>
+    <div className={cn(stack('sm'), 'sm:sticky sm:top-0 sm:max-h-[calc(100svh-11rem)] sm:self-start sm:overflow-y-auto')}>
       <div className="relative aspect-[4/5] overflow-hidden rounded-xl bg-[radial-gradient(ellipse_at_50%_85%,var(--color-muted),transparent_70%)] bg-muted/40">
         <motion.div animate={controls} className="absolute inset-0" style={{ transformOrigin: '50% 92%' }}><LookFigure look={shown} /></motion.div>
         <span className="absolute left-2 top-2 text-xs text-muted-foreground">{preview ? '试穿中' : lockedCount ? `已锁定 ${lockedCount} 项` : '全部随机中'}</span>
@@ -155,7 +156,7 @@ function Stage({ look, preview, params, fast, controls, onRoll }: { look: Look; 
         </Button>
       </div>
       <Button size="sm" variant="outline" onClick={onRoll} disabled={!lockedCount && !fast}><DicesIcon data-icon="inline-start" />全部随机</Button>
-      <Muted size="sm">点图块锁定，再点一次解锁；在图表上拖一下可以连续扫过。鼠标停在图块上，人偶会试穿。没锁的项人偶会不停试，抽的时候也是这样各自掷。</Muted>
+      {children}
     </div>
   )
 }
