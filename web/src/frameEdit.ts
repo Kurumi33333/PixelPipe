@@ -1,9 +1,36 @@
-// Client-side twin of backend imaging/edit.py: flip → shift by whole pixels → erase pixels → paint pixels,
+// Client-side twin of backend imaging/edit.py: squash/stretch → flip → shift by whole pixels → erase pixels → paint pixels,
 // so the editor previews exactly what the server will write.
 import type { FrameEdit } from './api'
 
 export const EMPTY_EDIT: FrameEdit = { flip: false, dx: 0, dy: 0, erase: [] }
-export const isEmptyEdit = (e?: FrameEdit) => !e || (!e.flip && !e.dx && !e.dy && !e.erase.length && !e.paint?.length)
+export const isEmptyEdit = (e?: FrameEdit) => !e || (!e.flip && !e.dx && !e.dy && !e.erase.length && !e.paint?.length && (e.sw ?? 100) === 100 && (e.sh ?? 100) === 100)
+
+/** Source index for each output index when one axis is scaled to pct %, about the centre line or the bottom edge (-1 = empty);
+ *  the same integer arithmetic as edit.py's scale_index, so preview and saved frame agree pixel for pixel. */
+function scaleIndex(n: number, pct: number, bottom: boolean): number[] {
+  const a2 = bottom ? 2 * n : n
+  return Array.from({ length: n }, (_, i) => { const s = Math.floor(((2 * i + 1) * 100 + a2 * (pct - 100)) / (2 * pct)); return s >= 0 && s < n ? s : -1 })
+}
+
+function scaled(src: Frame, sw: number, sh: number): HTMLCanvasElement {
+  const w = frameW(src), h = frameH(src)
+  const c = document.createElement('canvas')
+  c.width = w; c.height = h
+  const ctx = c.getContext('2d', { willReadFrequently: true })!
+  ctx.drawImage(src, 0, 0)
+  const s = ctx.getImageData(0, 0, w, h), o = ctx.createImageData(w, h)
+  const xs = scaleIndex(w, sw, false), ys = scaleIndex(h, sh, true)
+  for (let y = 0; y < h; y++) {
+    if (ys[y] < 0) continue
+    for (let x = 0; x < w; x++) {
+      if (xs[x] < 0) continue
+      const si = (ys[y] * w + xs[x]) * 4, oi = (y * w + x) * 4
+      o.data[oi] = s.data[si]; o.data[oi + 1] = s.data[si + 1]; o.data[oi + 2] = s.data[si + 2]; o.data[oi + 3] = s.data[si + 3]
+    }
+  }
+  ctx.putImageData(o, 0, 0)
+  return c
+}
 
 export type Frame = HTMLImageElement | HTMLCanvasElement
 export const frameW = (f?: Frame) => (f ? ('naturalWidth' in f ? f.naturalWidth : f.width) : 0)
@@ -11,6 +38,7 @@ export const frameH = (f?: Frame) => (f ? ('naturalHeight' in f ? f.naturalHeigh
 
 export function applyEdit(src: Frame, e?: FrameEdit): Frame {
   if (isEmptyEdit(e)) return src
+  if ((e!.sw ?? 100) !== 100 || (e!.sh ?? 100) !== 100) src = scaled(src, e!.sw ?? 100, e!.sh ?? 100)
   const w = frameW(src), h = frameH(src)
   const c = document.createElement('canvas')
   c.width = w; c.height = h

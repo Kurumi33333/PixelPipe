@@ -187,7 +187,7 @@ export interface Report {
   conversion?: { cell: [number, number]; block_px: [number, number]; native_sizes: [number, number][]; notes: string[] }
 }
 
-export interface FrameEdit { flip: boolean; dx: number; dy: number; erase: [number, number][]; /** hand-painted pixels, palette colours only */ paint?: [number, number, string][] }
+export interface FrameEdit { /** width / height in percent, 100 when absent (§144) */ sw?: number; sh?: number; flip: boolean; dx: number; dy: number; erase: [number, number][]; /** hand-painted pixels, palette colours only */ paint?: [number, number, string][] }
 export type Edits = Record<string, FrameEdit>
 export interface AnimationPayload { order: number[]; durations?: number[]; edits?: Edits }
 

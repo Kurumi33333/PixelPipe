@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { ArrowDownIcon, ArrowLeftIcon, ArrowRightIcon, ArrowUpIcon, FlipHorizontal2Icon, RotateCcwIcon } from 'lucide-react'
+import { ArrowDownIcon, ArrowLeftIcon, ArrowRightIcon, ArrowUpIcon, FlipHorizontal2Icon, MinusIcon, PlusIcon, RotateCcwIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Muted, row, stack } from '@/components/layout'
 import { cn } from '@/lib/utils'
@@ -12,7 +12,7 @@ const key = (f: number) => String(f)
 
 /**
  * Per-frame pixel touch-ups of a motion, on the same workbench as the four views (§84): brush, eraser, fill, eyedropper with the
- * palette, plus shifting and flipping whole frames. Edits belong to the frame number, so every slot that plays it changes together.
+ * palette, plus squashing / stretching all frames together (§144), shifting and flipping whole frames. Edits belong to the frame number, so every slot that plays it changes together.
  * The original frames are kept on the server, so any edit can be taken back.
  */
 export function FrameRetouch({ pid, candId, raw, total, edits, frame, history, onEdits, onCommit }: {
@@ -39,6 +39,18 @@ export function FrameRetouch({ pid, candId, raw, total, edits, frame, history, o
     return out
   }
   const shift = (dx: number, dy: number) => onCommit(change(ed => ({ ...ed, dx: ed.dx + dx, dy: ed.dy + dy })))
+  // width / height in percent, set on every frame at once so the motion keeps one body; read from the frame on the bench
+  const sw = edit.sw ?? 100, sh = edit.sh ?? 100
+  const scaleAll = (k: 'sw' | 'sh', v: number) => onCommit(all => {
+    const out = { ...all }
+    for (let f = 1; f <= total; f++) {
+      const next = { ...(all[key(f)] ?? EMPTY_EDIT), [k]: Math.min(150, Math.max(50, v)) }
+      if (next[k] === 100) delete next[k]
+      if (isEmptyEdit(next)) delete out[key(f)]
+      else out[key(f)] = next
+    }
+    return out
+  })
   const allFlipped = total > 0 && Array.from({ length: total }, (_, i) => edits[key(i + 1)]?.flip).every(Boolean)
 
   return (
@@ -46,6 +58,17 @@ export function FrameRetouch({ pid, candId, raw, total, edits, frame, history, o
         title={<span className="text-sm font-medium">帧 {frame}</span>}
         actions={<Button size="sm" variant="outline" disabled={isEmptyEdit(edit)} onClick={() => onCommit(change(() => EMPTY_EDIT))}><RotateCcwIcon data-icon="inline-start" />复原此帧</Button>}
         aside={<>
+          <div className={stack('xs')}>
+            <span className="text-xs font-medium">胖瘦 / 高矮（所有帧一起）</span>
+            {([['sw', '宽', sw, '变瘦', '变胖'], ['sh', '高', sh, '变矮', '变高']] as const).map(([k, label, v, less, more]) => (
+              <div key={k} className={row('xs', { align: 'center' })}>
+                <Button size="icon-sm" variant="secondary" aria-label={less} title={`${less} 2%`} disabled={v <= 50} onClick={() => scaleAll(k, v - 2)}><MinusIcon /></Button>
+                <span className="w-16 text-center text-xs tabular-nums">{label} {v}%</span>
+                <Button size="icon-sm" variant="secondary" aria-label={more} title={`${more} 2%`} disabled={v >= 150} onClick={() => scaleAll(k, v + 2)}><PlusIcon /></Button>
+                {v !== 100 && <Button size="sm" variant="ghost" onClick={() => scaleAll(k, 100)}>还原</Button>}
+              </div>
+            ))}
+          </div>
           <div className={stack('xs')}>
             <span className="text-xs font-medium">平移整帧（当前 {edit.dx}, {edit.dy}）</span>
             <div className="grid w-fit grid-cols-3 gap-1">
@@ -73,7 +96,7 @@ export function FrameRetouch({ pid, candId, raw, total, edits, frame, history, o
               <FlipHorizontal2Icon data-icon="inline-start" />翻转全部
             </Button>
           </div>
-          <Muted>先翻转、再平移，最后才是画和擦；画擦的位置按你看到的画面记。改动随下面的「保存」一起存，不会重新跑 Gate，改完请自己看脚底和轮廓。</Muted>
+          <Muted>顺序是先胖瘦高矮，再翻转、平移，最后才是画和擦；变瘦以中线为轴，变高变矮脚底不动。画擦的位置按你看到的画面记。改动随下面的「保存」一起存，不会重新跑 Gate，改完请自己看脚底和轮廓。</Muted>
         </>} />
   )
 }
