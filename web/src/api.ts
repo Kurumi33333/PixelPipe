@@ -227,6 +227,9 @@ export interface NanoUsage {
   available: boolean
 }
 
+/** Google Flow points (§123): the balance last read from Flow and what this tool spent; balance is null until read once. */
+export interface FlowPoints { balance: number | null; at: string | null; last_cost: number | null; spent: { day: number; week: number; total: number }; jobs: number }
+
 export interface Status {
   /** draws still waiting for a worker */
   queue: number
@@ -241,6 +244,7 @@ export interface Status {
   /** image source behind the draw button: real Codex, offline simulator, or switched off */
   generation: 'codex' | 'fake' | 'disabled'
   nanobanana?: NanoUsage
+  flow?: FlowPoints
 }
 
 /** A video job (§116) reports the real step it is on: the ordered steps, the current one, Flow's own percentage, and when each step began. */
@@ -265,6 +269,7 @@ const P = (pid: string) => `/api/projects/${encodeURIComponent(pid)}`
 
 export const api = {
   status: () => req<Status>('GET', '/api/status'),
+  flowRefresh: () => req<FlowPoints>('POST', '/api/flow/refresh'),
   lookParams: () => req<Schemas['LookParam'][]>('GET', '/api/look-params'),
   projects: () => req<ProjectSummary[]>('GET', '/api/projects'),
   createProject: (id: string, name: string, description = '') => req<{ id: string }>('POST', '/api/projects', { id, name, description }),

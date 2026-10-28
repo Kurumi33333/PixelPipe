@@ -44,10 +44,23 @@ def _call(fn, *args):
 def status():
     # generation: which image source the draw button uses ("codex" = real, spends quota)
     gen = "fake" if fakegen.enabled() else "disabled" if os.environ.get("PIXELPIPE_DISABLE_GENERATION") else "codex"
-    from . import nanobanana
+    from . import flowpoints, nanobanana
 
     return {"queue": queue_size(), "running": running_size(), "workers": WORKERS, "quota": generation.quota_snapshot(), "reject_tags": REJECT_TAGS, "generation": gen,
-            "weekly_limit_pct": generation.weekly_limit_pct(), "nanobanana": nanobanana.usage()}
+            "weekly_limit_pct": generation.weekly_limit_pct(), "nanobanana": nanobanana.usage(), "flow": flowpoints.snapshot()}
+
+
+@app.post("/api/flow/refresh")
+def flow_refresh():
+    """Reads the Flow points balance now (a short headless session; waits its turn behind a running video job)."""
+    from . import flowpoints, videojob
+
+    try:
+        with videojob.FLOW_LOCK:
+            flowpoints.refresh()
+    except (RuntimeError, OSError) as e:
+        raise HTTPException(502, str(e)) from e
+    return flowpoints.snapshot()
 
 
 

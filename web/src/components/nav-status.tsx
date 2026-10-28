@@ -1,13 +1,15 @@
-// Sidebar footer (replaces sidebar-07 NavUser): generation queue, Codex quota and Nano Banana usage.
-import { BananaIcon, FlaskConicalIcon, GaugeIcon, ListOrderedIcon } from 'lucide-react'
+// Sidebar footer (replaces sidebar-07 NavUser): generation queue, Codex quota, Nano Banana usage and Flow points.
+import { BananaIcon, CoinsIcon, FlaskConicalIcon, GaugeIcon, ListOrderedIcon, RefreshCwIcon } from 'lucide-react'
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar'
-import { useStatus } from '@/queries'
+import { useFlowRefresh, useStatus } from '@/queries'
 
 // The API reports used %; the sidebar shows what is left.
 const left = (used: number | null | undefined) => (used == null ? '—' : `${Math.round(Math.max(0, 100 - used) * 10) / 10}%`)
 
 export function NavStatus() {
   const { data: s } = useStatus()
+  const refresh = useFlowRefresh()
+  const flow = s?.flow
   const weekly = s?.quota?.weekly_pct
   const running = s?.running ?? 0
   const waiting = s?.queue ?? 0
@@ -68,6 +70,22 @@ export function NavStatus() {
             <span>Nano Banana 已用</span>
             <span className="ml-auto text-xs text-muted-foreground tabular-nums">
               {s.nanobanana.available ? `5h ${s.nanobanana.five_hour.images} · 周 ${s.nanobanana.weekly.images}` : '不可用'}
+            </span>
+          </SidebarMenuButton>
+        </SidebarMenuItem>
+      )}
+      {flow && (
+        <SidebarMenuItem>
+          <SidebarMenuButton
+            tooltip={`Google Flow 点数：${flow.balance ?? '还没读过'}${flow.at ? `（${new Date(flow.at).toLocaleString()} 读取）` : ''}。本工具已花：今天 ${flow.spent.day}、7 天 ${flow.spent.week}、累计 ${flow.spent.total}（${flow.jobs} 段视频）${flow.last_cost ? `；上一段花 ${flow.last_cost}` : ''}。点一下重新读取`}
+            onClick={() => refresh.mutate()}
+            disabled={refresh.isPending}
+            data-testid="flow-points"
+          >
+            {refresh.isPending ? <RefreshCwIcon className="animate-spin" /> : <CoinsIcon />}
+            <span>Flow 点数</span>
+            <span className="ml-auto text-xs text-muted-foreground tabular-nums">
+              {flow.balance ?? '—'}{flow.spent.day > 0 && ` · 今日 −${flow.spent.day}`}
             </span>
           </SidebarMenuButton>
         </SidebarMenuItem>

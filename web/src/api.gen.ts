@@ -4,6 +4,26 @@
  */
 
 export interface paths {
+    "/api/flow/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Flow Refresh
+         * @description Reads the Flow points balance now (a short headless session; waits its turn behind a running video job).
+         */
+        post: operations["flow_refresh_api_flow_refresh_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/look-params": {
         parameters: {
             query?: never;
@@ -1682,6 +1702,26 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    flow_refresh_api_flow_refresh_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
     look_params_api_look_params_get: {
         parameters: {
             query?: never;

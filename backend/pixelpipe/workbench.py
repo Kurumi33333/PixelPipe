@@ -22,7 +22,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from . import agent, fakegen, generation, videojob
+from . import agent, fakegen, flowpoints, generation, videojob
 from .config import REPO_ROOT, Project, load_project
 from .imaging.sheetcheck import check_sheet, split_views
 from .imaging.videoframes import VideoError, video_to_frames
@@ -805,7 +805,10 @@ class Workbench(RosterMixin, WorkflowMixin):
                 image = self._view_ref(spec["character_id"], spec["direction"])
                 self._vstage(gen_id, "queue")
                 with videojob.FLOW_LOCK:   # one Flow session at a time; the others wait here as "queue"
-                    videojob.run_flow(image, prompt, video, meta.get("ref_video"), lambda k, pct: self._vstage(gen_id, k, pct))
+                    res = videojob.run_flow(image, prompt, video, meta.get("ref_video"), lambda k, pct: self._vstage(gen_id, k, pct))
+                flowpoints.record_job(gen_id, res.get("cost"), res.get("balance"))
+                self.db.update("generations", gen_id, meta={**self.db.one("SELECT meta FROM generations WHERE id = ?", gen_id)["meta"],
+                                                           "flow_points": {"cost": res.get("cost"), "balance": res.get("balance")}})
             frames, info = video_to_frames(str(video), cdef["frames"], on_stage=lambda k: self._vstage(gen_id, k))
             self._vstage(gen_id, "gates")
             raw = run_dir / "raw_1.png"

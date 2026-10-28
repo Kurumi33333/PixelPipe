@@ -1,7 +1,7 @@
 // Server state via TanStack Query. Query keys are always scoped by project id.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from '@/components/ui/toast'
-import { api, ENGINE_LABEL, GATE_LABEL, type AnimationPayload, type Candidate, type Engine, type PurgeScope, type RosterEntry, type RosterProposal } from './api'
+import { api, ENGINE_LABEL, GATE_LABEL, type AnimationPayload, type Candidate, type Engine, type PurgeScope, type RosterEntry, type RosterProposal, type Status } from './api'
 import { setUndo } from './undo'
 
 export const qk = {
@@ -261,6 +261,12 @@ export function useCreateProject() {
 /** The engine every quick draw uses (localStorage pp.engine, default codex). */
 export function currentEngine(): Engine {
   try { return localStorage.getItem('pp.engine') === 'nanobanana' ? 'nanobanana' : 'codex' } catch { return 'codex' }
+}
+
+/** Reads the Flow points balance from Flow now (a few seconds; waits behind a running video job). */
+export function useFlowRefresh() {
+  const qc = useQueryClient()
+  return useMutation({ mutationFn: api.flowRefresh, onSuccess: f => qc.setQueryData<Status>(qk.status, s => (s ? { ...s, flow: f } : s)), onError })
 }
 
 /** The video route (§116): n Flow videos for one motion cell, each turned into a candidate; every one costs Flow points. */

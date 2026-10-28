@@ -1,8 +1,9 @@
 // node scripts/flow/cli.mjs check
-// node scripts/flow/cli.mjs video --image a.png --ref "Figure walking in place" --prompt-file p.txt --out out.mp4 [--seconds 4] [--model "Omni 1.1 Flash"] [--headed]
+// node scripts/flow/cli.mjs video --image a.png --ref "Figure walking in place" --prompt-file p.txt --out out.mp4 [--seconds 4] [--model "Omni 1.1 Flash"] [--headed] [--dry]
+// node scripts/flow/cli.mjs balance        -> {ok, balance}: the Flow points left
 // Prints one JSON line on stdout ({ok:true,...} or {ok:false,code,error}); logs go to stderr. Exit code 0 ok, 1 failure.
 import fs from 'node:fs'
-import { withFlow, generate, downloadNewest, FlowError } from './flow.mjs'
+import { withFlow, generate, downloadNewest, readBalance, FlowError } from './flow.mjs'
 
 const [cmd, ...rest] = process.argv.slice(2)
 const arg = n => { const i = rest.indexOf('--' + n); return i < 0 ? undefined : rest[i + 1] }
@@ -20,17 +21,20 @@ try {
     if (!fs.existsSync(arg('image'))) throw new FlowError('NOREF', `image not found: ${arg('image')}`)
     if (!prompt.trim()) throw new FlowError('SUBMIT', 'empty prompt')
     const res = await withFlow(async page => {
-      const g = await generate(page, { image: arg('image'), refVideo: arg('ref'), prompt, seconds: arg('seconds') && Number(arg('seconds')), model: arg('model') })
+      const g = await generate(page, { image: arg('image'), refVideo: arg('ref'), prompt, seconds: arg('seconds') && Number(arg('seconds')), model: arg('model'), dry: rest.includes('--dry') })
+      if (g.dry) return { cost: g.cost, dry: true }
       await downloadNewest(page, out)
-      return g
+      return { ...g, balance: await readBalance(page) }   // after the purchase: the balance and what it cost
     }, { headless: !rest.includes('--headed'), slowMo: rest.includes('--headed') ? 300 : 0 })   // --headed: visible browser, slowed down so the steps can be followed
     done({ ok: true, out, ...res })
+  } else if (cmd === 'balance') {
+    done({ ok: true, balance: await withFlow(readBalance) })
   } else if (cmd === 'download') {   // newest tile of the project, e.g. to pick up a video whose job died after the purchase
     if (!arg('out')) throw new FlowError('SUBMIT', 'usage: download --out <mp4>')
     await withFlow(page => downloadNewest(page, arg('out')))
     done({ ok: true, out: arg('out') })
   } else {
-    done({ ok: false, code: 'USAGE', error: 'commands: check | video | download' }, 1)
+    done({ ok: false, code: 'USAGE', error: 'commands: check | balance | video | download' }, 1)
   }
 } catch (e) {
   done({ ok: false, code: e.code ?? 'ERROR', error: e.message.split('\n')[0] }, 1)

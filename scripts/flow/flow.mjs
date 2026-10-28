@@ -33,6 +33,7 @@ export async function withFlow(fn, { headless = true, slowMo = 0 } = {}) {
   try {
     ctx = await openFlow({ headless, slowMo })
     const page = ctx.pages()[0] ?? await ctx.newPage()
+    page.setDefaultTimeout(15000)   // fail fast: the 30 s default made every failed step cost half a minute
     await page.setViewportSize({ width: 756, height: 801 })   // the layout the selectors were written for (wide windows move the prompt into a side chat)
     try {
       await openProject(page)
@@ -51,11 +52,12 @@ export async function withFlow(fn, { headless = true, slowMo = 0 } = {}) {
 
 async function openProject(page) {
   log('opening project')
-  // the first load can be slow (network to Google): two tries of 60 s before calling it a network problem
+  // a normal load takes ~3 s; the connection is sometimes dropped (ERR_CONNECTION_CLOSED): three tries with a growing pause
   for (let attempt = 1; ; attempt++) {
-    try { await page.goto(`https://flow.google.com/project/${PROJECT}`, { waitUntil: 'domcontentloaded', timeout: 60000 }); break } catch (e) {
-      if (attempt >= 2) throw new FlowError('NETWORK', `could not load flow.google.com (${e.message.split('\n')[0]})`)
+    try { await page.goto(`https://flow.google.com/project/${PROJECT}`, { waitUntil: 'domcontentloaded', timeout: 40000 }); break } catch (e) {
+      if (attempt >= 3) throw new FlowError('NETWORK', `could not load flow.google.com (${e.message.split('\n')[0]})`)
       log(`load failed, retrying: ${e.message.split('\n')[0]}`)
+      await page.waitForTimeout(2000 * attempt)
     }
   }
   // signed in = the prompt box is there; a redirect to Google or the landing page means the session expired
@@ -67,13 +69,25 @@ async function openProject(page) {
   log('project open')
 }
 
+/** The Flow points left, read from the account popup (the PRO badge); null when the popup does not show them. */
+export async function readBalance(page) {
+  await page.getByText('PRO', { exact: true }).first().click({ timeout: 5000 }).catch(() => {})
+  const txt = await page.getByText(/个 Google Flow 点数/).first().textContent({ timeout: 4000 }).catch(() => '')
+  await page.keyboard.press('Escape')
+  const n = txt?.match(/([\d,]+)\s*个/)?.[1]
+  return n ? Number(n.replace(/,/g, '')) : null
+}
+
+/** What the open settings popup says the next generation costs ("生成将消耗 7 个点数"), or null. */
+const readCost = async page => Number((await page.getByText(/生成将消耗/).first().textContent({ timeout: 1500 }).catch(() => ''))?.match(/(\d+)\s*个点数/)?.[1]) || null
+
 const settingsPill = page => page.getByText(/Nano Banana|视频 · |图片 · /).first()
 
 /** Video, ingredients mode, 16:9, 720p, x1 (duration follows the reference video once one is attached). Verified from the button text. */
 async function applySettings(page, { seconds, model }) {
   for (let attempt = 1; attempt <= 2; attempt++) {
     await settingsPill(page).click()
-    await page.waitForTimeout(500)
+    await page.waitForTimeout(300)
     await page.getByText('视频', { exact: true }).last().click()
     await page.getByText('素材', { exact: true }).last().click().catch(() => {})
     await page.getByText('16:9', { exact: true }).click().catch(() => {})
@@ -81,9 +95,9 @@ async function applySettings(page, { seconds, model }) {
       const shown = () => page.evaluate(() => [...document.querySelectorAll('button,[role=combobox]')].filter(e => e.offsetParent && /^(volume_up\s*)?(Omni|Veo)/.test(e.innerText.trim())).map(e => e.innerText.replace(/arrow_drop_down|volume_up/g, '').trim())[0] ?? '')
       if ((await shown()) !== model) {
         await page.evaluate(() => [...document.querySelectorAll('button,[role=combobox]')].find(e => e.offsetParent && /^(Omni|Veo)/.test(e.innerText.trim()))?.click())
-        await page.waitForTimeout(500)
+        await page.waitForTimeout(300)
         await page.locator('[role=option]').filter({ hasText: model }).first().evaluate(o => o.click())
-        await page.waitForTimeout(500)
+        await page.waitForTimeout(300)
         if ((await shown()) !== model) throw new FlowError('SETTINGS', `could not select model ${model} (shows "${await shown()}")`)
       }
       log(`model: ${model}`)
@@ -91,10 +105,11 @@ async function applySettings(page, { seconds, model }) {
     await page.getByText('720p', { exact: true }).click()
     if (seconds) await page.getByText(`${seconds} 秒`, { exact: true }).click({ timeout: 2000 }).catch(() => {})
     await page.getByText('x1', { exact: true }).click()
+    const cost = await readCost(page)   // shown while the popup is open
     await page.keyboard.press('Escape')
-    await page.waitForTimeout(400)
+    await page.waitForTimeout(250)
     const pill = ((await settingsPill(page).textContent()) ?? '').replace(/\s+/g, ' ').trim()
-    if (/视频 · 720p/.test(pill) && /x1/.test(pill) && /16_9/.test(pill)) { log(`settings: ${pill}`); return pill }
+    if (/视频 · 720p/.test(pill) && /x1/.test(pill) && /16_9/.test(pill)) { log(`settings: ${pill}${cost ? ` · cost ${cost} points` : ''}`); return { pill, cost } }
     log(`settings not applied (try ${attempt}): ${pill}`)
   }
   throw new FlowError('SETTINGS', 'could not set video / 720p / x1 / 16:9')
@@ -111,7 +126,7 @@ async function ensureImage(page, file) {
   const name = `${path.basename(file, path.extname(file))}-${crypto.createHash('sha1').update(buf).digest('hex').slice(0, 8)}${path.extname(file)}`
   await openMediaList(page)
   const search = page.getByRole('textbox', { name: '搜索资源' })
-  const has = async () => { await search.fill(name); await page.waitForTimeout(1000); return page.locator('button.asset-item', { hasText: name }).count() }
+  const has = async () => { await search.fill(name); await page.waitForTimeout(700); return page.locator('button.asset-item', { hasText: name }).count() }
   if (await has()) { log(`image reused: ${name}`); await search.fill(''); return name }
   await search.fill('')
   const tmp = path.join(os.tmpdir(), name)
@@ -132,11 +147,11 @@ async function ensureImage(page, file) {
 async function pickMedia(page, title) {
   const search = page.getByRole('textbox', { name: '搜索资源' })
   await search.fill(title)
-  await page.waitForTimeout(1200)
+  await page.waitForTimeout(700)
   const item = page.locator('button.asset-item').filter({ hasText: title }).first()
   if (!(await item.count())) throw new FlowError('NOREF', `media "${title}" not found in the project`)
   await item.click({ timeout: 10000 }).catch(async () => { log('item click retry'); await page.waitForTimeout(1500); await item.evaluate(b => b.click()) })
-  await page.waitForTimeout(800)
+  await page.waitForTimeout(300)
 }
 
 const firstTileText = page => page.locator('flow-video-tile').first().innerText().catch(() => '')
@@ -144,17 +159,19 @@ const tileReady = page => page.locator('flow-video-tile').first().evaluate(t => 
 
 /**
  * Generates one video; resolves once Flow shows it finished (the newest video tile).
- * opts: { image, refVideo, prompt, seconds (only without a reference video), model (e.g. "Omni 1.1 Flash", "Veo 3.1 - Fast"), timeoutMs }
+ * opts: { image, refVideo, prompt, seconds (only without a reference video), model (e.g. "Omni 1.1 Flash", "Veo 3.1 - Fast"), dry (stop before submitting), timeoutMs }
+ * Resolves { tile, cost }: cost = the points the settings popup announced.
  */
-export async function generate(page, { image, refVideo, prompt, seconds, model, timeoutMs = 8 * 60 * 1000 }) {
+export async function generate(page, { image, refVideo, prompt, seconds, model, dry = false, timeoutMs = 8 * 60 * 1000 }) {
   if (!fs.existsSync(image)) throw new FlowError('NOREF', `image not found: ${image}`)
   if (!prompt?.trim()) throw new FlowError('SUBMIT', 'empty prompt')
   const imgName = await ensureImage(page, image)
   await pickMedia(page, imgName)
   if (refVideo) { await openMediaList(page); await pickMedia(page, refVideo) }
   await page.keyboard.press('Escape')
-  await applySettings(page, { seconds: refVideo ? 0 : seconds, model })   // last: attaching media resets the settings
+  const { cost } = await applySettings(page, { seconds: refVideo ? 0 : seconds, model })   // last: attaching media resets the settings
   await page.getByRole('textbox', { name: '您希望创作什么？' }).fill(prompt)
+  if (dry) { log('dry run: stopped before submitting'); return { dry: true, cost } }
   const before = await firstTileText(page)
   await page.getByRole('button', { name: '开始生成' }).click()
   log('submitted')
@@ -163,7 +180,7 @@ export async function generate(page, { image, refVideo, prompt, seconds, model, 
   let lastPct = ''
   const end = Date.now() + timeoutMs
   while (Date.now() < end) {
-    await page.waitForTimeout(3000)
+    await page.waitForTimeout(1000)
     const txt = await firstTileText(page)
     if (!seen && txt !== before) { seen = true; log('generating') }
     if (!seen) continue
@@ -171,7 +188,7 @@ export async function generate(page, { image, refVideo, prompt, seconds, model, 
     if (/失败|无法生成|failed|error/i.test(txt) && !pct) throw new FlowError('FAILED', `Flow rejected the generation: ${txt.replace(/\s+/g, ' ').slice(0, 120)}`)
     if (pct && (lastPct === '' || Number(pct) - Number(lastPct) >= 5 || pct === '100')) { lastPct = pct; log(`progress ${pct}%`) }
     // finished = no percentage AND the tile has its playable video (a queued tile also shows no percentage, only a shimmer)
-    if (!pct && txt.trim() && await tileReady(page)) { log('done'); return { tile: txt.replace(/\s+/g, ' ').trim().slice(0, 60) } }
+    if (!pct && txt.trim() && await tileReady(page)) { log('done'); return { tile: txt.replace(/\s+/g, ' ').trim().slice(0, 60), cost } }
   }
   throw new FlowError('TIMEOUT', `generation not finished after ${Math.round(timeoutMs / 1000)}s`)
 }

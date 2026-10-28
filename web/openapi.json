@@ -1309,6 +1309,23 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/flow/refresh": {
+      "post": {
+        "description": "Reads the Flow points balance now (a short headless session; waits its turn behind a running video job).",
+        "operationId": "flow_refresh_api_flow_refresh_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Flow Refresh"
+      }
+    },
     "/api/look-params": {
       "get": {
         "description": "The look parameters a design-sheet draw can lock (handbook §59.32): the UI shows each as a row of chips.",
