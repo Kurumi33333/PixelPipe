@@ -193,16 +193,21 @@ export async function generate(page, { image, refVideo, prompt, seconds, model, 
   throw new FlowError('TIMEOUT', `generation not finished after ${Math.round(timeoutMs / 1000)}s`)
 }
 
-/** Downloads the newest video tile at 720p original size to outFile. */
-export async function downloadNewest(page, outFile) {
-  const tile = page.locator('flow-video-tile').first()
-  await tile.hover()
-  await tile.locator('button[aria-label="更多选项"]').evaluate(b => b.click())
-  await page.getByRole('menuitem', { name: /下载/ }).click()
-  const [dl] = await Promise.all([
-    page.waitForEvent('download', { timeout: 90000 }).catch(() => { throw new FlowError('DOWNLOAD', 'no download started') }),
-    page.getByRole('menuitem', { name: /720p/ }).click(),
-  ])
+/** Downloads a video tile (0 = the newest) at 720p original size to outFile. Flow sometimes never starts the download after the 720p
+ *  click (§146): the menu is closed and the whole step tried again, three times in all. */
+export async function downloadNewest(page, outFile, nth = 0) {
+  const tile = page.locator('flow-video-tile').nth(nth)
+  let dl = null
+  for (let attempt = 1; attempt <= 3 && !dl; attempt++) {
+    if (attempt > 1) { log(`download did not start, retry ${attempt}/3`); await page.keyboard.press('Escape'); await page.waitForTimeout(5000) }
+    try {
+      await tile.hover()
+      await tile.locator('button[aria-label="更多选项"]').evaluate(b => b.click())
+      await page.getByRole('menuitem', { name: /下载/ }).click({ timeout: 15000 })
+      ;[dl] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.getByRole('menuitem', { name: /720p/ }).click({ timeout: 15000 })])
+    } catch (e) { log(`download attempt ${attempt}: ${e.message.split('\n')[0]}`) }
+  }
+  if (!dl) throw new FlowError('DOWNLOAD', 'no download started after 3 tries')
   fs.mkdirSync(path.dirname(outFile), { recursive: true })
   await dl.saveAs(outFile)
   const size = fs.statSync(outFile).size

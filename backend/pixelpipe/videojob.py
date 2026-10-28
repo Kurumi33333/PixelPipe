@@ -65,9 +65,12 @@ def run_flow(image: Path, prompt: str, out: Path, ref_video: str | None, on_stag
     timer = threading.Timer(timeout_s, proc.kill)
     timer.start()
     try:
-        for line in proc.stderr:
-            if s := flow_stage(line):
-                on_stage(*s)
+        with out.with_suffix(".flow.log").open("w", encoding="utf-8") as logf:   # kept next to the video, to see why a step failed
+            for line in proc.stderr:
+                logf.write(line)
+                logf.flush()
+                if s := flow_stage(line):
+                    on_stage(*s)
         stdout = proc.stdout.read()
         proc.wait()
     finally:

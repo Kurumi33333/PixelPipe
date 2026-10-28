@@ -29,9 +29,9 @@ try {
     done({ ok: true, out, ...res })
   } else if (cmd === 'balance') {
     done({ ok: true, balance: await withFlow(readBalance) })
-  } else if (cmd === 'download') {   // newest tile of the project, e.g. to pick up a video whose job died after the purchase
-    if (!arg('out')) throw new FlowError('SUBMIT', 'usage: download --out <mp4>')
-    await withFlow(page => downloadNewest(page, arg('out')))
+  } else if (cmd === 'download') {   // a tile of the project (--nth 0 = newest), e.g. to pick up a video whose job died after the purchase
+    if (!arg('out')) throw new FlowError('SUBMIT', 'usage: download --out <mp4> [--nth 0]')
+    await withFlow(page => downloadNewest(page, arg('out'), Number(arg('nth') ?? 0)))
     done({ ok: true, out: arg('out') })
   } else {
     done({ ok: false, code: 'USAGE', error: 'commands: check | balance | video | download' }, 1)
