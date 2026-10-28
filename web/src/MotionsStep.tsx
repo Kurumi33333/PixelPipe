@@ -64,21 +64,27 @@ export function MotionsStep({ pid, ch }: { pid: string; ch: CharacterDetail }) {
   const changeGuide = (on: boolean) => { setGuide(on); try { localStorage.setItem('pp.motionGuide', on ? '1' : '0') } catch { /* not remembered */ } }
   const { data: status } = useStatus()
   // what a bulk draw fills: cells that can be drawn now (their reference exists), have nothing adopted and nothing in flight
-  // (a video bulk draw leaves out the single stills: they are drawn, §156)
-  const open = (list: Cell[]) => list.filter(c => c.ready && c.status !== 'approved' && c.pending_draws === 0 && !(video && c.still)).map(c => c.spec_id)
-  // in video mode a bulk draw queues vn videos per cell (§153): they cost Flow points, so the label says how many and a draw the balance cannot pay is off
+  // in video mode a single still (the stance, §156) is still drawn: a bulk draw splits the cells into videos and drawn pictures
+  const viaVideo = (c: Cell) => video && !c.still
+  const drawable = (list: Cell[]) => list.filter(c => c.ready && c.status !== 'approved' && c.pending_draws === 0)
+  const vOpen = (list: Cell[]) => drawable(list).filter(viaVideo).map(c => c.spec_id)
+  const iOpen = (list: Cell[]) => drawable(list).filter(c => !viaVideo(c)).map(c => c.spec_id)
+  // a video bulk draw queues vn videos per cell (§153): they cost Flow points, so the label says how many and a draw the balance cannot pay is off
   const bulkVideo = useBulkDrawVideo(pid)
   const perVideo = status?.flow?.last_cost ?? 7
-  const cost = (list: Cell[]) => open(list).length * vn * perVideo
+  const cost = (list: Cell[]) => vOpen(list).length * vn * perVideo
   const affordable = (list: Cell[]) => status?.flow?.balance == null || cost(list) <= status.flow.balance
-  const bulkBusy = video ? bulkVideo.isPending : bulk.isPending
-  const canRun = (list: Cell[]) => open(list).length > 0 && !bulkBusy && (!video || affordable(list))
-  const runLabel = (list: Cell[]) => video ? `${open(list).length} 格 × ${vn} 段，约 ${cost(list)} 积分` : `${open(list).length} 格 × ${n} 张`
+  const bulkBusy = bulkVideo.isPending || bulk.isPending
+  const canRun = (list: Cell[]) => vOpen(list).length + iOpen(list).length > 0 && !bulkBusy && affordable(list)
+  const runLabel = (list: Cell[]) => {
+    const v = vOpen(list).length, i = iOpen(list).length
+    const parts = [v && `${v} 格 × ${vn} 段，约 ${cost(list)} 积分`, i && `${i} 格 × ${n} 张`].filter(Boolean)
+    return parts.join('；') || '0 格'
+  }
   const run = (list: Cell[]) => {
-    const specs = open(list)
-    if (!specs.length) return
-    if (video) bulkVideo.mutate({ specs, n: vn })
-    else bulk.mutate({ specs, n, noGuide: !guide })
+    const vs = vOpen(list), is = iOpen(list)
+    if (vs.length) bulkVideo.mutate({ specs: vs, n: vn })
+    if (is.length) bulk.mutate({ specs: is, n, noGuide: !guide })
   }
 
   // the cell on screen stays put once shown: adopting a candidate never moves the page to another cell (§85)
@@ -120,7 +126,9 @@ export function MotionsStep({ pid, ch }: { pid: string; ch: CharacterDetail }) {
   const vid = video && !cell?.still   // a single still (the battle stance) is always drawn
   const controls = cell && (
     <DrawControls n={vid ? vn : n} step={vid ? vstep : step} unit={vid ? '段' : '张'} max={vid ? 4 : 8} disabled={!cell.ready}
-      above={cell.still ? undefined : <DrawSourceSwitch video value={video ? 'video' : engine} onChange={changeSource} />}
+      above={cell.still   // the stance is a single still: the same image-only switch as the views step
+        ? <DrawSourceSwitch value={engine} onChange={s => s !== 'video' && setEngine(s)} />
+        : <DrawSourceSwitch video value={video ? 'video' : engine} onChange={changeSource} />}
       hint={<span>
         {vid ? '约 1 分钟/段 · ' : `${ENGINE_LABEL[engine]} · ${cell.still ? '单张姿势 · ' : guide ? '带引导图 · ' : '不带引导图 · '}`}队列 <span className="inline-block min-w-[2ch] text-left">{status?.queue ?? 0}</span>
       </span>}
