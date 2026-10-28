@@ -146,6 +146,28 @@
         "title": "Draw",
         "type": "object"
       },
+      "DrawVideo": {
+        "properties": {
+          "n": {
+            "default": 1,
+            "title": "N",
+            "type": "integer"
+          },
+          "ref_video": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ref Video"
+          }
+        },
+        "title": "DrawVideo",
+        "type": "object"
+      },
       "Export": {
         "properties": {
           "assets_dir": {
@@ -547,6 +569,29 @@
           "scope"
         ],
         "title": "Purge",
+        "type": "object"
+      },
+      "RedrawRow": {
+        "properties": {
+          "engine": {
+            "default": "codex",
+            "title": "Engine",
+            "type": "string"
+          },
+          "n": {
+            "default": 1,
+            "title": "N",
+            "type": "integer"
+          },
+          "row": {
+            "title": "Row",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "row"
+        ],
+        "title": "RedrawRow",
         "type": "object"
       },
       "Reject": {
@@ -1856,6 +1901,63 @@
           }
         },
         "summary": "Edit Palette"
+      }
+    },
+    "/api/projects/{pid}/candidates/{cid}/redraw-row": {
+      "post": {
+        "description": "Draw one row of a row-by-row motion again; the rest of the sheet is kept.",
+        "operationId": "redraw_row_api_projects__pid__candidates__cid__redraw_row_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "title": "Cid",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RedrawRow"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Redraw Row"
       }
     },
     "/api/projects/{pid}/candidates/{cid}/reject": {
@@ -3965,6 +4067,63 @@
           }
         },
         "summary": "Draw"
+      }
+    },
+    "/api/projects/{pid}/specs/{sid}/draw-video": {
+      "post": {
+        "description": "The video route (§116): each job makes a walk video in Flow and turns it into a candidate; it costs Flow points.",
+        "operationId": "draw_video_api_projects__pid__specs__sid__draw_video_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "sid",
+            "required": true,
+            "schema": {
+              "title": "Sid",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DrawVideo"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Draw Video"
       }
     },
     "/api/projects/{pid}/specs/{sid}/import": {

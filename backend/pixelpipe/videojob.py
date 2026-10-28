@@ -1,0 +1,96 @@
+"""The video route to a motion candidate (handbook §116): Flow makes a walk video from the character's view, then the video becomes a
+real-pixel frame loop. This file holds the pieces around the Workbench job: the Flow command-line call, the prompt, and the raw sheet."""
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+import threading
+from pathlib import Path
+from typing import Callable
+
+import numpy as np
+from PIL import Image
+
+from .config import REPO_ROOT
+
+# the stages a video job goes through, in order: (key, label shown to the user)
+STAGES = [("queue", "排队"), ("prepare", "准备素材"), ("video", "生成视频"), ("download", "下载视频"), ("extract", "抽帧"),
+          ("loop", "找循环"), ("pixelize", "像素化"), ("clean", "去色"), ("gates", "入候选")]
+STAGE_KEYS = [k for k, _ in STAGES]
+
+DEFAULT_REF = "Figure walking in place"   # the motion reference video already in the Flow project
+
+FLOW_LOCK = threading.Lock()   # the Flow browser profile is single-user: video jobs take turns (the rest of the pool keeps drawing)
+
+_FACING = {"e": "facing right, a pure side profile", "w": "facing left, a pure side profile",
+           "s": "facing the camera, front view", "n": "facing away from the camera, back view"}
+
+
+class FlowFailed(Exception):
+    def __init__(self, code: str, msg: str):
+        super().__init__(f"{code}: {msg}")
+        self.code = code
+
+
+def video_prompt(direction: str, clip: str = "walk") -> str:
+    return (f"Pixel-art character {clip} cycle, in place, {_FACING.get(direction, _FACING['e'])}. Keep the character design identical to the "
+            "first image (same face, hair, clothes, backpack, colours). Follow the motion of the reference video. Fixed camera, no zoom, no "
+            "pan. Flat solid magenta (#FF00FF) background, no ground, no shadow, no text. Keep the hard pixel-art look.")
+
+
+def flow_stage(line: str) -> tuple[str, int | None] | None:
+    """Maps one `[flow  12s] message` log line of scripts/flow/cli.mjs to (stage key, flow's own percentage)."""
+    m = re.match(r"\[flow\s+\d+s\] (.*)", line.strip())
+    if not m:
+        return None
+    msg = m.group(1)
+    if msg.startswith(("project open", "image ", "settings")):
+        return "prepare", None
+    if msg.startswith(("submitted", "generating")):
+        return "video", None
+    if p := re.match(r"progress (\d+)%", msg):
+        return "video", int(p.group(1))
+    if msg.startswith("done"):
+        return "download", None
+    return None
+
+
+def run_flow(image: Path, prompt: str, out: Path, ref_video: str | None, on_stage: Callable[[str, int | None], None], timeout_s: int = 900) -> dict:
+    """Runs `node scripts/flow/cli.mjs video`, following its log lines as stages; raises FlowFailed(code) from its JSON verdict."""
+    pf = out.with_suffix(".prompt.txt")
+    pf.write_text(prompt, encoding="utf-8")
+    cmd = ["node", str(REPO_ROOT / "scripts" / "flow" / "cli.mjs"), "video", "--image", str(image), "--prompt-file", str(pf), "--out", str(out)]
+    if ref_video:
+        cmd += ["--ref", ref_video]
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", cwd=str(REPO_ROOT))
+    timer = threading.Timer(timeout_s, proc.kill)
+    timer.start()
+    try:
+        for line in proc.stderr:
+            if s := flow_stage(line):
+                on_stage(*s)
+        stdout = proc.stdout.read()
+        proc.wait()
+    finally:
+        timer.cancel()
+    try:
+        res = json.loads(stdout.strip().splitlines()[-1])
+    except (IndexError, ValueError):
+        raise FlowFailed("ERROR", f"no verdict from the flow script (exit {proc.returncode})")
+    if not res.get("ok"):
+        raise FlowFailed(res.get("code", "ERROR"), res.get("error", "failed"))
+    return res
+
+
+def frames_to_sheet(frames: list[np.ndarray], layout: tuple[int, int], chroma: tuple[int, int, int], zoom: int = 4, pad: int = 12) -> Image.Image:
+    """The real-pixel frames as a drawn sheet: each art pixel a zoom x zoom block on the chroma background, one cell per frame, so the
+    normal conversion (pixel-grid fit, palette, gates) takes them like any other candidate."""
+    cols, rows = layout
+    h, w = frames[0].shape[:2]
+    cw, ch = w * zoom + 2 * pad, h * zoom + 2 * pad
+    sheet = Image.new("RGBA", (cw * cols, ch * rows), (*chroma, 255))
+    for i, f in enumerate(frames):
+        im = Image.fromarray(f, "RGBA").resize((w * zoom, h * zoom), Image.NEAREST)
+        sheet.alpha_composite(im, ((i % cols) * cw + pad, (i // cols) * ch + pad))
+    return sheet.convert("RGB")

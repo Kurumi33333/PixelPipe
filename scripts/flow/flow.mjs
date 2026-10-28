@@ -150,7 +150,7 @@ export async function generate(page, { image, refVideo, prompt, seconds, timeout
     if (!seen) continue
     const pct = txt.match(/(\d+)%/)?.[1]
     if (/失败|无法生成|failed|error/i.test(txt) && !pct) throw new FlowError('FAILED', `Flow rejected the generation: ${txt.replace(/\s+/g, ' ').slice(0, 120)}`)
-    if (pct && pct !== lastPct) { lastPct = pct; if (Number(pct) % 25 < 5) log(`progress ${pct}%`) }
+    if (pct && (lastPct === '' || Number(pct) - Number(lastPct) >= 5 || pct === '100')) { lastPct = pct; log(`progress ${pct}%`) }
     if (!pct && txt.trim()) { log('done'); return { tile: txt.replace(/\s+/g, ' ').trim().slice(0, 60) } }
   }
   throw new FlowError('TIMEOUT', `generation not finished after ${Math.round(timeoutMs / 1000)}s`)

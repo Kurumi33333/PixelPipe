@@ -430,6 +430,19 @@ def draw(pid: str, sid: int, body: Draw):
     return {"generations": _call(wb(pid).draw, sid, body.n, body.engine, body.no_guide)}
 
 
+class DrawVideo(BaseModel):
+    n: int = 1
+    ref_video: str | None = None   # title of the motion reference video in the Flow project (default: videojob.DEFAULT_REF)
+
+
+@app.post("/api/projects/{pid}/specs/{sid}/draw-video")
+def draw_video(pid: str, sid: int, body: DrawVideo):
+    """The video route (§116): each job makes a walk video in Flow and turns it into a candidate; it costs Flow points."""
+    if not 1 <= body.n <= 4:
+        raise HTTPException(400, "n must be between 1 and 4")
+    return {"generations": _call(wb(pid).draw_video, sid, body.n, body.ref_video)}
+
+
 class CandidateEdits(BaseModel):
     change: str
     n: int = 2

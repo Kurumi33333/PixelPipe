@@ -22,9 +22,10 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from . import agent, fakegen, generation
+from . import agent, fakegen, generation, videojob
 from .config import REPO_ROOT, Project, load_project
 from .imaging.sheetcheck import check_sheet, split_views
+from .imaging.videoframes import VideoError, video_to_frames
 from .imaging.convert import convert_sheet, mirror_half, preview_gif, shared_look, sheet_image
 from .imaging.edit import apply_edit, clean_edits
 from .imaging.gates import LOCOMOTION, LOOP, gate_profile, identity_from_frames, run_all, run_static
@@ -108,6 +109,10 @@ class Workbench(RosterMixin, WorkflowMixin):
         """Draws cut off by a backend restart go back on the queue; a running one first tries to pick up the pictures Codex finished on its own."""
         for table, kind in (("generations", "gen"), ("sheets", "sheet")):
             for r in self.db.all(f"SELECT id, status, meta FROM {table} WHERE status IN ('queued','running') ORDER BY id"):
+                if r["status"] == "running" and (r["meta"] or {}).get("kind") == "video":   # the video is made by Flow and paid for: keep it if it came in, else do not buy it twice
+                    if not Path(self.p.runs_dir / f"gen_{r['id']:05d}" / "video.mp4").is_file():
+                        self.db.update(table, r["id"], status="failed", error="INTERRUPTED: the backend restarted while the video was being made")
+                        continue
                 if r["status"] == "running":
                     self.db.update(table, r["id"], status="queued", meta={**(r["meta"] or {}), "resume": True})
                 _jobs.put((self.p.id, kind, r["id"]))
@@ -128,13 +133,18 @@ class Workbench(RosterMixin, WorkflowMixin):
 
     def _typical_s(self, table: str) -> float:
         """How long a draw usually takes here: the median of the last finished ones (90 s until there are enough to say)."""
-        ts = sorted(t for r in self.db.all(f"SELECT meta FROM {table} WHERE status = 'done' ORDER BY id DESC LIMIT 20")
+        ts = sorted(t for r in self.db.all(f"SELECT meta FROM {table} WHERE status = 'done' AND {'engine != ' + repr('video') if table == 'generations' else '1'} ORDER BY id DESC LIMIT 20")
                     if isinstance(t := (r["meta"] or {}).get("elapsed_s"), (int, float)) and t > 5)
         return round(ts[len(ts) // 2], 1) if len(ts) >= 3 else 90.0
 
     def _progress(self, row: dict, typical: float) -> dict:
         """What the UI needs for an estimated progress bar: Codex reports no real percentage, only when the draw started."""
-        return {"started_at": (row.get("meta") or {}).get("started_at"), "typical_s": typical}
+        m = row.get("meta") or {}
+        out = {"started_at": m.get("started_at"), "typical_s": typical}
+        if m.get("kind") == "video":   # a video job reports the real step it is on, not an estimate
+            out["stages"] = [{"key": k, "label": lb} for k, lb in videojob.STAGES]
+            out["stage"], out["stage_pct"], out["stage_log"] = m.get("stage"), m.get("stage_pct"), m.get("stage_log") or []
+        return out
 
     def generations_list(self) -> list[dict]:
         typical = self._typical_s("generations")
@@ -754,6 +764,64 @@ class Workbench(RosterMixin, WorkflowMixin):
         _ensure_worker()
         return ids
 
+    # --- the video route (§116) ---------------------------------------------------------------------------------------
+    def draw_video(self, spec_id: int, n: int = 1, ref_video: str | None = None) -> list[int]:
+        """Queue n video jobs for a motion cell: Flow makes a walk video from the character's approved view, the video becomes a
+        real-pixel frame loop, and that loop is a candidate like any drawn one. Each job costs Flow points."""
+        s = self.spec(spec_id)
+        if s["clip_def"].get("view"):
+            raise ValueError("views are not drawn from a video")
+        if not self._view_ref(s["character_id"], s["direction"]):
+            raise ValueError(f"adopt the {s['direction']} view first: the video starts from it")
+        ids = [self.db.insert("generations", spec_id=spec_id, status="queued", engine="video",
+                              meta={"kind": "video", "stage": "queue", "stage_log": [["queue", time.time()]], "ref_video": ref_video or videojob.DEFAULT_REF})
+               for _ in range(n)]
+        for gid in ids:
+            _jobs.put((self.p.id, "gen", gid))
+        _ensure_worker()
+        return ids
+
+    def _vstage(self, gen_id: int, key: str, pct: int | None = None) -> None:
+        g = self.db.one("SELECT meta FROM generations WHERE id = ?", gen_id)
+        m = g["meta"] or {}
+        log = m.get("stage_log") or []
+        if m.get("stage") != key or not log:
+            log = [*log, [key, time.time()]]
+        self.db.update("generations", gen_id, meta={**m, "stage": key, "stage_pct": pct, "stage_log": log})
+
+    def run_video(self, gen_id: int) -> None:
+        g = self.db.one("SELECT * FROM generations WHERE id = ?", gen_id)
+        meta = g["meta"] or {}
+        spec = self.spec(g["spec_id"])
+        cdef = spec["clip_def"]
+        run_dir = self.p.runs_dir / f"gen_{gen_id:05d}"
+        run_dir.mkdir(parents=True, exist_ok=True)
+        video = run_dir / "video.mp4"
+        prompt = videojob.video_prompt(spec["direction"], spec["clip"])
+        (run_dir / "prompt.md").write_text(prompt, encoding="utf-8")
+        self.db.update("generations", gen_id, status="running", run_dir=str(run_dir), meta={**meta, "started_at": time.time()})
+        try:
+            if not video.is_file():   # a restart after the video came in does not buy it again
+                image = self._view_ref(spec["character_id"], spec["direction"])
+                self._vstage(gen_id, "queue")
+                with videojob.FLOW_LOCK:   # one Flow session at a time; the others wait here as "queue"
+                    videojob.run_flow(image, prompt, video, meta.get("ref_video"), lambda k, pct: self._vstage(gen_id, k, pct))
+            frames, info = video_to_frames(str(video), cdef["frames"], on_stage=lambda k: self._vstage(gen_id, k))
+            self._vstage(gen_id, "gates")
+            raw = run_dir / "raw_1.png"
+            videojob.frames_to_sheet(frames, self.p.sheet_layout(cdef["frames"]), self.p.chroma_rgb()).save(raw)
+        except (videojob.FlowFailed, VideoError) as e:
+            self.db.update("generations", gen_id, status="failed", error=f"{e.code}: {e}" if isinstance(e, VideoError) else str(e))
+            return
+        except Exception as e:
+            self.db.update("generations", gen_id, status="failed", error=f"ERROR: {e}")
+            raise
+        m = self.db.one("SELECT meta FROM generations WHERE id = ?", gen_id)["meta"] or {}
+        self.db.update("generations", gen_id, meta={**m, "images": [str(raw)], "video": str(video), "video_info": info, "engine": "video"})
+        self._add_candidate(gen_id, spec["id"], raw)   # still "running" until the candidate is converted and gated: the cell never shows a gap
+        self.db.update("generations", gen_id, status="done", meta={**self.db.one("SELECT meta FROM generations WHERE id = ?", gen_id)["meta"],
+                                                                  "elapsed_s": round(time.time() - m["started_at"], 1)})
+
     def _view_cut_ref(self, cand: dict) -> Path | None:
         src = Path(cand["conv_dir"] or "", "frames", "01.png")
         if not src.is_file():
@@ -768,6 +836,8 @@ class Workbench(RosterMixin, WorkflowMixin):
 
     def run_generation(self, gen_id: int) -> None:
         g = self.db.one("SELECT * FROM generations WHERE id = ?", gen_id)
+        if (g["meta"] or {}).get("kind") == "video":
+            return self.run_video(gen_id)
         row = (g["meta"] or {}).get("row")   # one row of a motion sheet (§101)
         spec = self.spec(g["spec_id"], row=row)
         run_dir = self.p.runs_dir / f"gen_{gen_id:05d}"
