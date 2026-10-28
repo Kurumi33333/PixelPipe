@@ -18,7 +18,7 @@ STAGES = ("extract", "pixelize", "clean", "loop")
 
 
 class VideoError(Exception):
-    """code: BG (background not flat) | EDGE (figure touches the frame) | LOOP (no repeating cycle) | SHORT (too few frames)"""
+    """code: BG (background not flat) | EDGE (figure touches the frame; black letterbox bands are cut first) | LOOP (no repeating cycle) | SHORT (too few frames)"""
     def __init__(self, code: str, msg: str):
         super().__init__(msg)
         self.code = code
@@ -39,6 +39,20 @@ def read_frames(video: str) -> list[np.ndarray]:
         out.append(f)
     cap.release()
     return out
+
+
+def trim_bars(ims: list[np.ndarray], dark: int = 40) -> list[np.ndarray]:
+    """Cuts the black letterbox bands Flow sometimes adds at the top / bottom (or sides): rows and columns at the edge that stay
+    black in every sampled frame. The background is a bright chroma colour, so any real row of the picture is brighter."""
+    if not ims:
+        return ims
+    st = np.stack(ims[:: max(1, len(ims) // 12)])
+    rows = np.nonzero(st.max(axis=(0, 2, 3)) > dark)[0]
+    cols = np.nonzero(st.max(axis=(0, 1, 3)) > dark)[0]
+    if not len(rows) or not len(cols):
+        return ims
+    t, b, l, r = rows[0], rows[-1] + 1, cols[0], cols[-1] + 1
+    return ims if (t, l, b, r) == (0, 0, *ims[0].shape[:2]) else [i[t:b, l:r] for i in ims]
 
 
 def detect_scale(ims: list[np.ndarray], box: tuple[int, int, int, int], lo: float = 4.0, hi: float = 5.6) -> float:
@@ -234,7 +248,7 @@ def video_to_frames(video: str, frames: int = 8, loop: bool = True, gait: bool =
     """Returns (RGBA frames, one art pixel per px, all on one shared canvas) and the measurements. `ref`: the adopted view's
     silhouette (bool, art pixels); when given, the clip is read at that view's size (§148)."""
     on_stage("extract")
-    ims = read_frames(video)
+    ims = trim_bars(read_frames(video))
     N = len(ims)
     if N < 48:
         raise VideoError("SHORT", f"only {N} frames in the video")
