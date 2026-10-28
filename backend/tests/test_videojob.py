@@ -1,3 +1,4 @@
+from pathlib import Path
 """The video route (§116): Flow log lines become stages; real-pixel frames become a sheet the normal conversion accepts."""
 import numpy as np
 
@@ -37,7 +38,12 @@ def test_frames_to_sheet_is_accepted_by_the_conversion():
 
 
 def test_prompt_follows_reference_only_when_given():
-    assert "reference video" not in videojob.video_prompt("e", "walk")
-    assert "reference video" in videojob.video_prompt("e", "walk", "Figure walking in place")
-    assert "chibi" in videojob.video_prompt("e")
+    from pixelpipe.config import Project
+    from pixelpipe.prompts import compile_video_prompt
+
+    p = Project("v", Path("."), {"generation": {"chroma_key": "#FF00FF", "canvas": [1536, 1024]}, "art": {"style_tags": "pixel art"}})
+    assert "reference video" not in compile_video_prompt(p, "e", "walk")
+    assert "reference video" in compile_video_prompt(p, "e", "walk", "Figure walking in place")
+    # the look comes only from the first image: no design words in the video prompt (§135)
+    assert not any(w in compile_video_prompt(p, "e").lower() for w in ("chibi", "backpack", "hair", "proportions"))
     assert videojob.DEFAULT_REF is None and videojob.DEFAULT_SECONDS == 4

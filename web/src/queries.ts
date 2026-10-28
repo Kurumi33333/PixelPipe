@@ -99,6 +99,11 @@ export function useCharacterMutations(pid: string, cid: string) {
 export const useSheetPrompt = (pid: string, ch: { id: string; bible: unknown }) =>
   useQuery({ queryKey: ['project', pid, 'sheet-prompt', ch.id, JSON.stringify(ch.bible)], queryFn: () => api.sheetPrompt(pid, ch.id), placeholderData: keepPreviousData })
 
+export const usePromptBook = (pid: string, cid: string) =>
+  useQuery({ queryKey: ['project', pid, 'prompt-book', cid], queryFn: () => api.promptBook(pid, cid), enabled: !!cid })
+export const usePromptPreview = (pid: string, cid: string, key: string, noGuide: boolean) =>
+  useQuery({ queryKey: ['project', pid, 'prompt-book', cid, key, noGuide], queryFn: () => api.promptPreview(pid, cid, key, noGuide), enabled: !!cid && !!key, placeholderData: keepPreviousData })
+
 export const useWorld = (pid: string) => useQuery({ queryKey: ['project', pid, 'world'], queryFn: () => api.world(pid) })
 /** The asset roster; polled while design sheets are being drawn. */
 export const useRoster = (pid: string) => useQuery({ queryKey: ['project', pid, 'roster'], queryFn: () => api.roster(pid),

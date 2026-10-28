@@ -75,6 +75,7 @@ function Crumbs({ pid }: { pid: string }) {
   if (spec) items.push({ label: `${detail?.clip_labels[spec.clip] ?? spec.clip} · ${DIR_LABEL[spec.direction] ?? spec.direction}` })
   if (match({ to: '/p/$pid/workflow', params: { pid } })) items.push({ label: '流程总览' })
   if (match({ to: '/p/$pid/review', params: { pid } })) items.push({ label: '审核收件箱' })
+  if (match({ to: '/p/$pid/prompts', params: { pid } })) items.push({ label: '提示词手册' })
 
   if (!pid) return null
   return (

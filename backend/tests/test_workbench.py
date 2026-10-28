@@ -24,10 +24,10 @@ def test_prompt_is_fuzzy(client):
     prompt = s["prompt"]
     assert "crisp hard-edged pixels" in prompt and "walk cycle" in prompt and "facing the viewer" in prompt
     assert "#FF00FF" in prompt and "Do NOT run any shell commands" in prompt
-    # No pixel sizes in the prompt (principle 8); "1px outline" is a style term, not a size.
+    # No pixel sizes in the prompt (principle 8).
     import re
 
-    assert not re.findall(r"\d+\s*px", prompt.replace("1px outline", ""))
+    assert not re.findall(r"\d+\s*px", prompt)
 
 
 def test_motion_prompt_has_no_camera_or_size_line(client):

@@ -115,6 +115,10 @@ export type RosterEntry = Schemas['RosterEntry']
 /** A built asset with no roster entry (made before the roster, or synced from files); an "adopt" proposal brings it in. */
 export type Orphan = Schemas['Orphan']
 
+/** The prompt book (handbook §136): every prompt a character's draws send, and one of them taken apart in Chinese. */
+export type PromptBookEntry = Schemas['PromptBookEntry']
+export type PromptPreview = Schemas['PromptPreview']
+
 /** The pipeline as a graph for the workflow overview page. */
 export type Workflow = Schemas['Workflow']
 
@@ -299,6 +303,10 @@ export const api = {
   character: (pid: string, cid: string) => req<CharacterDetail>('GET', `${P(pid)}/characters/${cid}`),
   updateBible: (pid: string, cid: string, fields: Partial<CharacterBible>, confirm: boolean) =>
     req<CharacterDetail>('PUT', `${P(pid)}/characters/${cid}/bible`, { fields, confirm }),
+  promptBook: (pid: string, cid: string) => req<PromptBookEntry[]>('GET', `${P(pid)}/characters/${cid}/prompt-book`),
+  promptPreview: (pid: string, cid: string, key: string, noGuide: boolean) =>
+    req<PromptPreview>('GET', `${P(pid)}/characters/${cid}/prompt-book/${encodeURIComponent(key)}${noGuide ? '?no_guide=true' : ''}`),
+  promptBookFile: (pid: string, path: string) => `${P(pid)}/prompt-book/file?path=${encodeURIComponent(path)}`,
   sheetPrompt: (pid: string, cid: string) => req<{ prompt: string; random: number }>('GET', `${P(pid)}/characters/${cid}/sheet-prompt`),
   drawSheets: (pid: string, cid: string, n: number, engine: Engine = 'codex') => req<{ sheets: number[] }>('POST', `${P(pid)}/characters/${cid}/sheets`, { n, engine }),
   drawSheetVariants: (pid: string, cid: string, sid: number, n: number, engine: Engine = 'codex') => req<{ sheets: number[] }>('POST', `${P(pid)}/characters/${cid}/sheets/${sid}/variants`, { n, reroll: [], engine }),

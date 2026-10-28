@@ -16,10 +16,9 @@ PROJECTS_DIR = Path(os.environ.get("PIXELPIPE_PROJECTS", REPO_ROOT / "projects")
 
 # Tool defaults; project.json values override these key by key.
 DEFAULTS: dict = {
-    "art": {"style_tags": "pixel art, crisp hard-edged pixels, limited palette, dark 1px outline, no anti-aliasing",
+    "art": {"style_tags": "pixel art, crisp hard-edged pixels, limited palette, dark outline, no anti-aliasing",
             "tile_px": 32, "ppu": 32, "palette_colors": 32, "reserved_colors": {}},
-    "generation": {"chroma_key": "#FF00FF", "sheet_layout": [4, 2], "canvas": [1536, 1024],
-                   "use_reference_image": False, "timeout_s": 300},
+    "generation": {"chroma_key": "#FF00FF", "sheet_layout": [4, 2], "canvas": [1536, 1024], "timeout_s": 300},
     "gates": {
         # Smoothness thresholds (G5). Calibrate per project against its human-approved benchmark.
         "smooth_mean": 10.0, "smooth_max": 13.0, "hold_step": 3.0,
@@ -88,13 +87,13 @@ class Project:
 
     @property
     def style_text(self) -> str:
-        """The style line of every picture prompt: art.style_tags only. The overall look written from the world (local/art_style.json,
-        handbook §58) is no longer sent to the image model (§73); the text agents still read it through `style_look`."""
+        """The style line of the picture prompts that have a reference image: art.style_tags only (§73). The overall look written
+        from the world (local/art_style.json, handbook §58) goes only to the design sheet, which has no reference yet (`style_look`)."""
         return self.art["style_tags"]
 
     @property
     def style_look(self) -> str:
-        """style_text plus the overall look the art-style agent wrote from the world, for the text agents (roster planning, proposals)."""
+        """style_text plus the overall look the art-style agent wrote from the world: the design-sheet prompt and the text agents."""
         text = self.art["style_tags"]
         f = self.local / "art_style.json"
         try:

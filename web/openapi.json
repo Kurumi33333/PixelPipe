@@ -383,6 +383,138 @@
         "title": "Orphan",
         "type": "object"
       },
+      "PromptBookEntry": {
+        "properties": {
+          "group": {
+            "title": "Group",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "group",
+          "label"
+        ],
+        "title": "PromptBookEntry",
+        "type": "object"
+      },
+      "PromptPreview": {
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "prompt": {
+            "title": "Prompt",
+            "type": "string"
+          },
+          "refs": {
+            "items": {
+              "$ref": "#/components/schemas/PromptRef"
+            },
+            "title": "Refs",
+            "type": "array"
+          },
+          "segments": {
+            "items": {
+              "$ref": "#/components/schemas/PromptSegment"
+            },
+            "title": "Segments",
+            "type": "array"
+          }
+        },
+        "required": [
+          "key",
+          "segments",
+          "prompt",
+          "refs",
+          "note"
+        ],
+        "title": "PromptPreview",
+        "type": "object"
+      },
+      "PromptRef": {
+        "properties": {
+          "missing": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Missing"
+          },
+          "path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Path"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "role",
+          "missing"
+        ],
+        "title": "PromptRef",
+        "type": "object"
+      },
+      "PromptSegment": {
+        "properties": {
+          "en": {
+            "title": "En",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "zh": {
+            "title": "Zh",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "title",
+          "en",
+          "zh",
+          "source"
+        ],
+        "title": "PromptSegment",
+        "type": "object"
+      },
       "ProposalAdd": {
         "properties": {
           "category": {
@@ -2570,6 +2702,127 @@
         "summary": "Update Bible"
       }
     },
+    "/api/projects/{pid}/characters/{cid}/prompt-book": {
+      "get": {
+        "description": "Every prompt this character's draws can send (§136).",
+        "operationId": "prompt_book_api_projects__pid__characters__cid__prompt_book_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "title": "Cid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PromptBookEntry"
+                  },
+                  "title": "Response Prompt Book Api Projects  Pid  Characters  Cid  Prompt Book Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Prompt Book"
+      }
+    },
+    "/api/projects/{pid}/characters/{cid}/prompt-book/{key}": {
+      "get": {
+        "description": "One prompt of the book: parts in English and Chinese, and the pictures attached, in order.",
+        "operationId": "prompt_book_entry_api_projects__pid__characters__cid__prompt_book__key__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "title": "Cid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "no_guide",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "No Guide",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromptPreview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Prompt Book Entry"
+      }
+    },
     "/api/projects/{pid}/characters/{cid}/purge-rejected": {
       "post": {
         "operationId": "purge_rejected_api_projects__pid__characters__cid__purge_rejected_post",
@@ -3338,6 +3591,53 @@
           }
         },
         "summary": "Clear Library"
+      }
+    },
+    "/api/projects/{pid}/prompt-book/file": {
+      "get": {
+        "description": "A picture the prompt book shows, only from inside the project.",
+        "operationId": "prompt_book_file_api_projects__pid__prompt_book_file_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "title": "Path",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Prompt Book File"
       }
     },
     "/api/projects/{pid}/review": {

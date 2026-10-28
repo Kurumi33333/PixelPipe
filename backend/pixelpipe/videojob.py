@@ -27,21 +27,10 @@ DEFAULT_SECONDS = 4
 
 FLOW_LOCK = threading.Lock()   # the Flow browser profile is single-user: video jobs take turns (the rest of the pool keeps drawing)
 
-_FACING = {"e": "facing right, a pure side profile", "w": "facing left, a pure side profile",
-           "s": "facing the camera, front view", "n": "facing away from the camera, back view"}
-
-
 class FlowFailed(Exception):
     def __init__(self, code: str, msg: str):
         super().__init__(f"{code}: {msg}")
         self.code = code
-
-
-def video_prompt(direction: str, clip: str = "walk", ref_video: str | None = None) -> str:
-    return (f"Pixel-art character {clip} cycle, in place, {_FACING.get(direction, _FACING['e'])}. Keep the character design identical to the "
-            "first image (same face, hair, clothes, backpack, colours, chibi proportions with a big head and short legs). "
-            + ("Follow the motion of the reference video. " if ref_video else "")
-            + "Fixed camera, no zoom, no pan. Flat solid magenta (#FF00FF) background, no ground, no shadow, no text. Keep the hard pixel-art look.")
 
 
 def flow_stage(line: str) -> tuple[str, int | None] | None:

@@ -310,6 +310,52 @@ def sheet_prompt(pid: str, cid: str):
     return _call(wb(pid).preview_sheet_prompt, cid)
 
 
+class PromptBookEntry(BaseModel):
+    key: str
+    group: str
+    label: str
+
+
+class PromptSegment(BaseModel):
+    key: str
+    title: str
+    en: str
+    zh: str
+    source: str
+
+
+class PromptRef(BaseModel):
+    path: str | None
+    role: str
+    missing: str | None
+
+
+class PromptPreview(BaseModel):
+    key: str
+    segments: list[PromptSegment]
+    prompt: str
+    refs: list[PromptRef]
+    note: str
+
+
+@app.get("/api/projects/{pid}/characters/{cid}/prompt-book", response_model=list[PromptBookEntry])
+def prompt_book(pid: str, cid: str):
+    """Every prompt this character's draws can send (§136)."""
+    return _call(wb(pid).prompt_book, cid)
+
+
+@app.get("/api/projects/{pid}/characters/{cid}/prompt-book/{key}", response_model=PromptPreview)
+def prompt_book_entry(pid: str, cid: str, key: str, no_guide: bool = False):
+    """One prompt of the book: parts in English and Chinese, and the pictures attached, in order."""
+    return _call(wb(pid).prompt_preview, cid, key, no_guide)
+
+
+@app.get("/api/projects/{pid}/prompt-book/file")
+def prompt_book_file(pid: str, path: str):
+    """A picture the prompt book shows, only from inside the project."""
+    return FileResponse(_call(wb(pid).prompt_book_file, path), headers={"Cache-Control": "no-store"})
+
+
 class Sheets(BaseModel):
     n: int = 2
     engine: str = "codex"

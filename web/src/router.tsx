@@ -7,6 +7,7 @@
 //   /p/$pid/roster           -> asset roster (design level 3)
 //   /p/$pid/c/$cid           -> character: bible, identity anchor, fill, asset matrix
 //   /p/$pid/review           -> review inbox across characters
+//   /p/$pid/prompts          -> prompt book: every prompt and reference picture, read in Chinese
 import { createRootRoute, createRoute, createRouter, Navigate, Outlet } from '@tanstack/react-router'
 import { AppShell } from './AppShell'
 import { CharacterPage } from './CharacterPage'
@@ -18,6 +19,7 @@ import { WorldPage } from './WorldPage'
 import { WorkflowPage } from './WorkflowPage'
 import { useProjects } from './queries'
 import { ReviewPage } from './ReviewPage'
+import { PromptBookPage } from './PromptBookPage'
 
 const LS_PROJECT = 'pixelpipe.project'
 export function rememberProject(pid: string) { try { localStorage.setItem(LS_PROJECT, pid) } catch { /* private mode */ } }
@@ -107,6 +109,15 @@ const formatRoute = createRoute({
   },
 })
 
+const promptsRoute = createRoute({
+  getParentRoute: () => projectRoute,
+  path: 'prompts',
+  component: function PromptsRoute() {
+    const { pid } = promptsRoute.useParams()
+    return <PromptBookPage key={pid} pid={pid} />
+  },
+})
+
 const exportRoute = createRoute({
   getParentRoute: () => projectRoute,
   path: 'export',
@@ -116,7 +127,7 @@ const exportRoute = createRoute({
   },
 })
 
-const routeTree = rootRoute.addChildren([indexRoute, projectRoute.addChildren([overviewRoute, workflowRoute, worldRoute, rosterRoute, characterRoute, reviewRoute, formatRoute, exportRoute])])
+const routeTree = rootRoute.addChildren([indexRoute, projectRoute.addChildren([overviewRoute, workflowRoute, worldRoute, rosterRoute, characterRoute, reviewRoute, formatRoute, promptsRoute, exportRoute])])
 
 export const router = createRouter({ routeTree, defaultPreload: 'intent' })
 

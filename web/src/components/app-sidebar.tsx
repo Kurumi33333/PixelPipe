@@ -1,6 +1,6 @@
 // shadcn sidebar-07 shell ("collapses to icons"), wired to PixelPipe data.
 import { Link, useMatchRoute } from '@tanstack/react-router'
-import { GlobeIcon, InboxIcon, LayoutDashboardIcon, ListChecksIcon, RulerIcon, UploadIcon, WorkflowIcon } from 'lucide-react'
+import { GlobeIcon, InboxIcon, LayoutDashboardIcon, ListChecksIcon, RulerIcon, ScrollTextIcon, UploadIcon, WorkflowIcon } from 'lucide-react'
 import type * as React from 'react'
 import { NavCharacters } from '@/components/nav-characters'
 import { NavStatus } from '@/components/nav-status'
@@ -65,6 +65,12 @@ export function AppSidebar({ pid, onNewProject, ...props }: React.ComponentProps
                 <SidebarMenuButton tooltip="制作规格：尺寸、帧格、动画表" isActive={!!match({ to: '/p/$pid/format', params: { pid } })}
                   render={<Link to="/p/$pid/format" params={{ pid }} />}>
                   <RulerIcon /><span>制作规格</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton tooltip="提示词手册：每次抽卡发出的提示词和参考图" isActive={!!match({ to: '/p/$pid/prompts', params: { pid } })}
+                  render={<Link to="/p/$pid/prompts" params={{ pid }} />}>
+                  <ScrollTextIcon /><span>提示词手册</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
               <SidebarMenuItem>

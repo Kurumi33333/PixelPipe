@@ -29,7 +29,7 @@ from .imaging.videoframes import VideoError, video_to_frames
 from .imaging.convert import convert_sheet, convert_video_sheet, mirror_half, preview_gif, shared_look, sheet_image
 from .imaging.edit import apply_edit, clean_edits
 from .imaging.gates import LOCOMOTION, LOOP, gate_profile, identity_from_frames, run_all, run_static
-from .prompts import LOOK_KEYS, VIEW_ORDER, compile_prompt, compile_sheet_prompt, compile_sheet_edit_prompt, compile_candidate_edit_prompt, pinned_looks, rework_hints, roll_variation, variation_text
+from .prompts import LOOK_KEYS, VIEW_ORDER, compile_prompt, compile_video_prompt, compile_sheet_prompt, compile_sheet_edit_prompt, compile_candidate_edit_prompt, pinned_looks, rework_hints, roll_variation, variation_text
 from .store import Store, now
 from .wb_roster import RosterMixin, asset_category
 from .wb_workflow import WorkflowMixin
@@ -730,15 +730,107 @@ class Workbench(RosterMixin, WorkflowMixin):
         reasons = [r for row in self.db.all("SELECT reject_reasons FROM candidates WHERE spec_id = ? AND status = 'rejected'", sid)
                    for r in (row["reject_reasons"] or [])]
         s["rework_hints"] = rework_hints(reasons)
-        cls = self.p.cls(self.character(s["character_id"])["asset_class"])
-        s["prompt"] = compile_prompt(self.p, self.character(s["character_id"]), s["clip_def"], s["direction"], s["rework_hints"],
-                                     reference=self._sheet_ref(s["character_id"]) is not None,
-                                     static=bool(cls.get("static")), block_px=cls.get("block_hint_px", 6), view=cls.get("view"),
-                                     pose_guide=bool(s["clip_def"].get("pose_guide")) and not no_guide, pose_legs=str(s["clip_def"].get("pose_guide") or "").endswith("_legs"),
-                                     pose_sides=str(s["clip_def"].get("pose_guide") or "").endswith(("_limbs", "_body")),
-                                     pose_steps=None if no_guide or row is not None else self._pose_steps(s["clip_def"]),
-                                     row=None if row is None else (row, 0))
+        s["prompt"] = compile_prompt(**self._prompt_args(s, no_guide, row))
         return s
+
+    def _prompt_args(self, s: dict, no_guide: bool = False, row: int | None = None) -> dict:
+        """What the prompt of one spec is built from: the draw and the prompt book (§136) use the same arguments."""
+        ch = self.character(s["character_id"])
+        cls = self.p.cls(ch["asset_class"])
+        guide = str(s["clip_def"].get("pose_guide") or "")
+        return dict(project=self.p, character=ch, clip=s["clip_def"], direction=s["direction"], avoid=s["rework_hints"],
+                    reference=self._sheet_ref(s["character_id"]) is not None,
+                    static=bool(cls.get("static")), block_px=cls.get("block_hint_px", 6), view=cls.get("view"),
+                    pose_guide=bool(guide) and not no_guide, pose_legs=guide.endswith("_legs"), pose_sides=guide.endswith(("_limbs", "_body")),
+                    pose_steps=None if no_guide or row is not None else self._pose_steps(s["clip_def"]),
+                    row=None if row is None else (row, 0))
+
+    # --- the prompt book (§136): every prompt a character's draws send, with the pictures attached, read in Chinese ---------------
+    def prompt_book(self, cid: str) -> list[dict]:
+        """The prompts this character's draws can send: the design sheet, every cell it has, the video of every motion cell, and the
+        one-change edits."""
+        ch = self.character(cid)
+        static = bool(self.p.cls(ch["asset_class"]).get("static"))
+        out = [{"key": "sheet", "group": "设计稿", "label": "设计稿"}, {"key": "sheet_edit", "group": "设计稿", "label": "设计稿 · 改一处"}]
+        dirs = {"s": "正面", "n": "背面", "e": "右侧", "w": "左侧"}
+        seen_view = False
+        for sp in self.db.all("SELECT * FROM specs WHERE character_id = ? ORDER BY id", cid):
+            cd = self.p.clip_def(sp["animation_set"], sp["clip"])
+            if cd.get("view"):
+                if not seen_view:   # one prompt draws all four views
+                    out.append({"key": f"spec:{sp['id']}", "group": "四面", "label": "四面（一次画四个朝向）"})
+                    seen_view = True
+                continue
+            label = f"{cd.get('label') or sp['clip']} · {dirs.get(sp['direction'], sp['direction'])}"
+            out.append({"key": f"spec:{sp['id']}", "group": "单张" if static else "动作", "label": label})
+            if not static:
+                out.append({"key": f"video:{sp['id']}", "group": "视频", "label": f"{label} · 视频"})
+        if seen_view:
+            out.append({"key": "edit_view", "group": "改一处", "label": "单张 · 改一处"})
+        if any(o["group"] == "动作" for o in out):
+            out.append({"key": "edit_motion", "group": "改一处", "label": "动作帧表 · 改一处"})
+        return out
+
+    def prompt_preview(self, cid: str, key: str, no_guide: bool = False) -> dict:
+        """One entry of the prompt book: its parts (English sent, Chinese reading, source), the full text, and the pictures in the
+        order they are attached, each with what it is for."""
+        from .prompts import build_candidate_edit, build_prompt, build_sheet, build_sheet_edit, build_video, explain, text
+
+        ch = self.character(cid)
+        refs: list[dict] = []
+        note = ""
+        sheet = self._sheet_ref(cid)
+
+        def ref(path: Path | None, role: str, missing: str = "") -> None:
+            refs.append({"path": str(path) if path else None, "role": role, "missing": None if path else missing})
+
+        if key == "sheet":
+            look = ch["bible"].get("look") or {}
+            typed = (ch["bible"].get("sheet_prompt") or "").strip()
+            skip = self._look_skip(ch)
+            parts = {} if typed or skip is None else {k: v for k, v in roll_variation(random.Random(), [], look, skip).items() if k in look}
+            src = self.db.one("SELECT idea, source FROM roster WHERE character_id = ?", cid) or {}
+            segs = build_sheet(self.p, ch, src.get("source") or src.get("idea") or "", variation_text(parts))
+            rolled = 0 if typed or skip is None else len([k for k in LOOK_KEYS if k not in look and k not in skip])
+            note = "设计稿还没有参考图，是唯一描述长相的提示词。" + (f"另有 {rolled} 项外观没锁定，每次抽卡随机加进「角色」那段，这里看不到。" if rolled else "")
+        elif key == "sheet_edit":
+            segs = build_sheet_edit(self.p, "（你在「改一处」里写的话）")
+            ref(sheet, "要改的设计稿（已采用）：照它原样重画，只改一处", "还没有采用的设计稿")
+        elif key in ("edit_view", "edit_motion"):
+            segs = build_candidate_edit(self.p, "（你在「改一处」里写的话）", "e" if key == "edit_view" else None)
+            ref(None, "被改的那张图（单张放大 4 倍铺在底色上；动作是原帧表）", "审核时对某一张点「改一处」才有")
+            if key == "edit_view":
+                ref(sheet, "设计稿：改动涉及的细节以它为准", "还没有采用的设计稿")
+                note = "这里按右侧单张示例；实际朝向跟着被改的那张走。"
+        else:
+            kind, sid = key.split(":")
+            s = self.spec(int(sid), no_guide=no_guide)
+            if kind == "video":
+                segs = build_video(self.p, s["direction"], s["clip"], None, s["clip_def"])
+                ref(self._view_ref(cid, s["direction"]), "视频首帧：这一面已采用的单张（放大 4 倍铺在底色上）——长相的唯一来源", "这一面还没有采用的单张，不能出视频")
+                note = "发给 Google Flow（Omni 1.1 Flash，4 秒），整段是一句话，没有给 Agent 的指令。"
+            else:
+                segs = build_prompt(**self._prompt_args(s, no_guide))
+                if s["clip_def"].get("view"):
+                    ref(sheet, "设计稿——四面的长相全部照它", "还没有采用的设计稿")
+                else:
+                    view = None if self.p.cls(ch["asset_class"]).get("static") else self._view_ref(cid, s["direction"])
+                    if view:
+                        ref(view, "这一面已采用的单张（放大 4 倍铺在底色上）——长相的唯一来源")
+                    else:
+                        ref(sheet, "设计稿（这一面还没采用单张，先用设计稿）——长相来源", "还没有采用的设计稿")
+                    guide = self._guide_for(s["clip_def"], s["direction"]) if not no_guide else None
+                    if guide:
+                        ref(guide, "姿势引导图（永远是最后一张）——只管姿势，不管长相")
+        sent = " ".join(x.en for x in segs if x.en) if key.startswith("video:") else text(segs)
+        return {"key": key, "segments": explain(segs), "prompt": sent, "refs": refs, "note": note}
+
+    def prompt_book_file(self, path: str) -> Path:
+        """A picture of the prompt book, only from inside this project."""
+        f = Path(path).resolve()
+        if not f.is_relative_to(self.p.root.resolve()) or not f.is_file():
+            raise KeyError("no such picture in this project")
+        return f
 
     def list_specs(self) -> list[dict]:
         rows = self.db.all("SELECT * FROM specs ORDER BY id")
@@ -828,7 +920,7 @@ class Workbench(RosterMixin, WorkflowMixin):
         run_dir = self.p.runs_dir / f"gen_{gen_id:05d}"
         run_dir.mkdir(parents=True, exist_ok=True)
         video = run_dir / "video.mp4"
-        prompt = videojob.video_prompt(spec["direction"], spec["clip"], meta.get("ref_video"))
+        prompt = compile_video_prompt(self.p, spec["direction"], spec["clip"], meta.get("ref_video"), cdef)
         (run_dir / "prompt.md").write_text(prompt, encoding="utf-8")
         self.db.update("generations", gen_id, status="running", run_dir=str(run_dir), meta={**meta, "started_at": time.time()})
         try:

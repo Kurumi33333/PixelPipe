@@ -465,6 +465,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{pid}/characters/{cid}/prompt-book": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Prompt Book
+         * @description Every prompt this character's draws can send (§136).
+         */
+        get: operations["prompt_book_api_projects__pid__characters__cid__prompt_book_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/characters/{cid}/prompt-book/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Prompt Book Entry
+         * @description One prompt of the book: parts in English and Chinese, and the pictures attached, in order.
+         */
+        get: operations["prompt_book_entry_api_projects__pid__characters__cid__prompt_book__key__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{pid}/characters/{cid}/purge-rejected": {
         parameters: {
             query?: never;
@@ -717,6 +757,26 @@ export interface paths {
          * @description Zip everything, then delete characters, drawings and approved assets (and the roster when asked).
          */
         post: operations["clear_library_api_projects__pid__library_clear_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/prompt-book/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Prompt Book File
+         * @description A picture the prompt book shows, only from inside the project.
+         */
+        get: operations["prompt_book_file_api_projects__pid__prompt_book_file_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1387,6 +1447,50 @@ export interface components {
             id: string;
             /** Name */
             name: string;
+        };
+        /** PromptBookEntry */
+        PromptBookEntry: {
+            /** Group */
+            group: string;
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+        };
+        /** PromptPreview */
+        PromptPreview: {
+            /** Key */
+            key: string;
+            /** Note */
+            note: string;
+            /** Prompt */
+            prompt: string;
+            /** Refs */
+            refs: components["schemas"]["PromptRef"][];
+            /** Segments */
+            segments: components["schemas"]["PromptSegment"][];
+        };
+        /** PromptRef */
+        PromptRef: {
+            /** Missing */
+            missing: string | null;
+            /** Path */
+            path: string | null;
+            /** Role */
+            role: string;
+        };
+        /** PromptSegment */
+        PromptSegment: {
+            /** En */
+            en: string;
+            /** Key */
+            key: string;
+            /** Source */
+            source: string;
+            /** Title */
+            title: string;
+            /** Zh */
+            zh: string;
         };
         /** ProposalAdd */
         ProposalAdd: {
@@ -2647,6 +2751,73 @@ export interface operations {
             };
         };
     };
+    prompt_book_api_projects__pid__characters__cid__prompt_book_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+                cid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromptBookEntry"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    prompt_book_entry_api_projects__pid__characters__cid__prompt_book__key__get: {
+        parameters: {
+            query?: {
+                no_guide?: boolean;
+            };
+            header?: never;
+            path: {
+                pid: string;
+                cid: string;
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromptPreview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     purge_rejected_api_projects__pid__characters__cid__purge_rejected_post: {
         parameters: {
             query?: never;
@@ -3135,6 +3306,39 @@ export interface operations {
                 "application/json": components["schemas"]["ClearLibrary"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    prompt_book_file_api_projects__pid__prompt_book_file_get: {
+        parameters: {
+            query: {
+                path: string;
+            };
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

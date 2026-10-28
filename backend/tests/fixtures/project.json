@@ -5,7 +5,7 @@
   "description": "Pixel-art fantasy RPG: 3/4 top-down exploration and semi-auto tactical battles in the same view, creature collecting, life sim, Lovecraftian 'echo' anomalies.",
   "art": {
     "view": "three-quarter top-down view, like a classic 16-bit RPG: the camera is slightly above the character, so the top of the head and shoulders are visible and the character stands upright on the ground; not a side-on view, not a straight-down top view, not isometric",
-    "style_tags": "pixel art, crisp hard-edged pixels, limited palette, dark 1px outline, no anti-aliasing",
+    "style_tags": "pixel art, crisp hard-edged pixels, limited palette, dark outline, no anti-aliasing",
     "tile_px": 32,
     "ppu": 32,
     "outline": "dark 1px",
@@ -18,9 +18,7 @@
   "generation": {
     "chroma_key": "#FF00FF",
     "sheet_layout": [4, 2],
-    "canvas": [1536, 1024],
-    "prompt_template": "../../spikes/03-guided-gen/prompts_1e/walk_s_fuzzy.md",
-    "use_reference_image": false
+    "canvas": [1536, 1024]
   },
   "classes": {
     "humanoid_adult": {"native_height_px": [60, 72], "cell": [64, 80], "pivot": "bottom_center"},
