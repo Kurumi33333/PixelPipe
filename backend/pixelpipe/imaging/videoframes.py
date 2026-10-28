@@ -93,6 +93,40 @@ def _sample(ims: list[np.ndarray], masks: list[np.ndarray], xc: np.ndarray, yc: 
     return np.stack(cols), np.stack(als)
 
 
+def _crop(m: np.ndarray) -> np.ndarray:
+    ys, xs = np.nonzero(m)
+    return m[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+
+
+def match_scale(als: np.ndarray, ref: np.ndarray, lo: float = .8, hi: float = 1.25) -> tuple[float, float]:
+    """How much bigger the clip draws the figure than the adopted view (§148): the head (top 22 % of the view's height) keeps its
+    shape in every pose, unlike the height (a run leans and bends its knees). Each sampled frame's silhouette is shrunk by k, its
+    head laid on the view's head (best sideways shift) and the overlap scored; the k with the best mean overlap wins.
+    Returns (k, overlap); k > 1 means the clip's figure is larger."""
+    r = _crop(ref)
+    hr = max(8, int(round(r.shape[0] * .22)))
+    rh = r[:hr].astype(np.float32)
+    frames = [_crop(a) for a in als[:: max(1, len(als) // 12)] if a.any()]
+    best = (1., -1.)
+    for k in np.arange(lo, hi + 1e-9, .01):
+        sc = []
+        for f in frames:
+            h, w = max(1, int(round(f.shape[0] / k))), max(1, int(round(f.shape[1] / k)))
+            g = cv2.resize(f.astype(np.float32), (w, h), interpolation=cv2.INTER_AREA)[:hr] > .5
+            if g.shape[0] < hr:
+                continue
+            W = max(g.shape[1], rh.shape[1]) + 16
+            a = np.zeros((hr, W), bool); a[:, 8:8 + rh.shape[1]] = rh > .5
+            ious = []
+            for dx in range(0, W - g.shape[1] + 1):
+                b = np.zeros((hr, W), bool); b[:, dx:dx + g.shape[1]] = g
+                ious.append((a & b).sum() / max((a | b).sum(), 1))
+            sc.append(max(ious))
+        if sc and float(np.mean(sc)) > best[1]:
+            best = (round(float(k), 2), float(np.mean(sc)))
+    return best[0], round(best[1], 3)
+
+
 def _despill(cols: np.ndarray, als: np.ndarray, bg: np.ndarray, reach: int = 2) -> int:
     """The outline blends with the key colour in the video (a dark outline on magenta comes out dark purple). For the blocks within
     `reach` of the transparent area, take the key colour's share back out: for a magenta key that is how far red and blue both rise
@@ -195,8 +229,10 @@ def pick_loop(rgba: np.ndarray, count: int, gait: bool, side: bool) -> tuple[lis
 
 
 def video_to_frames(video: str, frames: int = 8, loop: bool = True, gait: bool = False, side: bool = False, colors: int = 32,
-                    thr: float = 90, on_stage: Callable[[str], None] = lambda s: None) -> tuple[list[np.ndarray], dict]:
-    """Returns (RGBA frames, one art pixel per px, all on one shared canvas) and the measurements."""
+                    thr: float = 90, ref: np.ndarray | None = None,
+                    on_stage: Callable[[str], None] = lambda s: None) -> tuple[list[np.ndarray], dict]:
+    """Returns (RGBA frames, one art pixel per px, all on one shared canvas) and the measurements. `ref`: the adopted view's
+    silhouette (bool, art pixels); when given, the clip is read at that view's size (§148)."""
     on_stage("extract")
     ims = read_frames(video)
     N = len(ims)
@@ -218,12 +254,21 @@ def video_to_frames(video: str, frames: int = 8, loop: bool = True, gait: bool =
         raise VideoError("EDGE", "the figure touches the edge of the frame")
 
     on_stage("pixelize")
-    s = detect_scale(ims, box)
-    px, py = fit_phase(ims[::4], box, s)   # ONE grid for the whole clip
-    X0, Y0 = box[0] + px, box[1] + py
-    W, H = int((box[2] - X0) / s), int((box[3] - Y0) / s)
-    xc, yc = X0 + (np.arange(W) + .5) * s, Y0 + (np.arange(H) + .5) * s
-    cols, als = _sample(ims, masks, xc, yc, s * .3)   # the core of each block: avoids the blended block borders
+    native = s = detect_scale(ims, box)
+
+    def grid(s):
+        px, py = fit_phase(ims[::4], box, s)   # ONE grid for the whole clip
+        X0, Y0 = box[0] + px, box[1] + py
+        W, H = int((box[2] - X0) / s), int((box[3] - Y0) / s)
+        xc, yc = X0 + (np.arange(W) + .5) * s, Y0 + (np.arange(H) + .5) * s
+        return (px, py), W, H, *_sample(ims, masks, xc, yc, s * .3)   # the core of each block: avoids the blended block borders
+    (px, py), W, H, cols, als = grid(s)
+    size_k = size_iou = None
+    if ref is not None and ref.any():   # the generator draws the figure a little bigger or smaller each clip: match the adopted view
+        size_k, size_iou = match_scale(als, ref)
+        if abs(size_k - 1) >= .02:      # read the video on a grid that size_k times wider: the figure comes out at the view's size
+            s = round(native * size_k, 3)
+            (px, py), W, H, cols, als = grid(s)
 
     on_stage("clean")
     despilled = _despill(cols, als, bg)
@@ -240,5 +285,6 @@ def video_to_frames(video: str, frames: int = 8, loop: bool = True, gait: bool =
     else:   # a one-shot motion: evenly over the clip once the generator has settled (no cycle to find)
         a, b = int(N * .1), N - 1
         idx, linfo = [int(round(a + k * (b - a) / max(frames - 1, 1))) for k in range(frames)], {}
-    info = {"frames": N, "size": [W, H], "scale": s, "phase": [round(px, 2), round(py, 2)], "despilled": despilled, "picked": idx, **linfo}
+    info = {"frames": N, "size": [W, H], "scale": s, "native_scale": native, "size_match": size_k, "size_overlap": size_iou,
+            "phase": [round(px, 2), round(py, 2)], "despilled": despilled, "picked": idx, **linfo}
     return [rgba[i] for i in idx], info

@@ -911,11 +911,19 @@ class Workbench(RosterMixin, WorkflowMixin):
             log = [*log, [key, time.time()]]
         self.db.update("generations", gen_id, meta={**m, "stage": key, "stage_pct": pct, "stage_log": log})
 
-    @staticmethod
-    def _video_cut(spec: dict) -> dict:
-        """How a motion video is cut into frames (§139): a loop clip by its cycle, a gait (walk, run) from a contact pose."""
+    def _video_cut(self, spec: dict) -> dict:
+        """How a motion video is cut into frames (§139): a loop clip by its cycle, a gait (walk, run) from a contact pose; read at
+        the size of the adopted view of the same direction (§148)."""
         cd = spec["clip_def"]
-        return {"frames": cd["frames"], "loop": bool(cd.get("loop")), "gait": gate_profile(cd) == LOCOMOTION, "side": spec["direction"] in ("e", "w")}
+        ref = None
+        if spec["clip"] != "view":
+            row = self.db.one("SELECT c.conv_dir FROM candidates c JOIN specs s ON s.id = c.spec_id WHERE s.character_id = ? "
+                              "AND s.clip = 'view' AND s.direction = ? AND c.status = 'approved'", spec["character_id"], spec["direction"])
+            src = row and Path(row["conv_dir"], "frames", "01.png")
+            if src and src.is_file():
+                ref = np.asarray(Image.open(src).convert("RGBA"))[..., 3] > 0
+        return {"frames": cd["frames"], "loop": bool(cd.get("loop")), "gait": gate_profile(cd) == LOCOMOTION,
+                "side": spec["direction"] in ("e", "w"), "ref": ref}
 
     def run_video(self, gen_id: int) -> None:
         g = self.db.one("SELECT * FROM generations WHERE id = ?", gen_id)
