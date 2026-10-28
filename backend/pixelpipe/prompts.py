@@ -76,7 +76,7 @@ CLIP_PROMPTS = {
     "run": "run cycle: one even cycle with both legs, arms pumping alternately; loops seamlessly",
     "stance": "battle-ready stance: feet apart, knees slightly bent, weight forward, guard raised (anything the character carries held ready)",
     "battle_idle": "battle-ready stance loop: hold the stance, only subtle breathing and a slight weight shift, never relaxing out of it; loops seamlessly",
-    "attack": "basic attack: wind-up, swing, follow-through, recovery",
+    "attack": "basic attack with what the character already holds (bare-handed: a punch), never adding a weapon: wind-up, strike, follow-through, back to the starting stance",
     "hurt": "getting hit: flinch back and recover",
     "dash": "quick forward dash",
     "move": "movement loop for a creature: even cycle that loops seamlessly",
@@ -87,7 +87,7 @@ CLIP_ZH = {
     "run": "跑步循环：一个均匀的周期，双腿都跑到，双臂交替摆动；无缝循环",
     "stance": "战斗架势：两脚分开、膝盖微屈、重心前倾、举起防守（随身带的东西握在手里备战）",
     "battle_idle": "战斗待机循环：保持架势，只有轻微呼吸和重心移动，不放松回站姿；无缝循环",
-    "attack": "普通攻击：蓄力、挥出、收势、恢复",
+    "attack": "普通攻击：用角色手里本来就有的东西（空手就出拳），不添武器；蓄力、出手、收势、回到起始架势",
     "hurt": "受击：向后一缩再恢复",
     "dash": "快速向前冲刺",
     "move": "生物移动循环：均匀、无缝循环",
@@ -550,11 +550,15 @@ def build_video(project: Project, direction: str, clip: str = "walk", ref_video:
     # a battle clip starts from the adopted stance (§156): the first image already shows the pose, so no lead-in to reach it
     start = " The first image already shows the starting pose: begin moving from it right away." if (clip_def or {}).get("start") else ""
     start_zh = "第一张图已经是起始姿势：直接从它开始动。" if start else ""
+    # a one-shot motion is cut evenly over the whole clip (videoframes.video_to_frames), so it must happen once and fill it (§159)
+    once = clip_def is not None and not clip_def.get("loop", True)
     return [
         Seg("task", "画什么", f"Pixel-art animation of the character in the first image: {clip_en}, in place, {DIRECTIONS[direction]}.{start}",
             f"让第一张图里的角色动起来（像素风）：{clip_zh}；原地；{DIRECTIONS_ZH[direction]}。{start_zh}", clip_src),
         Seg("look", "长相", "Keep the character exactly as in the first image.", "角色完全照第一张图，不改任何样子（长相只来自参考图）。", CODE),
         Seg("pace", "节奏", "Steady, even pace through the whole clip.", "整段节奏均匀、稳定。", CODE),
+        Seg("once", "只做一次", "Perform it exactly once, slowly enough to fill the whole clip; do not repeat it." if once else "",
+            "整段只做一次，放慢到铺满整段，不要重复。" if once else "", CODE if once else ""),
         Seg("ref_video", "动作参考视频", "Follow the motion of the reference video." if ref_video else "", "动作跟随参考视频。" if ref_video else "", f"视频任务指定的参考视频：{ref_video}" if ref_video else ""),
         Seg("camera", "镜头", "Fixed camera, no zoom, no pan.", "镜头固定，不推拉、不平移。", CODE),
         Seg("background", "背景", f"Flat solid {name} ({key}) background, no ground, no shadow, no text.", f"背景纯{czh}色（{key}），没有地面、阴影、文字。", "project.json generation.chroma_key"),
