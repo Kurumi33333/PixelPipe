@@ -13,7 +13,7 @@ import { toast } from '@/components/ui/toast'
 import { Muted, row, stack } from '@/components/layout'
 import { cn } from '@/lib/utils'
 import { api, type FrameEdit } from './api'
-import { applyEdit, EMPTY_EDIT, frameH, frameW, isEmptyEdit, type Frame } from './frameEdit'
+import { applyEdit, EMPTY_EDIT, frameH, frameW, isEmptyEdit, opaqueBox, type Frame } from './frameEdit'
 import { useFramesById } from './pixel'
 import { errorText } from './queries'
 
@@ -150,8 +150,10 @@ function PixelEditor({ pid, candId }: { pid: string; candId: number }) {
  * The workbench itself: tools on the left, the zoomable canvas, palette and notes on the right. Controlled: `orig` is the untouched
  * frame, `edit` the hand edit drawn on top of it, and every change goes out through `onEdit`.
  */
-export function PixelWorkbench({ orig, colors, edit, onEdit, history, title, actions, aside, headerClassName, className }: {
+export function PixelWorkbench({ orig, overlay, colors, edit, onEdit, history, title, actions, aside, headerClassName, className }: {
   orig?: Frame
+  /** a picture laid see-through over the frame, feet on its feet and centred on it (the adopted view, to compare proportions) */
+  overlay?: { img: Frame; opacity: number }
   colors: string[]
   edit: FrameEdit
   onEdit: (e: FrameEdit) => void
@@ -228,6 +230,13 @@ export function PixelWorkbench({ orig, colors, edit, onEdit, history, title, act
   const zoomByRef = useRef(zoomBy)
   useEffect(() => { zoomByRef.current = zoomBy })
   const shown = useMemo(() => (orig ? applyEdit(orig, showOrig ? undefined : edit) : undefined), [orig, edit, showOrig])
+  // where the overlay's top-left lands in frame pixels: its feet on the frame's feet, its middle on the frame's middle
+  const overlayImg = overlay?.img
+  const overlayAt = useMemo(() => {
+    const a = shown && opaqueBox(shown), b = overlayImg && opaqueBox(overlayImg)
+    if (!a || !b) return null
+    return [Math.round((a[0] + a[2]) / 2 - (b[0] + b[2]) / 2), a[3] - b[3]] as const
+  }, [shown, overlayImg])
 
   const canvas = useRef<HTMLCanvasElement>(null)
   // layout effect: resizing a canvas clears it, so the redraw must land before the browser paints (an effect left one blank frame per zoom step)
@@ -238,6 +247,11 @@ export function PixelWorkbench({ orig, colors, edit, onEdit, history, title, act
     ctx.imageSmoothingEnabled = false
     ctx.clearRect(0, 0, c.width, c.height)   // the checkerboard is CSS now, so nothing else wipes the previous brush outline
     ctx.drawImage(shown, 0, 0, w * zoom, h * zoom)
+    if (overlayAt && overlay) {
+      ctx.globalAlpha = overlay.opacity
+      ctx.drawImage(overlay.img, overlayAt[0] * zoom, overlayAt[1] * zoom, frameW(overlay.img) * zoom, frameH(overlay.img) * zoom)
+      ctx.globalAlpha = 1
+    }
     if (grid && zoom >= 6) {
       ctx.fillStyle = 'rgba(255,255,255,0.10)'
       for (let x = 1; x < w; x++) ctx.fillRect(x * zoom, 0, 1, h * zoom)
@@ -249,7 +263,7 @@ export function PixelWorkbench({ orig, colors, edit, onEdit, history, title, act
       ctx.lineWidth = 1
       ctx.strokeRect((hover[0] - o) * zoom + 0.5, (hover[1] - o) * zoom + 0.5, size * zoom - 1, size * zoom - 1)
     }
-  }, [shown, w, h, zoom, grid, hover, tool, size, space])
+  }, [shown, overlay, overlayAt, w, h, zoom, grid, hover, tool, size, space])
 
   const put = (e: FrameEdit, x: number, y: number, mode: 'paint' | 'erase'): FrameEdit => {
     const paint = (e.paint ?? []).filter(([px, py]) => px !== x || py !== y)

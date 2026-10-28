@@ -22,7 +22,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { cn } from '@/lib/utils'
 import type { AnimationPayload, Candidate, Edits } from './api'
 import { applyEdit, footRow, frameH, frameW, isEmptyEdit, type Frame } from './frameEdit'
-import { FrameThumb, PixelPlayer, frameBust, useFrames } from './pixel'
+import { FrameThumb, PixelPlayer, frameBust, useFrames, useFramesById } from './pixel'
 import { FramePicker, FrameRetouch } from './FrameRetouch'
 import { row, stack } from '@/components/layout'
 
@@ -49,9 +49,11 @@ const isTyping = (t: EventTarget | null) => !!(t as HTMLElement | null)?.closest
  * to rearrange, drag out / press × to remove; each slot has its own duration. Retouch: shift, flip and erase
  * pixels per frame. Preview: pause, step, onion skin, foot / centre guides. Ctrl+Z / Ctrl+Shift+Z undo and redo.
  */
-export function OrderEditor({ pid, cand, ms, guide, open, onOpenChange, onSave, saving, nav }: {
+export function OrderEditor({ pid, cand, viewCid, ms, guide, open, onOpenChange, onSave, saving, nav }: {
   pid: string
   cand: Candidate
+  /** the adopted view of the same direction (candidate id): a see-through overlay while retouching */
+  viewCid?: number
   ms: number
   /** the pose guide cut into one canvas per frame, shown under the frames to compare each drawn frame with its guide */
   guide?: HTMLCanvasElement[]
@@ -64,6 +66,7 @@ export function OrderEditor({ pid, cand, ms, guide, open, onOpenChange, onSave, 
 }) {
   // Edits are applied here on top of the untouched originals (frames_orig/ once the candidate has been edited).
   const raw = useFrames(pid, cand, `${frameBust(cand)}-ed`, cand.edits ? 'frames_orig' : 'frames')
+  const viewFrames = useFramesById(pid, viewCid ?? null, 1)
   const suggested = cand.report?.order?.order ?? []
   const initial = useMemo<Snap>(() => ({
     slots: (cand.play_order ?? suggested).map((f, i) => slot(f, cand.play_ms?.[i] ?? ms)),
@@ -268,7 +271,7 @@ export function OrderEditor({ pid, cand, ms, guide, open, onOpenChange, onSave, 
                 </LinkBoard>
               </TabsContent>
               <TabsContent value="retouch" className={cn(stack('sm'), 'min-h-0')}>
-                <FrameRetouch pid={pid} candId={cand.id} raw={raw} total={total} edits={edits} frame={retouchFrame}
+                <FrameRetouch pid={pid} candId={cand.id} raw={raw} view={viewFrames[0]} total={total} edits={edits} frame={retouchFrame}
                   history={{ checkpoint: pushHistory, undo, redo, canUndo: past.length > 0, canRedo: future.length > 0 }}
                   onEdits={fn => update(s => ({ ...s, edits: fn(s.edits) }))}
                   onCommit={fn => commit(s => ({ ...s, edits: fn(s.edits) }))} />

@@ -54,6 +54,20 @@ export function applyEdit(src: Frame, e?: FrameEdit): Frame {
 }
 
 /** Lowest opaque row of a frame (the foot line), or -1 when empty. */
+/** The drawn part of a frame: left, top, right, bottom (inclusive), or null when it is empty. */
+export function opaqueBox(f: Frame): [number, number, number, number] | null {
+  const w = frameW(f), h = frameH(f)
+  if (!w) return null
+  const c = document.createElement('canvas')
+  c.width = w; c.height = h
+  const ctx = c.getContext('2d', { willReadFrequently: true })!
+  ctx.drawImage(f, 0, 0)
+  const d = ctx.getImageData(0, 0, w, h).data
+  let l = w, t = h, r = -1, b = -1
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3] > 0) { l = Math.min(l, x); r = Math.max(r, x); t = Math.min(t, y); b = y }
+  return r < 0 ? null : [l, t, r, b]
+}
+
 export function footRow(f: Frame): number {
   const w = frameW(f), h = frameH(f)
   if (!w) return -1

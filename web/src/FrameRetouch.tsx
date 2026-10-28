@@ -1,6 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
 import { ArrowDownIcon, ArrowLeftIcon, ArrowRightIcon, ArrowUpIcon, FlipHorizontal2Icon, RotateCcwIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Slider } from '@/components/ui/slider'
 import { Muted, row, stack } from '@/components/layout'
 import { cn } from '@/lib/utils'
 import { api, type Edits, type FrameEdit } from './api'
@@ -15,11 +17,13 @@ const key = (f: number) => String(f)
  * palette, plus squashing / stretching all frames together (§144), shifting and flipping whole frames. Edits belong to the frame number, so every slot that plays it changes together.
  * The original frames are kept on the server, so any edit can be taken back.
  */
-export function FrameRetouch({ pid, candId, raw, total, edits, frame, history, onEdits, onCommit }: {
+export function FrameRetouch({ pid, candId, raw, view, total, edits, frame, history, onEdits, onCommit }: {
   pid: string
   candId: number
   /** the untouched frames (edits are drawn on top of these) */
   raw: Frame[]
+  /** the adopted view of the same direction, offered as a see-through overlay */
+  view?: Frame
   total: number
   edits: Edits
   frame: number
@@ -52,12 +56,23 @@ export function FrameRetouch({ pid, candId, raw, total, edits, frame, history, o
     return out
   })
   const allFlipped = total > 0 && Array.from({ length: total }, (_, i) => edits[key(i + 1)]?.flip).every(Boolean)
+  // the adopted view laid see-through over the frame (§149): compare the proportions while squashing / stretching
+  const [ghost, setGhost] = useState(0)
 
   return (
-      <PixelWorkbench orig={raw[frame - 1]} colors={palQ.data?.colors ?? []} edit={edit} onEdit={e => onEdits(change(() => e))} history={history}
+      <PixelWorkbench orig={raw[frame - 1]} overlay={view && ghost ? { img: view, opacity: ghost } : undefined} colors={palQ.data?.colors ?? []} edit={edit} onEdit={e => onEdits(change(() => e))} history={history}
         title={<span className="text-sm font-medium">帧 {frame}</span>}
         actions={<Button size="sm" variant="outline" disabled={isEmptyEdit(edit)} onClick={() => onCommit(change(() => EMPTY_EDIT))}><RotateCcwIcon data-icon="inline-start" />复原此帧</Button>}
         aside={<>
+          {view && (
+            <div className={stack('xs')}>
+              <span className="text-xs font-medium">叠加四面图 {ghost ? `${Math.round(ghost * 100)}%` : '（关）'}</span>
+              <div className={row('xs', { align: 'center' })}>
+                <Slider className="flex-1" min={0} max={0.8} step={0.05} value={ghost} onValueChange={v => setGhost(Array.isArray(v) ? v[0] : v)} aria-label="四面图叠加透明度" />
+                <Button size="sm" variant={ghost ? 'default' : 'secondary'} onClick={() => setGhost(g => (g ? 0 : 0.4))}>{ghost ? '关' : '开'}</Button>
+              </div>
+            </div>
+          )}
           <ScaleControls sw={sw} sh={sh} label="胖瘦 / 高矮（所有帧一起）" onChange={scaleAll} />
           <div className={stack('xs')}>
             <span className="text-xs font-medium">平移整帧（当前 {edit.dx}, {edit.dy}）</span>
