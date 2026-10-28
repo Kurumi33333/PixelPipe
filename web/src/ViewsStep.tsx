@@ -6,7 +6,7 @@ import { motion } from 'motion/react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Branchable, EditBranches, GLIDE, branchFrom, useBranching } from '@/components/branching'
 import { EditPanel, EditToggle } from '@/components/edit-change'
-import { DrawControls, useDrawCount } from '@/components/draw-controls'
+import { DrawControls, DrawSourceSwitch, useDrawCount } from '@/components/draw-controls'
 import { Links } from '@/components/links'
 import { OriginButton } from '@/components/origin-button'
 import { Muted, row, stack } from '@/components/layout'
@@ -23,7 +23,7 @@ import { GateIssues, VERDICT_TEXT, VerdictBadge } from './common'
 import { Tip } from '@/components/tip'
 import { PixelEditDialog } from './PixelEditPage'
 import { PixelPlayer, frameBust, useFramesById } from './pixel'
-import { currentEngine, useCharacterMutations, useDeleteRejected, useGenerations, useSpecMutations, useStatus, useViewSets } from './queries'
+import { useEngine, useCharacterMutations, useDeleteRejected, useGenerations, useSpecMutations, useStatus, useViewSets } from './queries'
 
 const VIEW_ORDER = ['s', 'w', 'e', 'n']   // left to right in a drawn row, as on the design sheet
 const COLS = 'grid grid-cols-[repeat(auto-fit,minmax(7.5rem,1fr))] gap-4'
@@ -47,7 +47,7 @@ export function ViewsStep({ pid, ch, onAdopted, onGoSheet }: { pid: string; ch: 
   const m = useSpecMutations(pid, views[0]?.spec_id ?? 0)   // any of the four cells draws the whole row
   const { data: status } = useStatus()
   const [n, step] = useDrawCount('pixelpipe.viewDrawN')
-  const engine = currentEngine()
+  const [engine, setEngine] = useEngine()
   // a direction that already has its face: the other sets' tiles for it step back (still clickable) so attention stays on what is open
   const done = new Set(views.filter(c => c.status === 'approved').map(c => c.direction))
   const br = useBranching()   // which cut's branch panel is open
@@ -62,7 +62,7 @@ export function ViewsStep({ pid, ch, onAdopted, onGoSheet }: { pid: string; ch: 
   }
 
   const controls = (
-    <DrawControls n={n} step={step} unit="组" busy={m.draw.isPending}
+    <DrawControls n={n} step={step} unit="组" busy={m.draw.isPending} above={<DrawSourceSwitch value={engine} onChange={s => s !== 'video' && setEngine(s)} />}
       hint={`${ENGINE_LABEL[engine]} · 队列 ${status?.queue ?? 0}`} onDraw={() => m.draw.mutate({ n, engine })} />
   )
 

@@ -5,7 +5,7 @@
 import { CheckIcon, DicesIcon, ListOrderedIcon, RotateCwIcon, XIcon } from 'lucide-react'
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { DrawProgress, VideoProgress } from '@/components/draw-progress'
-import { DrawControls, useDrawCount } from '@/components/draw-controls'
+import { DrawControls, DrawSourceSwitch, useDrawCount, type DrawSource } from '@/components/draw-controls'
 import { Muted, row, stack } from '@/components/layout'
 import { Branchable, EditBranches, branchFrom, useBranching } from '@/components/branching'
 import { EditPanel, EditToggle } from '@/components/edit-change'
@@ -24,7 +24,7 @@ import { cn } from '@/lib/utils'
 import { CELL_LABEL, DIR_SHORT, ENGINE_LABEL, GATE_LABEL, type Candidate, type Cell, type CellStatus, type CharacterDetail, type Generation, type Verdict, api } from './api'
 import { GateIssues, VERDICT_TEXT, VerdictBadge } from './common'
 import { PixelPlayer, frameBust, useFrames, useFramesById, useSheetFrames } from './pixel'
-import { currentEngine, useBulkDraw, useDrawVideo, useCandidates, useGenerations, useSpec, useSpecMutations, useDeleteRejected, useStatus } from './queries'
+import { currentEngine, useEngine, useBulkDraw, useDrawVideo, useCandidates, useGenerations, useSpec, useSpecMutations, useDeleteRejected, useStatus } from './queries'
 import { OrderDialog } from '@/components/order-dialog'
 
 const DIR_ORDER = ['s', 'w', 'e', 'n']
@@ -49,11 +49,14 @@ export function MotionsStep({ pid, ch }: { pid: string; ch: CharacterDetail }) {
   const rejectedCount = motions.reduce((n, c) => n + c.rejected, 0)
   const purge = <PurgeRejected count={rejectedCount} step="动作" busy={del.purge.isPending} onConfirm={() => del.purge.mutate('motions')} />
   const [n, step] = useDrawCount('pixelpipe.cellDrawN')
-  const engine = currentEngine()
-  // where candidates come from: a Flow video turned into pixel frames (default, §116) or the drawn sheet; remembered per viewer
-  const [source, setSource] = useState<'video' | 'image'>(() => { try { return localStorage.getItem('pp.motionSource') === 'image' ? 'image' : 'video' } catch { return 'video' } })
-  const changeSource = (v: 'video' | 'image') => { setSource(v); try { localStorage.setItem('pp.motionSource', v) } catch { /* not remembered */ } }
-  const video = source === 'video'
+  const [engine, setEngine] = useEngine()
+  // where candidates come from: a Flow video turned into pixel frames (default, §116) or a drawn sheet by Codex / Nano Banana; remembered per viewer
+  const [video, setVideo] = useState(() => { try { return localStorage.getItem('pp.motionSource') !== 'image' } catch { return true } })
+  const changeSource = (v: DrawSource) => {
+    setVideo(v === 'video')
+    try { localStorage.setItem('pp.motionSource', v === 'video' ? 'video' : 'image') } catch { /* not remembered */ }
+    if (v !== 'video') setEngine(v)
+  }
   const drawVideo = useDrawVideo(pid)
   const [vn, vstep] = useDrawCount('pixelpipe.videoDrawN', 1)
   const [guide, setGuide] = useState(() => { try { return localStorage.getItem('pp.motionGuide') !== '0' } catch { return true } })   // draw with the pose-guide image + prompt line
@@ -100,11 +103,7 @@ export function MotionsStep({ pid, ch }: { pid: string; ch: CharacterDetail }) {
   const why = cell && !cell.ready ? `先采用「${DIR_SHORT[cell.direction]}」那一面，这个方向的动作以它为参考。` : null
   const controls = cell && (
     <DrawControls n={video ? vn : n} step={video ? vstep : step} unit={video ? '段' : '张'} max={video ? 4 : 8} disabled={!cell.ready}
-      above={
-        <ToggleGroup variant="outline" size="sm" value={[source]} onValueChange={v => v[0] && changeSource(v[0] as 'video' | 'image')} aria-label="候选来源">
-          <ToggleGroupItem value="video" title="Flow 生成行走视频，再转成像素帧（默认；每段约 7 积分）">视频</ToggleGroupItem>
-          <ToggleGroupItem value="image" title="Codex 逐格画精灵表">生图</ToggleGroupItem>
-        </ToggleGroup>}
+      above={<DrawSourceSwitch video value={video ? 'video' : engine} onChange={changeSource} />}
       hint={<span>
         {video ? '约 1 分钟/段 · ' : `${ENGINE_LABEL[engine]} · ${guide ? '带引导图' : '不带引导图'} · `}队列 <span className="inline-block min-w-[2ch] text-left">{status?.queue ?? 0}</span>
       </span>}

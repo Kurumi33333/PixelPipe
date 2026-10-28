@@ -1,4 +1,5 @@
 // Server state via TanStack Query. Query keys are always scoped by project id.
+import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from '@/components/ui/toast'
 import { api, ENGINE_LABEL, GATE_LABEL, type AnimationPayload, type Candidate, type Engine, type PurgeScope, type RosterEntry, type RosterProposal, type Status } from './api'
@@ -259,8 +260,15 @@ export function useCreateProject() {
 }
 
 /** The engine every quick draw uses (localStorage pp.engine, default codex). */
-export function currentEngine(): Engine {
+export function currentEngine(): Exclude<Engine, 'video'> {
   try { return localStorage.getItem('pp.engine') === 'nanobanana' ? 'nanobanana' : 'codex' } catch { return 'codex' }
+}
+
+/** The engine as state: the choice is remembered in pp.engine, shared by every step that draws. */
+export function useEngine() {
+  const [engine, set] = useState<Exclude<Engine, 'video'>>(currentEngine)
+  const change = (e: Exclude<Engine, 'video'>) => { set(e); try { localStorage.setItem('pp.engine', e) } catch { /* not remembered */ } }
+  return [engine, change] as const
 }
 
 /** Reads the Flow points balance from Flow now (a few seconds; waits behind a running video job). */
