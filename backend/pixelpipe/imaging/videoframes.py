@@ -93,6 +93,26 @@ def _sample(ims: list[np.ndarray], masks: list[np.ndarray], xc: np.ndarray, yc: 
     return np.stack(cols), np.stack(als)
 
 
+def _despill(cols: np.ndarray, als: np.ndarray, bg: np.ndarray, reach: int = 2) -> int:
+    """The outline blends with the key colour in the video (a dark outline on magenta comes out dark purple). For the blocks within
+    `reach` of the transparent area, take the key colour's share back out: for a magenta key that is how far red and blue both rise
+    above green. The inside of the figure is left alone. In place; returns how many blocks changed."""
+    hi = np.argsort(bg)[1:]          # the key's two strong channels (BGR), e.g. blue and red for magenta
+    lo = int(np.argmin(bg))
+    k = np.ones((2 * reach + 1, 2 * reach + 1), np.uint8)
+    changed = 0
+    for c, a in zip(cols, als):
+        near = a & cv2.dilate((~a).astype(np.uint8), k).astype(bool)
+        x = c.astype(np.int16)
+        spill = np.minimum(x[..., hi[0]], x[..., hi[1]]) - x[..., lo]
+        fix = near & (spill > 0)
+        for ch in hi:
+            x[..., ch] = np.where(fix, x[..., ch] - spill, x[..., ch])
+        c[:] = np.clip(x, 0, 255).astype(np.uint8)
+        changed += int(fix.sum())
+    return changed
+
+
 def _palette(cols: np.ndarray, als: np.ndarray, bg: np.ndarray, colors: int) -> np.ndarray:
     """One palette for the whole clip (merges the shades video compression made); centres that lean to the background hue are
     blends with it and are dropped, so a fringe pixel takes the nearest real colour."""
@@ -193,6 +213,7 @@ def video_to_frames(video: str, frames: int = 8, loop: bool = True, gait: bool =
     cols, als = _sample(ims, masks, xc, yc, s * .3)   # the core of each block: avoids the blended block borders
 
     on_stage("clean")
+    despilled = _despill(cols, als, bg)
     cen = _palette(cols, als, bg, colors)
     rgba = np.zeros((N, H, W, 4), np.uint8)
     for k in range(N):
@@ -206,5 +227,5 @@ def video_to_frames(video: str, frames: int = 8, loop: bool = True, gait: bool =
     else:   # a one-shot motion: evenly over the clip once the generator has settled (no cycle to find)
         a, b = int(N * .1), N - 1
         idx, linfo = [int(round(a + k * (b - a) / max(frames - 1, 1))) for k in range(frames)], {}
-    info = {"frames": N, "size": [W, H], "scale": s, "phase": [round(px, 2), round(py, 2)], "picked": idx, **linfo}
+    info = {"frames": N, "size": [W, H], "scale": s, "phase": [round(px, 2), round(py, 2)], "despilled": despilled, "picked": idx, **linfo}
     return [rgba[i] for i in idx], info
