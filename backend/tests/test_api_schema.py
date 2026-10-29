@@ -7,10 +7,10 @@ import export_openapi  # noqa: E402
 
 
 def test_openapi_snapshot_is_current():
-    """web/openapi.json feeds the generated front-end types; a changed API must be re-exported (scripts/export_openapi.py)."""
+    """frontend/openapi.json feeds the generated front-end types; a changed API must be re-exported (scripts/export_openapi.py)."""
     out = export_openapi.OUT
     assert out.exists() and out.read_text(encoding="utf-8").replace("\r\n", "\n") == export_openapi.current(), \
-        "web/openapi.json is stale: run `uv run python scripts/export_openapi.py` and `npm run gen:api` in web/"
+        "frontend/openapi.json is stale: run `uv run python scripts/export_openapi.py` and `npm run gen:api` in frontend/"
 
 
 def test_workflow_graph(client):

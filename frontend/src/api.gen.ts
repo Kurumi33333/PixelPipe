@@ -15,7 +15,7 @@ export interface paths {
         put?: never;
         /**
          * Flow Refresh
-         * @description Reads the Flow points balance now (a short headless session; waits its turn behind a running video job).
+         * @description Reads the Flow points balance now (a tab of the Flow server).
          */
         post: operations["flow_refresh_api_flow_refresh_post"];
         delete?: never;

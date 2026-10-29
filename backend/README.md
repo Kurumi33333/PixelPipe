@@ -34,4 +34,4 @@ gates, review, approve and Unity export all run for real; only the image source 
 into offline runs, record on a machine with Codex (`PIXELPIPE_RECORD_DIR=fixtures/runs`), commit
 the folder, then replay with `PIXELPIPE_FAKE_GENERATION=replay PIXELPIPE_REPLAY_DIR=fixtures/runs`.
 
-Web e2e on a machine with its own Chromium: `PW_CHROMIUM=/path/to/chromium npm run e2e` (in `web/`).
+Web e2e on a machine with its own Chromium: `PW_CHROMIUM=/path/to/chromium npm run e2e` (in `frontend/`).

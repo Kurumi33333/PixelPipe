@@ -6,9 +6,9 @@ repos:
         files: ^backend/
   - repo: local
     hooks:
-      - id: web-tsc
-        name: web typecheck (tsc -b)
-        entry: npx --prefix web tsc -b web
+      - id: frontend-tsc
+        name: frontend typecheck (tsc -b)
+        entry: npx --prefix frontend tsc -b frontend
         language: system
-        files: ^web/(src|e2e)/
+        files: ^frontend/(src|e2e)/
         pass_filenames: false

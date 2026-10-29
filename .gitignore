@@ -1,72 +1,77 @@
-# Python
+# ── What is versioned ───────────────────────────────────────────────────────────
+# Source, docs, the approved assets (projects/<id>/assets/approved/) and the Unity project's own assets. Everything below is
+# regenerable, machine-local or discarded. A deliberate exception: `git add -f <file>`.
+
+# ── OS / editor ─────────────────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+*.swp
+
+# ── Logs and scratch files anywhere ─────────────────────────────────────────────
+*.log
+*.tmp
+*.bak
+*.orig
+
+# ── Backend (Python) ────────────────────────────────────────────────────────────
 __pycache__/
 *.pyc
 backend/.venv/
 backend/.pytest_cache/
+backend/.ruff_cache/
+backend/.mypy_cache/
+backend/test-results/
+# tool-level local data: Nano Banana usage, Flow points ledger
+local/
+/backend/local/
+# the Quaternius animation library the motion extractor reads (CC0, download it again: see the README there)
+backend/scripts/motionpack/x/
+backend/scripts/motionpack/ual.zip
 
-# Per-project local data (database, gacha runs, candidates): never versioned
+# ── Frontend ────────────────────────────────────────────────────────────────────
+frontend/node_modules/
+frontend/dist/
+frontend/test-results/
+frontend/playwright-report/
+frontend/*.tsbuildinfo
+
+# ── Per-project local data ──────────────────────────────────────────────────────
+# database, gacha runs, candidates, the Flow login profile, flow-slots.json: never versioned
 projects/*/local/
+# generated on demand (pose guides, concept renders, video clips, backups)
+projects/*/guides/
+projects/*/videos/
+projects/*/backups/
+projects/*/concept/materials/runs/
+projects/*/concept/kit_textures/runs/
 
-# Only approved assets (assets/approved/) are versioned. Generation runs, gacha
-# candidates and conversion/preview outputs stay local: they are regenerable or
-# discarded, and the workbench promotes the picks into assets/approved/.
-spikes/01-codex-imagegen/out/
-spikes/01-codex-imagegen/events.jsonl
-spikes/01-codex-imagegen/stderr.txt
-spikes/01-codex-imagegen/last_message.txt
-spikes/02-slice-pixelize/out*/
-spikes/03-guided-gen/runs/
-spikes/03-guided-gen/guides/
-spikes/03-guided-gen/gates_spike1_*/
-spikes/03-guided-gen/*.gif
-spikes/03-guided-gen/*.png
-spikes/03-guided-gen/*_summary.json
-spikes/04-unity/unity_preview/
-spikes/04-unity/unity_report.txt
-spikes/04-unity/*.log
+# ── Flow automation ─────────────────────────────────────────────────────────────
+scripts/flow/*.png
 
-# Unity test project (spike 3): keep Packages/ProjectSettings and the importer-generated
-# assets for the approved clips, drop editor state
-spikes/04-unity/UnityTest/Library/
-spikes/04-unity/UnityTest/Temp/
-spikes/04-unity/UnityTest/Logs/
-spikes/04-unity/UnityTest/UserSettings/
-spikes/04-unity/UnityTest/obj/
+# ── Docs ────────────────────────────────────────────────────────────────────────
+# review GIFs and sheets are kept only when they were added on purpose (docs/previews/<topic>/)
 
-# Playable demo project
+# ── Unity: game/EchoDemo ────────────────────────────────────────────────────────
 game/EchoDemo/Library/
 game/EchoDemo/Temp/
 game/EchoDemo/Logs/
 game/EchoDemo/UserSettings/
 game/EchoDemo/Obj/
-game/*.log
-game/Build/
-game/shots/
-game/*.log
+game/EchoDemo/obj/
+game/EchoDemo/.vs/
+game/EchoDemo/*.csproj
+game/EchoDemo/*.sln
+game/EchoDemo/*.user
+game/EchoDemo/Build/
+game/EchoDemo/kit_bounds.txt
+# characters are imported from the approved assets by the importer, not stored twice
 game/EchoDemo/Assets/Echo/Characters/
+# build output and screenshots of the player
+game/Build/
+game/build/
+game/shots/
 game/Build3D/
 game/shots3d/
-projects/*/concept/materials/runs/
-projects/*/concept/kit_textures/runs/
-game/kit_preview.png
-game/house_preview.png
-game/EchoDemo/kit_bounds.txt
-
-# Tool-level local logs (Nano Banana usage)
-/local/
-
-# Regenerable experiment clutter: previews/ holds generated gifs/pngs (already-tracked
-# ones stay tracked; `git add -f` a new one if it is a deliberate deliverable)
-previews/*
-projects/echo/videos/
-projects/echo/guides/*_4x2.png
-projects/**/*.log
-spikes/**/*.log
-game/kit_preview*.png
-web/test-results/
-web/playwright-report/
-web/dist/
-projects/*/backups/
-
-# Flow automation screenshots stay local (the login profile is under projects/*/local/, already ignored)
-scripts/flow/*.png

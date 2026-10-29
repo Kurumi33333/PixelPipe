@@ -1,4 +1,4 @@
-# PixelPipe web workbench
+# PixelPipe frontend (the workbench)
 
 React 19 + TypeScript + Vite. Dev: `npm run dev` (proxies `/api` to the backend on 8000).
 Checks: `npm run typecheck`, `npm run lint`, `npm run e2e` (Playwright against an isolated backend with

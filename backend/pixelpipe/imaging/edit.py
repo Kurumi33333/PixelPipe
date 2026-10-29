@@ -4,7 +4,7 @@ An edit is {"sw": int, "sh": int, "flip": bool, "dx": int, "dy": int, "erase": [
 applied in that order, so erase and paint coordinates are in the frame as shown (after the rest).
 sw / sh are width / height in percent (100 = untouched): nearest-neighbour about the frame's centre line and its bottom edge, so
 the feet stay on their row; the frame size never changes. A pixel is in at most one of erase / paint (paint wins).
-web/src/frameEdit.ts mirrors this with the same integer arithmetic.
+frontend/src/frameEdit.ts mirrors this with the same integer arithmetic.
 """
 from __future__ import annotations
 

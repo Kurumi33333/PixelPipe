@@ -1,5 +1,5 @@
 """Response models of the HTTP API. FastAPI turns them into the OpenAPI schema, from which the front-end's types are generated
-(`npm run gen:api` in web/), so a field changed here is a compile error there instead of a silent mismatch."""
+(`npm run gen:api` in frontend/), so a field changed here is a compile error there instead of a silent mismatch."""
 from __future__ import annotations
 
 from typing import Literal

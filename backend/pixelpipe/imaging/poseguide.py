@@ -51,7 +51,7 @@ def motion_frames(motion: str) -> int | None:
 
 
 def _mocap(frame: int, n: int, motion: str = "walk") -> dict | None:
-    """Joints of a real motion (Quaternius Universal Animation Library, CC0; sampled by spikes/motionpack/extract.py), normalised
+    """Joints of a real motion (Quaternius Universal Animation Library, CC0; sampled by backend/scripts/motionpack/extract.py), normalised
     to height 1. Walk: 8 samples per loop, stride and bob scaled down for a chibi step. Other motions: their own frame count,
     centred on the mean hip position so the guide stays in its cell."""
     import json

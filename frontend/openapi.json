@@ -1458,7 +1458,7 @@
   "paths": {
     "/api/flow/refresh": {
       "post": {
-        "description": "Reads the Flow points balance now (a short headless session; waits its turn behind a running video job).",
+        "description": "Reads the Flow points balance now (a tab of the Flow server).",
         "operationId": "flow_refresh_api_flow_refresh_post",
         "responses": {
           "200": {

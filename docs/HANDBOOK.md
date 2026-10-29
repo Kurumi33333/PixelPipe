@@ -3,7 +3,7 @@
 > 通用的 AI 像素资产生产工作台，支持多个项目互相隔离。第一个项目：《异界回响》（[projects/echo](../projects/echo/PROJECT.md)）
 >
 > 状态：**规划 / 验证阶段**（Spike 1–1e'、2、3 已完成；端到端链路"生图 → 转换 → Gate → 挑选 → Unity"已经打通）
-> 版本：v0.306 · 最后更新：2026-10-29
+> 版本：v0.307 · 最后更新：2026-10-29
 
 本手册是项目的**唯一事实来源**。每次讨论有了新结论，就同步更新对应章节，并在[附录 C 变更记录](#附录-c变更记录)追加一条。最终目标是形成一份可以直接交付开发的完整手册。
 
@@ -712,7 +712,7 @@ Spike 2 的实测例子：第 8 帧和第 1 帧的差异只有 3.6（几乎相�
 | Spike 3 ✅ | 已完成（2026-10-22）：基准和 fzcycle #2 两套行走图，在 Unity 6000.3.26f1 里自动切片、设置像素参数、生成片段和 controller，**校验全部通过**，并且实际渲染播放正确（附录 A）。原计划：Unity 导入：PNG + JSON 经 Editor 脚本生成切片和 AnimationClip |
 | Spike 4 | 网页像素编辑器最小原型（验证手感） | ⏳ 待做 |
 | **MVP 后端** ✅ | `backend/`（见 §19）：项目配置与隔离、每项目一个 SQLite、prompt 编译、Codex 生图适配和全局串行队列、转换器（含按类别补边到统一帧格）、G1–G6 和 G5b、循环感知排序、审核（帧序/淘汰/采用）、晋升到 `assets/approved/`、Unity 导出；7 个端到端测试通过 | 2026-10-22 完成 |
-| **MVP 前端** ✅ | `web/`（见 §20）：项目选择和新建、角色同步、任务、抽卡和导入、候选墙（同步播放、Gate 标签、排序）、帧序编辑器、采用和淘汰、重新转换、Unity 导出；已在浏览器里走通完整流程，并经 Unity 校验 | 2026-10-22 完成 |
+| **MVP 前端** ✅ | `frontend/`（见 §20）：项目选择和新建、角色同步、任务、抽卡和导入、候选墙（同步播放、Gate 标签、排序）、帧序编辑器、采用和淘汰、重新转换、Unity 导出；已在浏览器里走通完整流程，并经 Unity 校验 | 2026-10-22 完成 |
 | MVP | §9.1 的全部模块 | — |
 | v1.1 | 返工自动化、MCP、Aseprite | — |
 
@@ -871,7 +871,7 @@ Spike 阶段的脚本为了快，把异界回响的参数直接写在了代码�
 
 ## 20. MVP 前端（已实现）
 
-代码在 `web/`（Vite + React + TypeScript + Tailwind v4），开发服务器把 `/api` 代理到后端的 8000 端口。启动方式：`.claude/launch.json` 里的 `backend` 和 `web`，或者分别运行 `uv run --directory backend uvicorn pixelpipe.api:app --port 8000` 和 `npm --prefix web run dev`。
+代码在 `frontend/`（Vite + React + TypeScript + Tailwind v4），开发服务器把 `/api` 代理到后端的 8000 端口。启动方式：`.claude/launch.json` 里的 `backend` 和 `web`，或者分别运行 `uv run --directory backend uvicorn pixelpipe.api:app --port 8000` 和 `npm --prefix web run dev`。
 
 ### 20.1 界面
 | 区域 | 内容 |
@@ -1320,9 +1320,9 @@ Spike 阶段的脚本为了快，把异界回响的参数直接写在了代码�
 
 **① API 类型生成**
 - 后端响应模型集中在 `backend/pixelpipe/schemas.py`（pydantic），路由用 `response_model`，FastAPI 生成 OpenAPI。
-- `backend/scripts/export_openapi.py` 导出到 `web/openapi.json`（`--check` 只校验不写）；前端 `npm run gen:api` 用 `openapi-typescript` 生成 `web/src/api.gen.ts`，`web/src/api.ts` 从中取 `World`、`RosterProposal`、`RosterEntry`、`Workflow` 等类型。
+- `backend/scripts/export_openapi.py` 导出到 `frontend/openapi.json`（`--check` 只校验不写）；前端 `npm run gen:api` 用 `openapi-typescript` 生成 `frontend/src/api.gen.ts`，`frontend/src/api.ts` 从中取 `World`、`RosterProposal`、`RosterEntry`、`Workflow` 等类型。
 - `tests/test_api_schema.py` 是过期闸门：模型改了而 `openapi.json` 没重新导出，测试直接失败。后端改字段 → 前端 tsc 报错，不再静默错位。
-- `web/.npmrc` 设 `legacy-peer-deps=true`（openapi-typescript 的 peer 要求 TS 5，项目用 TS 6）。
+- `frontend/.npmrc` 设 `legacy-peer-deps=true`（openapi-typescript 的 peer 要求 TS 5，项目用 TS 6）。
 
 **② Workbench 拆分**
 - `workbench.py`（约 750 行）保留核心；资产设定集拆到 `wb_roster.py`（RosterMixin），Flow 视频流程拆到 `wb_flow.py`（FlowMixin），流程总览数据在 `wb_workflow.py`（WorkflowMixin）；`class Workbench(RosterMixin, FlowMixin, WorkflowMixin)`。对外接口不变。
@@ -1369,7 +1369,7 @@ Spike 阶段的脚本为了快，把异界回响的参数直接写在了代码�
 
 ## 42. 全局细滚动条（v0.75）
 
-用户反馈：Windows 默认滚动条又粗又带箭头，在对话框的多个小滚动区里很难看，还挤占横向空间。改为全局统一样式（`web/src/index.css`）：
+用户反馈：Windows 默认滚动条又粗又带箭头，在对话框的多个小滚动区里很难看，还挤占横向空间。改为全局统一样式（`frontend/src/index.css`）：
 - 宽 6px，没有箭头和轨道，圆角滑块用 `--muted-foreground` 的 28% 透明度，鼠标放在滑块上加深到 60%；亮色、暗色自动跟随主题。Firefox 用 `scrollbar-width: thin` 加 `scrollbar-color` 近似。
 - 角色页三个卡片原本把滚动条完全隐藏（看不出能滚），现在也用全局样式。
 - 试过「只有鼠标移到滚动区上才显示滑块」，Chrome 不会因为父元素 `:hover` 重绘滑块，实际不显示，所以改为常显的淡色滑块。
@@ -1431,7 +1431,7 @@ Spike 阶段的脚本为了快，把异界回响的参数直接写在了代码�
 
 ## 44. 审核提案对话框改成两栏（v0.77）
 
-原来的审核框是一长列文字和差异，很难看清改了什么。现在改为接近全屏的两栏布局（`web/src/ProposalDialog.tsx`）。
+原来的审核框是一长列文字和差异，很难看清改了什么。现在改为接近全屏的两栏布局（`frontend/src/ProposalDialog.tsx`）。
 
 **左栏：资产增删面板**
 - 方案摘要；基准过期时显示提示。
@@ -1463,7 +1463,7 @@ Spike 阶段的脚本为了快，把异界回响的参数直接写在了代码�
 **改动标记**
 - 采用后：新增或改写的内容标绿色。
 - 采用前：会被删掉或改写的内容标红色。
-- md、txt、html 三种格式用同一个脚本 `web/public/doc-marks.js` 标记：
+- md、txt、html 三种格式用同一个脚本 `frontend/public/doc-marks.js` 标记：
   - 拿差异里改动行的纯文本（去掉标签、注释和 md 语法，解码实体），去和渲染后页面的文本节点比对，标出整块（段落、列表项、标题等）。
   - 一行里的一小段（比如长列表里的一个加粗名字）不算改动。很短的行（如「人物」）只有完全相同、而且全文出现次数不多于改动次数时才标。
 - 连续的改动算一处。「改动 i / n 处」逐处跳转。
@@ -1664,7 +1664,7 @@ Spike 阶段的脚本为了快，把异界回响的参数直接写在了代码�
 
 用户要求：排版里的 gap 不要乱写，能复用的结构和组件都封装。扫描前端发现 `flex flex-col gap-N`、`flex items-center gap-N` 等手写了上百处，gap 有 0.5、1、1.5、2、3、4、5、6 八种取值，页面外壳、页面标题、边框块、灰色说明文字也各写各的。
 
-新增 `web/src/components/layout.tsx`，之后间距和页面结构只从这里取：
+新增 `frontend/src/components/layout.tsx`，之后间距和页面结构只从这里取：
 - 间距只有 5 档：`xs` 6px、`sm` 8px、`md` 12px、`lg` 16px、`xl` 24px（原来的 0.5/1/1.5 并入 xs，5 并入 lg）；
 - `stack(gap, align?)`、`row(gap, {align, wrap})` 返回类名，可以直接给任何元素，包括 shadcn 的 CardContent、TabsContent；
 - `<Page width gap>`：页面内容列（窄/中/宽三档），页面里各块之间默认 xl；
@@ -1691,13 +1691,13 @@ Spike 阶段的脚本为了快，把异界回响的参数直接写在了代码�
 背景：card 边框连续两次被裁（§52、§54）。每次都是"补看到的那一边"，治标。这次一次性定规范。
 
 **前端布局规范（以后都按这个）**
-1. 间距和页面结构只从 `web/src/components/layout.tsx` 取：5 档间距（xs 6 / sm 8 / md 12 / lg 16 / xl 24 px），`stack()`、`row()`、`<Page>`、`<PageTitle>`、`<Panel>`、`<Muted>`、`<ScrollColumn>`。同一种结构出现第三次，就加进 layout.tsx，不要复制类名。
+1. 间距和页面结构只从 `frontend/src/components/layout.tsx` 取：5 档间距（xs 6 / sm 8 / md 12 / lg 16 / xl 24 px），`stack()`、`row()`、`<Page>`、`<PageTitle>`、`<Panel>`、`<Muted>`、`<ScrollColumn>`。同一种结构出现第三次，就加进 layout.tsx，不要复制类名。
 2. 不要手写 `flex … gap-N` 和页面外壳的 `max-w-*`（`components/ui/` 里 shadcn 自带的除外）。
 3. 贴着滚动边缘的元素，不要在外面画边框或阴影（ring、shadow）：滚动容器会裁掉自己边缘以外的一切。要边框就画在里面。
 
 **这次做了什么**
 - 根因修复：`components/ui/card.tsx` 的 `ring-1` 改成 `ring-1 ring-inset`，边框画在 card 盒子里面，任何有 overflow 的祖先都裁不到它。`ScrollColumn` 里为 ring 留的 2px 白也去掉了。验证：card 与滚动容器上、左各差 0px，边框是 inset 阴影。
-- 自动检查：`web/scripts/check-layout.mjs`，接进 `npm run lint`（在 oxlint 后面跑）。它扫 `web/src` 里所有字符串，发现手写的 flex+gap（`inline-flex` 和 `gap-0` 除外）或页面外壳的 `max-w-3xl/4xl/6xl` + `flex-col` 就报错退出。确实需要的例外写在脚本的 `ALLOW` 里并写明理由，目前只有一条（文字里内联的色块）。
+- 自动检查：`frontend/scripts/check-layout.mjs`，接进 `npm run lint`（在 oxlint 后面跑）。它扫 `frontend/src` 里所有字符串，发现手写的 flex+gap（`inline-flex` 和 `gap-0` 除外）或页面外壳的 `max-w-3xl/4xl/6xl` + `flex-col` 就报错退出。确实需要的例外写在脚本的 `ALLOW` 里并写明理由，目前只有一条（文字里内联的色块）。
 - 查出并改掉 17 处漏网的手写 gap：都是写在 `cn('flex … gap-N …')` 里的，上一轮替换时没覆盖到。
 - 项目根目录新增 `CLAUDE.md`，把这三条规则写进去，让以后每次会话都会先读到。
 
@@ -1928,7 +1928,7 @@ PixelPipe/
 │  └─ com.pixelpipe.importer/   Unity 导入包（已实现，见 §12.2）
 └─ （MVP 计划）
    ├─ backend/               FastAPI + 图像管线 + MCP server
-   ├─ web/                   React 工作台
+   ├─ frontend/                   React 工作台
    └─ projects/              资产数据（角色/任务/生成/帧）
 ```
 
@@ -2337,7 +2337,7 @@ PixelPipe/
 
 ### 59.41 设计稿家谱 + 焦点的实现（已做，v0.125）
 
-`web/src/SheetStep.tsx`（新）替换原来的设计稿画廊；`SheetPrompts.tsx`（新）是从 `CharacterPage.tsx` 搬出来的提示词与外观参数表单。
+`frontend/src/SheetStep.tsx`（新）替换原来的设计稿画廊；`SheetPrompts.tsx`（新）是从 `CharacterPage.tsx` 搬出来的提示词与外观参数表单。
 
 - **布局**：设计稿步骤整页宽，没有右栏。顶部"抽设计稿"一条：🔒 锁定的参数 chip、🎲 其余随机、"调整外观与提示词"（点开才展开表单；还没有任何设计稿时默认展开）、张数、"抽 N 张"。中间是家谱：祖先（小图，最多 6 层）→ 带文字的连线（"变体"/"改：…"）→ 焦点（大图）→ 括号线 → 出自它的稿（中图，生成中的是虚线占位 + 估算进度条）+ 末尾虚线"＋ 以 #N 为基础"（一行输入 + 改 ×2 + 同参数变体 ×2，回车也可提交）。底部是全部设计稿的缩略图带，点一张设为焦点；缩略图标"改 / 变"，已定稿的有勾。
 - **焦点默认**：已定稿的那张，否则最新画完的一张。
@@ -2823,7 +2823,7 @@ PixelPipe/
 
 ## 68. 设计令牌与全局提示（v0.196）
 
-**现有令牌体系**（`web/src/index.css`）：
+**现有令牌体系**（`frontend/src/index.css`）：
 - 颜色：shadcn 中性主题的语义令牌（background / foreground / card / popover / primary / secondary / muted / accent / destructive / border / input / ring / sidebar-*），用 oklch，亮暗两套；PixelPipe 自己加的状态色 `pass / warn / fail / echo`、像素预览舞台 `stage`、绿幕 `sheet-key`。
 - 圆角：`--radius` 派生 sm/md/lg/xl/2xl。
 - 间距与页面结构：`components/layout.tsx` 的五档 gap（§55），不是 CSS 变量。
@@ -3095,8 +3095,8 @@ v0.208 更正：画风总结只服务「出设计稿」——设计稿一旦定�
 - 网上没有 Vite 8 / Rolldown 报这个退出码的已知问题；同一个码在 Windows 上多见于原生插件中止 Node（多是 Vitest 的工作进程）。
 
 处理：
-- `npm run dev` 改为跑 `web/scripts/dev-forever.mjs`：它启动 Vite，Vite 非正常退出就 1 秒后自动重启，前端几秒内回来，页面会自己重连。如果启动后几秒内连崩 5 次就放弃，避免死循环。
-- 每次崩溃在 `web/node_modules/.tmp/dev-crash.log` 记一行（时间、退出码、跑了多久）。Node 能写诊断报告时也写在同一目录。下次再崩，拿这里的记录来定位是哪个组件。
+- `npm run dev` 改为跑 `frontend/scripts/dev-forever.mjs`：它启动 Vite，Vite 非正常退出就 1 秒后自动重启，前端几秒内回来，页面会自己重连。如果启动后几秒内连崩 5 次就放弃，避免死循环。
+- 每次崩溃在 `frontend/node_modules/.tmp/dev-crash.log` 记一行（时间、退出码、跑了多久）。Node 能写诊断报告时也写在同一目录。下次再崩，拿这里的记录来定位是哪个组件。
 - 核对：手动杀掉 Vite 进程，5 秒内换了新进程，页面返回 200，崩溃日志记下一行。
 
 ## 94. 地图重做：雾灯谷（v0.229，分析阶段）
@@ -3916,7 +3916,7 @@ Flow（flow.google.com）没有公开接口，也没有 Flow/Veo 的 MCP 连接�
   - 选项按钮和头身比示意图都缩小了一号。
   - 在 1440×900 下整列一屏放得下。放不下时只滚动这一列，底边和工作区一样用渐进模糊。
   - 抽卡控件浮在右下角。
-- **复用**：复制到剪贴板并弹提示的函数原来在提示词手册和设计稿里各写了一份，现在合成 `web/src/lib/copy.ts` 的 `copyText(text, what)`。
+- **复用**：复制到剪贴板并弹提示的函数原来在提示词手册和设计稿里各写了一份，现在合成 `frontend/src/lib/copy.ts` 的 `copyText(text, what)`。
 
 ## 158. 视频带黑边时误报 EDGE（v0.295）
 
@@ -4270,10 +4270,41 @@ Flow（flow.google.com）没有公开接口，也没有 Flow/Veo 的 MCP 连接�
 - 结果：单手组 16 格、互动西都有了。蓄力东试了 4 次都没过，先空着。
 - **单手攻击的问题**：「挥一把看不见的剑」这个说法让 Flow 自己加了短剑柄和刀光拖尾，没法贴武器。下次提示词里不提剑，并且明确不要刀光特效。
 
+## 170. 整理工作区和目录（实现，v0.307）
+
+用户：前端怎么没有文件夹、游戏资产要分类放好、目录可读性要好一点、ignore 写完整、测试文件和旧资产还在。
+
+**现在的目录**（根目录 `README.md` 有同样一张表）：
+
+| 目录 | 内容 |
+|---|---|
+| `backend/` | FastAPI 服务、图像管线（`pixelpipe/`）、测试、一次性工具（`scripts/`，其中 `scripts/motionpack/` 是姿势引导的动作采样） |
+| `frontend/` | React 工作台（原 `web/`，只是改名） |
+| `projects/<id>/` | 一个项目的数据。`project.json`、`characters/`、`world/`（世界观设定集、名册批次说明）、`concept/`、`assets/approved/` 进版本库；`local/`（数据库、抽卡运行、Flow 登录配置）不进 |
+| `game/` | Unity 试玩工程 `EchoDemo/`；`tools/` 是批处理构建脚本 |
+| `unity/` | `com.pixelpipe.importer`，把确认的资产导入 Unity 的包 |
+| `assets3d/` | 小镇 3D 原始模型（GLB）和清单 |
+| `scripts/flow/` | Google Flow 自动化 |
+| `docs/` | 本手册、调研、姿势引导图、审核预览 |
+
+**改了什么**：
+- `web/` 改名为 `frontend/`：CI、`.claude/launch.json`（预览名 `frontend`）、`.pre-commit-config.yaml`、`CLAUDE.md`、`scripts/flow/session.mjs` 的 Playwright 路径、`export_openapi.py`、测试里的提示文字、本手册里现行路径都跟着改；历史变更记录里的旧名不动。
+- 删除 `spikes/`（早期实验，598 MB，代码早已移植进 `backend/pixelpipe/`，已提交的部分留在 git 历史里）。唯一还在用的动作采样脚本移到 `backend/scripts/motionpack/`（带 README，Quaternius 动作库 `x/`、`ual.zip` 不进版本库）；`extract.py` 换位置后重新采样，输出与原来一致。
+- 删除：根目录的后端日志、`previews/`（25 个旧 GIF，早已忽略）、`projects/echo/` 下 40 多个 `.log` 和一次性脚本 `scripts_*.py`、`game/rev.py`、测试输出目录。
+- 移动：`game/run*.sh` → `game/tools/`（`build_and_shoot.sh` 加了 `cd`，不依赖当前目录）；`roster_batch*.md` → `projects/echo/world/`。
+- 不再版本化：`projects/*/guides/`（姿势引导图，第一次用时生成）。
+- `.gitignore` 重写，按后端、前端、项目本地数据、Flow、Unity 分段，加了日志、编辑器、缓存、测试输出；删掉 spikes 的 30 多行。已提交的文件没有被新规则命中（只有上面两张引导图，已取消跟踪）。
+- 顺手：`frontend/openapi.json` 和 `src/api.gen.ts` 早就落后于握法字段，重新生成。
+
+**没动**（不是我的改动，也不确定该不该提交）：
+- `game/EchoDemo/Assets/ThirdParty/`（Kenney 素材，1099 个文件在工作区被删除）。
+- `projects/echo/assets/approved/` 下 158 个新采用的资产（战斗待机、行走、单手站姿等）还没提交。
+
 ## 附录 C：变更记录
 
 | 日期 | 版本 | 内容 |
 |---|---|---|
+| 2026-10-29 | v0.307 | §170 整理工作区：web/ 改名 frontend/，删除 spikes/（动作采样脚本移到 backend/scripts/motionpack/）、旧日志、一次性脚本和旧预览，游戏脚本进 game/tools/，.gitignore 重写，加根 README 和目录表，重新生成 openapi 和 api.gen.ts |
 | 2026-10-29 | v0.306 | §169 Flow 掉登录的原因（服务器要求重新确认，可能是换 IP、强杀 Chrome 或 DBSC），取消复制登录配置；常驻 Flow 服务 server.mjs：一个本机 Chrome（自己启动、无自动化标记、不用无头模式、正常关闭）多标签并行，4 个项目做槽位，后端自动拉起；任务错开 5 秒启动 |
 | 2026-10-29 | v0.305 | §168 看过第一批（讨论 + 实现）：闪避翻滚不能用，建议改侧跨步或小跳；近战不画武器，主手握拳、武器以后按逐帧握点/角度/前后层贴图；单手战斗姿势重抽并采用；排队中的视频任务可取消；Flow 多开（每槽一份配置副本 + 一个项目，flow-slots.json），等重新登录后开到 4 个 |
 | 2026-10-28 | v0.304 | §167 握法大类落地（实现）：project.json 加 grip_classes 与 per_grip；角色 grips 第一个为主握法沿用原格子，其余生成「动作@握法」格子；提示词接握法一句；空手出拳引导 attack_bare；动作栏按「通用 / 各握法」分组，加握法选择；冒险者设为空手（主）+ 单手近战并开抽 |

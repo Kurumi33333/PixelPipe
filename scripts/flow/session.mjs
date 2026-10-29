@@ -3,7 +3,7 @@
 // Google's risk checks (§169): the browser is the installed Chrome started by us like a normal one — no Playwright launch flags
 // (--no-sandbox, --enable-automation…), never headless (its user agent says HeadlessChrome) — and Playwright only attaches over the
 // DevTools port. "Headless" here means the normal window placed off-screen.
-import { chromium } from '../../web/node_modules/@playwright/test/index.mjs'
+import { chromium } from '../../frontend/node_modules/@playwright/test/index.mjs'
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
