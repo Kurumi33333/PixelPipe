@@ -2,6 +2,10 @@
 # Source, docs, the approved assets (projects/<id>/assets/approved/) and the Unity project's own assets. Everything below is
 # regenerable, machine-local or discarded. A deliberate exception: `git add -f <file>`.
 
+# ── Local tool config (stays on disk, not versioned) ────────────────────────────
+.claude/
+.github/
+
 # ── OS / editor ─────────────────────────────────────────────────────────────────
 .DS_Store
 Thumbs.db
