@@ -168,24 +168,38 @@ async function openMediaList(page) {
 /** Uploads a local image under a content-hashed name, so unchanged files are reused and changed ones never hit a stale copy. Returns the asset name. */
 async function ensureImage(page, file) {
   const buf = fs.readFileSync(file)
-  const name = `${path.basename(file, path.extname(file))}-${crypto.createHash('sha1').update(buf).digest('hex').slice(0, 8)}${path.extname(file)}`
+  const hash = crypto.createHash('sha1').update(buf).digest('hex').slice(0, 8)
+  const ext = path.extname(file)
   await openMediaList(page)
   const search = page.getByRole('textbox', { name: '搜索资源' })
-  const has = async () => { await search.fill(name); await page.waitForTimeout(700); return page.locator('button.asset-item', { hasText: name }).count() }
-  if (await has()) { log(`image reused: ${name}`); await search.fill(''); return name }
-  await search.fill('')
-  const tmp = path.join(os.tmpdir(), name)
-  fs.writeFileSync(tmp, buf)
-  const [chooser] = await Promise.all([page.waitForEvent('filechooser', { timeout: 15000 }), page.getByRole('button', { name: '上传媒体内容' }).click()])
-  await chooser.setFiles(tmp)
-  for (let i = 0; i < 30 && !(await has()); i++) await page.waitForTimeout(1000)
-  if (!(await has())) throw new FlowError('SUBMIT', `upload of ${name} did not appear in the media list`)
-  // the item first shows as "正在上传…" and is re-rendered when done: clicking it meanwhile hangs
-  const busy = page.locator('button.asset-item', { hasText: '正在上传' })
-  for (let i = 0; i < 60 && await busy.count(); i++) await page.waitForTimeout(1000)
-  if (await busy.count()) throw new FlowError('SUBMIT', `upload of ${name} still in progress after 60s`)
-  log(`image uploaded: ${name}`)
-  return name
+  const count = async (name) => { await search.fill(name); await page.waitForTimeout(700); return page.locator('button.asset-item', { hasText: name }).count() }
+  // the item first shows as "正在上传…" and is re-rendered when done: clicking it meanwhile hangs. A copy whose upload never finishes
+  // (seen on Flow's side) stays stuck under its name for good, so after one patient wait the file goes up again under a new name.
+  const settled = async (name, secs) => {
+    const busy = page.locator('button.asset-item', { hasText: name }).filter({ has: page.locator('[role=progressbar], .spinner, svg circle') })
+    const isBusy = async () => (await page.locator('button.asset-item', { hasText: '正在上传' }).count()) > 0 || (await busy.count()) > 0
+    for (let i = 0; i < secs && await isBusy(); i++) await page.waitForTimeout(1000)
+    return !(await isBusy())
+  }
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const name = `${path.basename(file, ext)}-${hash}${attempt ? `-r${attempt}` : ''}${ext}`
+    if (await count(name)) {
+      if (await settled(name, 20)) { log(`image reused: ${name}`); await search.fill(''); return name }
+      log(`image ${name} is stuck uploading, trying again under a new name`)
+      continue
+    }
+    await search.fill('')
+    const tmp = path.join(os.tmpdir(), name)
+    fs.writeFileSync(tmp, buf)
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser', { timeout: 15000 }), page.getByRole('button', { name: '上传媒体内容' }).click()])
+    await chooser.setFiles(tmp)
+    let seen = false
+    for (let i = 0; i < 30 && !seen; i++) { seen = (await count(name)) > 0; if (!seen) await page.waitForTimeout(1000) }
+    if (!seen) throw new FlowError('SUBMIT', `upload of ${name} did not appear in the media list`)
+    if (await settled(name, 60)) { log(`image uploaded: ${name}`); await search.fill(''); return name }
+    log(`upload of ${name} still in progress after 60s, trying again under a new name`)
+  }
+  throw new FlowError('SUBMIT', `upload of ${path.basename(file)} never finished (3 tries)`)
 }
 
 /** Picks a media item by title from the open list (searching first: the list is virtual-scrolled). */
