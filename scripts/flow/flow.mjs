@@ -35,9 +35,9 @@ function lock() {
 }
 const unlock = () => { try { fs.unlinkSync(LOCK) } catch { /* already gone */ } }
 
-/** Runs fn(page) on the project page in a new tab of ctx; a failure leaves a screenshot (flow-fail[-tag].png). The tab is always closed. */
+/** Runs fn(page) on the project page in a new window of ctx (a tab when ctx has no openPage); a failure leaves a screenshot (flow-fail[-tag].png). The tab is always closed. */
 export async function inTab(ctx, fn, { project = PROJECT, tag = '' } = {}) {
-  const page = await ctx.newPage()
+  const page = ctx.openPage ? await ctx.openPage() : await ctx.newPage()
   page.setDefaultTimeout(15000)   // fail fast: the 30 s default made every failed step cost half a minute
   await page.setViewportSize({ width: 756, height: 801 })   // the layout the selectors were written for (wide windows move the prompt into a side chat)
   try {

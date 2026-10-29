@@ -1,5 +1,5 @@
 // node scripts/flow/server.mjs [--port 8765]
-// The resident Flow browser (§169): one signed-in Chrome kept open, every job in a tab of its own, so several videos run at once and the
+// The resident Flow browser (§169): one signed-in Chrome kept open, every job in a window of its own, so several videos run at once and the
 // browser is never killed in the middle of a job (a hard kill can lose Google's rotated session cookie and sign the profile out).
 // The backend starts it when it first needs Flow (videojob.ensure_server); it outlives backend restarts.
 //   GET  /health                                                       -> {ok, jobs}

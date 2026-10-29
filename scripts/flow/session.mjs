@@ -33,6 +33,18 @@ export async function openFlow({ headless = true, slowMo = 0 } = {}) {
   const ctx = browser.contexts()[0]
   const exited = new Promise(r => chrome.once('exit', r))
   ctx.chrome = chrome
+  // a job gets a window of its own, not a tab: a background tab gets no animation frames, so Flow's menus never finish opening (§169)
+  ctx.openPage = async () => {
+    const cdp = await browser.newBrowserCDPSession()
+    const opened = ctx.waitForEvent('page')
+    const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank', newWindow: true })
+    if (headless) {
+      const { windowId } = await cdp.send('Browser.getWindowForTarget', { targetId })
+      await cdp.send('Browser.setWindowBounds', { windowId, bounds: { left: -2400, top: -2400, width: 1000, height: 900 } })
+    }
+    await cdp.detach().catch(() => {})
+    return opened
+  }
   ctx.close = async () => {
     await (await browser.newBrowserCDPSession()).send('Browser.close').catch(() => {})
     await Promise.race([exited, new Promise(r => setTimeout(r, 10000))])
