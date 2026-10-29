@@ -52,7 +52,8 @@ projects/*/concept/kit_textures/runs/
 scripts/flow/*.png
 
 # ── Docs ────────────────────────────────────────────────────────────────────────
-# review GIFs and sheets are kept only when they were added on purpose (docs/previews/<topic>/)
+# loose review GIFs/sheets in docs/previews/ are scratch; a deliberate one goes in a topic folder (docs/previews/<topic>/)
+/docs/previews/*.*
 
 # ── Unity: game/EchoDemo ────────────────────────────────────────────────────────
 game/EchoDemo/Library/
