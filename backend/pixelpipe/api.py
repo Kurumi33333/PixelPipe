@@ -56,8 +56,8 @@ def flow_refresh():
     from . import flowpoints, videojob
 
     try:
-        with videojob.FLOW_LOCK:
-            flowpoints.refresh()
+        with videojob.flow_slot() as slot:
+            flowpoints.refresh(slot=slot)
     except (RuntimeError, OSError) as e:
         raise HTTPException(502, str(e)) from e
     return flowpoints.snapshot()

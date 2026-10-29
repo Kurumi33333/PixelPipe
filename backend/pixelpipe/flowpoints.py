@@ -7,6 +7,7 @@ the Nano Banana usage log.
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -69,10 +70,10 @@ def snapshot() -> dict:
     return {"balance": last["balance"] if last else None, "at": last["at"] if last else None, "last_cost": last_cost, "spent": spent, "jobs": jobs}
 
 
-def refresh(timeout_s: int = 90) -> int | None:
-    """Reads the balance from Flow now (opens a headless session, ~4 s). The caller holds videojob.FLOW_LOCK."""
+def refresh(timeout_s: int = 90, slot: int = 0) -> int | None:
+    """Reads the balance from Flow now (opens a headless session, ~4 s). The caller holds the Flow slot (videojob.flow_slot)."""
     p = subprocess.run(["node", str(REPO_ROOT / "scripts" / "flow" / "cli.mjs"), "balance"], capture_output=True, text=True, encoding="utf-8",
-                       cwd=str(REPO_ROOT), timeout=timeout_s)
+                       cwd=str(REPO_ROOT), timeout=timeout_s, env={**os.environ, "FLOW_SLOT": str(slot)})
     try:
         res = json.loads(p.stdout.strip().splitlines()[-1])
     except (IndexError, ValueError):

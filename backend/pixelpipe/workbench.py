@@ -90,9 +90,10 @@ def _ensure_worker() -> None:
         if f"pixelpipe-gen-{i}" not in names:
             w = threading.Thread(target=_worker_loop, args=(_jobs,), name=f"pixelpipe-gen-{i}", daemon=True)
             w.start(); _workers.append(w)
-    if "pixelpipe-video" not in names:
-        w = threading.Thread(target=_worker_loop, args=(_video_jobs,), name="pixelpipe-video", daemon=True)
-        w.start(); _workers.append(w)
+    for i in range(len(videojob.slot_projects())):   # one video worker per Flow slot (§168)
+        if f"pixelpipe-video-{i}" not in names:
+            w = threading.Thread(target=_worker_loop, args=(_video_jobs,), name=f"pixelpipe-video-{i}", daemon=True)
+            w.start(); _workers.append(w)
 
 
 def queue_size() -> int:
@@ -970,6 +971,8 @@ class Workbench(RosterMixin, WorkflowMixin):
 
     def run_video(self, gen_id: int) -> None:
         g = self.db.one("SELECT * FROM generations WHERE id = ?", gen_id)
+        if g["status"] not in ("queued", "running"):   # cancelled while it waited in the queue: never buy it
+            return
         meta = g["meta"] or {}
         spec = self.spec(g["spec_id"])
         cdef = spec["clip_def"]
@@ -983,8 +986,8 @@ class Workbench(RosterMixin, WorkflowMixin):
             if not video.is_file():   # a restart after the video came in does not buy it again
                 image = self._view_ref(spec["character_id"], spec["direction"], cdef.get("start", "view"))
                 self._vstage(gen_id, "queue")
-                with videojob.FLOW_LOCK:   # one Flow session at a time; the others wait here as "queue"
-                    res = videojob.run_flow(image, prompt, video, meta.get("ref_video"), lambda k, pct: self._vstage(gen_id, k, pct))
+                with videojob.flow_slot() as slot:   # one Flow session per slot (§168); the others wait here as "queue"
+                    res = videojob.run_flow(image, prompt, video, meta.get("ref_video"), lambda k, pct: self._vstage(gen_id, k, pct), slot=slot)
                 flowpoints.record_job(gen_id, res.get("cost"), res.get("balance"))
                 self.db.update("generations", gen_id, meta={**self.db.one("SELECT meta FROM generations WHERE id = ?", gen_id)["meta"],
                                                            "flow_points": {"cost": res.get("cost"), "balance": res.get("balance")}})

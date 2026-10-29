@@ -3,6 +3,8 @@ real-pixel frame loop. This file holds the pieces around the Workbench job: the 
 from __future__ import annotations
 
 import json
+import os
+import queue
 import re
 import subprocess
 import threading
@@ -25,7 +27,32 @@ DEFAULT_REF: str | None = None
 DEFAULT_MODEL = "Omni 1.1 Flash"
 DEFAULT_SECONDS = 4
 
-FLOW_LOCK = threading.Lock()   # the Flow browser profile is single-user: video jobs take turns (the rest of the pool keeps drawing)
+# Several Flow videos at once (§168). A slot is one copy of the signed-in browser profile (a profile cannot be opened twice) and one Flow
+# project of its own (a job takes "the newest video tile" of its project as its result, so two jobs must never share a project).
+# projects/echo/local/flow-slots.json: {"projects": ["<id of slot 0>", "<id of slot 1>", ...]}; without it, one slot on the default project.
+SLOTS_FILE = REPO_ROOT / "projects" / "echo" / "local" / "flow-slots.json"
+
+
+def slot_projects() -> list[str | None]:
+    try:
+        return json.loads(SLOTS_FILE.read_text(encoding="utf-8"))["projects"] or [None]
+    except (OSError, ValueError, KeyError):
+        return [None]
+
+
+_free_slots: "queue.Queue[int]" = queue.Queue()
+for _i in range(len(slot_projects())):
+    _free_slots.put(_i)
+
+
+class flow_slot:
+    """`with flow_slot() as slot:` waits for a free slot (the job shows as "queue" meanwhile) and gives it back afterwards."""
+    def __enter__(self) -> int:
+        self.slot = _free_slots.get()
+        return self.slot
+
+    def __exit__(self, *exc) -> None:
+        _free_slots.put(self.slot)
 
 class FlowFailed(Exception):
     def __init__(self, code: str, msg: str):
@@ -51,7 +78,7 @@ def flow_stage(line: str) -> tuple[str, int | None] | None:
 
 
 def run_flow(image: Path, prompt: str, out: Path, ref_video: str | None, on_stage: Callable[[str, int | None], None], timeout_s: int = 900,
-             model: str = DEFAULT_MODEL, seconds: int = DEFAULT_SECONDS) -> dict:
+             model: str = DEFAULT_MODEL, seconds: int = DEFAULT_SECONDS, slot: int = 0) -> dict:
     """Runs `node scripts/flow/cli.mjs video`, following its log lines as stages; raises FlowFailed(code) from its JSON verdict."""
     pf = out.with_suffix(".prompt.txt")
     pf.write_text(prompt, encoding="utf-8")
@@ -61,7 +88,10 @@ def run_flow(image: Path, prompt: str, out: Path, ref_video: str | None, on_stag
         cmd += ["--ref", ref_video]   # the clip length then follows the reference video (8 s)
     else:
         cmd += ["--seconds", str(seconds)]
-    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", cwd=str(REPO_ROOT))
+    env = {**os.environ, "FLOW_SLOT": str(slot)}
+    if project := slot_projects()[slot]:
+        env["FLOW_PROJECT"] = project
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", cwd=str(REPO_ROOT), env=env)
     timer = threading.Timer(timeout_s, proc.kill)
     timer.start()
     try:

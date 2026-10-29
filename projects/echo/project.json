@@ -124,10 +124,11 @@
     }
   },
   "grip_classes": {
-    "onehand": {"label": "单手近战", "prompt": "Grip: one-handed melee: the character's own one-handed weapon is drawn and held in the main hand; the off hand is free",
-                "zh": "握法：单手近战——角色自己的单手武器拔出、握在主手，副手空着",
-                "clips": {"cast": {"prompt": "quick spell cast with the free off hand while the weapon stays in the main hand, no chant: gather, thrust the off hand forward to release, settle back into the starting stance; no glow, projectile or effect (spell effects are separate assets)"},
-                          "charge": {"prompt": "holding a charged spell in the free off hand, the weapon still in the main hand: off hand held forward, body braced and steady, only a slight tremble and breath; no glow or effect; loops seamlessly"}}},
+    "onehand": {"label": "单手近战", "prompt": "Grip: one-handed melee, but draw NO weapon: the main hand is closed as if gripping a sword hilt (the weapon is added later as a separate sprite); any sheathed weapon stays sheathed; the off hand is free",
+                "zh": "握法：单手近战，但不画武器——主手握拳、像握着剑柄（武器以后单独贴图），鞘里的武器不拔，副手空着",
+                "clips": {"attack": {"prompt": "one-handed sword slash with the empty gripping hand, as if swinging an invisible sword: wind-up, slash across, follow-through, back to the starting stance; never drawing a weapon"},
+                          "cast": {"prompt": "quick spell cast with the free off hand while the main hand stays closed in its grip, no chant: gather, thrust the off hand forward to release, settle back into the starting stance; no glow, projectile or effect (spell effects are separate assets)"},
+                          "charge": {"prompt": "holding a charged spell in the free off hand, the main hand still closed in its grip: off hand held forward, body braced and steady, only a slight tremble and breath; no glow or effect; loops seamlessly"}}},
     "bare": {"label": "空手", "prompt": "Grip: bare-handed: nothing in either hand, any weapon the character carries stays sheathed at the hip; fists for a fight",
              "zh": "握法：空手——两手都空着，身上的武器留在鞘里不拔；打架用拳头",
              "clips": {"attack": {"pose_guide": "attack_bare", "prompt": "quick bare-handed one-two punch: jab, cross, back to the starting stance; never drawing or adding a weapon"}}},

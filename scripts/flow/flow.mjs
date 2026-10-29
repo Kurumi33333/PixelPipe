@@ -39,7 +39,7 @@ export async function withFlow(fn, { headless = true, slowMo = 0 } = {}) {
       await openProject(page)
       return await fn(page)
     } catch (e) {
-      const shot = path.join(path.dirname(PROFILE), 'flow-fail.png')
+      const shot = path.join(path.dirname(PROFILE), `flow-fail${process.env.FLOW_SLOT ? `-${process.env.FLOW_SLOT}` : ''}.png`)
       await page.screenshot({ path: shot }).catch(() => {})
       log(`FAILED ${e.code ?? ''} ${e.message.split('\n')[0]} (screenshot: ${shot})`)
       throw e
