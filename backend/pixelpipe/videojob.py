@@ -8,6 +8,8 @@ import queue
 import re
 import subprocess
 import threading
+import time
+import urllib.request
 from pathlib import Path
 from typing import Callable
 
@@ -27,8 +29,8 @@ DEFAULT_REF: str | None = None
 DEFAULT_MODEL = "Omni 1.1 Flash"
 DEFAULT_SECONDS = 4
 
-# Several Flow videos at once (§168). A slot is one copy of the signed-in browser profile (a profile cannot be opened twice) and one Flow
-# project of its own (a job takes "the newest video tile" of its project as its result, so two jobs must never share a project).
+# Several videos at once (§169): one resident Flow browser (scripts/flow/server.mjs), each job in a tab of its own. A slot is one Flow
+# project (a job takes "the newest video tile" of its project as its result, so two jobs must never share a project).
 # projects/echo/local/flow-slots.json: {"projects": ["<id of slot 0>", "<id of slot 1>", ...]}; without it, one slot on the default project.
 SLOTS_FILE = REPO_ROOT / "projects" / "echo" / "local" / "flow-slots.json"
 
@@ -53,6 +55,43 @@ class flow_slot:
 
     def __exit__(self, *exc) -> None:
         _free_slots.put(self.slot)
+
+_server_lock = threading.Lock()
+SERVER = f"http://127.0.0.1:{os.environ.get('FLOW_PORT', '8765')}"
+SERVER_LOG = REPO_ROOT / "projects" / "echo" / "local" / "flow-server.log"
+
+
+def _alive() -> bool:
+    try:
+        with urllib.request.urlopen(SERVER + "/health", timeout=3) as r:
+            return json.loads(r.read()).get("ok", False)
+    except (OSError, ValueError):
+        return False
+
+
+def ensure_server(wait_s: int = 60) -> None:
+    """Starts the Flow server when it is not running. It is a process of its own (detached), so a backend restart leaves its browser alone."""
+    with _server_lock:
+        if _alive():
+            return
+        flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0
+        with SERVER_LOG.open("a", encoding="utf-8") as logf:
+            subprocess.Popen(["node", str(REPO_ROOT / "scripts" / "flow" / "server.mjs")], cwd=str(REPO_ROOT), stdout=logf, stderr=logf,
+                             stdin=subprocess.DEVNULL, creationflags=flags)
+        end = time.time() + wait_s
+        while time.time() < end:
+            time.sleep(1)
+            if _alive():
+                return
+        raise FlowFailed("ERROR", f"the Flow server did not start (see {SERVER_LOG})")
+
+
+def call(route: str, body: dict | None = None, timeout_s: int = 120):
+    """POSTs to the Flow server (starting it first if needed); returns the open response."""
+    ensure_server()
+    req = urllib.request.Request(SERVER + route, data=json.dumps(body or {}).encode(), method="POST", headers={"content-type": "application/json"})
+    return urllib.request.urlopen(req, timeout=timeout_s)
+
 
 class FlowFailed(Exception):
     def __init__(self, code: str, msg: str):
@@ -79,36 +118,31 @@ def flow_stage(line: str) -> tuple[str, int | None] | None:
 
 def run_flow(image: Path, prompt: str, out: Path, ref_video: str | None, on_stage: Callable[[str, int | None], None], timeout_s: int = 900,
              model: str = DEFAULT_MODEL, seconds: int = DEFAULT_SECONDS, slot: int = 0) -> dict:
-    """Runs `node scripts/flow/cli.mjs video`, following its log lines as stages; raises FlowFailed(code) from its JSON verdict."""
+    """Runs one video on the Flow server, in the slot's project, following its log lines as stages; raises FlowFailed(code) from its verdict."""
     pf = out.with_suffix(".prompt.txt")
     pf.write_text(prompt, encoding="utf-8")
-    cmd = ["node", str(REPO_ROOT / "scripts" / "flow" / "cli.mjs"), "video", "--image", str(image), "--prompt-file", str(pf), "--out", str(out)]
-    cmd += ["--model", model]
+    body = {"image": str(image), "prompt": prompt, "out": str(out), "model": model, "project": slot_projects()[slot], "tag": f"slot{slot}"}
     if ref_video:
-        cmd += ["--ref", ref_video]   # the clip length then follows the reference video (8 s)
+        body["ref"] = ref_video   # the clip length then follows the reference video (8 s)
     else:
-        cmd += ["--seconds", str(seconds)]
-    env = {**os.environ, "FLOW_SLOT": str(slot)}
-    if project := slot_projects()[slot]:
-        env["FLOW_PROJECT"] = project
-    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", cwd=str(REPO_ROOT), env=env)
-    timer = threading.Timer(timeout_s, proc.kill)
-    timer.start()
+        body["seconds"] = seconds
+    last = ""
     try:
-        with out.with_suffix(".flow.log").open("w", encoding="utf-8") as logf:   # kept next to the video, to see why a step failed
-            for line in proc.stderr:
+        # timeout_s is per read: while a job runs the server sends a log line every few seconds
+        with call("/video", body, timeout_s) as r, out.with_suffix(".flow.log").open("w", encoding="utf-8") as logf:   # kept next to the video
+            for raw in r:
+                line = raw.decode("utf-8")
                 logf.write(line)
                 logf.flush()
-                if s := flow_stage(line):
-                    on_stage(*s)
-        stdout = proc.stdout.read()
-        proc.wait()
-    finally:
-        timer.cancel()
+                last = line
+                if st := flow_stage(line):
+                    on_stage(*st)
+    except OSError as e:
+        raise FlowFailed("ERROR", f"lost the Flow server: {e}")
     try:
-        res = json.loads(stdout.strip().splitlines()[-1])
-    except (IndexError, ValueError):
-        raise FlowFailed("ERROR", f"no verdict from the flow script (exit {proc.returncode})")
+        res = json.loads(last)
+    except ValueError:
+        raise FlowFailed("ERROR", "no verdict from the Flow server")
     if not res.get("ok"):
         raise FlowFailed(res.get("code", "ERROR"), res.get("error", "failed"))
     return res

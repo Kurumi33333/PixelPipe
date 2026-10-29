@@ -4,12 +4,21 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import crypto from 'node:crypto'
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { openFlow, PROFILE } from './session.mjs'
 
 export const PROJECT = process.env.FLOW_PROJECT || 'e0280f9c-0688-457a-b9cf-dcc020d8c62e'
 const LOCK = PROFILE + '.lock'
+// one log per job: server.mjs runs several jobs at once and gives each its own sink (runJob); the command line logs to stderr
+const job = new AsyncLocalStorage()
 const t0 = Date.now()
-export const log = m => console.error(`[flow ${((Date.now() - t0) / 1000).toFixed(0).padStart(3)}s] ${m}`)
+export const log = m => {
+  const j = job.getStore()
+  const line = `[flow ${((Date.now() - (j?.t0 ?? t0)) / 1000).toFixed(0).padStart(3)}s] ${m}`
+  j ? j.sink(line) : console.error(line)
+}
+/** Runs fn with log lines going to sink (and the clock starting now). */
+export const runJob = (sink, fn) => job.run({ sink, t0: Date.now() }, fn)
 
 /** code: BUSY (profile in use) | NETWORK (flow.google.com did not load) | PROJECT (project id not found) | LOGIN (session expired) | NOREF (media not found) | SETTINGS | SUBMIT | FAILED (Flow rejected) | TIMEOUT | DOWNLOAD */
 export class FlowError extends Error { constructor(code, msg) { super(msg); this.code = code } }
@@ -26,44 +35,55 @@ function lock() {
 }
 const unlock = () => { try { fs.unlinkSync(LOCK) } catch { /* already gone */ } }
 
-/** Runs fn(page) in a headless signed-in Flow session on the project page; always closes the browser and releases the lock. */
-export async function withFlow(fn, { headless = true, slowMo = 0 } = {}) {
+/** Runs fn(page) on the project page in a new tab of ctx; a failure leaves a screenshot (flow-fail[-tag].png). The tab is always closed. */
+export async function inTab(ctx, fn, { project = PROJECT, tag = '' } = {}) {
+  const page = await ctx.newPage()
+  page.setDefaultTimeout(15000)   // fail fast: the 30 s default made every failed step cost half a minute
+  await page.setViewportSize({ width: 756, height: 801 })   // the layout the selectors were written for (wide windows move the prompt into a side chat)
+  try {
+    await openProject(page, project)
+    return await fn(page)
+  } catch (e) {
+    const shot = path.join(path.dirname(PROFILE), `flow-fail${tag ? `-${tag}` : ''}.png`)
+    await page.screenshot({ path: shot }).catch(() => {})
+    log(`FAILED ${e.code ?? ''} ${e.message.split('\n')[0]} (screenshot: ${shot})`)
+    throw e
+  } finally {
+    await page.close().catch(() => {})
+  }
+}
+
+/** Runs fn(page) in a Flow session of its own (the command line, with the server stopped); always closes the browser and releases the lock. */
+export async function withFlow(fn, { headless = true, slowMo = 0, project = PROJECT } = {}) {
   lock()
   let ctx
   try {
     ctx = await openFlow({ headless, slowMo })
-    const page = ctx.pages()[0] ?? await ctx.newPage()
-    page.setDefaultTimeout(15000)   // fail fast: the 30 s default made every failed step cost half a minute
-    await page.setViewportSize({ width: 756, height: 801 })   // the layout the selectors were written for (wide windows move the prompt into a side chat)
-    try {
-      await openProject(page)
-      return await fn(page)
-    } catch (e) {
-      const shot = path.join(path.dirname(PROFILE), `flow-fail${process.env.FLOW_SLOT ? `-${process.env.FLOW_SLOT}` : ''}.png`)
-      await page.screenshot({ path: shot }).catch(() => {})
-      log(`FAILED ${e.code ?? ''} ${e.message.split('\n')[0]} (screenshot: ${shot})`)
-      throw e
-    }
+    return await inTab(ctx, fn, { project })
   } finally {
     await ctx?.close().catch(() => {})
     unlock()
   }
 }
 
-async function openProject(page) {
+/** The profile lock, for server.mjs: it holds the browser open the whole time. */
+export { lock, unlock }
+
+async function openProject(page, project = PROJECT) {
   log('opening project')
   // a normal load takes ~3 s; the connection is sometimes dropped (ERR_CONNECTION_CLOSED): three tries with a growing pause
   for (let attempt = 1; ; attempt++) {
-    try { await page.goto(`https://flow.google.com/project/${PROJECT}`, { waitUntil: 'domcontentloaded', timeout: 40000 }); break } catch (e) {
+    try { await page.goto(`https://flow.google.com/project/${project}`, { waitUntil: 'domcontentloaded', timeout: 40000 }); break } catch (e) {
       if (attempt >= 3) throw new FlowError('NETWORK', `could not load flow.google.com (${e.message.split('\n')[0]})`)
       log(`load failed, retrying: ${e.message.split('\n')[0]}`)
       await page.waitForTimeout(2000 * attempt)
     }
   }
   // signed in = the prompt box is there; a redirect to Google or the landing page means the session expired
-  const ok = await page.getByRole('textbox', { name: '您希望创作什么？' }).waitFor({ timeout: 25000 }).then(() => true, () => false)
+  // 60 s: with several tabs loading at once a big project takes longer than the ~3 s of a lone one
+  const ok = await page.getByRole('textbox', { name: '您希望创作什么？' }).waitFor({ timeout: 60000 }).then(() => true, () => false)
   if (!ok) {
-    if (await page.getByText(/找不到项目|Project not found/).count()) throw new FlowError('PROJECT', `project ${PROJECT} not found (set FLOW_PROJECT)`)
+    if (await page.getByText(/找不到项目|Project not found/).count()) throw new FlowError('PROJECT', `project ${project} not found`)
     throw new FlowError('LOGIN', 'not signed in or project not reachable: run `node scripts/flow/login.mjs`')
   }
   log('project open')

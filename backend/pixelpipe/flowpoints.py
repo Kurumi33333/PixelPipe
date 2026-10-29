@@ -1,18 +1,14 @@
 """Google Flow points: the balance last seen and what this tool spent (handbook §123).
 
-Flow bills points per generation (Omni 1.1 Flash, 4 s: 7). The balance is read from Flow's account popup by scripts/flow/cli.mjs:
+Flow bills points per generation (Omni 1.1 Flash, 4 s: 7). The balance is read from Flow's account popup by the Flow server (scripts/flow/server.mjs):
 after every video job (the job's own session) and on demand (`refresh`). One JSON line per event in backend/local/flow_points.jsonl, like
 the Nano Banana usage log.
 """
 from __future__ import annotations
 
 import json
-import os
-import subprocess
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-
-from .config import REPO_ROOT
 
 LOG = Path(__file__).resolve().parents[1] / "local" / "flow_points.jsonl"
 
@@ -70,14 +66,11 @@ def snapshot() -> dict:
     return {"balance": last["balance"] if last else None, "at": last["at"] if last else None, "last_cost": last_cost, "spent": spent, "jobs": jobs}
 
 
-def refresh(timeout_s: int = 90, slot: int = 0) -> int | None:
-    """Reads the balance from Flow now (opens a headless session, ~4 s). The caller holds the Flow slot (videojob.flow_slot)."""
-    p = subprocess.run(["node", str(REPO_ROOT / "scripts" / "flow" / "cli.mjs"), "balance"], capture_output=True, text=True, encoding="utf-8",
-                       cwd=str(REPO_ROOT), timeout=timeout_s, env={**os.environ, "FLOW_SLOT": str(slot)})
-    try:
-        res = json.loads(p.stdout.strip().splitlines()[-1])
-    except (IndexError, ValueError):
-        raise RuntimeError(f"no verdict from the flow script (exit {p.returncode})")
+def refresh(timeout_s: int = 90) -> int | None:
+    """Reads the balance from Flow now (a tab of the Flow server, ~4 s)."""
+    from . import videojob
+    with videojob.call("/balance", timeout_s=timeout_s) as r:
+        res = json.loads(r.read())
     if not res.get("ok"):
         raise RuntimeError(res.get("error", "failed"))
     if res.get("balance") is not None:

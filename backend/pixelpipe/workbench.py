@@ -90,7 +90,7 @@ def _ensure_worker() -> None:
         if f"pixelpipe-gen-{i}" not in names:
             w = threading.Thread(target=_worker_loop, args=(_jobs,), name=f"pixelpipe-gen-{i}", daemon=True)
             w.start(); _workers.append(w)
-    for i in range(len(videojob.slot_projects())):   # one video worker per Flow slot (§168)
+    for i in range(len(videojob.slot_projects())):   # one video worker per Flow slot (§169)
         if f"pixelpipe-video-{i}" not in names:
             w = threading.Thread(target=_worker_loop, args=(_video_jobs,), name=f"pixelpipe-video-{i}", daemon=True)
             w.start(); _workers.append(w)
@@ -986,7 +986,7 @@ class Workbench(RosterMixin, WorkflowMixin):
             if not video.is_file():   # a restart after the video came in does not buy it again
                 image = self._view_ref(spec["character_id"], spec["direction"], cdef.get("start", "view"))
                 self._vstage(gen_id, "queue")
-                with videojob.flow_slot() as slot:   # one Flow session per slot (§168); the others wait here as "queue"
+                with videojob.flow_slot() as slot:   # one Flow project per slot (§169); the others wait here as "queue"
                     res = videojob.run_flow(image, prompt, video, meta.get("ref_video"), lambda k, pct: self._vstage(gen_id, k, pct), slot=slot)
                 flowpoints.record_job(gen_id, res.get("cost"), res.get("balance"))
                 self.db.update("generations", gen_id, meta={**self.db.one("SELECT meta FROM generations WHERE id = ?", gen_id)["meta"],

@@ -52,12 +52,11 @@ def status():
 
 @app.post("/api/flow/refresh")
 def flow_refresh():
-    """Reads the Flow points balance now (a short headless session; waits its turn behind a running video job)."""
-    from . import flowpoints, videojob
+    """Reads the Flow points balance now (a tab of the Flow server)."""
+    from . import flowpoints
 
     try:
-        with videojob.flow_slot() as slot:
-            flowpoints.refresh(slot=slot)
+        flowpoints.refresh()
     except (RuntimeError, OSError) as e:
         raise HTTPException(502, str(e)) from e
     return flowpoints.snapshot()
