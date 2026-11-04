@@ -223,7 +223,7 @@ def keys_of(rig: _Rig, motion: str) -> list[tuple[str, float]]:
     return [(clip, dur * i / n) for i in range(n)] if loop else [(clip, t) for t in np.linspace(0, dur, n)]
 
 
-def sheet(motion: str, direction: str, canvas=(1536, 1024), cols=4, rows=2, n: int = 8, bg=(255, 0, 255), *, proportion: str | None = None) -> Image.Image:
+def sheet(motion: str, direction: str, canvas=(1536, 1024), cols=4, rows=2, n: int = 8, bg=(255, 0, 255), *, proportion: str | None = None, fill: float = 0.86) -> Image.Image:
     """The frames of a motion as a grid sheet like the output (frame order left to right, top row first), figure in grey on `bg`.
     The scale and the ground are fixed over the whole clip; each frame is centred on its own figure, so a lunge or roll stays in its cell."""
     rig = _rig()
@@ -237,7 +237,7 @@ def sheet(motion: str, direction: str, canvas=(1536, 1024), cols=4, rows=2, n: i
     hi_y = max(v[:, 1].max() for v in frames)
     centre = [(v[:, hx] * hs).min() / 2 + (v[:, hx] * hs).max() / 2 for v in frames]
     half = max(max((v[:, hx] * hs).max() - c, c - (v[:, hx] * hs).min()) for v, c in zip(frames, centre))
-    scale = min(ch * 0.86 / (hi_y - lo_y), cw * 0.46 / half)
+    scale = min(ch * fill / (hi_y - lo_y), cw * 0.46 / half)
     out = Image.new("RGB", canvas, bg)
     for i, (v, c) in enumerate(zip(frames, centre)):
         out.paste(draw_cell(v, rig.tris, direction, (cw, ch), (lo_y, scale, c), bg), ((i % cols) * cw, (i // cols) * ch))

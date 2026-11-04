@@ -236,18 +236,18 @@ def sheet(direction: str, canvas=(1536, 1024), cols=4, rows=2, n: int = 8, legs_
 RENDER_PROPORTION = "hero4"
 
 
-def guide_path(root, name: str, direction: str, canvas=(1536, 1024), cols=4, rows=2, frames: int = 8):
+def guide_path(root, name: str, direction: str, canvas=(1536, 1024), cols=4, rows=2, frames: int = 8, fill: float = 0.86):
     """The guide sheet for a clip + direction, written under <project>/guides/ the first time it is asked for."""
     from pathlib import Path
 
     tag = f"_{RENDER_PROPORTION}" if name.endswith("_render") and RENDER_PROPORTION else ""   # a retargeted figure never reuses an old cached guide
-    f = Path(root) / "guides" / f"{name}_{direction}_{cols}x{rows}{tag}.png"
+    f = Path(root) / "guides" / f"{name}_{direction}_{cols}x{rows}{tag}{"" if fill == 0.86 else f"_f{fill:.2f}"}.png"
     if not f.exists():
         f.parent.mkdir(parents=True, exist_ok=True)
         if name.endswith("_render"):   # a shaded 3D figure of the real motion (§217), not the mannequin drawing
             from . import render3d
 
-            render3d.sheet(motion_of(name), direction, canvas, cols, rows, frames, MAGENTA, proportion=RENDER_PROPORTION).save(f)
+            render3d.sheet(motion_of(name), direction, canvas, cols, rows, frames, MAGENTA, proportion=RENDER_PROPORTION, fill=fill).save(f)
             return f
         sheet(direction, canvas, cols, rows, frames, legs_only=name.endswith("_legs"), limbs=name.endswith(("_limbs", "_body")), body=name.endswith("_body"),
               motion=motion_of(name)).save(f)
