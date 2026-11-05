@@ -84,7 +84,13 @@ async function openProject(page, project = PROJECT) {
   }
   // signed in = the prompt box is there; a redirect to Google or the landing page means the session expired
   // 60 s: with several tabs loading at once a big project takes longer than the ~3 s of a lone one
+  // Flow sometimes shows a "what's new" dialog on a project's first visit; it covers the prompt box, so close it ("开始使用" / "Get started")
+  const dismissing = (async () => {
+    const btn = page.getByRole('dialog').getByRole('button', { name: /开始使用|Get started|Got it|知道了/ }).first()
+    if (await btn.waitFor({ timeout: 6000 }).then(() => true, () => false)) { log('closing the what\'s-new dialog'); await btn.click({ timeout: 5000 }).catch(() => {}) }
+  })()
   const ok = await page.getByRole('textbox', { name: '您希望创作什么？' }).waitFor({ timeout: 60000 }).then(() => true, () => false)
+  await dismissing
   if (!ok) {
     if (await page.getByText(/找不到项目|Project not found/).count()) throw new FlowError('PROJECT', `project ${project} not found`)
     throw new FlowError('LOGIN', 'not signed in or project not reachable: run `node scripts/flow/login.mjs`')
