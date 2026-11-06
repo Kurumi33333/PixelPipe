@@ -54,11 +54,15 @@ export function MotionsStep({ pid, ch, onGoViews, onGoSheet }: { pid: string; ch
     const gripOf = (k: string) => motions.find(c => c.clip === k)?.grip ?? null
     const perGrip = (k: string) => ch.per_grip.includes(k.split('@')[0])
     const label = (g: string) => ch.grip_classes.find(x => x.id === g)?.label ?? g
+    // a clip that starts from a battle clip (hurt starts from the battle stance) is listed in the battle group, after it: it cannot be drawn
+    // before that clip is adopted, and under 通用 nobody knew to look further down for it
+    const fromBattle = (k: string) => !perGrip(k) && perGrip((motions.find(c => c.clip === k)?.start ?? '').split('@')[0])
+    const after = clips.filter(fromBattle)
     return [
-      { key: 'common', label: '通用', clips: clips.filter(k => !perGrip(k)) },
+      { key: 'common', label: '通用', clips: clips.filter(k => !perGrip(k) && !fromBattle(k)) },
       ...(ch.grips.length
-        ? ch.grips.map((g, i) => ({ key: g, label: `${label(g)}${i === 0 ? ' · 主' : ''}`, clips: clips.filter(k => gripOf(k) === g) }))
-        : [{ key: 'battle', label: '战斗（未设握法）', clips: clips.filter(perGrip) }]),
+        ? ch.grips.map((g, i) => ({ key: g, label: `${label(g)}${i === 0 ? ' · 主' : ''}`, clips: [...clips.filter(k => gripOf(k) === g), ...(i === 0 ? after : [])] }))
+        : [{ key: 'battle', label: '战斗（未设握法）', clips: [...clips.filter(perGrip), ...after] }]),
     ].filter(g => g.clips.length)
   }, [clips, motions, ch.per_grip, ch.grips, ch.grip_classes])
   const shortLabel = (k: string) => ch.clip_labels[k.split('@')[0]] ?? k   // inside a grip group the group says the grip
