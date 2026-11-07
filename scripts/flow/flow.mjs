@@ -117,10 +117,17 @@ async function setSlider(page, seconds) {
   const thumb = page.locator('input[type=range][aria-label="时长"]').first()
   if (!(await thumb.count())) { log(`duration ${seconds} s: no button and no slider found`); return }
   const shown = () => page.locator('.duration-slider-value').first().innerText().then(t => t.trim(), () => '')
-  await thumb.focus()
-  await page.keyboard.press('Home')
-  for (let i = 0; i < 14 && (await shown()) !== `${seconds} 秒`; i++) { await page.keyboard.press('ArrowRight'); await page.waitForTimeout(120) }
-  if ((await shown()) !== `${seconds} 秒`) log(`duration ${seconds} s could not be set (shows "${await shown()}")`)
+  // The arrow keys sometimes did not reach the slider (the label stayed at its minimum, a 3 s clip came out): take the focus with a real click
+  // on the thumb on each try, and when the label is still wrong give up before anything is submitted (SETTINGS) instead of drawing a wrong-length clip.
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    await thumb.click({ timeout: 3000 }).catch(() => thumb.focus())
+    await page.keyboard.press('Home')
+    await page.waitForTimeout(200)
+    for (let i = 0; i < 14 && (await shown()) !== `${seconds} 秒`; i++) { await page.keyboard.press('ArrowRight'); await page.waitForTimeout(200) }
+    if ((await shown()) === `${seconds} 秒`) return
+    log(`duration ${seconds} s: try ${attempt}/3 left the label at "${await shown()}"`)
+  }
+  throw new FlowError('SETTINGS', `duration ${seconds} s could not be set (the slider shows "${await shown()}")`)
 }
 
 /** Video, ingredients mode, the given aspect and resolution, x1 (duration follows the reference video once one is attached). Verified from the button text. */
