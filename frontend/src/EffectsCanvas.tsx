@@ -171,7 +171,7 @@ export function EffectsCanvas({ focus, all, jobs, revs, onFocus, onDetail, onSta
               {tile(focus, { variants: 0 })}
               {br.openId === focus.id && <Pop key="focus-branch">{branch(focus, true)}</Pop>}
             </div>
-            <div className="grid min-w-[14rem] flex-1 grid-cols-[repeat(auto-fill,minmax(min(100%,14rem),1fr))] gap-6" aria-label="出自它的">
+            <div className={cn(stack('lg'), 'w-60 shrink-0')} aria-label="出自它的">
               {kids.map(k => (
                 <Branchable key={k.id} className={stack('sm')} open={br.openId === k.id} panel={branch(k, true)}>
                   {tile(k, { to: focus.id })}
