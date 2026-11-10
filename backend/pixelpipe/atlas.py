@@ -30,7 +30,7 @@ SERVER = "https://datasets-server.huggingface.co"
 SOURCE = f"https://huggingface.co/datasets/{DATASET}"
 LICENCE = "CC0-1.0"
 CACHE = REPO_ROOT / "local" / "keep" / "atlas-cache"
-MAX_PAGE = 100          # the dataset server's cap per request
+MAX_PAGE = 120          # most hits one request may ask for
 RETRIES = 4
 
 _state = threading.Lock()

@@ -17,7 +17,7 @@ import { notify } from '@/lib/notify'
 import { cn } from '@/lib/utils'
 import { api, type AtlasHit, type AtlasItem } from './api'
 
-const PAGE = 100
+const PAGE = 105
 // dense, caption-less wall like the source site: many small sprites at a glance, the caption shows on hover
 const GRID = 'grid grid-cols-[repeat(auto-fill,minmax(4.75rem,1fr))] gap-1.5'
 const GRID_MINE = 'grid grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))] gap-3'
