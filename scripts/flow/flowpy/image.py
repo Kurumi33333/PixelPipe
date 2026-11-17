@@ -67,71 +67,36 @@ async def read_tiles(page: Page) -> list[dict]:
 async def wait_for_images(page: Page, count: int, submit, baseline, timeout_ms: int = 8 * 60 * 1000) -> dict:
     """Waits for the image generation result.
 
-    The authoritative source is the generation RPC response (`ogiZ0b`): it carries the
-    exact flow-content.google/image/<uuid> URLs of the images just made.  Falling back
-    to tile diffing is unreliable here — the grid lazy-loads older tiles, which then
-    look "new" and get downloaded by mistake.
+    Flow prepends a finished generation to the top of the grid, so the result is
+    "the first `count` tiles with an image once the top tile id has changed".  Tile
+    diffing against a baseline is not reliable (the grid lazy-loads older tiles);
+    the generation RPC's signed URLs are not reliable either (they expire / are
+    escaped differently).  The top-of-grid rule matches what the UI shows.
     """
-    new_urls: list[str] = []
-
-    def on_response(resp):
-        try:
-            if "batchexecute" not in resp.url:
-                return
-        except Exception:
-            return
-
-        async def grab():
-            try:
-                body = (await resp.body()).decode("utf-8", "replace")
-            except Exception:
-                return
-            for m in re.finditer(r"https://flow-content\.google/image/[0-9a-f-]{36}\?[^\"'\s]+", body):
-                url = m.group(0).replace("\\u003d", "=").replace("\\u0026", "&")
-                if url not in new_urls:
-                    new_urls.append(url)
-
-        asyncio.create_task(grab())
-
-    page.on("response", on_response)
     before = baseline if baseline is not None else await read_tiles(page)
-    known = {t["id"] for t in before if t.get("id")}
+    before_top = before[0].get("id") if before else None
     known_errors = {f"{t.get('label', '')}\0{t.get('text', '')}" for t in before
                     if not t.get("id") and re.search(r"失败|无法生成|failed|error|异常活动", t.get("text", ""), re.I)}
-    try:
-        await submit()
-        end = time.time() + timeout_ms / 1000
-        ready: set[str] = set()
-        errors: list[str] = []
-        while time.time() < end:
-            await page.wait_for_timeout(1500)
-            if len(new_urls) >= count:
-                return {"ok": True, "ids": new_urls[:count], "failed": 0}
-            tiles = await read_tiles(page)
-            errors = []
-            for tile in tiles:
-                if tile.get("id") and tile["id"] not in known:
-                    ready.add(tile["id"])
-                elif not tile.get("id") and re.search(r"失败|无法生成|failed|error|异常活动", tile.get("text", ""), re.I) \
-                        and f"{tile.get('label', '')}\0{tile.get('text', '')}" not in known_errors:
-                    errors.append(tile.get("text", ""))
-            if len(ready) + len(errors) >= count:
-                # give the response listener a moment, then prefer its exact URLs
-                await page.wait_for_timeout(3000)
-                if new_urls:
-                    return {"ok": True, "ids": new_urls[:count], "failed": max(0, count - len(new_urls))}
-                if len(ready) >= count:
-                    log("warning: generation response had no image URLs; falling back to tile ids")
-                    return {"ok": True, "ids": list(ready)[:count], "failed": count - min(len(ready), count)}
-                break
-        if new_urls:
-            return {"ok": True, "ids": new_urls[:count], "failed": max(0, count - len(new_urls))}
-        if ready:
-            log("warning: generation response had no image URLs; falling back to tile ids")
-            return {"ok": True, "ids": list(ready)[:count], "failed": count - min(len(ready), count)}
-        return {"ok": False, "code": "FAILED" if errors else "TIMEOUT", "error": errors[0] if errors else "timeout waiting for Flow images"}
-    finally:
-        page.remove_listener("response", on_response)
+    await submit()
+    end = time.time() + timeout_ms / 1000
+    errors: list[str] = []
+    while time.time() < end:
+        await page.wait_for_timeout(1500)
+        tiles = await read_tiles(page)
+        top = tiles[0] if tiles else None
+        ids = [t["id"] for t in tiles if t.get("id")]
+        if top and top.get("id") and top.get("id") != before_top and len(ids) >= count:
+            return {"ok": True, "ids": ids[:count], "failed": 0}
+        errors = []
+        for tile in tiles:
+            if not tile.get("id") and re.search(r"失败|无法生成|failed|error|异常活动", tile.get("text", ""), re.I) \
+                    and f"{tile.get('label', '')}\0{tile.get('text', '')}" not in known_errors:
+                errors.append(tile.get("text", ""))
+        if errors:
+            break
+    if errors:
+        return {"ok": False, "code": "FAILED", "error": errors[0]}
+    return {"ok": False, "code": "TIMEOUT", "error": "timeout waiting for Flow images"}
 
 
 def _needle(title: str) -> str:
