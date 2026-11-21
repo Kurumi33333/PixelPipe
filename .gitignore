@@ -1,6 +1,5 @@
 # ── What is versioned ───────────────────────────────────────────────────────────
-# Source, docs, the approved assets (projects/<id>/assets/approved/) and the Unity project's own assets. Everything below is
-# regenerable, machine-local or discarded. A deliberate exception: `git add -f <file>`.
+# Workbench code, documentation, and bundled runtime inputs.
 
 # ── Local tool config (stays on disk, not versioned) ────────────────────────────
 .claude/
@@ -80,3 +79,16 @@ game/build/
 game/shots/
 game/Build3D/
 game/shots3d/
+
+# Local game project, project content, and review artifacts
+/game/
+/unity/
+/assets3d/
+/projects/*/assets/
+/projects/*/concept/
+/projects/*/characters/
+/projects/*/world/
+/projects/*/PROJECT.md
+/docs/research/
+/docs/previews/
+/docs/pose_guides/
