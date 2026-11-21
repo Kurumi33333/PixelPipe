@@ -1,22 +1,19 @@
-// One-time login: opens a visible Chrome window on Flow. Sign in to Google there; the window closes itself once Flow shows your account.
+// One-time login: opens a plain, visible Chrome window on Flow (the same profile the automation uses). Sign in to Google there, then close the
+// window yourself; this script then checks that the profile is signed in.
+// The sign-in has to happen in a Chrome that nothing is attached to: Google's sign-in page refuses a browser that is being driven over the
+// DevTools port ("this browser or app may not be secure"). The automation only reuses the cookies afterwards.
 // Stop the server first (POST /shutdown): one profile, one Chrome.
-import { openFlow, signedIn } from './session.mjs'
+import { spawn } from 'node:child_process'
+import { openFlow, signedIn, CHROME, PROFILE } from './session.mjs'
 
-const ctx = await openFlow({ headless: false })
-const page = ctx.pages()[0] ?? await ctx.newPage()
-const closedByHand = () => { console.log('window closed before the login finished'); process.exit(1) }
-ctx.chrome.on('exit', closedByHand)
-if (!(await signedIn(page))) {
-  console.log('Not signed in: sign in to Google in the opened window (up to 10 minutes).')
-  await page.goto('https://flow.google.com/')
-  const btn = page.getByRole('button', { name: /使用 Google Flow 创建|Create with Flow/ }).first()
-  await btn.click({ timeout: 15000 }).catch(() => {})
-  const t0 = Date.now()
-  while (Date.now() - t0 < 600000) {
-    if (page.url().startsWith('https://flow.google.com') && await signedIn(page)) break
-    await page.waitForTimeout(3000)
-  }
-}
-console.log((await signedIn(page)) ? 'SIGNED IN: profile saved.' : 'Timed out without a login.')
-ctx.chrome.off('exit', closedByHand)
+const chrome = spawn(CHROME, [`--user-data-dir=${PROFILE}`, '--no-first-run', '--no-default-browser-check', '--window-position=80,60', '--window-size=1000,900', '--disable-extensions', 'https://flow.google.com/'], { stdio: 'ignore' })
+console.log('A Chrome window is open: sign in to Google there, then close the window.')
+await new Promise(r => chrome.once('exit', r))
+await new Promise(r => setTimeout(r, 2000))   // let the profile flush
+
+const ctx = await openFlow({ headless: true })
+const page = await ctx.newPage()
+const ok = await signedIn(page)
+console.log(ok ? 'SIGNED IN: profile saved.' : 'NOT signed in yet: run this again.')
 await ctx.close()
+process.exit(ok ? 0 : 1)

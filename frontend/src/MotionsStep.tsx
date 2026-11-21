@@ -1,10 +1,10 @@
-// The motions step (handbook §59.61), same bones as the design step: a rail of clips on the left (each with four dots, one per
-// direction), and the page is the picked clip — its four directions as big tiles (the picked one has the white border), and under
-// them the candidates of the picked direction as big looping tiles with their actions on the corners. Drawing is the floating
+// The motions step (handbook §59.61), same bones as the design step: a rail of clips on the left (with one dot per editable
+// direction), a direction switcher, and the picked direction's looping candidates. Drawing is the floating
 // "抽 N 张" over the bottom-right corner. Adopting stays on the cell; the user picks the next one.
-import { CheckIcon, DicesIcon, Grid3x3Icon, HandIcon, ListOrderedIcon, RotateCwIcon, XIcon } from 'lucide-react'
-import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { DrawProgress, VideoProgress } from '@/components/draw-progress'
+import { MoreHorizontalIcon, ArrowLeftIcon, ArrowRightIcon, CheckIcon, ChevronDownIcon, DicesIcon, LockKeyholeIcon, RulerIcon, Grid3x3Icon, HandIcon, ListOrderedIcon, RepeatIcon, RotateCwIcon, XIcon } from 'lucide-react'
+import { EmptyState } from '@/components/states'
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { InFlight, groupInFlight } from '@/components/draw-progress'
 import { VideoChip } from '@/components/video-preview'
 import { DrawControls, DrawSourceSwitch, useDrawCount, type DrawSource } from '@/components/draw-controls'
 import { Muted, row, stack } from '@/components/layout'
@@ -12,30 +12,41 @@ import { Branchable, EditBranches, branchFrom, useBranching } from '@/components
 import { EditPanel, EditToggle } from '@/components/edit-change'
 import { Links } from '@/components/links'
 import { OriginButton } from '@/components/origin-button'
+import { Press } from '@/components/press'
 import { CHIP, Ring } from '@/components/tile'
 import { DeleteOne, PurgeRejected } from '@/components/delete-rejected'
 import { Workspace } from '@/components/workspace'
+import { SizeCompareDialog } from '@/components/size-compare'
+import { LoopPickerDialog } from '@/components/loop-picker'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Spinner } from '@/components/ui/spinner'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { cn } from '@/lib/utils'
-import { CELL_LABEL, DIR_SHORT, ENGINE_LABEL, GATE_LABEL, type Candidate, type Cell, type CellStatus, type CharacterDetail, type Generation, type Verdict, api } from './api'
+import { api, CELL_LABEL, DIR_SHORT, ENGINE_LABEL, GATE_LABEL, type Candidate, type Cell, type CellStatus, type CharacterDetail, type Verdict, type VideoResolution } from './api'
 import { GateIssues, VERDICT_TEXT, VerdictBadge } from './common'
-import { PixelPlayer, frameBust, useFrames, useFramesById, useSheetFrames } from './pixel'
-import { currentEngine, useCharacterMutations, useEngine, useBulkDraw, useBulkDrawVideo, useDrawVideo, useCandidates, useGenerations, useSpec, useSpecMutations, useDeleteRejected, useStatus } from './queries'
+import { failReason } from './videoFail'
+import { useConfirm } from '@/components/confirm'
+import { notify } from '@/lib/notify'
+import { PixelPlayer, frameBust, useFrames, useFramesById, STAGE_FIGURE, opaqueBox, type Stage } from './pixel'
+import { adoptedView, MotionRefs } from './MotionRefs'
+import { ScaleControls } from './PixelEditPage'
+import { EMPTY_EDIT, applyEdit, frameH, frameW, isEmptyEdit, rebaseMarks } from './frameEdit'
+import { useCharacterMutations, useBulkDraw, useBulkDrawVideo, useCandidates, useGenerations, useSpec, useSpecMutations, useDeleteRejected, useStatus } from './queries'
 import { OrderDialog } from '@/components/order-dialog'
 
-const DIR_ORDER = ['s', 'w', 'e', 'n']
+const DIR_ORDER = ['s', 'w', 'n']
 const STAGE_TILE = 'relative grid aspect-square w-full place-items-center overflow-hidden rounded-lg bg-stage'
+const VIDEO_RESOLUTIONS = ['360p', '720p'] satisfies VideoResolution[]
 
 const DOT: Record<CellStatus, string> = {
-  empty: 'bg-muted-foreground/30', drawing: 'bg-primary animate-pulse', review: 'bg-warn', rework: 'bg-fail', approved: 'bg-pass',
+  empty: 'bg-muted-foreground/30', drawing: 'bg-primary animate-pulse', review: 'bg-warn', rework: 'bg-fail', approved: 'bg-pass', failed: 'bg-fail',
 }
 
-export function MotionsStep({ pid, ch }: { pid: string; ch: CharacterDetail }) {
+export function MotionsStep({ pid, ch, onGoViews, onGoSheet }: { pid: string; ch: CharacterDetail; onGoViews: () => void; onGoSheet: () => void }) {
   const motions = useMemo(() => ch.cells.filter(c => c.clip !== 'view'), [ch.cells])
   const clips = useMemo(() => [...new Set(motions.map(c => c.clip))], [motions])
   // the rail in groups (§165): the clips every grip shares, then one group per grip class the character uses (primary first)
@@ -51,53 +62,61 @@ export function MotionsStep({ pid, ch }: { pid: string; ch: CharacterDetail }) {
     ].filter(g => g.clips.length)
   }, [clips, motions, ch.per_grip, ch.grips, ch.grip_classes])
   const shortLabel = (k: string) => ch.clip_labels[k.split('@')[0]] ?? k   // inside a grip group the group says the grip
-  const dirs = useMemo(() => DIR_ORDER.filter(d => motions.some(c => c.direction === d)), [motions])
   const firstOpen = (list: Cell[]) => list.find(c => c.status !== 'approved' && c.ready) ?? list.find(c => c.status !== 'approved')
   const [picked, setPicked] = useState<number | null>(null)
   const cell = motions.find(c => c.spec_id === picked) ?? firstOpen(motions) ?? motions[0] ?? null
   const clip = cell?.clip ?? clips[0]
-  const row4 = motions.filter(c => c.clip === clip)
+  const directions = motions.filter(c => c.clip === clip)
+  const reference = cell && adoptedView(ch, cell)
 
   const bulk = useBulkDraw(pid)
   const del = useDeleteRejected(pid, ch.id)
   const rejectedCount = motions.reduce((n, c) => n + c.rejected, 0)
   const purge = <PurgeRejected count={rejectedCount} step="动作" busy={del.purge.isPending} onConfirm={() => del.purge.mutate('motions')} />
   const [n, step] = useDrawCount('pixelpipe.cellDrawN')
-  const [engine, setEngine] = useEngine()
-  // where candidates come from: a Flow video turned into pixel frames (default, §116) or a drawn sheet by Codex / Nano Banana; remembered per viewer
-  const [video, setVideo] = useState(() => { try { return localStorage.getItem('pp.motionSource') !== 'image' } catch { return true } })
+  const [source, setSource] = useState<'video' | 'flow_image' | 'image'>(() => {
+    try {
+      const saved = localStorage.getItem('pp.motionSource')
+      return saved === 'image' || saved === 'flow_image' ? saved : 'video'
+    } catch { return 'video' }
+  })
+  const flowImage = source === 'flow_image' && !!cell?.flow_image_guide
+  const video = source === 'video' || (source === 'flow_image' && !flowImage)
   const changeSource = (v: DrawSource) => {
-    setVideo(v === 'video')
-    try { localStorage.setItem('pp.motionSource', v === 'video' ? 'video' : 'image') } catch { /* not remembered */ }
-    if (v !== 'video') setEngine(v)
+    const next = v === 'video' || v === 'flow_image' ? v : 'image'
+    setSource(next)
+    try { localStorage.setItem('pp.motionSource', next) } catch { /* not remembered */ }
   }
-  const drawVideo = useDrawVideo(pid)
-  const [vn, vstep] = useDrawCount('pixelpipe.videoDrawN', 1)
+  const [vn, vstep] = useDrawCount('pixelpipe.videoDrawN', 1, 4)
+  const [resolution, setResolution] = useState<VideoResolution>('360p')
+  const [fn, fstep] = useDrawCount('pixelpipe.flowImageDrawN', 4, 4)
   const [guide, setGuide] = useState(() => { try { return localStorage.getItem('pp.motionGuide') !== '0' } catch { return true } })   // draw with the pose-guide image + prompt line
   const changeGuide = (on: boolean) => { setGuide(on); try { localStorage.setItem('pp.motionGuide', on ? '1' : '0') } catch { /* not remembered */ } }
   const { data: status } = useStatus()
-  // what a bulk draw fills: cells that can be drawn now (their reference exists), have nothing adopted and nothing in flight
-  // in video mode a single still (the stance, §156) is still drawn: a bulk draw splits the cells into videos and drawn pictures
   const viaVideo = (c: Cell) => video && !c.still
-  const drawable = (list: Cell[]) => list.filter(c => c.ready && c.status !== 'approved' && c.pending_draws === 0)
-  const vOpen = (list: Cell[]) => drawable(list).filter(viaVideo).map(c => c.spec_id)
-  const iOpen = (list: Cell[]) => drawable(list).filter(c => !viaVideo(c)).map(c => c.spec_id)
-  // a video bulk draw queues vn videos per cell (§153): they cost Flow points, so the label says how many and a draw the balance cannot pay is off
+  const canDraw = (c: Cell) => viaVideo(c) ? ch.sheet_id != null : c.ready
+  const drawable = (list: Cell[]) => list.filter(c => canDraw(c) && c.status !== 'approved' && c.pending_draws === 0)
+  const vOpen = (list: Cell[]) => [...new Map(drawable(list).filter(viaVideo).map(c => [c.clip, c.spec_id])).values()]
+  const iOpen = (list: Cell[]) => drawable(list).filter(c => flowImage ? c.flow_image_guide : !viaVideo(c)).map(c => c.spec_id)
+  // One Flow request per clip and sample, even when multiple directional cells need it.
   const bulkVideo = useBulkDrawVideo(pid)
-  const perVideo = status?.flow?.last_cost ?? 7
+  // Omni Flash 1.2, three seconds per grouped video.
+  const perVideo = resolution === '720p' ? 9 : 3
   const cost = (list: Cell[]) => vOpen(list).length * vn * perVideo
   const affordable = (list: Cell[]) => status?.flow?.balance == null || cost(list) <= status.flow.balance
   const bulkBusy = bulkVideo.isPending || bulk.isPending
   const canRun = (list: Cell[]) => vOpen(list).length + iOpen(list).length > 0 && !bulkBusy && affordable(list)
   const runLabel = (list: Cell[]) => {
     const v = vOpen(list).length, i = iOpen(list).length
-    const parts = [v && `${v} 格 × ${vn} 段，约 ${cost(list)} 积分`, i && `${i} 格 × ${n} 张`].filter(Boolean)
+    if (flowImage) return i ? `${i} 格 × ${fn} 张` : '0 格'
+    const parts = [v && `${v} 个动作 × ${vn} 段，约 ${cost(list)} 积分`, i && `${i} 格 × ${n} 张`].filter(Boolean)
     return parts.join('；') || '0 格'
   }
+  const drawImages = (specs: number[]) => bulk.mutate(flowImage ? { specs, n: fn, engine: 'flow_image' } : { specs, n, noGuide: !guide })
   const run = (list: Cell[]) => {
     const vs = vOpen(list), is = iOpen(list)
-    if (vs.length) bulkVideo.mutate({ specs: vs, n: vn })
-    if (is.length) bulk.mutate({ specs: is, n, noGuide: !guide })
+    if (vs.length) bulkVideo.mutate({ specs: vs, n: vn, resolution })
+    if (is.length) drawImages(is)
   }
 
   // the cell on screen stays put once shown: adopting a candidate never moves the page to another cell (§85)
@@ -120,7 +139,7 @@ export function MotionsStep({ pid, ch }: { pid: string; ch: CharacterDetail }) {
               const cells = motions.filter(c => c.clip === k)
               const done = cells.filter(c => c.status === 'approved').length
               return (
-                <button key={k} type="button" onClick={() => setPicked(firstOpen(cells)?.spec_id ?? cells[0].spec_id)} aria-pressed={k === clip}
+                <Press key={k} onClick={() => setPicked(firstOpen(cells)?.spec_id ?? cells[0].spec_id)} aria-pressed={k === clip}
                   aria-label={`${ch.clip_labels[k] ?? k}：${done}/${cells.length}`}
                   className={cn(stack('xs'), 'relative shrink-0 rounded-md px-2.5 py-2 text-left text-sm hover:bg-accent', k === clip && 'bg-accent')}>
                   <span className={cn(row('xs', { align: 'center' }), 'justify-between')}>
@@ -131,7 +150,7 @@ export function MotionsStep({ pid, ch }: { pid: string; ch: CharacterDetail }) {
                     {DIR_ORDER.map(d => { const c = cells.find(x => x.direction === d); return c ? <span key={d} title={`${DIR_SHORT[d]}：${CELL_LABEL[c.status]}`} className={cn('size-1.5 rounded-full', DOT[c.status])} /> : null })}
                   </span>
                   <Ring className={k === clip ? 'ring-white' : 'ring-transparent'} />
-                </button>
+                </Press>
               )
             })}
           </div>
@@ -140,42 +159,64 @@ export function MotionsStep({ pid, ch }: { pid: string; ch: CharacterDetail }) {
     </div>
   )
 
-  const startLabel = (c: Cell) => c.start && c.start !== 'view' ? `的${ch.clip_labels[c.start] ?? c.start}` : '那一面'
-  const why = cell && !cell.ready ? `先采用「${DIR_SHORT[cell.direction]}」${startLabel(cell)}，这个方向的动作以它为参考。` : null
-  const vid = video && !cell?.still   // a single still (the battle stance) is always drawn
+  const start = cell?.start ?? 'view'
+  const startName = start === 'view' ? '四面图' : ch.clip_labels[start] ?? start
+  const directionName = cell ? DIR_SHORT[cell.direction] : ''
+  const startCell = start === 'view' ? null : motions.find(c => c.clip === start && c.direction === cell?.direction)
+  const vid = cell != null && viaVideo(cell)
+  const prerequisite = cell && !canDraw(cell) ? vid ? {
+    title: '先采用一张设计稿',
+    action: { label: '前往设计稿', go: onGoSheet },
+  } : {
+    title: `先采用${directionName}的${startName}`,
+    action: startCell ? { label: `前往${startName}`, go: () => setPicked(startCell.spec_id) }
+      : start === 'view' && ch.cells.some(c => c.clip === 'view' && c.direction === cell.direction)
+        ? { label: '前往四面', go: onGoViews } : null,
+  } : null
+  const videoSheet = vid && ch.sheet_id != null ? api.sheetImage(pid, ch.sheet_id) : undefined
+  const frameCount = cell?.flow_image_guide?.layout.reduce((cols, rows) => cols * rows)
   const controls = cell && (
-    <DrawControls n={vid ? vn : n} step={vid ? vstep : step} unit={vid ? '段' : '张'} max={vid ? 4 : 8} disabled={!cell.ready}
-      above={cell.still   // the stance is a single still: the same image-only switch as the views step
-        ? <DrawSourceSwitch value={engine} onChange={s => s !== 'video' && setEngine(s)} />
-        : <DrawSourceSwitch video value={video ? 'video' : engine} onChange={changeSource} />}
+    <DrawControls n={vid ? vn : flowImage ? fn : n} step={vid ? vstep : flowImage ? fstep : step} unit={vid ? '段' : '张'} max={vid || flowImage ? 4 : 8} disabled={!canDraw(cell) || (vid && cell.pending_draws > 0)}
+      above={!cell.still && <DrawSourceSwitch flowImage={!!cell.flow_image_guide} value={flowImage ? 'flow_image' : video ? 'video' : 'codex'} onChange={changeSource} />}
       hint={<span>
-        {vid ? '约 1 分钟/段 · ' : `${ENGINE_LABEL[engine]} · ${cell.still ? '单张姿势 · ' : guide ? '带引导图 · ' : '不带引导图 · '}`}队列 <span className="inline-block min-w-[2ch] text-left">{status?.queue ?? 0}</span>
+        {vid ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger render={<Button size="xs" variant="ghost" aria-label={`Flow 视频分辨率，当前 ${resolution}`} />}>
+              {resolution}<ChevronDownIcon data-icon="inline-end" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent side="top" align="start">
+              <DropdownMenuRadioGroup value={resolution} onValueChange={value => {
+                const next = VIDEO_RESOLUTIONS.find(option => option === value)
+                if (next) setResolution(next)
+              }}>
+                {VIDEO_RESOLUTIONS.map(option => <DropdownMenuRadioItem key={option} value={option}>{option}</DropdownMenuRadioItem>)}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : flowImage ? `每张 ${frameCount} 帧 · ` : `Codex · ${cell.still ? '单张姿势 · ' : guide ? '带引导图 · ' : '不带引导图 · '}`}{vid && ' '}队列 <span className="inline-block min-w-[2ch] text-left">{status?.queue ?? 0}</span>
       </span>}
-      onDraw={() => vid ? drawVideo.mutate({ sid: cell.spec_id, n: vn }) : bulk.mutate({ specs: [cell.spec_id], n, noGuide: !guide })} busy={vid ? drawVideo.isPending : bulk.isPending} />
+      onDraw={() => vid ? bulkVideo.mutate({ specs: [cell.spec_id], n: vn, resolution }) : drawImages([cell.spec_id])} busy={vid ? bulkVideo.isPending : bulk.isPending} />
   )
 
   return (
     <Workspace rail={rail} floating={controls} data-testid="motions-step">
-      {cell && (
-        <Links className="grid grid-cols-[11rem_minmax(0,1fr)] items-start gap-x-16" data-testid="motions-family">
-          <MotionRefs pid={pid} ch={ch} cell={cell} guide={guide} onGuide={changeGuide} video={vid} />
-          <div className={cn(stack('lg'), 'min-w-0')}>
-            <section className={stack('sm')} aria-label={`${ch.clip_labels[clip] ?? clip}的四个方向`}>
-              <div className={cn(row('sm', { align: 'center', wrap: true }), 'justify-between')}>
-                <h2 className="text-sm font-medium" data-testid="active-cell">{ch.clip_labels[clip] ?? clip}</h2>
-                <Button size="sm" variant="ghost" disabled={!canRun(row4)} title={video && !affordable(row4) ? '积分不够' : undefined} onClick={() => run(row4)}>
-                  <DicesIcon data-icon="inline-start" />这个动作的四个方向都抽（{runLabel(row4)}）
-                </Button>
-              </div>
-              <div className="grid grid-cols-[repeat(auto-fit,minmax(7.5rem,1fr))] gap-4">
-                {dirs.map(d => { const c = row4.find(x => x.direction === d); return c ? <DirTile key={d} pid={pid} cell={c} active={c.spec_id === cell.spec_id} onPick={() => setPicked(c.spec_id)}
-                  waitText={`先采用该方向${c.start && c.start !== 'view' ? `的${ch.clip_labels[c.start] ?? c.start}` : '的面'}`} /> : null })}
-              </div>
-            </section>
-          <Wall key={cell.spec_id} pid={pid} cell={cell} title={`${ch.clip_labels[clip] ?? clip} · ${DIR_SHORT[cell.direction]}`} why={why} onDelete={id => del.one.mutate(id)} deleting={del.one.isPending} />
-          </div>
-        </Links>
-      )}
+      {cell ? (
+        <div className={cn(stack('md'), 'min-w-0 flex-1')} data-testid="motions-family">
+          <section className={stack('xs')} aria-label={`${ch.clip_labels[clip] ?? clip}的方向`}>
+            <div className={cn(row('sm', { align: 'center', wrap: true }), 'justify-between')}>
+              <h2 className="text-sm font-medium" data-testid="active-cell">{ch.clip_labels[clip] ?? clip}</h2>
+              <Button size="sm" variant="ghost" disabled={!canRun(directions)} title={video && !affordable(directions) ? '积分不够' : undefined} onClick={() => run(directions)}>
+                <DicesIcon data-icon="inline-start" />{vid ? '生成动作' : '抽可生成的方向'}（{runLabel(directions)}）
+              </Button>
+            </div>
+            <MotionDirections cells={directions} specId={cell.spec_id} onPick={setPicked} />
+          </section>
+          {!prerequisite && <MotionRefs pid={pid} cell={cell} reference={reference} guide={guide} onGuide={changeGuide} video={vid} flowImage={flowImage} videoSheet={videoSheet}
+            directionLabel={start === 'view' ? directionName : `${directionName}${startName}`} />}
+          <Wall key={cell.spec_id} pid={pid} cell={cell} refView={reference} title={`${ch.clip_labels[clip] ?? clip} · ${directionName}`}
+            prerequisite={prerequisite} onDelete={id => del.one.mutate(id)} deleting={del.one.isPending} />
+        </div>
+      ) : <EmptyState title="暂无动作" />}
     </Workspace>
   )
 }
@@ -220,153 +261,109 @@ function GripPicker({ pid, ch }: { pid: string; ch: CharacterDetail }) {
   )
 }
 
-/** What every draw of the picked cell is given: the adopted view of its direction and the pose guide (the frame sequence), pinned top-left
- *  and joined by curves to the candidates drawn from them (as the design sheet is in the views step). */
-function MotionRefs({ pid, ch, cell, guide, onGuide, video }: { pid: string; ch: CharacterDetail; cell: Cell; guide: boolean; onGuide: (on: boolean) => void; video: boolean }) {
-  const { data: spec } = useSpec(pid, cell.spec_id)
-  // a motion is drawn from the adopted flat view of its direction (§77: HD-2D sprites are drawn eye-level); a battle clip from the
-  // adopted stance of its direction (§156)
-  const start = cell.start ?? 'view'
-  const view = ch.cells.find(c => c.clip === start && c.direction === cell.direction)
-  const vc = view?.status === 'approved' ? view.show_candidate : null
-  const frames = useFramesById(pid, vc?.id ?? null, 1)
-  const n = spec?.clip_def?.frames ?? 0
-  const ms = spec?.clip_def?.ms ?? 120
-  // the guide's name and file version are in the URL so a switched or redrawn guide is not hidden by the browser's cached copy
-  const guideSrc = spec?.clip_def?.pose_guide ? `${api.poseGuideImage(pid, cell.spec_id)}?g=${spec.clip_def.pose_guide}&v=${spec.pose_guide_rev ?? 0}` : null
-  const guideFrames = useSheetFrames(guideSrc, n)
-  const [open, setOpen] = useState<'view' | 'guide' | null>(null)
-  const dir = start === 'view' ? DIR_SHORT[cell.direction] : `${DIR_SHORT[cell.direction]}${ch.clip_labels[start] ?? start}`
-  const clickable = 'cursor-zoom-in focus-visible:outline-2 focus-visible:outline-ring'
+function MotionDirections({ cells, specId, onPick }: { cells: Cell[]; specId: number; onPick: (id: number) => void }) {
   return (
-    <div className={cn(stack('sm'), 'sticky top-0')} data-testid="motion-refs">
-      <button type="button" data-from="mref" disabled={!vc} onClick={() => setOpen('view')} aria-label={`放大采用的${dir}`} className={cn(STAGE_TILE, vc && clickable)}>
-        {vc && frames.length
-          ? <PixelPlayer frames={frames} order={[1]} ms={1000} zoom={3} className="absolute inset-0 size-full object-contain p-1.5" />
-          : <span className="px-2 text-center text-xs text-white/40">还没采用{dir}</span>}
-        <Ring className={vc ? 'ring-pass/60' : 'ring-transparent'} />
-        <span className={cn(CHIP, 'left-2 top-2 px-2 text-xs')}>采用的{dir}</span>
-      </button>
-      {guideSrc && !video && (   // the video route needs no pose guide: the model walks on its own
-        <div className={stack('sm')}>
-          <label className={cn(row('sm', { align: 'center' }), 'cursor-pointer text-xs')} title="勾选：姿势引导图作为最后一张参考图，提示词里说明每格的姿势；不勾：只给上面那张角色参考图，动作全靠文字">
-            <Checkbox checked={guide} onCheckedChange={v => onGuide(v === true)} />用引导图抽卡
-          </label>
-          <div className={cn(stack('sm'), 'transition-[opacity,filter] duration-(--motion-base) ease-(--ease-out)', !guide && 'opacity-40 grayscale')}>
-          <button type="button" data-from="mref" onClick={() => setOpen('guide')} aria-label={`放大${dir}的引导图`} className={cn(STAGE_TILE, clickable)}>
-            {guideFrames.length
-              ? <PixelPlayer frames={guideFrames} order={guideFrames.map((_, i) => i + 1)} ms={ms} zoom={2} className="absolute inset-0 size-full object-contain p-1.5" />
-              : <Spinner />}
-            <Ring className="ring-foreground/30" />
-            <span className={cn(CHIP, 'left-2 top-2 px-2 text-xs')}>引导图 · {n} 帧</span>
-          </button>
-          <button type="button" onClick={() => setOpen('guide')} aria-label={`放大${dir}的引导图序列`} className={cn('relative aspect-[3/2] overflow-hidden rounded-lg bg-stage', clickable)}>
-            <img src={guideSrc} alt={`${dir}的引导图序列`} loading="lazy" className="pixel size-full object-contain" />
-            <Ring className="ring-foreground/30" />
-            <span className={cn(CHIP, 'left-2 top-2 px-2 text-xs')}>序列</span>
-          </button>
-          </div>
-        </div>
-      )}
-      <Muted>{cell.still ? '以这一面为参考，画同一个人摆出这个姿势（单张）。采用后，这个方向的战斗动作都从它出发。'
-        : video ? (start === 'view' ? '视频从这一面出发，动作由模型自己做，不用引导图。' : `视频从${dir}出发（第一帧就是架势），不用引导图。`) : guide || !guideSrc ? '每次抽图都以这两样为参考：这一面的样子，和逐帧的姿势顺序（左到右、上到下）。点开可放大。' : '已关闭引导图：这次只以这一面的样子为参考。'}</Muted>
-      <Dialog open={open != null} onOpenChange={o => { if (!o) setOpen(null) }}>
-        <DialogContent className="max-w-4xl sm:max-w-4xl">
-          <DialogHeader><DialogTitle>{open === 'view' ? `采用的${dir}` : `${dir}的引导图`}</DialogTitle></DialogHeader>
-          {open === 'view' && vc && frames.length > 0 && <div className="relative aspect-square max-h-[75vh] w-full overflow-hidden rounded-md bg-stage"><PixelPlayer frames={frames} order={[1]} ms={1000} zoom={4} className="absolute inset-0 size-full object-contain p-4" /></div>}
-          {open === 'guide' && guideSrc && (
-            <div className={stack('sm')}>
-              <div className="relative aspect-[3/2] max-h-[40vh] w-full overflow-hidden rounded-md bg-stage">
-                {guideFrames.length > 0 && <PixelPlayer frames={guideFrames} order={guideFrames.map((_, i) => i + 1)} ms={ms} zoom={4} className="absolute inset-0 size-full object-contain p-2" />}
-              </div>
-              <img src={guideSrc} alt={`${dir}的引导图序列`} className="pixel max-h-[40vh] w-full rounded-md bg-stage object-contain" />
-              <Muted>上：循环播放（每帧 {ms} ms）· 下：逐帧序列，左到右、上到下</Muted>
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
-    </div>
+    <ToggleGroup variant="outline" size="sm" value={[String(specId)]}
+      onValueChange={values => { if (values[0] != null) onPick(Number(values[0])) }}
+      className="grid w-full max-w-xl grid-cols-[repeat(auto-fill,minmax(min(100%,8rem),1fr))]" aria-label="切换动作方向">
+      {DIR_ORDER.map(direction => {
+        const cell = cells.find(c => c.direction === direction)
+        if (!cell) return null
+        const label = DIR_SHORT[direction]
+        const status = CELL_LABEL[cell.status]
+        const count = cell.status === 'drawing' ? cell.pending_draws : cell.status === 'review' ? cell.to_review : 0
+        const detail = `${status}${count ? ` ${count}` : ''}${cell.is_anchor ? ' · 锚点' : ''}`
+        return (
+          <ToggleGroupItem key={direction} value={String(cell.spec_id)} data-testid="matrix-cell" data-status={cell.status}
+            className="min-w-0 justify-start gap-0.5 px-2" aria-label={`${label}：${detail}`} title={detail}>
+            <span aria-hidden="true" className={cn('size-1.5 shrink-0 rounded-full', DOT[cell.status])} />
+            <span className="shrink-0">{label}</span>
+            <span className="min-w-0 flex-1 truncate text-left text-xs text-muted-foreground">{status}</span>
+            <span className="w-[3ch] shrink-0 truncate text-right text-xs tabular-nums text-muted-foreground">{count || null}</span>
+          </ToggleGroupItem>
+        )
+      })}
+    </ToggleGroup>
   )
-}
-
-/** One direction of the picked clip: what is adopted there (or why not yet) — and the thing you click to work on it. */
-function DirTile({ pid, cell, active, onPick, waitText }: { pid: string; cell: Cell; active: boolean; onPick: () => void; waitText: string }) {
-  const sc = cell.show_candidate
-  const frames = useFramesById(pid, sc?.id ?? null, sc?.frames ?? 0)
-  const waiting = cell.status === 'empty' && !cell.ready
-  return (
-    <button type="button" onClick={onPick} aria-pressed={active} aria-label={`${DIR_SHORT[cell.direction]}：${CELL_LABEL[cell.status]}`}
-      data-testid="matrix-cell" data-status={cell.status}
-      className={cn(STAGE_TILE, 'cursor-pointer', cell.status === 'empty' && 'border-2 border-dashed border-foreground/30')}>
-      {sc?.play_order && frames.length
-        ? <PixelPlayer frames={frames} order={sc.play_order} ms={sc.ms ?? 120} durations={sc.play_ms ?? undefined} zoom={3} className="absolute inset-0 size-full object-contain p-1.5" />
-        : cell.status === 'drawing' ? <Spinner className="text-white/70" />
-          : <span className="px-2 text-center text-xs text-white/40">{waiting ? waitText : '还没有'}</span>}
-      <Ring className={active ? 'ring-white' : cell.status === 'approved' ? 'ring-pass/60' : 'ring-transparent'} />
-      <span className={cn(CHIP, 'left-2 top-2 px-2 text-xs')}>{DIR_SHORT[cell.direction]}</span>
-      <span className={cn(CHIP, 'bottom-2 left-2 px-2 text-xs', cell.status === 'approved' && 'text-pass', cell.status === 'review' && 'text-warn')}>
-        {CELL_LABEL[cell.status]}{cell.status === 'review' && ` ${cell.to_review}`}{cell.status === 'drawing' && cell.pending_draws ? ` ${cell.pending_draws}` : ''}
-      </span>
-      {cell.is_anchor && <span className={cn(CHIP, 'bottom-2 right-2 px-2 text-xs')} title="锚点：其他片段以它为准保持同一人">锚点</span>}
-    </button>
-  )
-}
-
-/** Draws still in flight, one entry per picture: the rows of a motion drawn row by row (§101) belong to one tile. */
-function drawsInFlight(gens: Generation[]): Generation[][] {
-  const sets = new Map<string, Generation[]>()
-  for (const g of gens) sets.set(g.group ?? `#${g.id}`, [...(sets.get(g.group ?? `#${g.id}`) ?? []), g])
-  return [...sets.values()]
 }
 
 /** The candidates of the picked cell, best first, as big looping tiles. */
-function Wall({ pid, cell, title, why, onDelete, deleting }: { pid: string; cell: Cell; title: string; why: string | null; onDelete: (cid: number) => void; deleting: boolean }) {
+function Wall({ pid, cell, refView, title, prerequisite, onDelete, deleting }: {
+  pid: string; cell: Cell; refView: { id: number; rev?: number | string } | null; title: string
+  prerequisite: { title: string; action: { label: string; go: () => void } | null } | null
+  onDelete: (cid: number) => void; deleting: boolean
+}) {
   const [ordering, setOrdering] = useState<number | null>(null)   // the candidate whose frame order is being edited
   const { data: gens = [] } = useGenerations(pid)
-  const pending = gens.filter(g => g.spec_id === cell.spec_id && (g.status === 'queued' || g.status === 'running'))
+  const cellGens = gens.filter(g => g.spec_ids?.includes(cell.spec_id) ?? g.spec_id === cell.spec_id)
+  const pending = cellGens.filter(g => g.status === 'queued' || g.status === 'running')
   // a video job that failed stays on the wall (its error says which step and why) until a later draw of this cell finishes; drawn ones fail quietly as before
-  const lastDone = Math.max(0, ...gens.filter(g => g.spec_id === cell.spec_id && g.status === 'done').map(g => g.id))
-  const failedVideos = gens.filter(g => g.spec_id === cell.spec_id && g.status === 'failed' && g.progress?.stages && g.id > lastDone).slice(0, 3)
+  const lastDone = Math.max(0, ...cellGens.filter(g => g.status === 'done').map(g => g.id))
+  const failedFlow = cellGens.filter(g => g.status === 'failed' && g.progress?.stages && g.id > lastDone).slice(0, 3)
+  const ask = useConfirm()
+  // a retried conversion that fails again must say so, not quietly return to the same card
+  const retried = useRef(new Map<number, boolean>())   // gen id -> seen running since the retry
+  useEffect(() => {
+    for (const [id, seen] of retried.current) {
+      const g = gens.find(x => x.id === id)
+      if (!g) continue
+      if (g.status === 'queued' || g.status === 'running') retried.current.set(id, true)
+      else if (seen && g.status === 'failed') { retried.current.delete(id); notify.fail(`#${id} 仍然失败`, failReason(g.error, !!g.has_video).long) }
+      else if (seen) retried.current.delete(id)
+    }
+  }, [gens])
+  const giveUp = async (id: number) => {
+    if (await ask({ title: `放弃 #${id}？`, description: '这条失败记录会从列表移除；已下载的视频文件仍留在磁盘上。', confirmLabel: '放弃', danger: true })) m.dismissGen.mutate(id)
+  }
   const { data: cands } = useCandidates(pid, cell.spec_id, pending.length > 0)
   const { data: spec } = useSpec(pid, cell.spec_id)
   const { data: status } = useStatus()
   const m = useSpecMutations(pid, cell.spec_id)
   const br = useBranching()   // which candidate's branch panel is open
   const sorted = [...(cands ?? [])].sort((a, b) => rank(a) - rank(b) || b.id - a.id)
+  if (!sorted.length && !pending.length && !failedFlow.length) {
+    if (prerequisite) {
+      return <EmptyState title={prerequisite.title} icon={<LockKeyholeIcon className="size-8 text-muted-foreground" />}
+        action={prerequisite.action && <Button onClick={prerequisite.action.go}>{prerequisite.action.label}</Button>} />
+    }
+    if (cands) return <EmptyState title="暂无候选" hint="从右下角生成。" />
+  }
   // a candidate drawn as one change to another hangs under that one (shared with the other steps: components/branching.tsx)
   const ids = new Set(sorted.map(c => c.id))
   const parentOf = (c: Candidate) => c.origin?.edit_of ?? null
   const roots = sorted.filter(c => !ids.has(parentOf(c) ?? -1))
   const tileOf = (c: Candidate) => (
-    <CandidateTile key={c.id} pid={pid} cand={c} onDelete={() => onDelete(c.id)} deleting={deleting} editing={br.isOpen(c.id)} onToggleEdit={() => br.toggle(c.id)} ms={spec?.clip_def?.ms ?? 120} tags={status?.reject_tags ?? []} m={m}
+    <CandidateTile key={c.id} pid={pid} cand={c} onDelete={() => onDelete(c.id)} deleting={deleting} editing={br.isOpen(c.id)} onToggleEdit={() => br.toggle(c.id)} ms={spec?.clip_def?.ms ?? 120} tags={status?.reject_tags ?? []} m={m} refView={refView}
       onEdit={() => setOrdering(c.id)} />
   )
   const branchOf = (c: Candidate, cls?: string): ReactNode => (
     <EditBranches className={cls}
-      queued={pending.filter(g => g.edit_of === c.id).map(g => ({ key: g.id, source: c.id }))}
+      queued={pending.filter(g => g.edit_of === c.id).map(g => ({ key: g.id, source: c.id, gen: g }))}
       made={sorted.filter(x => parentOf(x) === c.id).map(x => ({ key: x.id, source: c.id, node: tileOf(x), below: branchOf(x) }))} />
   )
   return (
     <section className={stack('sm')} aria-label={`${title}的候选`} data-testid="cell-candidates">
-      <div data-to="mref" className={row('sm', { align: 'baseline' })}>
+      <div className={row('sm', { align: 'baseline' })}>
         <h2 className="text-sm font-medium">候选</h2>
         <Muted>{title}</Muted>
       </div>
-      {why && <Muted size="sm">{why}</Muted>}
-      {cands && !sorted.length && !pending.length && !why && <Muted size="sm">还没有候选。点右下角「抽」。</Muted>}
       <Links className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,16rem),1fr))] gap-4">
-        {drawsInFlight(pending.filter(g => g.edit_of == null)).map(set => (
-          <div key={set[0].id} className={cn(stack('sm'), 'relative aspect-square justify-center rounded-lg border-2 border-dashed border-foreground/40 bg-stage p-3 text-white/70')}>
-            {set.map(g => g.progress?.stages
-              ? <VideoProgress key={g.id} status={g.status} progress={g.progress} label={`#${g.id} · `} />
-              : <DrawProgress key={g.id} status={g.status} progress={g.progress} label={`#${g.id} · ${g.row != null ? `第 ${g.row + 1} 排 · ` : ''}`} />)}
-          </div>
-        ))}
-        {failedVideos.map(g => (
-          <div key={g.id} className={cn(stack('xs'), 'relative aspect-square justify-center rounded-lg border-2 border-dashed border-fail/60 bg-stage p-3 text-xs text-white/80')} data-testid="video-failed">
-            <span className="font-medium text-fail">#{g.id} · 视频失败</span>
-            <span>{g.error}</span>
-            <span className="opacity-60">停在「{g.progress?.stages?.find(s => s.key === g.progress?.stage)?.label ?? '开始前'}」；再点右下角「抽」重试。</span>
+        {groupInFlight(pending.filter(g => g.edit_of == null)).map(set => <InFlight key={set[0].id} gens={set} className="aspect-square" />)}
+        {failedFlow.map(g => (
+          <div key={g.id} className={cn(stack('xs'), 'relative aspect-square justify-center rounded-lg border-2 border-dashed bg-stage p-3 text-xs text-white/80', g.has_video ? 'border-warn/60' : 'border-fail/60')} data-testid={g.engine === 'flow_image' ? 'flow-image-failed' : 'video-failed'}>
+            <span className={cn('font-medium', g.has_video ? 'text-warn' : 'text-fail')}>#{g.id} · {g.engine === 'flow_image' ? 'Flow 生图失败' : g.has_video ? '视频已生成' : '视频没生成'}</span>
+            <span>{failReason(g.error, !!g.has_video, g.engine === 'flow_image').long}</span>
+            <span className="opacity-60">{g.engine === 'flow_image' ? g.recovery_mode === 'latest' ? '没有可用的图片清单，会取回 Flow 项目最新图片供你检查；不会再次生成。' : '从 Flow 项目重取这次生成的图片；不会再次生成，取回后放到候选区供你检查。' : g.has_video ? '可播放，或用现有视频继续处理；不会重新生成。' : `停在「${g.progress?.stages?.find(s => s.key === g.progress?.stage)?.label ?? '开始前'}」；再抽一次重试。`}</span>
+            <div className={cn(row('xs', { align: 'center' }), 'flex-wrap')}>
+              {g.has_video && <VideoChip pid={pid} gid={g.id} title={`任务 #${g.id}`} label="播放视频" />}
+              {g.has_video && <Button size="sm" variant="outline" disabled={m.reprocessVideo.isPending} onClick={() => { retried.current.set(g.id, false); m.reprocessVideo.mutate(g.id) }}>
+                {m.reprocessVideo.isPending && <Spinner className="mr-1.5" />}继续处理
+              </Button>}
+              {g.engine === 'flow_image' && g.recoverable && <Button size="sm" variant="outline" disabled={m.recoverFlowImage.isPending} onClick={() => m.recoverFlowImage.mutate(g.id)}>
+                {m.recoverFlowImage.isPending ? <Spinner className="mr-1.5" /> : <RotateCwIcon data-icon="inline-start" />}重取结果
+              </Button>}
+              <Button size="sm" variant="ghost" disabled={m.dismissGen.isPending} onClick={() => giveUp(g.id)}>放弃</Button>
+            </div>
           </div>
         ))}
         {roots.map(c => (
@@ -382,32 +379,73 @@ function Wall({ pid, cell, title, why, onDelete, deleting }: { pid: string; cell
 }
 
 /** One candidate: the looping picture is the tile, its actions sit on the four corners (id / origin, reject, frame order, adopt). */
-function CandidateTile({ pid, cand, onDelete, deleting, ms, tags, m, onEdit, editing, onToggleEdit }: {
-  pid: string; cand: Candidate; onDelete: () => void; deleting: boolean; editing: boolean; onToggleEdit: () => void; ms: number; tags: string[]; m: ReturnType<typeof useSpecMutations>; onEdit: () => void
+function CandidateTile({ pid, cand, refView, onDelete, deleting, ms, tags, m, onEdit, editing, onToggleEdit }: {
+  pid: string; refView: { id: number; rev?: number | string } | null; cand: Candidate; onDelete: () => void; deleting: boolean; editing: boolean; onToggleEdit: () => void; ms: number; tags: string[]; m: ReturnType<typeof useSpecMutations>; onEdit: () => void
 }) {
-  const frames = useFrames(pid, cand, frameBust(cand))
+  const shown = useFrames(pid, cand, frameBust(cand))
+  const [comparing, setComparing] = useState(false)
+  // quick size fix (the playtest step's 胖瘦 / 高矮 / 左右移动, here on the candidate): the same edit on every frame, kept in the candidate's per-frame edits
+  const [fix, setFix] = useState<{ sw: number; sh: number; dx: number } | null>(null)
+  const orig = useFrames(pid, fix ? cand : null, `${frameBust(cand)}-ed`, cand.edits ? 'frames_orig' : 'frames')   // the untouched frames: loaded only while the panel is open
+  const fixEdits = useMemo(() => {
+    if (!fix || !orig.length) return null
+    const w = frameW(orig[0]), h = frameH(orig[0])
+    const out: Record<string, typeof EMPTY_EDIT> = {}
+    orig.forEach((_, i) => {
+      const had = cand.edits?.[String(i + 1)] ?? EMPTY_EDIT
+      const next = rebaseMarks(had, { ...had, sw: fix.sw, sh: fix.sh, dx: fix.dx }, w, h)
+      if (next.sw === 100) delete next.sw
+      if (next.sh === 100) delete next.sh
+      if (!isEmptyEdit(next)) out[String(i + 1)] = next
+    })
+    return out
+  }, [fix, orig, cand.edits])
+  const frames = useMemo(() => (fixEdits ? orig.map((f, i) => applyEdit(f, fixEdits[String(i + 1)])) : shown), [fixEdits, orig, shown])
+  const openFix = () => { const e = cand.edits?.['1']; setFix({ sw: e?.sw ?? 100, sh: e?.sh ?? 100, dx: e?.dx ?? 0 }) }
+  const saveFix = () => {
+    if (!fixEdits || !cand.play_order) return
+    m.setOrder.mutate({ cid: cand.id, order: cand.play_order, durations: cand.play_ms ?? undefined, edits: Object.keys(fixEdits).length ? fixEdits : cand.edits ? {} : undefined }, { onSuccess: () => setFix(null) })
+  }
+  const refFrames = useFramesById(pid, refView ? refView.id : null, 1, String(refView?.rev ?? ''))
+  const stage = useMemo<Stage>(() => ({ ...STAGE_FIGURE, mark: refFrames[0] ? opaqueBox(refFrames[0])?.height : undefined }), [refFrames])
+  // one click: scale the whole clip in proportion so its tallest frame is as tall as the reference (the same two numbers the dialog's summary compares)
+  const tallest = (fs: typeof frames) => Math.max(0, ...fs.map(f => opaqueBox(f)?.height ?? 0))
+  const refH = useMemo(() => tallest(refFrames), [refFrames])
+  const curH = useMemo(() => tallest(frames), [frames])
+  const fitToRef = () => setFix(f => {
+    if (!f || !refH || !curH) return f
+    const k = refH / curH
+    const cl = (v: number) => Math.min(150, Math.max(50, Math.round(v)))
+    return { ...f, sw: cl(f.sw * k), sh: cl(f.sh * k) }
+  })
   const [rejecting, setRejecting] = useState(false)
   const [reasons, setReasons] = useState<string[]>([])
-  const [reprocessing, setReprocessing] = useState(false)   // the request runs the whole conversion (a video takes ~15 s)
+  const [picking, setPicking] = useState(false)   // the hand loop picker
+  const reprocessing = !!cand.busy || m.reprocess.isPending || m.setLoop.isPending   // the conversion runs in the backend and its state is in the database: it survives a reload
+  const wasBusy = useRef(false)
+  useEffect(() => {
+    if (wasBusy.current && !cand.busy) (cand.report?.overall === 'fail' || cand.status === 'error' ? notify.warn : notify.ok)(`#${cand.id} 转换完成`, cand.status === 'error' ? '转换出错，看卡片上的提示。' : cand.report?.overall === 'fail' ? '还有没通过的检查，看卡片下面的标签。' : '帧和检查结果都已更新。')
+    wasBusy.current = !!cand.busy
+  }, [cand.busy, cand.id, cand.report, cand.status])
   const r = cand.report
   const processing = !r
   const failed = cand.status === 'error'
   const approved = cand.status === 'approved'
   return (
     <Branchable open={editing} data-testid="candidate-tile" data-status={cand.status}
-      panel={<EditPanel title={`＋ 以 #${cand.id} 为基础`} placeholder="只改一处，如：腰带换成红色" hint="全新会话：只以这一张为参考。" busy={m.drawEdits.isPending}
-        onSubmit={change => m.drawEdits.mutate({ cid: cand.id, change, n: 2, engine: currentEngine() })} onClose={onToggleEdit} />}>
+      panel={<EditPanel title={`在 #${cand.id} 上继续`} placeholder="想改哪一处？如：腰带换成红色" hint="全新会话：只以这一张为参考。" busy={m.drawEdits.isPending}
+        onSubmit={change => m.drawEdits.mutate({ cid: cand.id, change, n: 2 })} onClose={onToggleEdit} />}>
       <div {...branchFrom(cand.id)} className={cn(STAGE_TILE, cand.status === 'rejected' && 'opacity-40')}>
         {processing && <span className="flex items-center text-xs text-white/60"><Spinner className="mr-1.5" />转换中</span>}
         {failed && <span className="px-3 text-center text-xs text-white/70">{r?.error}</span>}
-        {!processing && !failed && cand.play_order && <PixelPlayer frames={frames} order={cand.play_order} ms={ms} durations={cand.play_ms} zoom={3} className="absolute inset-0 size-full object-contain p-1.5" />}
+        {!processing && !failed && cand.play_order && <PixelPlayer frames={frames} order={cand.play_order} ms={ms} durations={cand.play_ms} zoom={3} stage={stage} className="absolute inset-0 size-full object-contain p-1.5" />}
         {reprocessing && <span className="absolute inset-0 flex items-center justify-center bg-black/55 text-xs text-white"><Spinner className="mr-1.5" />{cand.engine === 'video' ? '正在从视频重新转帧…' : '正在重新转像素…'}</span>}
         {approved && <Ring className="ring-pass" />}
         <div className={cn(CHIP, 'left-2 top-2')}>
           <span className="px-1.5 text-xs">#{cand.id}</span>
           <OriginButton origin={cand.origin} title={`候选 #${cand.id}`} />
           {cand.engine === 'video' && <VideoChip pid={pid} gid={cand.generation_id} title={`候选 #${cand.id}`} />}
-          {cand.engine === 'nanobanana' && <Badge variant="outline" className="mr-1 border-white/40 text-[10px] font-normal text-white" data-testid="engine-badge">{ENGINE_LABEL[cand.engine]}</Badge>}
+          {(cand.engine === 'nanobanana' || cand.engine === 'flow_image') && <Badge variant="outline" className="mr-1 border-white/40 text-[10px] font-normal text-white" data-testid="engine-badge">{ENGINE_LABEL[cand.engine]}</Badge>}
         </div>
         {!processing && cand.status !== 'rejected' && (
           <div className={cn(CHIP, 'right-2 top-2')}>
@@ -419,9 +457,18 @@ function CandidateTile({ pid, cand, onDelete, deleting, ms, tags, m, onEdit, edi
         )}
         {!processing && (
           <div className={cn(CHIP, 'bottom-2 left-2')}>
+            {!failed && <Button size="icon-sm" variant="ghost" aria-label="对比尺寸" title="和采用的参考图放在同一条地平线上比大小，也可以在这里调胖瘦 / 高矮 / 左右" onClick={() => { setComparing(true); if (cand.play_order) openFix() }}><RulerIcon /></Button>}
             {!failed && <Button size="icon-sm" variant="ghost" aria-label="帧序" title="调帧序" onClick={onEdit}><ListOrderedIcon /></Button>}
-            <Button size="icon-sm" variant="ghost" aria-label="重新转像素" title={cand.engine === 'video' ? '重新转像素：不重新生成视频，用当前算法把这段视频再转一次帧' : '重新转像素：不重画，用当前算法把这张原图再转一次'} disabled={reprocessing} onClick={() => { setReprocessing(true); m.reprocess.mutateAsync(cand.id).catch(() => {}).finally(() => setReprocessing(false)) }}>{reprocessing ? <Spinner /> : <Grid3x3Icon />}</Button>
             {!failed && <EditToggle active={editing} onClick={onToggleEdit} />}
+            <DropdownMenu>
+              <DropdownMenuTrigger render={<Button size="icon-sm" variant="ghost" aria-label="更多操作" title="更多：重新转像素、手动选循环段" disabled={reprocessing} />}>{reprocessing ? <Spinner /> : <MoreHorizontalIcon />}</DropdownMenuTrigger>
+              <DropdownMenuContent align="start" side="top" className="min-w-40">
+                <DropdownMenuItem title={cand.engine === 'video' ? '不重新生成视频，用当前算法把这段视频再转一次帧，不花点数' : '不重画，用当前算法把这张原图再转一次'} onClick={() => m.reprocess.mutate(cand.id)}>
+                  <Grid3x3Icon />重新转像素
+                </DropdownMenuItem>
+                {!failed && cand.engine === 'video' && <DropdownMenuItem title="自动找的循环不对时，自己在视频里选一段" onClick={() => setPicking(true)}><RepeatIcon />手动选循环段</DropdownMenuItem>}
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         )}
         {!processing && !failed && (
@@ -450,7 +497,7 @@ function CandidateTile({ pid, cand, onDelete, deleting, ms, tags, m, onEdit, edi
             const empty = cand.origin!.missing_rows?.includes(i)
             return (
               <Button key={i} size="sm" variant={empty ? 'destructive' : 'ghost'} disabled={m.redrawRow.isPending} title="只重画这一排，其余几排保留，结果是一张新候选"
-                onClick={() => m.redrawRow.mutate({ cid: cand.id, row: i, engine: currentEngine() })}>
+                onClick={() => m.redrawRow.mutate({ cid: cand.id, row: i })}>
                 <RotateCwIcon data-icon="inline-start" />{empty ? `第 ${i + 1} 排没画出来，重画` : `重画第 ${i + 1} 排`}
               </Button>
             )
@@ -460,14 +507,48 @@ function CandidateTile({ pid, cand, onDelete, deleting, ms, tags, m, onEdit, edi
       {r?.overall && (
         <div className={row('xs', { wrap: true, align: 'center' })}>
           <VerdictBadge v={r.overall}>{VERDICT_TEXT[r.overall]}</VerdictBadge>
-          {r.gates && Object.entries(r.gates).map(([k, g]) => (
+          {r.gates && Object.entries(r.gates).filter(([, g]) => g.verdict !== 'pass' && g.verdict !== 'skip').map(([k, g]) => (
             <VerdictBadge key={k} v={g.verdict as Verdict} detail={JSON.stringify(g, null, 1)}>{GATE_LABEL[k] ?? k}</VerdictBadge>
           ))}
+          <PassedGates gates={r.gates} />
         </div>
       )}
       <GateIssues report={r} />
+      {cand.engine === 'video' && <LoopPickerDialog open={picking} onClose={() => setPicking(false)} pid={pid} cid={cand.id} onApply={pick => m.setLoop.mutateAsync({ cid: cand.id, pick })} />}
+      <SizeCompareDialog open={comparing} onClose={() => { setComparing(false); setFix(null) }} title={`#${cand.id} 和采用的参考图比大小`} band={(r?.gates?.G6_size?.band as [number, number] | undefined) ?? null}
+        items={[{ label: '参考', frames: refFrames, color: '#7dd3fc' }, { label: `#${cand.id}`, frames, order: cand.play_order ?? undefined, ms, color: '#fbbf24' }].filter(i => i.frames.length)}
+        footer={fix && (
+          <div className={stack('xs')} data-testid="quick-fix">
+            <ScaleControls sw={fix.sw} sh={fix.sh} label="胖瘦 / 高矮（所有帧一起，上面的图同步变化）" onChange={(k, v) => setFix(f => f && { ...f, [k]: v })} onChangePair={(sw, sh) => setFix(f => f && { ...f, sw, sh })} />
+            <div className={row('xs', { align: 'center' })}>
+              <span className="text-xs font-medium">左右移动</span>
+              <Button size="icon-sm" variant="secondary" aria-label="左移 1 像素" onClick={() => setFix(f => f && { ...f, dx: Math.max(-40, f.dx - 1) })}><ArrowLeftIcon /></Button>
+              <span className="w-16 text-center text-xs tabular-nums">{fix.dx > 0 ? '右' : fix.dx < 0 ? '左' : ''} {Math.abs(fix.dx)} px</span>
+              <Button size="icon-sm" variant="secondary" aria-label="右移 1 像素" onClick={() => setFix(f => f && { ...f, dx: Math.min(40, f.dx + 1) })}><ArrowRightIcon /></Button>
+              <Button size="sm" variant="outline" className="ml-auto" disabled={!refH || !curH || Math.abs(refH / curH - 1) < .02} onClick={fitToRef}
+                title="宽和高一起按同一个比例缩，让最高的一帧和参考一样高">拉回参考高度</Button>
+            </div>
+          </div>
+        )}
+        actions={fix && <>
+          <Button size="sm" variant="ghost" onClick={() => { setComparing(false); setFix(null) }}>取消</Button>
+          <Button size="sm" disabled={!fixEdits || m.setOrder.isPending} onClick={() => { saveFix(); setComparing(false) }}>{m.setOrder.isPending && <Spinner className="mr-1.5" />}保存</Button>
+        </>} />
       {cand.reject_reasons?.length ? <p className="text-[11px] text-fail">淘汰原因：{cand.reject_reasons.join('、')}</p> : null}
     </Branchable>
+  )
+}
+
+/** The checks that passed, folded into one chip ("11 项通过"); a click lists them so nothing is hidden for good. */
+function PassedGates({ gates }: { gates?: Record<string, { verdict: string }> }) {
+  const [open, setOpen] = useState(false)
+  const ok = Object.entries(gates ?? {}).filter(([, g]) => g.verdict === 'pass')
+  if (!ok.length) return null
+  return (
+    <>
+      <Button size="xs" variant="ghost" className="text-pass" aria-expanded={open} onClick={() => setOpen(o => !o)} title="点开看通过了哪些">{ok.length} 项通过{open ? ' ▴' : ' ▾'}</Button>
+      {open && ok.map(([k, g]) => <VerdictBadge key={k} v={g.verdict as Verdict}>{GATE_LABEL[k] ?? k}</VerdictBadge>)}
+    </>
   )
 }
 

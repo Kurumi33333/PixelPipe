@@ -13,8 +13,9 @@ from pathlib import Path
 
 from .config import REPO_ROOT
 
-AGENT_MODEL = "gpt-6-luna"
-AGENT_EFFORT = "xhigh"
+CODEX_MODEL = "gpt-6-luna"
+CODEX_MAX_EFFORT = "max"
+AGENT_EFFORT = "high"
 
 
 class AgentError(RuntimeError):
@@ -30,7 +31,7 @@ def run_json(prompt: str, schema: dict, timeout: int = 600, image: Path | None =
         schema_file, out = Path(tmp) / "schema.json", Path(tmp) / "out.json"
         schema_file.write_text(json.dumps(schema), encoding="utf-8")
         cmd = [codex, "exec", "-C", str(REPO_ROOT), "-s", "read-only", "--skip-git-repo-check", "--ephemeral",
-               "-m", AGENT_MODEL, "-c", f'model_reasoning_effort="{effort}"',
+               "-m", CODEX_MODEL, "-c", f'model_reasoning_effort="{effort}"',
                "--output-schema", str(schema_file), "-o", str(out)]
         if image:
             cmd += ["-i", str(Path(image).resolve())]

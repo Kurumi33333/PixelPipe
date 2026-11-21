@@ -13,6 +13,10 @@ from dataclasses import dataclass, field
 import numpy as np
 from PIL import Image
 
+from .finish import finish_frames, frames_palette
+
+CHARACTER_ROWS = 48
+
 
 # --- background ----------------------------------------------------------------
 def chroma_mask(rgb: np.ndarray, key: tuple[int, int, int]) -> np.ndarray:
@@ -21,6 +25,14 @@ def chroma_mask(rgb: np.ndarray, key: tuple[int, int, int]) -> np.ndarray:
     r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
     if key == (255, 0, 255):
         return (r - g > 90) & (b - g > 90) & (np.abs(r - b) < 70)
+    if key == (255, 255, 255):
+        import cv2
+
+        white = (rgb.min(axis=2) >= 245).astype(np.uint8)
+        # Flood the white margin from a one-pixel border, keeping enclosed white clothing and highlights.
+        outer = np.pad(white, 1, constant_values=1)
+        cv2.floodFill(outer, None, (0, 0), 2)
+        return outer[1:-1, 1:-1] == 2
     return np.abs(rgb - np.array(key)).sum(axis=2) < 140
 
 
@@ -86,15 +98,17 @@ def fit_period(profiles: list[np.ndarray], lo=3.0, hi=12.0, step=0.01) -> float:
         cand = best / k
         # 0.85 (was 0.9): clean, high-contrast art scores the true period only ~0.9x of its
         # double, so 0.9 sat right on the edge (measured on benchmark, fz2 and synthetic sheets)
-        if cand >= lo and score(cand) >= 0.85 * best_score:
+        # A divisor can land a few ulps below lo (for example 8.999999... / 3).
+        if cand >= lo - 1e-9 and score(cand) >= 0.85 * best_score:
             best = cand
             break
     fine = np.arange(max(lo, best - 0.1), best + 0.1, step)
     return float(fine[int(np.argmax([score(p) for p in fine]))])
 
 
-def native_sprite(rgb: np.ndarray, fg: np.ndarray, px: float, py: float, core: float = 0.6):
-    """Collapse each block of a uniform px*py grid (phase fitted per frame) to one pixel."""
+def native_sprite(rgb: np.ndarray, fg: np.ndarray, px: float, py: float, core: float = 0.6, snap: bool = False):
+    """Collapse each block of a uniform px*py grid (phase fitted per frame) to one pixel. `snap`: a coarse low-res picture is only roughly on its grid
+    (a model draws an eye or a mouth a third of a block off), so each block reads the quietest window within +-1/3 block of its nominal place."""
     ex, ey = edge_profiles(rgb)
     phx, _ = best_phase(ex, px)
     phy, _ = best_phase(ey, py)
@@ -124,6 +138,17 @@ def native_sprite(rgb: np.ndarray, fg: np.ndarray, px: float, py: float, core: f
             ix1 = min(int(round(x1 - (x1 - x0) * m)), rgb.shape[1])
             sel = (slice(iy0, max(iy1, iy0 + 1)), slice(ix0, max(ix1, ix0 + 1)))
             core_px = rgb[sel][fg[sel]]
+            if snap and len(core_px):
+                cx, cy, hw, hh = (x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) * core / 2, (y1 - y0) * core / 2
+                best = float(core_px.var(axis=0).sum())
+                for dx in np.linspace(-(x1 - x0) / 3, (x1 - x0) / 3, 5):
+                    for dy in np.linspace(-(y1 - y0) / 3, (y1 - y0) / 3, 5):
+                        sx0, sx1, sy0, sy1 = int(round(cx + dx - hw)), int(round(cx + dx + hw)), int(round(cy + dy - hh)), int(round(cy + dy + hh))
+                        if sx0 < 0 or sy0 < 0 or sx1 > rgb.shape[1] or sy1 > rgb.shape[0] or sx1 <= sx0 or sy1 <= sy0:
+                            continue
+                        w = rgb[sy0:sy1, sx0:sx1][fg[sy0:sy1, sx0:sx1]]
+                        if len(w) >= 0.8 * (sx1 - sx0) * (sy1 - sy0) and (v := float(w.var(axis=0).sum())) < best:
+                            best, core_px = v, w
             if not len(core_px):
                 core_px = rgb[Y0:Y1, X0:X1][blk]
             out[j, i] = np.median(core_px, axis=0)
@@ -269,6 +294,16 @@ def _head_cx(a: np.ndarray) -> float:
     return float(cols.mean()) if cols.size else a.shape[1] / 2
 
 
+def motion_center_x(mask: np.ndarray) -> float:
+    """Register the upper body without letting a head turn or arm swing set its position alone."""
+    height = mask.shape[0]
+    start = int(height * 0.38)
+    end = max(start + 1, int(height * 0.58))
+    cols = np.nonzero(mask[start:end])[1]
+    head = _head_cx(mask)
+    return (head + float(cols.mean())) / 2 if cols.size else head
+
+
 def convert_sheet(
     sheet: Image.Image,
     key: tuple[int, int, int],
@@ -281,14 +316,18 @@ def convert_sheet(
     target_height: float | None = None,
     fit_height: float | None = None,
     scale_to: float | None = None,
+    rows: int | None = CHARACTER_ROWS,
+    min_block: float | None = None,
+    max_block: float | None = None,
+    motion_layout: tuple[int, int] | None = None,
 ) -> Conversion:
     """`palette` locks the colours: every pixel snaps to the character's identity palette (taken from its anchor clip)
     instead of a palette built from this sheet, so hue drift between draws cannot reach the frames."""
     rgb = np.asarray(sheet.convert("RGB")).astype(int)
     fg = ~chroma_mask(rgb, key)
     if single:  # one object that may have gaps (foliage, windows): bounding box of everything that is not background
-        rows, cols = np.where(fg.sum(axis=1) > 2)[0], np.where(fg.sum(axis=0) > 2)[0]
-        boxes = [(int(cols[0]), int(rows[0]), int(cols[-1]) + 1, int(rows[-1]) + 1)] if len(rows) and len(cols) else []
+        row_ids, cols = np.where(fg.sum(axis=1) > 2)[0], np.where(fg.sum(axis=0) > 2)[0]
+        boxes = [(int(cols[0]), int(row_ids[0]), int(cols[-1]) + 1, int(row_ids[-1]) + 1)] if len(row_ids) and len(cols) else []
     else:
         boxes = detect_sprites(fg)
     if len(boxes) != expected_frames:
@@ -299,43 +338,87 @@ def convert_sheet(
     profs = [edge_profiles(rgb[s]) for s in slices]
     # Pseudo-pixels are square: fit ONE period on both axes' profiles (robust against
     # one axis locking onto a multiple), then refine each axis within +-3%.
-    joint = fit_period([p[0] for p in profs] + [p[1] for p in profs], lo=2.0 if single else 3.0)
+    # `min_block`: a class drawn on a very coarse grid (chunky low-res sprites, blocks well over 12 px) says so, or the search would settle on
+    # half of the real period (every edge of a 20 px grid also lies on a 10 px grid) and read the figure at twice its true size.
+    lo = min_block or (2.0 if single else 3.0)
+    joint = fit_period([p[0] for p in profs] + [p[1] for p in profs], lo=lo, hi=(max_block or lo * 2) if min_block else 12.0)
     px = fit_period([p[0] for p in profs], lo=joint * 0.97, hi=joint * 1.03, step=0.005)
     py = fit_period([p[1] for p in profs], lo=joint * 0.97, hi=joint * 1.03, step=0.005)
-    natives = [native_sprite(rgb[s], fg[s], px, py) for s in slices]
+    snap = bool(min_block)
+    natives = [native_sprite(rgb[s], fg[s], px, py, snap=snap) for s in slices]
     notes: list[str] = []
     raw_height = None
     raw_heights = [int(a.shape[0]) for _, a in natives]
-    if scale_to and not single:   # the whole sheet, one factor: the character stands as tall as its adopted view (§74, §78)
+    grid_px, grid_py = px, py
+
+    def resize_sheet(factor: float):
+        if motion_layout:   # Scale the sampled frames together so each frame keeps its fitted grid phase.
+            return [_resample(col, mask, factor) for col, mask in natives]
+        return [native_sprite(rgb[s], fg[s], px / factor, py / factor, snap=snap) for s in slices]
+
+    if scale_to:   # the whole sheet, one factor: the character stands as tall as its adopted view (§74, §78)
         raw_height = float(np.median(raw_heights))
         f = scale_to / raw_height
+        if class_cell:   # taller than the cell holds (or wider): the whole picture comes back proportionally instead of overflowing
+            raw_w = float(np.median([a.shape[1] for _, a in natives]))
+            fit = min((class_cell[0] - 2) / raw_w, (class_cell[1] - 2) / raw_height)
+            if f > fit:
+                f = fit
+                notes.append(f"scaled back to fit the {class_cell[0]}x{class_cell[1]} cell")
         if abs(f - 1) > 0.01:
             # sample the drawing again on a grid 1/f as wide instead of stretching the collapsed sprite: nearest-neighbour by a
             # non-integer factor doubles every few rows and columns (§79)
-            natives = [native_sprite(rgb[s], fg[s], px / f, py / f) for s in slices]
+            grid_px, grid_py = px / f, py / f
+            natives = resize_sheet(f)
             notes.append(f"resampled to the view's height {scale_to:g} (grid x{1 / f:.3f})")
         target_height = target_height or scale_to
-    if equalize and not single:
+        if single:   # a still view (§341): re-gridded to the game height, but not judged as a scaled animation
+            scale_to = None
+    elif rows is not None and rows > 0 and not single:
+        raw_height = float(np.median(raw_heights))
+        if raw_height > rows * 1.7:   # up to ~81 rows is left alone: small characters are not shrunk further
+            f = rows / raw_height
+            grid_px, grid_py = px / f, py / f
+            natives = resize_sheet(f)
+            notes.append(f"coarse grid to {rows} rows (grid x{1 / f:.3f})")
+    if equalize and not single and not motion_layout:
         raw_height = raw_height or float(np.median([a.shape[0] for _, a in natives]))
         natives, scales = equalize_heights(natives, target=target_height)
         if any(x != 1.0 for x in scales):
             notes.append("size drift evened out, per-frame scale " + ", ".join(f"{x:g}" for x in scales))
 
     if fit_height:   # a still that must stand as tall as its siblings (the four views of one character)
-        natives, scales = equalize_heights(natives, dead_zone=0.005, target=fit_height)
+        # A still drawn on a coarse grid: a nearest-neighbour rescale by a few % doubles / drops whole rows and columns of its big blocks, and
+        # that is what breaks the symmetry of eyes and shoulders. Better 2-3 rows taller or shorter than its siblings than a lopsided face.
+        natives, scales = equalize_heights(natives, dead_zone=0.12 if (single and min_block) else 0.005, target=fit_height)
         if any(x != 1.0 for x in scales):
             notes.append(f"height matched to the character's other views, scale {scales[0]:g}")
     native_pixels = np.concatenate([c[a] for c, a in natives])
-    palette = np.asarray(palette, int) if palette is not None and len(palette) else build_palette(native_pixels, colors)
+    locked = np.asarray(palette, int) if palette is not None and len(palette) else None
+    palette = locked if locked is not None else build_palette(native_pixels, colors)
     snapped = []
     for col, a in natives:
-        snapped.append((palette[despeckle(snap_to_palette(col, palette), a)].astype(np.uint8), a))
+        # a coarse low-res class has no speckle to remove, and a lone pixel in it is a nose, a mouth or an eye highlight
+        idx = snap_to_palette(col, palette)
+        snapped.append((palette[idx if snap else despeckle(idx, a)].astype(np.uint8), a))
 
-    hc = [_head_cx(a) for _, a in snapped]
+    anchor = motion_center_x if motion_layout else _head_cx
+    hc = [anchor(a) for _, a in snapped]
     anchor_x = int(np.ceil(max(hc))) + 1
     offsets = [int(round(anchor_x - h)) for h in hc]
     need_w = max(o + a.shape[1] for o, (_, a) in zip(offsets, snapped)) + 1
-    need_h = max(a.shape[0] for _, a in snapped) + 1
+    lift = [0] * len(snapped)
+    if motion_layout:
+        # Each row has its own position on the sheet. Retain the foot lift within the row.
+        rows_in_sheet = motion_layout[1]
+        sheet_height = rgb.shape[0]
+        row_ids = [int((y0 + y1) * rows_in_sheet // (2 * sheet_height)) for _, y0, _, y1 in boxes]
+        baselines: dict[int, int] = {}
+        for row_id, (_, _, _, y1) in zip(row_ids, boxes):
+            baselines[row_id] = max(baselines.get(row_id, 0), y1)
+        lift = [round((baselines[row_id] - y1) / grid_py) for row_id, (_, _, _, y1) in zip(row_ids, boxes)]
+        notes.append("motion registered at the upper body with a common ground line across sheet rows")
+    need_h = max(a.shape[0] + dy for (_, a), dy in zip(snapped, lift)) + 1
 
     fits = True
     if class_cell:
@@ -345,26 +428,28 @@ def convert_sheet(
             notes.append(f"native {need_w}x{need_h} exceeds class cell {cw}x{ch}; kept own cell")
             cw, ch = need_w, need_h
         else:
-            # centre the head column in the class cell
-            shift = cw // 2 - anchor_x
+            # Centre the shared body anchor as far as the full silhouettes allow.
+            shift = max(1 - min(offsets), min(cw - need_w, cw // 2 - anchor_x))
             offsets = [o + shift for o in offsets]
     else:
         cw, ch = need_w, need_h
 
     frames = []
-    for (col, a), ox in zip(snapped, offsets):
+    for (col, a), ox, dy in zip(snapped, offsets, lift):
         rgba = np.zeros((ch, cw, 4), dtype=np.uint8)
-        oy = ch - a.shape[0]
-        sx0, sx1 = max(0, -ox), min(a.shape[1], cw - ox)      # a sprite poking out of the cell is clipped, never an error
-        if sx1 <= sx0:
-            frames.append(rgba); continue
-        a2, col2 = a[:, sx0:sx1], col[:, sx0:sx1]
-        rgba[oy:oy + a.shape[0], ox + sx0:ox + sx1, :3][a2] = col2[a2]
-        rgba[oy:oy + a.shape[0], ox + sx0:ox + sx1, 3][a2] = 255
+        oy = ch - a.shape[0] - dy
+        region = rgba[oy:oy + a.shape[0], ox:ox + a.shape[1]]
+        region[a, :3] = col[a]
+        region[a, 3] = 255
         frames.append(rgba)
 
+    if rows is not None and not single:   # an animation gets the finish pass: one shared palette, no specks, one outline colour, hard alpha
+        frames = finish_frames(frames, colors, palette=locked)
+        palette = frames_palette(frames)
+        notes.append(f"finish: {len(palette)} colours")
+
     return Conversion(
-        frames=frames, cell=(cw, ch), block_px=(px, py),
+        frames=frames, cell=(cw, ch), block_px=(grid_px, grid_py),
         native_sizes=[(a.shape[1], a.shape[0]) for _, a in snapped],
         palette=palette, boxes=boxes, fits_class_cell=fits, notes=notes, native_pixels=native_pixels, raw_height=raw_height, raw_heights=raw_heights,
         scaled_to=scale_to if scale_to and not single else None,
@@ -378,7 +463,7 @@ def convert_video_sheet(sheet: Image.Image, key: tuple[int, int, int], layout: t
     own box and aligning by head / feet (what `convert_sheet` does for drawn sheets) would put the jitter right back."""
     cols, rows = layout
     rgb = np.asarray(sheet.convert("RGB")).astype(int)
-    fg_all = ~chroma_mask(rgb, key)
+    fg_all = np.asarray(sheet.getchannel("A")) > 0 if sheet.mode == "RGBA" else ~chroma_mask(rgb, key)
     cw, ch = rgb.shape[1] // cols, rgb.shape[0] // rows
     w, h = (cw - 2 * pad) // zoom, (ch - 2 * pad) // zoom
     natives = []
@@ -404,8 +489,7 @@ def convert_video_sheet(sheet: Image.Image, key: tuple[int, int, int], layout: t
     frames = []
     for c, a in natives:
         rgba = np.zeros((*a.shape, 4), dtype=np.uint8)
-        snapped = palette[despeckle(snap_to_palette(c, palette), a)].astype(np.uint8)
-        rgba[a, :3] = snapped[a]
+        rgba[a, :3] = c[a]
         rgba[a, 3] = 255
         frames.append(rgba)
     hh, ww = frames[0].shape[:2]
@@ -417,15 +501,24 @@ def convert_video_sheet(sheet: Image.Image, key: tuple[int, int, int], layout: t
     )
 
 
-def shared_look(sheets: list[Image.Image], key: tuple[int, int, int], colors: int) -> dict:
+def shared_look(sheets: list[Image.Image], key: tuple[int, int, int], colors: int, scale_to: float | None = None,
+                min_block: float | None = None, max_block: float | None = None, min_cell: tuple[int, int] | None = None) -> dict:
     """What the cuts of one character's still views must share: ONE palette built from all of them together, and one height
-    (the median native height). Each cut is first converted on its own, only to read its native pixels and size."""
+    (the median native height, or `scale_to`: the game height the drawing is re-gridded to, whatever block size it was drawn at,
+    §341). Each cut is first converted on its own, only to read its native pixels and size.
+    With `min_cell`, also return a common canvas large enough to hold all cuts."""
     pix, hs = [], []
+    cell = min_cell
     for s in sheets:
-        c = convert_sheet(s, key, 1, colors, single=True)
+        c = convert_sheet(s, key, 1, colors, single=True, scale_to=scale_to, min_block=min_block, max_block=max_block)
         pix.append(c.native_pixels)
         hs.append(c.native_sizes[0][1])
-    return {"palette": build_palette(np.concatenate(pix), colors).tolist(), "height": float(np.median(hs))}
+        if cell is not None:
+            cell = (max(cell[0], c.cell[0]), max(cell[1], c.cell[1]))
+    look = {"palette": build_palette(np.concatenate(pix), colors).tolist(), "height": float(scale_to or np.median(hs))}
+    if cell is not None:
+        look["cell"] = list(cell)
+    return look
 
 
 # --- rendering helpers -------------------------------------------------------------------

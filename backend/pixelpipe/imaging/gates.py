@@ -89,13 +89,16 @@ def g10_frames(conv: Conversion, cfg: dict) -> tuple[str, dict]:
         "bad_frames": bad, "height_dev": round(float(hdev.max()), 3), "area_dev": round(float(adev.max()), 3)}
 
 
-def g11_redraw(conv: Conversion, cfg: dict) -> tuple[str, dict]:
+def g11_redraw(conv: Conversion, cfg: dict, timed: bool = False) -> tuple[str, dict]:
     """Loops (§79): an idle is the same drawing breathing, ~10% of the body changing between frames. When the model drew every frame
     anew (clothes, hair, belt redrawn each time) far more changes and the loop shakes; no smoothing can save that."""
     if conv.redraw is None:
         return "skip", {}
     w, f = cfg.get("redraw_share", (0.2, 0.28))
-    return ("fail" if conv.redraw > f else "warn" if conv.redraw > w else "pass"), {"share": round(conv.redraw, 3), "warn_at": w, "fail_at": f}
+    v = "fail" if conv.redraw > f else "warn" if conv.redraw > w else "pass"
+    if timed and v == "fail":   # a video is one continuous take: frames differ by real motion and compression, not by being drawn anew; a person decides
+        v = "warn"
+    return v, {"share": round(conv.redraw, 3), "warn_at": w, "fail_at": f, "video": timed}
 
 
 def leg_signal(f: np.ndarray) -> np.ndarray:
@@ -307,7 +310,7 @@ def run_static(sheet: Image.Image, conv: Conversion, project, cls: dict, size_ba
 
 def run_all(sheet: Image.Image, conv: Conversion, project, cls: dict, layout, expected: int,
             front_view: bool = True, profile: str = LOCOMOTION, identity: dict | None = None,
-            pose: tuple[str, dict] | None = None, own_height: float | None = None, timed: bool = False) -> dict:
+            pose: tuple[str, dict] | None = None, own_height: float | None = None, timed: bool = False, ordered: bool = False) -> dict:
     """All gates for one candidate. Returns {'gates': {...}, 'order': {...}}. `timed`: the frames were cut from a video, in time order."""
     from .convert import chroma_mask
 
@@ -319,7 +322,7 @@ def run_all(sheet: Image.Image, conv: Conversion, project, cls: dict, layout, ex
     skip = set(cls.get("skip_gates", []))
     if profile == ONESHOT:
         order = sequence_order(conv.frames)
-    elif pose is not None or timed:   # drawn from a pose guide or cut from a video: the generation order IS the intended order, no re-sorting
+    elif pose is not None or timed or ordered:
         order = cyclic_order(conv.frames)
     else:
         order = suggest_order(conv.frames, cfg, use_cycle=profile == LOCOMOTION and front_view and "G5b_cycle" not in skip)
@@ -334,7 +337,7 @@ def run_all(sheet: Image.Image, conv: Conversion, project, cls: dict, layout, ex
         "G7_identity": g7_identity(conv, identity, cfg),
         "G9_pose": g9_pose(conv.frames, pose[0], pose[1]) if pose is not None else ("skip", {}),
         "G10_frames": g10_frames(conv, cfg),
-        "G11_redraw": g11_redraw(conv, cfg) if profile == LOOP else ("skip", {}),
+        "G11_redraw": g11_redraw(conv, cfg, timed) if profile == LOOP else ("skip", {}),
         "G8_gait": g8_gait(conv.frames, order["order"], front_view, cfg, profile == LOCOMOTION) if profile != ONESHOT and cfg.get("gait", True) else ("skip", {}),
     }
     for k in list(gates):

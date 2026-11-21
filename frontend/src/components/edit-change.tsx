@@ -9,14 +9,19 @@ import { Muted, row, stack } from '@/components/layout'
 import { cn } from '@/lib/utils'
 
 /** The input and its "改 ×2" button; the sentence is cleared once sent. */
-export function EditField({ placeholder, busy, onSubmit, autoFocus }: { placeholder: string; busy?: boolean; onSubmit: (change: string) => void; autoFocus?: boolean }) {
-  const [change, setChange] = useState('')
-  const go = () => { if (change.trim()) { onSubmit(change.trim()); setChange('') } }
+export function EditField({ placeholder, busy, onSubmit, autoFocus, label = '改 ×2', value, onValueChange }: {
+  placeholder: string; busy?: boolean; onSubmit: (change: string) => void; autoFocus?: boolean; label?: string
+  value?: string; onValueChange?: (value: string) => void
+}) {
+  const [localValue, setLocalValue] = useState('')
+  const change = value ?? localValue
+  const setChange = onValueChange ?? setLocalValue
+  const go = () => { if (!busy && change.trim()) { onSubmit(change.trim()); setChange('') } }
   return (
     <div className={row('xs')}>
       <Input value={change} autoFocus={autoFocus} onChange={e => setChange(e.target.value)} placeholder={placeholder} aria-label="修改内容"
         onKeyDown={e => { if (e.key === 'Enter') go() }} />
-      <Button size="sm" disabled={!change.trim() || busy} onClick={go}>改 ×2</Button>
+      <Button size="sm" disabled={!change.trim() || busy} onClick={go}>{label}</Button>
     </div>
   )
 }
@@ -44,12 +49,12 @@ export function BranchPanel({ title, attached, onClose, children, className, ...
 }
 
 /** The branch panel every picture opens: the one-change field and what the new session will be given. */
-export function EditPanel({ title, placeholder, hint, busy, onSubmit, onClose }: {
-  title: string; placeholder: string; hint: string; busy?: boolean; onSubmit: (change: string) => void; onClose: () => void
+export function EditPanel({ title, placeholder, hint, busy, onSubmit, onClose, label }: {
+  label?: string; title: string; placeholder: string; hint: string; busy?: boolean; onSubmit: (change: string) => void; onClose: () => void
 }) {
   return (
     <BranchPanel title={title} attached onClose={onClose}>
-      <EditField autoFocus placeholder={placeholder} busy={busy} onSubmit={change => { onSubmit(change); onClose() }} />
+      <EditField autoFocus placeholder={placeholder} busy={busy} label={label} onSubmit={change => { onSubmit(change); onClose() }} />
       <Muted>{hint}</Muted>
     </BranchPanel>
   )

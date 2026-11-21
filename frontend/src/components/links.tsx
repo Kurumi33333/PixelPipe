@@ -13,10 +13,11 @@ export function Links({ className, children, ...rest }: { className?: string; ch
       const out: string[] = []
       for (const f of el.querySelectorAll<HTMLElement>('[data-from]')) {
         const a = f.getBoundingClientRect()
-        const below = f.dataset.fromEdge === 'bottom'
-        const x0 = (below ? a.left + a.width / 2 : a.right) - o.left, y0 = (below ? a.bottom : a.top + a.height / 2) - o.top
         for (const t of el.querySelectorAll<HTMLElement>(`[data-to="${f.dataset.from}"]`)) {
           const b = t.getBoundingClientRect()
+          const edge = f.dataset.fromEdge
+          const below = edge === 'bottom' || (edge === 'auto' && b.top >= a.bottom - 1 && b.left < a.right)
+          const x0 = (below ? a.left + a.width / 2 : a.right) - o.left, y0 = (below ? a.bottom : a.top + a.height / 2) - o.top
           if (below) {   // bottom of the source to the top of what was made from it: straight down, then across, then down into it
             const x1 = b.left + b.width / 2 - o.left, y1 = b.top - o.top
             const dy = Math.max(16, (y1 - y0) / 2)

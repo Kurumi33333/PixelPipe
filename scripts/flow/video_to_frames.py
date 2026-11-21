@@ -1,24 +1,21 @@
-"""python scripts/flow/video_to_frames.py <video.mp4> <out_dir> [--frames 8] [--scale 4.5] [--colors 40] [--ms 120]
+"""python scripts/flow/video_to_frames.py <video.mp4> <out_dir> [--frames 8] [--ms 120]
 
 A thin command line over backend/pixelpipe/imaging/videoframes.py (the same code the video job runs): writes frame_00.png.. (RGBA, one art
 pixel = one px), sheet_x4.png on the chroma colour and loop.gif. Run it with the backend's python: backend/.venv/Scripts/python.exe.
 """
 import argparse, os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..', 'backend'))
-import numpy as np
 from PIL import Image
 from pixelpipe.imaging.videoframes import VideoError, video_to_frames
 
 ap = argparse.ArgumentParser()
 ap.add_argument('video'); ap.add_argument('out')
 ap.add_argument('--frames', type=int, default=8)
-ap.add_argument('--scale', type=float, default=None, help='video px per art pixel (default: detected)')
-ap.add_argument('--colors', type=int, default=40, help='palette size (0 = keep every colour)')
 ap.add_argument('--ms', type=int, default=120)
 a = ap.parse_args()
 os.makedirs(a.out, exist_ok=True)
 try:
-    frames, info = video_to_frames(a.video, a.frames, a.scale, a.colors, on_stage=lambda s: print(f'[v2f] {s}', file=sys.stderr))
+    frames, info = video_to_frames(a.video, frames=a.frames, on_stage=lambda s: print(f'[v2f] {s}', file=sys.stderr))
 except VideoError as e:
     sys.exit(f'{e.code}: {e}')
 print(info, file=sys.stderr)

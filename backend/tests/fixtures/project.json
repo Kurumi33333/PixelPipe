@@ -47,6 +47,7 @@
       {"clip": "dash", "label": "冲刺", "frames": 4, "ms": 70, "loop": false, "pose_guide": "dash", "directions": ["s", "n", "e", "w"]}
     ],
     "creature_basic": [
+      {"clip": "view", "label": "四面", "frames": 1, "ms": 1000, "loop": false, "view": true, "directions": ["s", "w", "e", "n"]},
       {"clip": "idle", "label": "待机", "frames": 4, "ms": 180, "loop": true, "directions": ["e"], "mirror": ["w"]},
       {"clip": "move", "label": "移动", "frames": 6, "ms": 110, "loop": true, "directions": ["e"], "mirror": ["w"]}
     ]

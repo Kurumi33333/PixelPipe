@@ -19,11 +19,9 @@ export function ProjectSwitcher({ pid, onNewProject }: { pid: string; onNewProje
       <SidebarMenuItem>
         <DropdownMenu>
           <DropdownMenuTrigger
-            render={<SidebarMenuButton size="lg" className="data-open:bg-sidebar-accent data-open:text-sidebar-accent-foreground" />}
+            render={<SidebarMenuButton size="lg" className="data-open:button-surface data-open:bg-sidebar-accent data-open:text-sidebar-accent-foreground" />}
           >
-            <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
-              <BoxesIcon />
-            </div>
+            <img src="/pixelpipe-icon.svg" alt="" width={32} height={32} className="size-8 shrink-0" />
             <div className="grid flex-1 text-left text-sm leading-tight">
               <span className="truncate font-medium">{active?.name ?? '选择项目'}</span>
               <span className="truncate text-xs text-muted-foreground">PixelPipe · {pid || '—'}</span>

@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { Spinner } from '@/components/ui/spinner'
 import { row, stack } from '@/components/layout'
 import { cn } from '@/lib/utils'
-import type { Generation } from '@/api'
+import { ENGINE_LABEL, type Generation } from '@/api'
 
 export interface DrawProgressInfo { started_at: number | null; typical_s: number }
 
@@ -51,7 +51,7 @@ export function VideoProgress({ label, progress, status }: { label: string; prog
   const cur = steps.findIndex(s => s.key === progress.stage)
   return (
     <div className={cn(stack('xs'), 'w-full text-xs')} data-testid="video-progress">
-      <span className="font-medium">{label}视频 · 第 {cur + 1}/{steps.length} 步{status === 'queued' ? ' · 等待开始' : ''}</span>
+      <span className="font-medium">{label}第 {cur + 1}/{steps.length} 步{status === 'queued' ? ' · 等待开始' : ''}</span>
       {steps.map((s, i) => {
         const t0 = at(s.key)
         const next = steps.slice(i + 1).map(n => at(n.key)).find(v => v != null)
@@ -71,4 +71,24 @@ export function VideoProgress({ label, progress, status }: { label: string; prog
       })}
     </div>
   )
+}
+
+/** The dashed placeholder of draws still in flight: the one place that decides how "being drawn" looks (§369). A video job shows its real
+ *  steps, a drawn one its estimated bar, a queued one "排队中". Every step's placeholder (whole rows, one-picture edits, a cell's wall)
+ *  is this, never a hand-written spinner. */
+export function InFlight({ gens, className, ...rest }: { gens: Generation[]; className?: string; 'data-to'?: string }) {
+  return (
+    <div className={cn(stack('sm'), 'relative justify-center rounded-lg border-2 border-dashed border-foreground/40 bg-stage p-3 text-white/70', className)} {...rest}>
+      {gens.map(g => g.progress?.stages
+        ? <VideoProgress key={g.id} status={g.status} progress={g.progress} label={`#${g.id} · ${ENGINE_LABEL[g.engine ?? 'video']} · `} />
+        : <DrawProgress key={g.id} status={g.status} progress={g.progress} label={`#${g.id} · ${g.row != null ? `第 ${g.row + 1} 排 · ` : ''}`} />)}
+    </div>
+  )
+}
+
+/** Draws that belong together (a group id) are shown as one placeholder. */
+export function groupInFlight(gens: Generation[]): Generation[][] {
+  const sets = new Map<string, Generation[]>()
+  for (const g of gens) sets.set(g.group ?? `#${g.id}`, [...(sets.get(g.group ?? `#${g.id}`) ?? []), g])
+  return [...sets.values()]
 }

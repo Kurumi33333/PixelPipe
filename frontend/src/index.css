@@ -47,6 +47,14 @@
   --echo: oklch(0.6 0.17 295);
   --stage: #3a4048;
   --sheet-key: #ff00ff;
+  --button-surface-gradient: linear-gradient(
+    to bottom,
+    rgb(255 255 255 / 8%),
+    rgb(255 255 255 / 3%) 30%,
+    transparent 50%,
+    rgb(0 0 0 / 2%) 72%,
+    rgb(0 0 0 / 6%)
+  );
   /* motion + floating-hint tokens: every tooltip (ui/tooltip.tsx, the title= bridge) reads these, nothing hard-codes them */
   --motion-fast: 120ms;
   --motion-base: 200ms;
@@ -162,6 +170,10 @@
   html {
     @apply font-sans;
   }
+}
+
+@utility button-surface {
+  background-image: var(--button-surface-gradient);
 }
 
 /* Scrollbars everywhere: 6px, no arrows, no track, a faint rounded thumb that darkens under the pointer.

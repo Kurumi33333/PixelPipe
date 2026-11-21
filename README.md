@@ -1,7 +1,6 @@
 # PixelPipe
 
-Asset pipeline for the Unity town "Echo3D": generate pixel-art characters and animations (Codex / Nano Banana images, Google Flow
-videos), gate them, approve them, export them to Unity. The living spec is [`docs/HANDBOOK.md`](docs/HANDBOOK.md).
+Workbench for generating, reviewing, and exporting pixel-art characters and animations. The living spec is [`docs/HANDBOOK.md`](docs/HANDBOOK.md).
 
 ## Layout
 
@@ -9,12 +8,9 @@ videos), gate them, approve them, export them to Unity. The living spec is [`doc
 |---|---|
 | `backend/` | FastAPI service, the image pipeline (`pixelpipe/`), tests, one-off tools (`scripts/`, incl. `scripts/motionpack/` for the pose-guide mocap) |
 | `frontend/` | The React workbench (Vite + TypeScript + Tailwind + shadcn). Layout rules: `CLAUDE.md` |
-| `projects/<id>/` | One project's data. `project.json`, `characters/`, `world/`, `concept/`, `assets/approved/` are versioned; `local/` (database, runs, Flow login) is not |
-| `game/` | The playable Unity demo (`EchoDemo/`); `tools/` has the batch-mode build scripts |
-| `unity/` | `com.pixelpipe.importer`, the package that imports approved assets into Unity |
-| `assets3d/` | Raw 3D models of the town (GLB) and their manifests |
+| `projects/<id>/` | Project configuration in `project.json`. Project content and local state stay in the local checkout. |
 | `scripts/flow/` | Google Flow automation: the resident browser server (`server.mjs`), login, one-off commands |
-| `docs/` | `HANDBOOK.md`, research notes, pose guides, review previews |
+| `docs/` | Workbench design handbook |
 
 ## Run
 

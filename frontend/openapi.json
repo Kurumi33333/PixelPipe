@@ -1,6 +1,52 @@
 {
   "components": {
     "schemas": {
+      "AdoptIn": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "options": {
+            "additionalProperties": true,
+            "default": {},
+            "title": "Options",
+            "type": "object"
+          },
+          "scale": {
+            "default": 1,
+            "title": "Scale",
+            "type": "integer"
+          },
+          "slug": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slug"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "AdoptIn",
+        "type": "object"
+      },
       "Anchor": {
         "properties": {
           "candidate_id": {
@@ -114,6 +160,81 @@
         "title": "Catalog",
         "type": "object"
       },
+      "CellBody": {
+        "properties": {
+          "dx": {
+            "default": 0,
+            "title": "Dx",
+            "type": "integer"
+          },
+          "sh": {
+            "default": 100,
+            "title": "Sh",
+            "type": "integer"
+          },
+          "sw": {
+            "default": 100,
+            "title": "Sw",
+            "type": "integer"
+          }
+        },
+        "title": "CellBody",
+        "type": "object"
+      },
+      "CellFix": {
+        "properties": {
+          "dx": {
+            "default": 0,
+            "title": "Dx",
+            "type": "integer"
+          },
+          "dy": {
+            "default": 0,
+            "title": "Dy",
+            "type": "integer"
+          },
+          "scale": {
+            "default": 1.0,
+            "title": "Scale",
+            "type": "number"
+          }
+        },
+        "title": "CellFix",
+        "type": "object"
+      },
+      "CharacterRestart": {
+        "properties": {
+          "removed": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Removed",
+            "type": "object"
+          }
+        },
+        "required": [
+          "removed"
+        ],
+        "title": "CharacterRestart",
+        "type": "object"
+      },
+      "ChooseFlowVideoAccount": {
+        "properties": {
+          "active": {
+            "enum": [
+              "primary",
+              "browser"
+            ],
+            "title": "Active",
+            "type": "string"
+          }
+        },
+        "required": [
+          "active"
+        ],
+        "title": "ChooseFlowVideoAccount",
+        "type": "object"
+      },
       "ClearLibrary": {
         "properties": {
           "roster": {
@@ -123,6 +244,107 @@
           }
         },
         "title": "ClearLibrary",
+        "type": "object"
+      },
+      "CollectIn": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Pick"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "CollectIn",
+        "type": "object"
+      },
+      "CustomIn": {
+        "properties": {
+          "base": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base"
+          },
+          "name": {
+            "default": "",
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "title": "CustomIn",
+        "type": "object"
+      },
+      "CustomSave": {
+        "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          }
+        },
+        "title": "CustomSave",
+        "type": "object"
+      },
+      "DocRef": {
+        "description": "A paragraph of a world document that names a character (the character card's 「文档段落」, §280).",
+        "properties": {
+          "doc": {
+            "title": "Doc",
+            "type": "string"
+          },
+          "excerpt": {
+            "title": "Excerpt",
+            "type": "string"
+          },
+          "line": {
+            "title": "Line",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "doc",
+          "excerpt",
+          "line"
+        ],
+        "title": "DocRef",
         "type": "object"
       },
       "Draw": {
@@ -163,22 +385,137 @@
               }
             ],
             "title": "Ref Video"
+          },
+          "resolution": {
+            "default": "360p",
+            "enum": [
+              "360p",
+              "720p"
+            ],
+            "title": "Resolution",
+            "type": "string"
           }
         },
         "title": "DrawVideo",
         "type": "object"
       },
-      "Export": {
+      "EmptyIn": {
         "properties": {
-          "assets_dir": {
-            "title": "Assets Dir",
+          "older_than_days": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Older Than Days"
+          }
+        },
+        "title": "EmptyIn",
+        "type": "object"
+      },
+      "FavIn": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "on": {
+            "title": "On",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "on"
+        ],
+        "title": "FavIn",
+        "type": "object"
+      },
+      "FlowVideoAccount": {
+        "properties": {
+          "account": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account"
+          },
+          "active": {
+            "enum": [
+              "primary",
+              "browser"
+            ],
+            "title": "Active",
+            "type": "string"
+          },
+          "project": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project"
+          }
+        },
+        "required": [
+          "active",
+          "account",
+          "project"
+        ],
+        "title": "FlowVideoAccount",
+        "type": "object"
+      },
+      "FlowVideoLogin": {
+        "properties": {
+          "account": {
+            "const": "browser",
+            "title": "Account",
             "type": "string"
           }
         },
         "required": [
-          "assets_dir"
+          "account"
         ],
-        "title": "Export",
+        "title": "FlowVideoLogin",
+        "type": "object"
+      },
+      "GenerateIn": {
+        "properties": {
+          "base": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base"
+          },
+          "n": {
+            "default": 1,
+            "title": "N",
+            "type": "integer"
+          },
+          "prompt": {
+            "title": "Prompt",
+            "type": "string"
+          }
+        },
+        "required": [
+          "prompt"
+        ],
+        "title": "GenerateIn",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -194,6 +531,19 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "HeightIn": {
+        "properties": {
+          "height_m": {
+            "title": "Height M",
+            "type": "number"
+          }
+        },
+        "required": [
+          "height_m"
+        ],
+        "title": "HeightIn",
+        "type": "object"
+      },
       "ImportRaw": {
         "properties": {
           "path": {
@@ -205,6 +555,93 @@
           "path"
         ],
         "title": "ImportRaw",
+        "type": "object"
+      },
+      "LegacyBackup": {
+        "properties": {
+          "bytes": {
+            "title": "Bytes",
+            "type": "integer"
+          },
+          "group": {
+            "title": "Group",
+            "type": "string"
+          },
+          "modified": {
+            "title": "Modified",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "group",
+          "bytes",
+          "modified"
+        ],
+        "title": "LegacyBackup",
+        "type": "object"
+      },
+      "LegacyIn": {
+        "properties": {
+          "path": {
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "title": "LegacyIn",
+        "type": "object"
+      },
+      "LibraryBackup": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "includes_roster": {
+            "title": "Includes Roster",
+            "type": "boolean"
+          },
+          "modified_at": {
+            "title": "Modified At",
+            "type": "string"
+          },
+          "protected": {
+            "title": "Protected",
+            "type": "boolean"
+          },
+          "size_bytes": {
+            "title": "Size Bytes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "size_bytes",
+          "modified_at",
+          "includes_roster",
+          "protected"
+        ],
+        "title": "LibraryBackup",
+        "type": "object"
+      },
+      "LibraryBackupDelete": {
+        "properties": {
+          "deleted": {
+            "title": "Deleted",
+            "type": "string"
+          }
+        },
+        "required": [
+          "deleted"
+        ],
+        "title": "LibraryBackupDelete",
         "type": "object"
       },
       "LookParam": {
@@ -231,6 +668,34 @@
           "options"
         ],
         "title": "LookParam",
+        "type": "object"
+      },
+      "LoopPick": {
+        "properties": {
+          "period": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start"
+          }
+        },
+        "title": "LoopPick",
         "type": "object"
       },
       "NewCharacter": {
@@ -305,6 +770,23 @@
           "direction"
         ],
         "title": "NewSpec",
+        "type": "object"
+      },
+      "NormalStrength": {
+        "properties": {
+          "strength": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Strength"
+          }
+        },
+        "title": "NormalStrength",
         "type": "object"
       },
       "Order": {
@@ -383,136 +865,50 @@
         "title": "Orphan",
         "type": "object"
       },
-      "PromptBookEntry": {
+      "Pick": {
         "properties": {
+          "caption": {
+            "default": "",
+            "title": "Caption",
+            "type": "string"
+          },
           "group": {
+            "default": "",
             "title": "Group",
             "type": "string"
           },
-          "key": {
-            "title": "Key",
+          "idx": {
+            "title": "Idx",
+            "type": "integer"
+          },
+          "subject": {
+            "default": "",
+            "title": "Subject",
             "type": "string"
           },
-          "label": {
-            "title": "Label",
+          "tag": {
+            "default": "",
+            "title": "Tag",
             "type": "string"
           }
         },
         "required": [
-          "key",
-          "group",
-          "label"
+          "idx"
         ],
-        "title": "PromptBookEntry",
+        "title": "Pick",
         "type": "object"
       },
-      "PromptPreview": {
+      "PlaytestPassed": {
         "properties": {
-          "key": {
-            "title": "Key",
-            "type": "string"
-          },
-          "note": {
-            "title": "Note",
-            "type": "string"
-          },
-          "prompt": {
-            "title": "Prompt",
-            "type": "string"
-          },
-          "refs": {
-            "items": {
-              "$ref": "#/components/schemas/PromptRef"
-            },
-            "title": "Refs",
-            "type": "array"
-          },
-          "segments": {
-            "items": {
-              "$ref": "#/components/schemas/PromptSegment"
-            },
-            "title": "Segments",
-            "type": "array"
+          "passed": {
+            "title": "Passed",
+            "type": "boolean"
           }
         },
         "required": [
-          "key",
-          "segments",
-          "prompt",
-          "refs",
-          "note"
+          "passed"
         ],
-        "title": "PromptPreview",
-        "type": "object"
-      },
-      "PromptRef": {
-        "properties": {
-          "missing": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Missing"
-          },
-          "path": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Path"
-          },
-          "role": {
-            "title": "Role",
-            "type": "string"
-          }
-        },
-        "required": [
-          "path",
-          "role",
-          "missing"
-        ],
-        "title": "PromptRef",
-        "type": "object"
-      },
-      "PromptSegment": {
-        "properties": {
-          "en": {
-            "title": "En",
-            "type": "string"
-          },
-          "key": {
-            "title": "Key",
-            "type": "string"
-          },
-          "source": {
-            "title": "Source",
-            "type": "string"
-          },
-          "title": {
-            "title": "Title",
-            "type": "string"
-          },
-          "zh": {
-            "title": "Zh",
-            "type": "string"
-          }
-        },
-        "required": [
-          "key",
-          "title",
-          "en",
-          "zh",
-          "source"
-        ],
-        "title": "PromptSegment",
+        "title": "PlaytestPassed",
         "type": "object"
       },
       "ProposalAdd": {
@@ -577,6 +973,92 @@
         "title": "ProposalAdd",
         "type": "object"
       },
+      "ProposalConflict": {
+        "description": "An item that can no longer be applied as planned: its anchor is gone, or the entry went another way.",
+        "properties": {
+          "doc": {
+            "default": "",
+            "title": "Doc",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "reason"
+        ],
+        "title": "ProposalConflict",
+        "type": "object"
+      },
+      "ProposalItem": {
+        "description": "One thing a proposal can do (§280 D): a roster entry, a document edit, the bible fields, the height, the deletion.",
+        "properties": {
+          "doc": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Doc"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "title": "Note",
+            "type": "string"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          }
+        },
+        "required": [
+          "key",
+          "kind",
+          "label"
+        ],
+        "title": "ProposalItem",
+        "type": "object"
+      },
       "ProposalLink": {
         "properties": {
           "id": {
@@ -632,6 +1114,12 @@
             "title": "Category",
             "type": "string"
           },
+          "fields": {
+            "additionalProperties": true,
+            "default": {},
+            "title": "Fields",
+            "type": "object"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -671,6 +1159,28 @@
             ],
             "title": "Category"
           },
+          "idea": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idea"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
           "race": {
             "anyOf": [
               {
@@ -681,12 +1191,19 @@
               }
             ],
             "title": "Race"
+          },
+          "template": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template"
           }
         },
-        "required": [
-          "category",
-          "race"
-        ],
         "title": "ProposalWas",
         "type": "object"
       },
@@ -740,6 +1257,19 @@
         "title": "Reject",
         "type": "object"
       },
+      "RenameIn": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "RenameIn",
+        "type": "object"
+      },
       "Roster": {
         "properties": {
           "text": {
@@ -751,6 +1281,20 @@
           "text"
         ],
         "title": "Roster",
+        "type": "object"
+      },
+      "RosterApply": {
+        "properties": {
+          "only": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Only",
+            "type": "array"
+          }
+        },
+        "title": "RosterApply",
         "type": "object"
       },
       "RosterBuild": {
@@ -774,6 +1318,54 @@
         "title": "RosterBuild",
         "type": "object"
       },
+      "RosterCandidateEdit": {
+        "properties": {
+          "fields": {
+            "additionalProperties": true,
+            "title": "Fields",
+            "type": "object"
+          }
+        },
+        "required": [
+          "fields"
+        ],
+        "title": "RosterCandidateEdit",
+        "type": "object"
+      },
+      "RosterDeletePlan": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "RosterDeletePlan",
+        "type": "object"
+      },
+      "RosterDismiss": {
+        "properties": {
+          "dismissed": {
+            "default": true,
+            "title": "Dismissed",
+            "type": "boolean"
+          },
+          "ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "title": "RosterDismiss",
+        "type": "object"
+      },
       "RosterEdit": {
         "properties": {
           "fields": {
@@ -786,6 +1378,36 @@
           "fields"
         ],
         "title": "RosterEdit",
+        "type": "object"
+      },
+      "RosterEditPlan": {
+        "properties": {
+          "character_id": {
+            "title": "Character Id",
+            "type": "string"
+          },
+          "fields": {
+            "additionalProperties": true,
+            "default": {},
+            "title": "Fields",
+            "type": "object"
+          },
+          "height_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height M"
+          }
+        },
+        "required": [
+          "character_id"
+        ],
+        "title": "RosterEditPlan",
         "type": "object"
       },
       "RosterEntry": {
@@ -904,6 +1526,17 @@
       },
       "RosterPlan": {
         "properties": {
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
           "ids": {
             "default": [],
             "items": {
@@ -937,13 +1570,51 @@
             "title": "Add",
             "type": "array"
           },
+          "applied": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Applied",
+            "type": "array"
+          },
           "backup": {
             "title": "Backup",
             "type": "boolean"
           },
+          "backup_zip": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Backup Zip"
+          },
           "can_rollback": {
             "title": "Can Rollback",
             "type": "boolean"
+          },
+          "character_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Character Id"
+          },
+          "conflicts": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ProposalConflict"
+            },
+            "title": "Conflicts",
+            "type": "array"
           },
           "created_at": {
             "title": "Created At",
@@ -967,6 +1638,14 @@
             "title": "Diff",
             "type": "array"
           },
+          "dismissed": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Dismissed",
+            "type": "array"
+          },
           "docs": {
             "items": {
               "type": "string"
@@ -974,16 +1653,42 @@
             "title": "Docs",
             "type": "array"
           },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
+          },
+          "irreversible": {
+            "default": false,
+            "title": "Irreversible",
+            "type": "boolean"
+          },
+          "items": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ProposalItem"
+            },
+            "title": "Items",
+            "type": "array"
           },
           "kind": {
             "enum": [
               "analyze",
               "add",
               "remove",
-              "adopt"
+              "adopt",
+              "edit",
+              "delete"
             ],
             "title": "Kind",
             "type": "string"
@@ -994,6 +1699,11 @@
             },
             "title": "Link",
             "type": "array"
+          },
+          "name": {
+            "default": "",
+            "title": "Name",
+            "type": "string"
           },
           "remove": {
             "items": {
@@ -1059,6 +1769,44 @@
           "can_rollback"
         ],
         "title": "RosterProposal",
+        "type": "object"
+      },
+      "RosterQuick": {
+        "properties": {
+          "fields": {
+            "additionalProperties": true,
+            "default": {},
+            "title": "Fields",
+            "type": "object"
+          },
+          "ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "title": "RosterQuick",
+        "type": "object"
+      },
+      "RosterSelect": {
+        "properties": {
+          "ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "title": "RosterSelect",
         "type": "object"
       },
       "SheetEdits": {
@@ -1169,6 +1917,14 @@
             "title": "N",
             "type": "integer"
           },
+          "reference_indices": {
+            "default": [],
+            "items": {
+              "type": "integer"
+            },
+            "title": "Reference Indices",
+            "type": "array"
+          },
           "reroll": {
             "default": [],
             "items": {
@@ -1192,9 +1948,138 @@
             "default": 2,
             "title": "N",
             "type": "integer"
+          },
+          "reference_indices": {
+            "default": [],
+            "items": {
+              "type": "integer"
+            },
+            "title": "Reference Indices",
+            "type": "array"
           }
         },
         "title": "Sheets",
+        "type": "object"
+      },
+      "StandardHeight": {
+        "properties": {
+          "height": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height"
+          }
+        },
+        "title": "StandardHeight",
+        "type": "object"
+      },
+      "TrashItem": {
+        "properties": {
+          "bytes": {
+            "default": 0,
+            "title": "Bytes",
+            "type": "integer"
+          },
+          "deleted_at": {
+            "title": "Deleted At",
+            "type": "string"
+          },
+          "file_count": {
+            "default": 0,
+            "title": "File Count",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "meta": {
+            "additionalProperties": true,
+            "default": {},
+            "title": "Meta",
+            "type": "object"
+          },
+          "row_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "default": {},
+            "title": "Row Counts",
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "label",
+          "deleted_at"
+        ],
+        "title": "TrashItem",
+        "type": "object"
+      },
+      "TrashListing": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TrashItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "keep_days": {
+            "title": "Keep Days",
+            "type": "integer"
+          },
+          "legacy": {
+            "items": {
+              "$ref": "#/components/schemas/LegacyBackup"
+            },
+            "title": "Legacy",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items",
+          "legacy",
+          "keep_days"
+        ],
+        "title": "TrashListing",
+        "type": "object"
+      },
+      "TuningBody": {
+        "properties": {
+          "cells": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/CellFix"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Cells",
+            "type": "object"
+          }
+        },
+        "required": [
+          "cells"
+        ],
+        "title": "TuningBody",
         "type": "object"
       },
       "Unapprove": {
@@ -1252,6 +2137,19 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "VariantName": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "VariantName",
         "type": "object"
       },
       "Workflow": {
@@ -1456,6 +2354,301 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/atlas/img/{idx}.png": {
+      "get": {
+        "operationId": "img_api_atlas_img__idx__png_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "idx",
+            "required": true,
+            "schema": {
+              "title": "Idx",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Img"
+      }
+    },
+    "/api/atlas/index": {
+      "post": {
+        "operationId": "index_api_atlas_index_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Index"
+      }
+    },
+    "/api/atlas/search": {
+      "get": {
+        "operationId": "search_api_atlas_search_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": true,
+            "schema": {
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "length",
+            "required": false,
+            "schema": {
+              "default": 48,
+              "title": "Length",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Search"
+      }
+    },
+    "/api/atlas/status": {
+      "get": {
+        "operationId": "status_api_atlas_status_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Status"
+      }
+    },
+    "/api/effects/catalog": {
+      "get": {
+        "operationId": "catalog_api_effects_catalog_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Catalog"
+      }
+    },
+    "/api/effects/info/{fx_id}": {
+      "get": {
+        "operationId": "sheet_info_api_effects_info__fx_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "fx_id",
+            "required": true,
+            "schema": {
+              "title": "Fx Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "opts",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Opts"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Sheet Info"
+      }
+    },
+    "/api/effects/sheet/{fx_id}.png": {
+      "get": {
+        "operationId": "sheet_png_api_effects_sheet__fx_id__png_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "fx_id",
+            "required": true,
+            "schema": {
+              "title": "Fx Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "opts",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Opts"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Sheet Png"
+      }
+    },
+    "/api/effects/thumb/{fx_id}.png": {
+      "get": {
+        "operationId": "thumb_png_api_effects_thumb__fx_id__png_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "fx_id",
+            "required": true,
+            "schema": {
+              "title": "Fx Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "s",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "title": "S",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Thumb Png"
+      }
+    },
     "/api/flow/refresh": {
       "post": {
         "description": "Reads the Flow points balance now (a tab of the Flow server).",
@@ -1471,6 +2664,86 @@
           }
         },
         "summary": "Flow Refresh"
+      }
+    },
+    "/api/flow/video-account": {
+      "put": {
+        "operationId": "save_flow_video_account_api_flow_video_account_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChooseFlowVideoAccount"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlowVideoAccount"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Flow Video Account"
+      }
+    },
+    "/api/flow/video-account/login": {
+      "post": {
+        "operationId": "open_flow_video_login_api_flow_video_account_login_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FlowVideoLogin"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "boolean"
+                  },
+                  "title": "Response Open Flow Video Login Api Flow Video Account Login Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Open Flow Video Login"
       }
     },
     "/api/look-params": {
@@ -1583,9 +2856,9 @@
         "summary": "Project"
       }
     },
-    "/api/projects/{pid}/art-style": {
+    "/api/projects/{pid}/atlas": {
       "get": {
-        "operationId": "get_art_style_api_projects__pid__art_style_get",
+        "operationId": "items_api_projects__pid__atlas_get",
         "parameters": [
           {
             "in": "path",
@@ -1617,12 +2890,57 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Get Art Style"
+        "summary": "Items"
+      },
+      "post": {
+        "operationId": "collect_api_projects__pid__atlas_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CollectIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Collect"
       }
     },
-    "/api/projects/{pid}/art-style/analyze": {
-      "post": {
-        "operationId": "analyze_art_style_api_projects__pid__art_style_analyze_post",
+    "/api/projects/{pid}/atlas/pack": {
+      "get": {
+        "operationId": "pack_api_projects__pid__atlas_pack_get",
         "parameters": [
           {
             "in": "path",
@@ -1630,6 +2948,62 @@
             "required": true,
             "schema": {
               "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "scale",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "title": "Scale",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Pack"
+      }
+    },
+    "/api/projects/{pid}/atlas/{slug}": {
+      "delete": {
+        "operationId": "remove_api_projects__pid__atlas__slug__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
               "type": "string"
             }
           }
@@ -1654,7 +3028,63 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Analyze Art Style"
+        "summary": "Remove"
+      }
+    },
+    "/api/projects/{pid}/atlas/{slug}.png": {
+      "get": {
+        "operationId": "sprite_api_projects__pid__atlas__slug__png_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "scale",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "title": "Scale",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Sprite"
       }
     },
     "/api/projects/{pid}/candidates/{cid}": {
@@ -1962,6 +3392,107 @@
           }
         },
         "summary": "Candidate File"
+      }
+    },
+    "/api/projects/{pid}/candidates/{cid}/loop": {
+      "get": {
+        "operationId": "loop_info_api_projects__pid__candidates__cid__loop_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "title": "Cid",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Loop Info"
+      },
+      "post": {
+        "description": "Cut the candidate's video again on a cycle picked by hand (no Flow points).",
+        "operationId": "set_loop_api_projects__pid__candidates__cid__loop_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "title": "Cid",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoopPick"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Loop"
       }
     },
     "/api/projects/{pid}/candidates/{cid}/order": {
@@ -2545,6 +4076,51 @@
       }
     },
     "/api/projects/{pid}/characters/{cid}": {
+      "delete": {
+        "description": "Back up the character's files and rows, then delete them; its roster entry stays, unbuilt again.",
+        "operationId": "delete_character_api_projects__pid__characters__cid__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "title": "Cid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Character"
+      },
       "get": {
         "operationId": "character_api_projects__pid__characters__cid__get",
         "parameters": [
@@ -2646,6 +4222,196 @@
         "summary": "Set Anchor"
       }
     },
+    "/api/projects/{pid}/characters/{cid}/approved/{cell}/frames/{n}": {
+      "get": {
+        "operationId": "approved_frame_api_projects__pid__characters__cid__approved__cell__frames__n__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "title": "Cid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "cell",
+            "required": true,
+            "schema": {
+              "title": "Cell",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "n",
+            "required": true,
+            "schema": {
+              "title": "N",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Approved Frame"
+      }
+    },
+    "/api/projects/{pid}/characters/{cid}/approved/{cell}/normals/{n}": {
+      "get": {
+        "operationId": "approved_normal_api_projects__pid__characters__cid__approved__cell__normals__n__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "title": "Cid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "cell",
+            "required": true,
+            "schema": {
+              "title": "Cell",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "n",
+            "required": true,
+            "schema": {
+              "title": "N",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "strength",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Strength"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Approved Normal"
+      }
+    },
+    "/api/projects/{pid}/characters/{cid}/archive": {
+      "post": {
+        "operationId": "archive_character_api_projects__pid__characters__cid__archive_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "title": "Cid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Archive Character"
+      }
+    },
     "/api/projects/{pid}/characters/{cid}/bible": {
       "put": {
         "operationId": "update_bible_api_projects__pid__characters__cid__bible_put",
@@ -2702,10 +4468,75 @@
         "summary": "Update Bible"
       }
     },
-    "/api/projects/{pid}/characters/{cid}/prompt-book": {
+    "/api/projects/{pid}/characters/{cid}/cells/{cell}/body": {
+      "put": {
+        "operationId": "set_cell_body_api_projects__pid__characters__cid__cells__cell__body_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "title": "Cid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "cell",
+            "required": true,
+            "schema": {
+              "title": "Cell",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CellBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Cell Body"
+      }
+    },
+    "/api/projects/{pid}/characters/{cid}/doc-refs": {
       "get": {
-        "description": "Every prompt this character's draws can send (§136).",
-        "operationId": "prompt_book_api_projects__pid__characters__cid__prompt_book_get",
+        "description": "The world document paragraphs that name this character, for the character card (§280).",
+        "operationId": "character_doc_refs_api_projects__pid__characters__cid__doc_refs_get",
         "parameters": [
           {
             "in": "path",
@@ -2732,9 +4563,9 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/PromptBookEntry"
+                    "$ref": "#/components/schemas/DocRef"
                   },
-                  "title": "Response Prompt Book Api Projects  Pid  Characters  Cid  Prompt Book Get",
+                  "title": "Response Character Doc Refs Api Projects  Pid  Characters  Cid  Doc Refs Get",
                   "type": "array"
                 }
               }
@@ -2752,13 +4583,13 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Prompt Book"
+        "summary": "Character Doc Refs"
       }
     },
-    "/api/projects/{pid}/characters/{cid}/prompt-book/{key}": {
+    "/api/projects/{pid}/characters/{cid}/height": {
       "get": {
-        "description": "One prompt of the book: parts in English and Chinese, and the pictures attached, in order.",
-        "operationId": "prompt_book_entry_api_projects__pid__characters__cid__prompt_book__key__get",
+        "description": "The height in metres the game's table holds and the rows a conversion draws it in (§436 E).",
+        "operationId": "get_character_height_api_projects__pid__characters__cid__height_get",
         "parameters": [
           {
             "in": "path",
@@ -2777,34 +4608,13 @@
               "title": "Cid",
               "type": "string"
             }
-          },
-          {
-            "in": "path",
-            "name": "key",
-            "required": true,
-            "schema": {
-              "title": "Key",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "no_guide",
-            "required": false,
-            "schema": {
-              "default": false,
-              "title": "No Guide",
-              "type": "boolean"
-            }
           }
         ],
         "responses": {
           "200": {
             "content": {
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PromptPreview"
-                }
+                "schema": {}
               }
             },
             "description": "Successful Response"
@@ -2820,7 +4630,397 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Prompt Book Entry"
+        "summary": "Get Character Height"
+      },
+      "put": {
+        "operationId": "put_character_height_api_projects__pid__characters__cid__height_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "title": "Cid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HeightIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Character Height"
+      }
+    },
+    "/api/projects/{pid}/characters/{cid}/normal-strength": {
+      "get": {
+        "operationId": "normal_strength_api_projects__pid__characters__cid__normal_strength_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "title": "Cid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Normal Strength"
+      },
+      "put": {
+        "operationId": "set_normal_strength_api_projects__pid__characters__cid__normal_strength_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "title": "Cid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NormalStrength"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Normal Strength"
+      }
+    },
+    "/api/projects/{pid}/characters/{cid}/normalize": {
+      "delete": {
+        "operationId": "normalize_undo_api_projects__pid__characters__cid__normalize_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "title": "Cid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Normalize Undo"
+      },
+      "get": {
+        "operationId": "normalize_plan_api_projects__pid__characters__cid__normalize_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "title": "Cid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Normalize Plan"
+      },
+      "post": {
+        "operationId": "normalize_apply_api_projects__pid__characters__cid__normalize_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "title": "Cid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Normalize Apply"
+      }
+    },
+    "/api/projects/{pid}/characters/{cid}/playtest": {
+      "get": {
+        "operationId": "playtest_api_projects__pid__characters__cid__playtest_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "title": "Cid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Playtest"
+      }
+    },
+    "/api/projects/{pid}/characters/{cid}/playtest-passed": {
+      "put": {
+        "operationId": "set_playtest_passed_api_projects__pid__characters__cid__playtest_passed_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "title": "Cid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaytestPassed"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Playtest Passed"
       }
     },
     "/api/projects/{pid}/characters/{cid}/purge-rejected": {
@@ -2879,9 +5079,57 @@
         "summary": "Purge Rejected"
       }
     },
-    "/api/projects/{pid}/characters/{cid}/sheet-prompt": {
-      "get": {
-        "operationId": "sheet_prompt_api_projects__pid__characters__cid__sheet_prompt_get",
+    "/api/projects/{pid}/characters/{cid}/restart": {
+      "post": {
+        "operationId": "restart_character_api_projects__pid__characters__cid__restart_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "title": "Cid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CharacterRestart"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Restart Character"
+      }
+    },
+    "/api/projects/{pid}/characters/{cid}/restore": {
+      "post": {
+        "operationId": "restore_character_api_projects__pid__characters__cid__restore_post",
         "parameters": [
           {
             "in": "path",
@@ -2922,7 +5170,121 @@
             "description": "Validation Error"
           }
         },
+        "summary": "Restore Character"
+      }
+    },
+    "/api/projects/{pid}/characters/{cid}/sheet-prompt": {
+      "get": {
+        "operationId": "sheet_prompt_api_projects__pid__characters__cid__sheet_prompt_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "title": "Cid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "reference_indices",
+            "required": false,
+            "schema": {
+              "default": [],
+              "items": {
+                "type": "integer"
+              },
+              "title": "Reference Indices",
+              "type": "array"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
         "summary": "Sheet Prompt"
+      }
+    },
+    "/api/projects/{pid}/characters/{cid}/sheet-reference/{index}": {
+      "get": {
+        "operationId": "sheet_reference_image_api_projects__pid__characters__cid__sheet_reference__index__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "title": "Cid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "index",
+            "required": true,
+            "schema": {
+              "title": "Index",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Sheet Reference Image"
       }
     },
     "/api/projects/{pid}/characters/{cid}/sheets": {
@@ -3332,6 +5694,274 @@
         "summary": "Draw Sheet Variants"
       }
     },
+    "/api/projects/{pid}/characters/{cid}/standard-height": {
+      "get": {
+        "operationId": "standard_height_api_projects__pid__characters__cid__standard_height_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "title": "Cid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Standard Height"
+      },
+      "put": {
+        "operationId": "set_standard_height_api_projects__pid__characters__cid__standard_height_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "title": "Cid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StandardHeight"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Standard Height"
+      }
+    },
+    "/api/projects/{pid}/characters/{cid}/tuning": {
+      "put": {
+        "operationId": "set_tuning_api_projects__pid__characters__cid__tuning_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "title": "Cid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TuningBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Tuning"
+      }
+    },
+    "/api/projects/{pid}/characters/{cid}/variant": {
+      "put": {
+        "operationId": "rename_character_variant_api_projects__pid__characters__cid__variant_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "title": "Cid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VariantName"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Rename Character Variant"
+      }
+    },
+    "/api/projects/{pid}/characters/{cid}/variants": {
+      "post": {
+        "operationId": "create_character_variant_api_projects__pid__characters__cid__variants_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "title": "Cid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VariantName"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Character Variant"
+      }
+    },
     "/api/projects/{pid}/characters/{cid}/view-sets": {
       "get": {
         "operationId": "view_sets_api_projects__pid__characters__cid__view_sets_get",
@@ -3378,9 +6008,46 @@
         "summary": "View Sets"
       }
     },
-    "/api/projects/{pid}/export/unity": {
+    "/api/projects/{pid}/effects": {
+      "get": {
+        "operationId": "library_api_projects__pid__effects_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Library"
+      }
+    },
+    "/api/projects/{pid}/effects/adopt": {
       "post": {
-        "operationId": "export_unity_api_projects__pid__export_unity_post",
+        "operationId": "adopt_api_projects__pid__effects_adopt_post",
         "parameters": [
           {
             "in": "path",
@@ -3396,7 +6063,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Export"
+                "$ref": "#/components/schemas/AdoptIn"
               }
             }
           },
@@ -3422,7 +6089,721 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Export Unity"
+        "summary": "Adopt"
+      }
+    },
+    "/api/projects/{pid}/effects/custom": {
+      "delete": {
+        "description": "Permanently delete every rejected own effect.",
+        "operationId": "custom_purge_api_projects__pid__effects_custom_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Custom Purge"
+      },
+      "get": {
+        "operationId": "custom_list_api_projects__pid__effects_custom_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Custom List"
+      },
+      "post": {
+        "operationId": "custom_create_api_projects__pid__effects_custom_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Custom Create"
+      }
+    },
+    "/api/projects/{pid}/effects/custom/{slug}": {
+      "delete": {
+        "operationId": "custom_remove_api_projects__pid__effects_custom__slug__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Custom Remove"
+      },
+      "put": {
+        "operationId": "custom_save_api_projects__pid__effects_custom__slug__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomSave"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Custom Save"
+      }
+    },
+    "/api/projects/{pid}/effects/custom/{slug}/source": {
+      "get": {
+        "operationId": "custom_source_api_projects__pid__effects_custom__slug__source_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Custom Source"
+      }
+    },
+    "/api/projects/{pid}/effects/favorite": {
+      "put": {
+        "operationId": "favorite_api_projects__pid__effects_favorite_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FavIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Favorite"
+      }
+    },
+    "/api/projects/{pid}/effects/generate": {
+      "get": {
+        "operationId": "generate_jobs_api_projects__pid__effects_generate_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Generate Jobs"
+      },
+      "post": {
+        "operationId": "generate_api_projects__pid__effects_generate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GenerateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Generate"
+      }
+    },
+    "/api/projects/{pid}/effects/generate/{job_id}": {
+      "delete": {
+        "operationId": "generate_dismiss_api_projects__pid__effects_generate__job_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Generate Dismiss"
+      }
+    },
+    "/api/projects/{pid}/effects/library/{slug}": {
+      "delete": {
+        "operationId": "remove_api_projects__pid__effects_library__slug__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove"
+      },
+      "put": {
+        "operationId": "rename_api_projects__pid__effects_library__slug__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenameIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Rename"
+      }
+    },
+    "/api/projects/{pid}/effects/library/{slug}.png": {
+      "get": {
+        "operationId": "library_png_api_projects__pid__effects_library__slug__png_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Library Png"
+      }
+    },
+    "/api/projects/{pid}/effects/pack": {
+      "get": {
+        "operationId": "pack_api_projects__pid__effects_pack_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Pack"
+      }
+    },
+    "/api/projects/{pid}/export/pack": {
+      "get": {
+        "description": "Every approved clip (or only one character's) as a zip the Unity importer reads.",
+        "operationId": "export_pack_api_projects__pid__export_pack_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "character",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Character"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Export Pack"
+      }
+    },
+    "/api/projects/{pid}/format-spec": {
+      "get": {
+        "description": "The sizes the pipeline fixes for every character (the spec page quotes these, never its own copy).",
+        "operationId": "format_spec_api_projects__pid__format_spec_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Format Spec"
       }
     },
     "/api/projects/{pid}/generations": {
@@ -3460,6 +6841,199 @@
           }
         },
         "summary": "Generations"
+      }
+    },
+    "/api/projects/{pid}/generations/{gid}/dismiss": {
+      "post": {
+        "operationId": "dismiss_generation_api_projects__pid__generations__gid__dismiss_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "gid",
+            "required": true,
+            "schema": {
+              "title": "Gid",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Dismiss Generation"
+      }
+    },
+    "/api/projects/{pid}/generations/{gid}/inputs/{name}": {
+      "get": {
+        "operationId": "generation_input_api_projects__pid__generations__gid__inputs__name__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "gid",
+            "required": true,
+            "schema": {
+              "title": "Gid",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Generation Input"
+      }
+    },
+    "/api/projects/{pid}/generations/{gid}/recover": {
+      "post": {
+        "operationId": "recover_flow_image_api_projects__pid__generations__gid__recover_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "gid",
+            "required": true,
+            "schema": {
+              "title": "Gid",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Recover Flow Image"
+      }
+    },
+    "/api/projects/{pid}/generations/{gid}/reprocess": {
+      "post": {
+        "operationId": "reprocess_video_api_projects__pid__generations__gid__reprocess_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "gid",
+            "required": true,
+            "schema": {
+              "title": "Gid",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reprocess Video"
       }
     },
     "/api/projects/{pid}/generations/{gid}/video": {
@@ -3545,9 +7119,100 @@
         "summary": "Library Counts"
       }
     },
+    "/api/projects/{pid}/library/backups": {
+      "get": {
+        "operationId": "library_backups_api_projects__pid__library_backups_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/LibraryBackup"
+                  },
+                  "title": "Response Library Backups Api Projects  Pid  Library Backups Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Library Backups"
+      }
+    },
+    "/api/projects/{pid}/library/backups/{backup_id}": {
+      "delete": {
+        "operationId": "delete_library_backup_api_projects__pid__library_backups__backup_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "backup_id",
+            "required": true,
+            "schema": {
+              "title": "Backup Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryBackupDelete"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Library Backup"
+      }
+    },
     "/api/projects/{pid}/library/clear": {
       "post": {
-        "description": "Zip everything, then delete characters, drawings and approved assets (and the roster when asked).",
+        "description": "Back up and clear the library while holding the draw queue guard.",
         "operationId": "clear_library_api_projects__pid__library_clear_post",
         "parameters": [
           {
@@ -3591,90 +7256,6 @@
           }
         },
         "summary": "Clear Library"
-      }
-    },
-    "/api/projects/{pid}/prompt-book/file": {
-      "get": {
-        "description": "A picture the prompt book shows, only from inside the project.",
-        "operationId": "prompt_book_file_api_projects__pid__prompt_book_file_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "pid",
-            "required": true,
-            "schema": {
-              "title": "Pid",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "path",
-            "required": true,
-            "schema": {
-              "title": "Path",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Prompt Book File"
-      }
-    },
-    "/api/projects/{pid}/review": {
-      "get": {
-        "operationId": "review_api_projects__pid__review_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "pid",
-            "required": true,
-            "schema": {
-              "title": "Pid",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Review"
       }
     },
     "/api/projects/{pid}/roster": {
@@ -3806,6 +7387,106 @@
           }
         },
         "summary": "Roster Catalog"
+      }
+    },
+    "/api/projects/{pid}/roster/delete-plan": {
+      "post": {
+        "description": "Deleting a built character (§280 B): the passages about it and the character itself, backed up first. Not reversible.",
+        "operationId": "plan_roster_delete_api_projects__pid__roster_delete_plan_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RosterDeletePlan"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RosterProposal"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Plan Roster Delete"
+      }
+    },
+    "/api/projects/{pid}/roster/edit-plan": {
+      "post": {
+        "description": "A character card edit (§280 A): a proposal for the paragraphs about it plus the bible fields and the height; nothing is\nwritten until the diff is confirmed.",
+        "operationId": "plan_roster_edit_api_projects__pid__roster_edit_plan_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RosterEditPlan"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RosterProposal"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Plan Roster Edit"
       }
     },
     "/api/projects/{pid}/roster/orphans": {
@@ -3947,6 +7628,7 @@
     },
     "/api/projects/{pid}/roster/proposals/{prid}/apply": {
       "post": {
+        "description": "Apply the approved items; an item whose anchor is gone comes back under `conflicts` instead of failing the rest (§280 D).",
         "operationId": "apply_roster_proposal_api_projects__pid__roster_proposals__prid__apply_post",
         "parameters": [
           {
@@ -3965,6 +7647,265 @@
             "schema": {
               "title": "Prid",
               "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/RosterApply"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RosterProposal"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Apply Roster Proposal"
+      }
+    },
+    "/api/projects/{pid}/roster/proposals/{prid}/candidates/dismiss": {
+      "post": {
+        "description": "Set candidates aside or bring them back; reversible, writes nothing to the world (section 351).",
+        "operationId": "dismiss_roster_candidates_api_projects__pid__roster_proposals__prid__candidates_dismiss_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "prid",
+            "required": true,
+            "schema": {
+              "title": "Prid",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RosterDismiss"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RosterProposal"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Dismiss Roster Candidates"
+      }
+    },
+    "/api/projects/{pid}/roster/proposals/{prid}/candidates/quick": {
+      "post": {
+        "description": "Direct write on analysis candidates (template / category / race / idea): no Codex, no review (section 351).",
+        "operationId": "quick_roster_candidates_api_projects__pid__roster_proposals__prid__candidates_quick_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "prid",
+            "required": true,
+            "schema": {
+              "title": "Prid",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RosterQuick"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RosterProposal"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Quick Roster Candidates"
+      }
+    },
+    "/api/projects/{pid}/roster/proposals/{prid}/candidates/{rid}/edit": {
+      "post": {
+        "operationId": "edit_roster_candidate_api_projects__pid__roster_proposals__prid__candidates__rid__edit_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "prid",
+            "required": true,
+            "schema": {
+              "title": "Prid",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "rid",
+            "required": true,
+            "schema": {
+              "title": "Rid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RosterCandidateEdit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RosterProposal"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Edit Roster Candidate"
+      }
+    },
+    "/api/projects/{pid}/roster/proposals/{prid}/candidates/{rid}/remove": {
+      "post": {
+        "operationId": "remove_roster_candidate_api_projects__pid__roster_proposals__prid__candidates__rid__remove_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "prid",
+            "required": true,
+            "schema": {
+              "title": "Prid",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "rid",
+            "required": true,
+            "schema": {
+              "title": "Rid",
+              "type": "string"
             }
           }
         ],
@@ -3990,7 +7931,7 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Apply Roster Proposal"
+        "summary": "Remove Roster Candidate"
       }
     },
     "/api/projects/{pid}/roster/proposals/{prid}/docs/{name}": {
@@ -4082,6 +8023,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/RosterApply"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {
@@ -4155,6 +8113,119 @@
         "summary": "Rollback Roster Proposal"
       }
     },
+    "/api/projects/{pid}/roster/proposals/{prid}/select": {
+      "post": {
+        "description": "Turn selected analysis candidates into a normal reviewed proposal; the analysis itself stays read-only.",
+        "operationId": "select_roster_candidates_api_projects__pid__roster_proposals__prid__select_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "prid",
+            "required": true,
+            "schema": {
+              "title": "Prid",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RosterSelect"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RosterProposal"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Select Roster Candidates"
+      }
+    },
+    "/api/projects/{pid}/roster/quick": {
+      "post": {
+        "description": "Direct write on unbuilt roster entries; each is a normal applied proposal, so it can be rolled back (section 351).",
+        "operationId": "quick_roster_entries_api_projects__pid__roster_quick_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RosterQuick"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RosterProposal"
+                  },
+                  "title": "Response Quick Roster Entries Api Projects  Pid  Roster Quick Post",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Quick Roster Entries"
+      }
+    },
     "/api/projects/{pid}/roster/{rid}": {
       "patch": {
         "operationId": "patch_roster_api_projects__pid__roster__rid__patch",
@@ -4193,11 +8264,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/RosterEntry"
-                  },
-                  "title": "Response Patch Roster Api Projects  Pid  Roster  Rid  Patch",
-                  "type": "array"
+                  "$ref": "#/components/schemas/RosterProposal"
                 }
               }
             },
@@ -4261,6 +8328,61 @@
           }
         },
         "summary": "Sheet Image"
+      }
+    },
+    "/api/projects/{pid}/sheets/{sid}/inputs/{name}": {
+      "get": {
+        "operationId": "sheet_input_api_projects__pid__sheets__sid__inputs__name__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "sid",
+            "required": true,
+            "schema": {
+              "title": "Sid",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Sheet Input"
       }
     },
     "/api/projects/{pid}/specs": {
@@ -4495,7 +8617,7 @@
     },
     "/api/projects/{pid}/specs/{sid}/draw-video": {
       "post": {
-        "description": "The video route (§116): each job makes a walk video in Flow and turns it into a candidate; it costs Flow points.",
+        "description": "Create a Flow video for the clip and use it for each editable direction.",
         "operationId": "draw_video_api_projects__pid__specs__sid__draw_video_post",
         "parameters": [
           {
@@ -4627,6 +8749,22 @@
               "title": "Sid",
               "type": "integer"
             }
+          },
+          {
+            "in": "query",
+            "name": "engine",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Engine"
+            }
           }
         ],
         "responses": {
@@ -4687,6 +8825,268 @@
           }
         },
         "summary": "Templates"
+      }
+    },
+    "/api/projects/{pid}/trash": {
+      "get": {
+        "operationId": "trash_list_api_projects__pid__trash_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrashListing"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Trash List"
+      }
+    },
+    "/api/projects/{pid}/trash/empty": {
+      "post": {
+        "operationId": "trash_empty_api_projects__pid__trash_empty_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmptyIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Trash Empty"
+      }
+    },
+    "/api/projects/{pid}/trash/legacy/purge": {
+      "post": {
+        "operationId": "trash_purge_legacy_api_projects__pid__trash_legacy_purge_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LegacyIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Trash Purge Legacy"
+      }
+    },
+    "/api/projects/{pid}/trash/legacy/purge-all": {
+      "post": {
+        "operationId": "trash_purge_all_legacy_api_projects__pid__trash_legacy_purge_all_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Trash Purge All Legacy"
+      }
+    },
+    "/api/projects/{pid}/trash/{item_id}": {
+      "delete": {
+        "operationId": "trash_purge_api_projects__pid__trash__item_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Trash Purge"
+      }
+    },
+    "/api/projects/{pid}/trash/{item_id}/restore": {
+      "post": {
+        "operationId": "trash_restore_api_projects__pid__trash__item_id__restore_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Trash Restore"
       }
     },
     "/api/projects/{pid}/workflow": {

@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { RouterProvider } from '@tanstack/react-router'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import { ConfirmProvider } from '@/components/confirm'
 import { Toaster } from '@/components/ui/toast'
 import { TitleTooltips } from '@/components/title-tooltips'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -21,7 +22,9 @@ createRoot(document.getElementById('root')!).render(
         <TooltipProvider delay={cssMs('--tooltip-delay', 450)} timeout={cssMs('--tooltip-handoff', 300)}>
           <TitleTooltips />
           <Toaster>
-            <RouterProvider router={router} />
+            <ConfirmProvider>
+              <RouterProvider router={router} />
+            </ConfirmProvider>
           </Toaster>
         </TooltipProvider>
       </QueryClientProvider>

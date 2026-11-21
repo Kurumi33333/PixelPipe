@@ -6,7 +6,7 @@ import { Slider } from '@/components/ui/slider'
 import { Muted, row, stack } from '@/components/layout'
 import { cn } from '@/lib/utils'
 import { api, type Edits, type FrameEdit } from './api'
-import { EMPTY_EDIT, isEmptyEdit, type Frame } from './frameEdit'
+import { EMPTY_EDIT, frameH, frameW, isEmptyEdit, rebaseMarks, type Frame } from './frameEdit'
 import { PixelWorkbench, ScaleControls, type EditHistory } from './PixelEditPage'
 import { FrameThumb } from './pixel'
 
@@ -42,13 +42,17 @@ export function FrameRetouch({ pid, candId, raw, view, total, edits, frame, hist
     else out[key(frame)] = next
     return out
   }
-  const shift = (dx: number, dy: number) => onCommit(change(ed => ({ ...ed, dx: ed.dx + dx, dy: ed.dy + dy })))
+  // erase / paint are in the frame as shown: any change of size, flip or shift carries them along, so they stay on the same body pixels
+  const fw = frameW(raw[0]), fh = frameH(raw[0])
+  const geo = (ed: FrameEdit, to: FrameEdit) => rebaseMarks(ed, to, fw, fh)
+  const shift = (dx: number, dy: number) => onCommit(change(ed => geo(ed, { ...ed, dx: ed.dx + dx, dy: ed.dy + dy })))
   // width / height in percent, set on every frame at once so the motion keeps one body; read from the frame on the bench
   const sw = edit.sw ?? 100, sh = edit.sh ?? 100
   const scaleAll = (k: 'sw' | 'sh', v: number) => onCommit(all => {
     const out = { ...all }
     for (let f = 1; f <= total; f++) {
-      const next = { ...(all[key(f)] ?? EMPTY_EDIT), [k]: v }
+      const had = all[key(f)] ?? EMPTY_EDIT
+      const next = geo(had, { ...had, [k]: v })
       if (next[k] === 100) delete next[k]
       if (isEmptyEdit(next)) delete out[key(f)]
       else out[key(f)] = next
@@ -62,7 +66,7 @@ export function FrameRetouch({ pid, candId, raw, view, total, edits, frame, hist
   return (
       <PixelWorkbench orig={raw[frame - 1]} overlay={view && ghost ? { img: view, opacity: ghost } : undefined} colors={palQ.data?.colors ?? []} edit={edit} onEdit={e => onEdits(change(() => e))} history={history}
         title={<span className="text-sm font-medium">帧 {frame}</span>}
-        actions={<Button size="sm" variant="outline" disabled={isEmptyEdit(edit)} onClick={() => onCommit(change(() => EMPTY_EDIT))}><RotateCcwIcon data-icon="inline-start" />复原此帧</Button>}
+        actions={<Button size="sm" variant="outline" disabled={!edit.erase.length && !edit.paint?.length && !edit.flip && !edit.dy} onClick={() => onCommit(change(ed => ({ ...EMPTY_EDIT, sw: ed.sw, sh: ed.sh, dx: ed.dx })))}><RotateCcwIcon data-icon="inline-start" />复原此帧</Button>}
         aside={<>
           {view && (
             <div className={stack('xs')}>
@@ -85,14 +89,15 @@ export function FrameRetouch({ pid, candId, raw, view, total, edits, frame, hist
             </div>
           </div>
           <div className={row('xs', { wrap: true })}>
-            <Button size="sm" variant={edit.flip ? 'default' : 'secondary'} onClick={() => onCommit(change(ed => ({ ...ed, flip: !ed.flip })))}>
+            <Button size="sm" variant={edit.flip ? 'default' : 'secondary'} onClick={() => onCommit(change(ed => geo(ed, { ...ed, flip: !ed.flip })))}>
               <FlipHorizontal2Icon data-icon="inline-start" />翻转此帧
             </Button>
             <Button size="sm" variant={allFlipped ? 'default' : 'secondary'}
               onClick={() => onCommit(all => {
                 const out = { ...all }
                 for (let f = 1; f <= total; f++) {
-                  const next = { ...(all[key(f)] ?? EMPTY_EDIT), flip: !allFlipped }
+                  const had = all[key(f)] ?? EMPTY_EDIT
+                  const next = geo(had, { ...had, flip: !allFlipped })
                   if (isEmptyEdit(next)) delete out[key(f)]
                   else out[key(f)] = next
                 }

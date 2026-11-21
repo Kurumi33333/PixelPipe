@@ -63,7 +63,12 @@ function explain(key: string, g: GateResult): string {
       const bad = (g.bad_frames as number[] | undefined) ?? []
       return `第 ${bad.join('、')} 帧和其他帧不一致（身高相差最多 ${Math.round((num(g, 'height_dev') ?? 0) * 100)}%，身体面积相差最多 ${Math.round((num(g, 'area_dev') ?? 0) * 100)}%），可能画大画小或缺了肢体，建议重抽`
     }
+    case 'G13_edge':
+      return '视频里人物碰到了画面边缘，转出来的像素图可能缺一块（头、脚或手臂）。看一眼动图，缺得不明显就采用，缺得明显就放弃重抽'
+    case 'G12_loop':
+      return `视频里没找到明确的循环周期，系统按最接近开头的位置猜了一段（约 ${num(g, 'period') ?? '—'} 帧，首尾差异 ${num(g, 'closure') ?? '—'}，接缝比 ${num(g, 'seam_ratio') ?? '—'}）。请看一眼动图，首尾接得上就采用，接不上再重抽`
     case 'G11_redraw':
+      if (g.video) return `相邻帧有 ${Math.round((num(g, 'share') ?? 0) * 100)}% 的像素不同（正常待机在 ${Math.round((num(g, 'warn_at') ?? 0.2) * 100)}% 以下）：视频里有真实的动作或压缩噪点，不一定是画坏了。请看一眼动图，能用就采用`
       return `每帧都像重画了一遍：相邻帧有 ${Math.round((num(g, 'share') ?? 0) * 100)}% 的像素不同（正常待机在 15% 以下，超过 ${Math.round((num(g, 'fail_at') ?? 0.28) * 100)}% 会抖），建议重抽`
     case 'G9_pose': {
       const r = num(g, 'r'), shift = num(g, 'best_shift'), best = num(g, 'best_r')

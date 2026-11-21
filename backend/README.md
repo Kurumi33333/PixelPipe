@@ -13,12 +13,20 @@ uv run uvicorn pixelpipe.api:app --host 127.0.0.1 --port 8000
 |---|---|
 | `config.py` | loads `projects/<id>/project.json` over tool defaults; per-project paths |
 | `store.py` | one SQLite file per project (`projects/<id>/local/pixelpipe.db`) |
-| `prompts.py` | compiles prompts from project style + character bible + clip wording |
+| `prompts.py` | public image prompt entry points; `prompt_*.py` own shared wording, appearance, sheets and motions |
 | `generation.py` | Codex CLI adapter (read-only sandbox, timeout, quota snapshots) |
 | `imaging/convert.py` | chroma key, sprite detection, shared pixel grid, palette, pad to class cell |
 | `imaging/gates.py` | G1–G6, G5b and cycle-aware frame ordering |
-| `workbench.py` | service layer + global serial generation queue |
-| `api.py` | FastAPI routes under `/api/projects/{pid}/...` |
+| `workbench.py` | project service entry point and startup recovery |
+| `wb_jobs.py`, `wb_job_history.py` | shared generation workers and per-project job history |
+| `wb_views.py`, `wb_conversion.py` | shared four-view palette and height, candidate conversion, outline and quality gates |
+| `wb_world.py`, `wb_roster*.py` | world documents, roster entries, analysis and proposal review/application |
+| `wb_file_transaction.py`, `wb_files.py`, `wb_library.py` | transaction markers, file staging, asset library backups and recovery |
+| `api.py`, `api_*.py` | app setup, feature routers and shared HTTP error handling |
+
+Keep HTTP handling in the routers and image processing in `imaging/`. Workbench
+operations keep the database and file writes together, so applying a proposal and
+undoing it go through the same recoverable transaction.
 
 Tests run against a temporary projects directory and stub image generation (no quota used).
 

@@ -11,9 +11,11 @@ import {
 import type * as React from 'react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { useConfirm } from '@/components/confirm'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
 import { Kbd } from '@/components/ui/kbd'
 import { Label } from '@/components/ui/label'
 import { Slider } from '@/components/ui/slider'
@@ -88,6 +90,7 @@ export function OrderEditor({ pid, cand, viewCid, ms, guide, open, onOpenChange,
   // guide cell (1-based) -> the drawn frame bound to it; drawn by hand, then 'reorder by links' makes the play order from it
   const [links, setLinks] = useState<Record<number, number>>({})
   const onPos = useCallback((p: number) => setCur(p), [])
+  const ask = useConfirm()
 
   const { slots, edits } = snap
   const order = slots.map(s => s.frame)
@@ -122,11 +125,15 @@ export function OrderEditor({ pid, cand, viewCid, ms, guide, open, onOpenChange,
   const redo = () => { const next = future[0]; if (!next) return; setFuture(future.slice(1)); setPast(p => [...p, snap]); setSnap(next) }
 
   const step = (d: number) => { setPlaying(false); setSeek((cur + d + order.length) % Math.max(order.length, 1)) }
-  const requestClose = (o: boolean) => {
-    if (!o && dirty && !window.confirm('有未保存的修改，确定关闭吗？')) return
+  const requestClose = async (o: boolean) => {
+    if (!o && dirty && !(await ask({ title: '有未保存的修改，确定关闭吗？' }))) return
     onOpenChange(o)
   }
-  const go = (fn?: () => void) => { if (!fn) return; if (dirty && !window.confirm('有未保存的修改，确定切换吗？')) return; fn() }
+  const go = async (fn?: () => void) => {
+    if (!fn) return
+    if (dirty && !(await ask({ title: '有未保存的修改，确定切换吗？' }))) return
+    fn()
+  }
 
   useEffect(() => {
     if (!open) return
@@ -253,7 +260,7 @@ export function OrderEditor({ pid, cand, viewCid, ms, guide, open, onOpenChange,
                   onMsFocus={pushHistory} onMs={(id, v) => update(s => ({ ...s, slots: s.slots.map(x => (x.id === id ? { ...x, ms: v } : x)) }))} />
                 <div className={cn(row('sm', { align: 'center', wrap: true }), 'text-xs text-muted-foreground')}>
                   统一时长
-                  <input type="number" min={20} max={5000} step={10} value={allMs} onChange={e => setAllMs(+e.target.value || ms)}
+                  <Input type="number" min={20} max={5000} step={10} value={allMs} onChange={e => setAllMs(+e.target.value || ms)}
                     className="h-7 w-16 rounded-md border bg-background px-1.5 text-foreground" aria-label="统一时长" />
                   ms
                   <Button size="sm" variant="secondary" onClick={() => setSlots(s => s.map(x => ({ ...x, ms: Math.max(20, Math.min(5000, allMs)) })))}>应用到全部</Button>
@@ -347,7 +354,7 @@ function SortableFrame({ s, img, zoom, playing, index, count, onRemove, onMove, 
           onPointerDown={stop} onClick={() => onMove(1)}><ChevronRightIcon /></Button>
       </div>
       <FrameThumb img={img} label={String(s.frame)} zoom={zoom} active={playing} />
-      <input type="number" min={20} max={5000} step={10} value={s.ms} aria-label={`第 ${index + 1} 位（帧 ${s.frame}）时长 ms`}
+      <Input type="number" min={20} max={5000} step={10} value={s.ms} aria-label={`第 ${index + 1} 位（帧 ${s.frame}）时长 ms`}
         onPointerDown={stop} onFocus={onMsFocus} onChange={e => onMs(Math.max(20, Math.min(5000, +e.target.value || 20)))}
         className="mt-1 h-6 w-0 min-w-full rounded border bg-background px-1 text-center text-[11px] tabular-nums" />
     </div>
