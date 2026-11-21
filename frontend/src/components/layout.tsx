@@ -15,7 +15,7 @@ export const stack = (gap: Gap = 'md', align?: Align) => cn('flex flex-col', ali
 export const row = (gap: Gap = 'sm', opts: { align?: Align; wrap?: boolean } = {}) =>
   cn('flex', opts.wrap && 'flex-wrap', opts.align && ALIGN[opts.align], GAP[gap])
 
-const WIDTH = { narrow: 'max-w-3xl', medium: 'max-w-4xl', wide: 'max-w-6xl' } as const
+const WIDTH = { narrow: 'max-w-3xl', medium: 'max-w-4xl', wide: 'max-w-6xl', full: 'max-w-none' } as const
 
 /** A routed page's content column: capped width, sections one `xl` apart (a tab body passes a smaller `gap`). */
 export function Page({ width = 'wide', gap = 'xl', className, children, ...rest }: { width?: keyof typeof WIDTH; gap?: Gap; className?: string; children: ReactNode } & React.ComponentProps<'div'>) {

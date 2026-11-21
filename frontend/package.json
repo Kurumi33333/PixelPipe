@@ -5,8 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "node scripts/dev-forever.mjs",
-    "build": "tsc -b && vite build",
-    "lint": "oxlint && node scripts/check-layout.mjs",
+    "build": "npm run gate:ui && tsc -b && vite build",
+    "lint": "npm run gate:ui && oxlint && node scripts/check-layout.mjs",
+    "gate:ui": "node scripts/check-ui.mjs",
     "preview": "vite preview",
     "e2e": "playwright test",
     "typecheck": "tsc -b",

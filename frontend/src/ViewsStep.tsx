@@ -2,31 +2,39 @@
 // sheets), the approved design sheet is the reference pinned top-left, and every drawn set (one draw = all four views, cut apart) is a
 // row of four big tiles on the right, joined to the reference by a curve. Drawing is the floating "抽 N 组" over the bottom-right corner.
 import { CheckIcon, ImageOffIcon, PencilIcon, RotateCwIcon, XIcon } from 'lucide-react'
+import { EmptyState, ErrorState } from '@/components/states'
 import { motion } from 'motion/react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Branchable, EditBranches, GLIDE, branchFrom, useBranching } from '@/components/branching'
 import { EditPanel, EditToggle } from '@/components/edit-change'
-import { DrawControls, DrawSourceSwitch, useDrawCount } from '@/components/draw-controls'
+import { DrawControls, useDrawCount } from '@/components/draw-controls'
+import { InFlight } from '@/components/draw-progress'
 import { Links } from '@/components/links'
 import { OriginButton } from '@/components/origin-button'
+import { Press } from '@/components/press'
 import { Muted, row, stack } from '@/components/layout'
 import { CHIP, Ring } from '@/components/tile'
 import { DeleteOne, PurgeRejected } from '@/components/delete-rejected'
 import { Workspace } from '@/components/workspace'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Spinner } from '@/components/ui/spinner'
 import { cn } from '@/lib/utils'
-import { DIR_SHORT, ENGINE_LABEL, api, type Candidate, type Cell, type CharacterDetail, type ViewSet } from './api'
+import { DIR_SHORT, api, type Candidate, type Cell, type CharacterDetail, type ViewSet } from './api'
 import { GateIssues, VERDICT_TEXT, VerdictBadge } from './common'
 import { Tip } from '@/components/tip'
 import { PixelEditDialog } from './PixelEditPage'
 import { PixelPlayer, frameBust, useFramesById } from './pixel'
-import { useEngine, useCharacterMutations, useDeleteRejected, useGenerations, useSpecMutations, useStatus, useViewSets } from './queries'
+import { useCharacterMutations, useDeleteRejected, useGenerations, useSpecMutations, useStatus, useViewSets } from './queries'
 
-const VIEW_ORDER = ['s', 'w', 'e', 'n']   // left to right in a drawn row, as on the design sheet
+const VIEW_ORDER = ['s', 'w', 'n']   // left to right in a drawn row
 const COLS = 'grid grid-cols-[repeat(auto-fit,minmax(7.5rem,1fr))] gap-4'
+const DRAW_ERRORS: Partial<Record<string, string>> = {
+  timeout: '生图等待超时，未收到图片',
+  no_image: '生图工具没有返回图片',
+  failed: '生成失败，未得到四面图',
+  skipped: '生成任务未执行',
+}
 
 export function ViewsStep({ pid, ch, onAdopted, onGoSheet }: { pid: string; ch: CharacterDetail; onAdopted: () => void; onGoSheet: () => void }) {
   const views = VIEW_ORDER.map(d => ch.cells.find(c => c.clip === 'view' && c.direction === d)).filter((c): c is Cell => !!c)
@@ -34,9 +42,13 @@ export function ViewsStep({ pid, ch, onAdopted, onGoSheet }: { pid: string; ch: 
   // what is being drawn: whole rows (hung on the first view) and one-picture edits (each knows the cut it was drawn from)
   const { data: gens = [] } = useGenerations(pid)
   const specIds = new Set(views.map(c => c.spec_id))
-  const drawing = gens.filter(g => specIds.has(g.spec_id) && (g.status === 'queued' || g.status === 'running'))
+  const viewJobs = gens.filter(g => specIds.has(g.spec_id))
+  const drawing = viewJobs.filter(g => g.status === 'queued' || g.status === 'running')
   const pending = drawing.filter(g => g.edit_of == null).length
   const { data: sets, refetch } = useViewSets(pid, ch.id, drawing.length > 0)
+  const lastSet = Math.max(0, ...(sets ?? []).filter(s => s.edit_of == null).map(s => s.generation_id))
+  const failedDraw = pending ? undefined : viewJobs.find(g =>
+    g.id > lastSet && g.edit_of == null && DRAW_ERRORS[g.status] != null)
   // the generation turns "done" a moment before its cuts are written: look again just after the last one finishes
   const wasDrawing = useRef(false)
   useEffect(() => {
@@ -44,10 +56,9 @@ export function ViewsStep({ pid, ch, onAdopted, onGoSheet }: { pid: string; ch: 
     wasDrawing.current = drawing.length > 0
   }, [drawing.length, refetch])
   const cm = useCharacterMutations(pid, ch.id)
-  const m = useSpecMutations(pid, views[0]?.spec_id ?? 0)   // any of the four cells draws the whole row
+  const m = useSpecMutations(pid, views[0]?.spec_id ?? 0)   // any editable view draws the whole row
   const { data: status } = useStatus()
   const [n, step] = useDrawCount('pixelpipe.viewDrawN')
-  const [engine, setEngine] = useEngine()
   // a direction that already has its face: the other sets' tiles for it step back (still clickable) so attention stays on what is open
   const done = new Set(views.filter(c => c.status === 'approved').map(c => c.direction))
   const br = useBranching()   // which cut's branch panel is open
@@ -62,8 +73,8 @@ export function ViewsStep({ pid, ch, onAdopted, onGoSheet }: { pid: string; ch: 
   }
 
   const controls = (
-    <DrawControls n={n} step={step} unit="组" busy={m.draw.isPending} above={<DrawSourceSwitch value={engine} onChange={s => s !== 'video' && setEngine(s)} />}
-      hint={`${ENGINE_LABEL[engine]} · 队列 ${status?.queue ?? 0}`} onDraw={() => m.draw.mutate({ n, engine })} />
+    <DrawControls n={n} step={step} unit="组" busy={m.draw.isPending}
+      hint={`Codex · 队列 ${status?.queue ?? 0}`} onDraw={() => m.draw.mutate({ n })} />
   )
 
   const rail = (
@@ -81,14 +92,14 @@ export function ViewsStep({ pid, ch, onAdopted, onGoSheet }: { pid: string; ch: 
 
   const tile = (c: Candidate, d: string) => (
     <CutTile key={d} pid={pid} cand={c} dir={d} focus={focus} settled={done.has(d)} onApprove={() => m.approve.mutate(c.id)} busy={m.drawEdits.isPending} onDelete={() => del.one.mutate(c.id)} deleting={del.one.isPending}
-      editing={br.isOpen(c.id)} onToggleEdit={() => br.toggle(c.id)} onEdit={change => m.drawEdits.mutate({ cid: c.id, change, n: 2, engine })} />
+      editing={br.isOpen(c.id)} onToggleEdit={() => br.toggle(c.id)} onEdit={change => m.drawEdits.mutate({ cid: c.id, change, n: 2 })} />
   )
   // what was made from one picture of a set hangs under that set (shared with the other steps: components/branching.tsx)
   const branch = (s: ViewSet): ReactNode => {
     const ids = Object.values(s.views).map(c => c.id)
     return (
       <EditBranches
-        queued={drawing.filter(g => g.edit_of != null && ids.includes(g.edit_of)).map(g => ({ key: g.id, source: g.edit_of as number }))}
+        queued={drawing.filter(g => g.edit_of != null && ids.includes(g.edit_of)).map(g => ({ key: g.id, source: g.edit_of as number, gen: g }))}
         made={(sets ?? []).filter(x => x.edit_of != null && ids.includes(x.edit_of)).map(x => {
           const d = Object.keys(x.views)[0]
           const c = x.views[d]
@@ -109,42 +120,32 @@ export function ViewsStep({ pid, ch, onAdopted, onGoSheet }: { pid: string; ch: 
   }
 
   return (
-    <Workspace rail={rail} floating={ready ? controls : undefined} data-testid="views-step">
+    <Workspace rail={ready ? rail : undefined} floating={ready ? controls : undefined} data-testid="views-step">
       {!ready
-        ? (
-          <Empty className="border">
-            <EmptyHeader>
-              <EmptyMedia variant="icon"><ImageOffIcon /></EmptyMedia>
-              <EmptyTitle>先定稿设计稿</EmptyTitle>
-              <EmptyDescription>四面从定稿的设计稿一次抽出、自动裁切，没有定稿就没有参考。</EmptyDescription>
-            </EmptyHeader>
-            <Button variant="outline" onClick={onGoSheet}>去设计稿</Button>
-          </Empty>
-        )
+        ? <EmptyState title="先采用一张设计稿" hint="四面图使用已采用的设计稿作参考。"
+            icon={<ImageOffIcon className="size-8 text-muted-foreground" />}
+            action={<Button onClick={onGoSheet}>前往设计稿</Button>} />
         : (
           // the design sheet is the reference every set descends from: small, pinned top-left, joined to each set by a curve
           <Links className="grid grid-cols-[14rem_minmax(0,1fr)] items-start gap-x-16" data-testid="views-family">
             <div className={cn(stack('sm'), 'sticky top-0')}>
-              <div data-from="down" className="relative aspect-[3/2] overflow-hidden rounded-md bg-sheet-key" data-testid="views-reference">
+              <div data-from="down" style={{ backgroundColor: ch.sheets.find(s => s.id === ch.sheet_id)?.chroma_key }}
+                className="relative aspect-[3/2] overflow-hidden rounded-md bg-sheet-key" data-testid="views-reference">
                 {ch.sheet_id != null && <img src={api.sheetImage(pid, ch.sheet_id)} alt={`设计稿 #${ch.sheet_id}`} className="pixel size-full object-contain" />}
                 <Ring className="ring-foreground" />
                 <span className={cn(CHIP, 'left-1.5 top-1.5 px-1.5 text-xs')}>#{ch.sheet_id}</span>
-                <span className={cn(CHIP, 'bottom-1.5 right-1.5 px-2 text-xs text-pass')}>已定稿</span>
+                <span className={cn(CHIP, 'bottom-1.5 right-1.5 px-2 text-xs text-pass')}>已采用</span>
               </div>
-              <Muted>这张设计稿是参考，右边是从它一次抽出的四面。</Muted>
+              <Muted>每组生成正面、左侧和背面。右侧由左侧自动镜像。</Muted>
             </div>
             <div className={stack('xl')} aria-label="抽出的组">
-              {Array.from({ length: pending }, (_, i) => (
-                <div key={i} data-to="down" className={COLS}>
-                  {VIEW_ORDER.map(d => (
-                    <div key={d} className="relative grid aspect-square place-items-center rounded-lg border-2 border-dashed border-foreground/40 bg-stage text-white/70">
-                      <span className={row('sm', { align: 'center' })}><Spinner />生成中</span>
-                    </div>
-                  ))}
-                </div>
-              ))}
-              {sets && !sets.length && !pending && (
-                <Muted size="sm">还没有抽过。点右下角「抽 {n} 组」，一次得到正、左、右、背四面。单独一面不满意，可以只采用其余几面，再抽一组补那一面。</Muted>
+              {drawing.filter(g => g.edit_of == null).map(g => <InFlight key={g.id} gens={[g]} data-to="down" className="min-h-40" />)}
+              {failedDraw && (
+                <ErrorState title={`四面图抽取未完成 #${failedDraw.id}`} error={failedDraw.error || DRAW_ERRORS[failedDraw.status]}
+                  onRetry={() => m.draw.mutate({ n: 1 })} retrying={m.draw.isPending} />
+              )}
+              {sets && !sets.length && !pending && !failedDraw && (
+                <EmptyState title="暂无四面图" hint="从右下角生成。" />
               )}
               {sets?.filter(s => s.edit_of == null).map((s, i, top) => {
                 const cuts = VIEW_ORDER.map(d => s.views[d]).filter(Boolean)
@@ -163,7 +164,7 @@ export function ViewsStep({ pid, ch, onAdopted, onGoSheet }: { pid: string; ch: 
                           <Button size="sm" disabled={all || dead || cm.approveSet.isPending} onClick={() => cm.approveSet.mutate(cuts[0].id, { onSuccess: onAdopted })}>
                             <CheckIcon data-icon="inline-start" />采用这组
                           </Button>
-                          <Button size="sm" variant="ghost" disabled={m.draw.isPending} onClick={() => m.draw.mutate({ n: 1, engine })} title="整组按设计稿重新抽一组">
+                          <Button size="sm" variant="ghost" disabled={m.draw.isPending} onClick={() => m.draw.mutate({ n: 1 })} title="整组按设计稿重新抽一组">
                             <RotateCwIcon data-icon="inline-start" />重抽这组
                           </Button>
                           <Button size="sm" variant="ghost" className="text-fail" disabled={!cuts.some(c => c.status === 'pending')} onClick={() => rejectSet(cuts)}>
@@ -193,8 +194,8 @@ function PixelEditLink({ pid, cand, className }: { pid: string; cand: number; cl
   const [open, setOpen] = useState(false)
   return (
     <>
-      <Tip label="像素精修（手工，不花次数）" side="right"><button type="button" onClick={() => setOpen(true)} aria-label="像素精修" data-testid="pixel-edit-link"
-        className={cn('inline-flex size-7 items-center justify-center rounded-md outline-none hover:bg-white/15 focus-visible:ring-2 focus-visible:ring-white [&_svg]:size-4', className)}><PencilIcon /></button></Tip>
+      <Tip label="像素精修（手工，不花次数）" side="right"><Press onClick={() => setOpen(true)} aria-label="像素精修" data-testid="pixel-edit-link"
+        className={cn('inline-flex size-7 items-center justify-center rounded-md outline-none hover:bg-white/15 focus-visible:ring-2 focus-visible:ring-white [&_svg]:size-4', className)}><PencilIcon /></Press></Tip>
       <PixelEditDialog pid={pid} candId={cand} open={open} onClose={() => setOpen(false)} />
     </>
   )
@@ -202,18 +203,18 @@ function PixelEditLink({ pid, cand, className }: { pid: string; cand: number; cl
 
 function AdoptedTile({ pid, cell, active, onPick }: { pid: string; cell: Cell; active: boolean; onPick: () => void }) {
   const sc = cell.show_candidate
-  const frames = useFramesById(pid, sc?.id ?? null, sc?.frames ?? 0)
+  const frames = useFramesById(pid, sc?.id ?? null, sc?.frames ?? 0, sc?.rev)
   const done = cell.status === 'approved'
   return (
     <div className="group relative shrink-0">
-    <button type="button" onClick={onPick} aria-pressed={active} aria-label={`${DIR_SHORT[cell.direction]}：${done ? '已采用' : '还没有'}，点一下在每组里标出这一面`}
+    <Press onClick={onPick} aria-pressed={active} aria-label={`${DIR_SHORT[cell.direction]}：${done ? '已采用' : '还没有'}，点一下在每组里标出这一面`}
       className={cn(STAGE_TILE, 'cursor-pointer', !done && 'border-2 border-dashed border-foreground/30')} data-testid="adopted-view" data-status={cell.status}>
       {sc?.play_order && frames.length
-        ? <PixelPlayer frames={frames} order={sc.play_order} ms={1000} zoom={4} className="absolute inset-0 size-full object-contain p-1.5" />
+        ? <PixelPlayer frames={frames} order={sc.play_order} ms={1000} zoom={4} crop className="absolute inset-0 size-full object-contain p-1.5" />
         : <span className="text-xs text-white/40">还没有</span>}
       <Ring className={active ? 'ring-white' : done ? 'ring-pass/60' : 'ring-transparent'} />
       <span className={cn(CHIP, 'bottom-2 left-2 px-2 text-xs')}>{DIR_SHORT[cell.direction]}</span>
-    </button>
+    </Press>
     {sc && done && <div className={cn(CHIP, 'right-2 top-2 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100')}><PixelEditLink pid={pid} cand={sc.id} /></div>}
     </div>
   )
@@ -228,11 +229,11 @@ function CutTile({ pid, cand, dir, focus, settled, busy, onDelete, deleting, edi
   const approved = cand.status === 'approved'
   return (
     <Branchable open={editing} className={cn('transition-opacity', settled && !approved && 'opacity-45 grayscale hover:opacity-100 hover:grayscale-0')}
-      panel={<EditPanel title={`＋ 以${DIR_SHORT[dir]} #${cand.id} 为基础`} placeholder="只改一处，如：背包上补上卷轴" hint="全新会话：只以这一面（和设计稿）为参考。" busy={busy} onSubmit={onEdit} onClose={onToggleEdit} />}>
+      panel={<EditPanel title={`在${DIR_SHORT[dir]} #${cand.id} 上继续`} placeholder="想改哪一处？如：背包上补上卷轴" hint="全新会话：只以这一面（和设计稿）为参考。" busy={busy} onSubmit={onEdit} onClose={onToggleEdit} />}>
     <div {...branchFrom(cand.id)} className={cn(STAGE_TILE, cand.status === 'rejected' && 'opacity-40', focus && focus !== dir && 'opacity-40')}>
       {!cand.report ? <Spinner className="text-white/70" />
         : cand.status === 'error' ? <span className="px-2 text-center text-xs text-white/60">转换失败</span>
-          : <PixelPlayer frames={frames} order={[1]} ms={1000} zoom={4} className="absolute inset-0 size-full object-contain p-1.5" />}
+          : <PixelPlayer frames={frames} order={[1]} ms={1000} zoom={4} crop className="absolute inset-0 size-full object-contain p-1.5" />}
       {(approved || editing || focus === dir) && <Ring className={approved ? 'ring-pass' : 'ring-white'} />}
       <div className={cn(CHIP, 'left-2 top-2')}>
         <span className="px-2 text-xs">{DIR_SHORT[dir]}</span>

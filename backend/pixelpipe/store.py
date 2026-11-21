@@ -5,6 +5,7 @@ import json
 import shutil
 import sqlite3
 import threading
+from contextlib import contextmanager
 from datetime import datetime, timezone
 
 from .config import Project
@@ -15,7 +16,11 @@ CREATE TABLE IF NOT EXISTS characters (
     name TEXT NOT NULL,
     asset_class TEXT NOT NULL,
     bible TEXT NOT NULL,            -- JSON: style + key look + forbidden
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    family_id TEXT,
+    variant_name TEXT NOT NULL DEFAULT '默认',
+    reference_character_id TEXT,
+    reference_images TEXT NOT NULL DEFAULT '[]'
 );
 CREATE TABLE IF NOT EXISTS specs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -79,6 +84,17 @@ CREATE TABLE IF NOT EXISTS roster_proposals (   -- agent-planned roster changes,
     created_at TEXT NOT NULL,
     decided_at TEXT
 );
+CREATE TABLE IF NOT EXISTS library_clear_ops (
+    id TEXT PRIMARY KEY,
+    staging_path TEXT NOT NULL,
+    backup_path TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS roster_apply_ops (
+    id TEXT PRIMARY KEY,
+    staging_path TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS assets (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     candidate_id INTEGER NOT NULL REFERENCES candidates(id),
@@ -88,7 +104,7 @@ CREATE TABLE IF NOT EXISTS assets (
 );
 """
 
-JSON_COLS = {"bible", "spec", "meta", "report", "reject_reasons", "play_order", "play_ms", "edits", "changes"}
+JSON_COLS = {"busy", "bible", "spec", "meta", "report", "reject_reasons", "play_order", "play_ms", "edits", "changes", "reference_images"}
 
 # Versioned migrations, applied in order on open; the version lives in `PRAGMA user_version`. To change the schema, append a step
 # (never edit an old one). Steps must be idempotent for databases that predate versioning (user_version 0).
@@ -114,7 +130,36 @@ def _m1_columns_since_first_release(c: sqlite3.Connection) -> None:
     ])
 
 
-MIGRATIONS = [(1, _m1_columns_since_first_release)]
+def _m2_character_variants(c: sqlite3.Connection) -> None:
+    _add_columns(c, [
+        ("characters", "family_id", "TEXT"),
+        ("characters", "variant_name", "TEXT NOT NULL DEFAULT '默认'"),
+    ])
+    c.execute("UPDATE characters SET family_id = id WHERE family_id IS NULL")
+    c.execute("CREATE UNIQUE INDEX IF NOT EXISTS character_family_variant_uq ON characters(family_id, variant_name)")
+
+
+def _m3_variant_reference_images(c: sqlite3.Connection) -> None:
+    _add_columns(c, [
+        ("characters", "reference_character_id", "TEXT"),
+        ("characters", "reference_images", "TEXT NOT NULL DEFAULT '[]'"),
+    ])
+
+
+def _m4_character_archive(c: sqlite3.Connection) -> None:
+    _add_columns(c, [
+        ("characters", "archived", "INTEGER NOT NULL DEFAULT 0"),   # hidden from the lists, the pack and the sidebar; assets kept (§436)
+    ])
+
+
+def _m5_candidate_busy(c: sqlite3.Connection) -> None:
+    _add_columns(c, [
+        ("candidates", "busy", "TEXT"),   # JSON {kind, since} while a conversion of this candidate runs in the background; survives a page reload
+    ])
+
+
+MIGRATIONS = [(1, _m1_columns_since_first_release), (2, _m2_character_variants), (3, _m3_variant_reference_images),
+              (4, _m4_character_archive), (5, _m5_candidate_busy)]
 SCHEMA_VERSION = MIGRATIONS[-1][0]
 
 
@@ -153,10 +198,60 @@ class Store:
         if c is None:
             c = sqlite3.connect(self.project.db_path, timeout=30)
             c.row_factory = sqlite3.Row
+            c.text_factory = lambda b: b.decode("utf-8", "replace")   # one badly encoded text must not break a whole list
             c.execute("PRAGMA foreign_keys = ON")
             c.execute("PRAGMA journal_mode = WAL")
             self._local.c = c
         return c
+
+    @contextmanager
+    def transaction(self):
+        """A re-entrant write transaction; nested callers use savepoints and never commit their parent."""
+        c = self.conn()
+        depth = getattr(self._local, "transaction_depth", 0)
+        if depth:
+            savepoint = f"store_sp_{depth}"
+            c.execute(f"SAVEPOINT {savepoint}")
+        else:
+            if c.in_transaction:
+                raise RuntimeError("the store connection already has an unmanaged transaction")
+            c.execute("BEGIN IMMEDIATE")
+            savepoint = ""
+        self._local.transaction_depth = depth + 1
+        try:
+            yield c
+        except BaseException:
+            if depth:
+                c.execute(f"ROLLBACK TO {savepoint}")
+                c.execute(f"RELEASE {savepoint}")
+            else:
+                c.rollback()
+            raise
+        else:
+            try:
+                if depth:
+                    c.execute(f"RELEASE {savepoint}")
+                else:
+                    c.commit()
+            except BaseException:
+                if depth:
+                    if c.in_transaction:
+                        c.execute(f"ROLLBACK TO {savepoint}")
+                        c.execute(f"RELEASE {savepoint}")
+                elif c.in_transaction:
+                    c.rollback()
+                raise
+        finally:
+            self._local.transaction_depth = depth
+
+    @contextmanager
+    def _write_scope(self):
+        c = self.conn()
+        if getattr(self._local, "transaction_depth", 0):
+            yield c
+        else:
+            with c:
+                yield c
 
     # --- helpers --------------------------------------------------------------
     @staticmethod
@@ -181,12 +276,12 @@ class Store:
             values.setdefault("created_at", now())
         cols = ", ".join(values)
         ph = ", ".join("?" for _ in values)
-        with self.conn() as c:
+        with self._write_scope() as c:
             cur = c.execute(f"INSERT INTO {table} ({cols}) VALUES ({ph})", tuple(values.values()))
             return cur.lastrowid
 
     def update(self, table: str, row_id, **values) -> None:
         values = {k: json.dumps(v, ensure_ascii=False) if k in JSON_COLS and v is not None else v for k, v in values.items()}
         sets = ", ".join(f"{k} = ?" for k in values)
-        with self.conn() as c:
+        with self._write_scope() as c:
             c.execute(f"UPDATE {table} SET {sets} WHERE id = ?", (*values.values(), row_id))

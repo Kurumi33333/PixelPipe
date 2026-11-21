@@ -1,25 +1,23 @@
 // Code-based TanStack Router: every project / spec / open editor has its own URL.
 //   /                        -> first project
-//   /p/$pid                  -> project overview (characters, art spec)
-//   /p/$pid/export           -> export to Unity
-//   /p/$pid/workflow         -> pipeline overview graph (流程总览)
+//   /p/$pid                  -> redirects to the asset roster
+//   /p/$pid/effects          -> effect library (pixelfx)
+//   /p/$pid/atlas            -> sprite atlas (search + collect CC0 16x16 sprites)
+//   /p/$pid/export           -> export asset pack (zip)
+//   /p/$pid/trash            -> recycle bin: restore or really delete what was deleted (§576)
 //   /p/$pid/world           -> world-building document (design level 2)
 //   /p/$pid/roster           -> asset roster (design level 3)
 //   /p/$pid/c/$cid           -> character: bible, identity anchor, fill, asset matrix
-//   /p/$pid/review           -> review inbox across characters
-//   /p/$pid/prompts          -> prompt book: every prompt and reference picture, read in Chinese
 import { createRootRoute, createRoute, createRouter, Navigate, Outlet } from '@tanstack/react-router'
+import { AtlasPage } from './AtlasPage'
 import { AppShell } from './AppShell'
 import { CharacterPage } from './CharacterPage'
+import { EffectsPage } from './EffectsPage'
 import { ExportPage } from './ExportPage'
-import { FormatPage } from './FormatSpec'
-import { Overview } from './Overview'
 import { RosterPage } from './RosterPage'
+import { TrashPage } from './TrashPage'
 import { WorldPage } from './WorldPage'
-import { WorkflowPage } from './WorkflowPage'
 import { useProjects } from './queries'
-import { ReviewPage } from './ReviewPage'
-import { PromptBookPage } from './PromptBookPage'
 
 const LS_PROJECT = 'pixelpipe.project'
 export function rememberProject(pid: string) { try { localStorage.setItem(LS_PROJECT, pid) } catch { /* private mode */ } }
@@ -49,9 +47,9 @@ export const projectRoute = createRoute({
 const overviewRoute = createRoute({
   getParentRoute: () => projectRoute,
   path: '/',
-  component: function OverviewPage() {
+  component: function ProjectHome() {
     const { pid } = projectRoute.useParams()
-    return <Overview pid={pid} />
+    return <Navigate to="/p/$pid/roster" params={{ pid }} replace />   // no overview page: the flow starts at the asset roster
   },
 })
 
@@ -64,21 +62,14 @@ const characterRoute = createRoute({
   },
 })
 
-const workflowRoute = createRoute({
-  getParentRoute: () => projectRoute,
-  path: 'workflow',
-  component: function WorkflowRoute() {
-    const { pid } = workflowRoute.useParams()
-    return <WorkflowPage key={pid} pid={pid} />
-  },
-})
-
 const worldRoute = createRoute({
   getParentRoute: () => projectRoute,
   path: 'world',
+  validateSearch: (s: Record<string, unknown>): { doc?: string } => ({ doc: typeof s.doc === 'string' ? s.doc : undefined }),
   component: function WorldRoute() {
     const { pid } = worldRoute.useParams()
-    return <WorldPage key={pid} pid={pid} />
+    const { doc } = worldRoute.useSearch()
+    return <WorldPage key={pid} pid={pid} doc={doc} />
   },
 })
 
@@ -91,30 +82,21 @@ const rosterRoute = createRoute({
   },
 })
 
-const reviewRoute = createRoute({
+const effectsRoute = createRoute({
   getParentRoute: () => projectRoute,
-  path: 'review',
-  component: function ReviewRoute() {
-    const { pid } = reviewRoute.useParams()
-    return <ReviewPage pid={pid} />
+  path: 'effects',
+  component: function EffectsRoute() {
+    const { pid } = effectsRoute.useParams()
+    return <EffectsPage key={pid} pid={pid} />
   },
 })
 
-const formatRoute = createRoute({
+const atlasRoute = createRoute({
   getParentRoute: () => projectRoute,
-  path: 'format',
-  component: function FormatRoute() {
-    const { pid } = formatRoute.useParams()
-    return <FormatPage key={pid} pid={pid} />
-  },
-})
-
-const promptsRoute = createRoute({
-  getParentRoute: () => projectRoute,
-  path: 'prompts',
-  component: function PromptsRoute() {
-    const { pid } = promptsRoute.useParams()
-    return <PromptBookPage key={pid} pid={pid} />
+  path: 'atlas',
+  component: function AtlasRoute() {
+    const { pid } = atlasRoute.useParams()
+    return <AtlasPage key={pid} pid={pid} />
   },
 })
 
@@ -127,7 +109,16 @@ const exportRoute = createRoute({
   },
 })
 
-const routeTree = rootRoute.addChildren([indexRoute, projectRoute.addChildren([overviewRoute, workflowRoute, worldRoute, rosterRoute, characterRoute, reviewRoute, formatRoute, promptsRoute, exportRoute])])
+const trashRoute = createRoute({
+  getParentRoute: () => projectRoute,
+  path: 'trash',
+  component: function TrashRoute() {
+    const { pid } = trashRoute.useParams()
+    return <TrashPage key={pid} pid={pid} />
+  },
+})
+
+const routeTree = rootRoute.addChildren([indexRoute, projectRoute.addChildren([overviewRoute, worldRoute, rosterRoute, characterRoute, effectsRoute, atlasRoute, exportRoute, trashRoute])])
 
 export const router = createRouter({ routeTree, defaultPreload: 'intent' })
 

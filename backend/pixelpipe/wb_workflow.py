@@ -4,6 +4,8 @@ Mixed into Workbench; read-only, computed from the store and the project folder 
 """
 from __future__ import annotations
 
+from .config import mirror_source
+
 # (id, label, page suffix of the app route)
 STAGES = [
     ("world", "世界观", "world"),
@@ -12,7 +14,7 @@ STAGES = [
     ("views", "四面", ""),
     ("cells", "动作", ""),
     ("review", "审核", "review"),
-    ("export", "导出 Unity", "export"),
+    ("export", "导出资产包", "export"),
 ]
 
 
@@ -20,14 +22,18 @@ class WorkflowMixin:
     def workflow_status(self) -> dict:
         w = self.get_world()
         roster = self.db.all("SELECT id, category, character_id FROM roster")
-        proposals = self.db.all("SELECT id FROM roster_proposals WHERE status = 'pending'")
+        proposals = self.db.all("SELECT id FROM roster_proposals WHERE status = 'pending' AND kind != 'analyze'")
         chars = self.db.all("SELECT id, bible_status, sheet_id FROM characters")
-        specs = self.db.one("SELECT count(*) AS n, coalesce(sum(status = 'approved'), 0) AS ok FROM specs WHERE clip != 'view'")
-        views = self.db.one("SELECT count(*) AS n, coalesce(sum(status = 'approved'), 0) AS ok FROM specs WHERE clip = 'view'")
-        # same rule as the review inbox: a cell that already has its pick keeps its spares out of the count
-        pending = self.db.one(
-            "SELECT count(*) AS n FROM candidates c WHERE c.status = 'pending' AND c.report IS NOT NULL "
-            "AND NOT EXISTS (SELECT 1 FROM candidates a WHERE a.spec_id = c.spec_id AND a.status = 'approved')")["n"]
+        motion_specs = [s for s in self.db.all("SELECT clip, direction, status FROM specs WHERE clip != 'view'")
+                        if not mirror_source(s["direction"])]
+        specs = {"n": len(motion_specs), "ok": sum(s["status"] == "approved" for s in motion_specs)}
+        view_specs = [s for s in self.db.all("SELECT direction, status FROM specs WHERE clip = 'view'") if not mirror_source(s["direction"])]
+        views = {"n": len(view_specs), "ok": sum(s["status"] == "approved" for s in view_specs)}
+        # same rule as the cells: a cell that already has its pick keeps its spares out of the count
+        pending = sum(not mirror_source(s["direction"]) for s in self.db.all(
+            "SELECT s.clip, s.direction FROM candidates c JOIN specs s ON s.id = c.spec_id "
+            "WHERE c.status = 'pending' AND c.report IS NOT NULL "
+            "AND NOT EXISTS (SELECT 1 FROM candidates a WHERE a.spec_id = c.spec_id AND a.status = 'approved')"))
         exported = self.db.one("SELECT count(*) AS n FROM assets")["n"]
         classified = sum(1 for r in roster if r["category"])
 
@@ -37,7 +43,8 @@ class WorkflowMixin:
             "roster": (classified, len(roster),
                        bool(proposals) or (bool(roster) and classified < len(roster)) or (not roster and bool(w["docs"])),
                        f"{len(proposals)} 个提案待你审核" if proposals else
-                       "还没有资产，去「分析世界观」" if not roster else
+                       "资产清单为空；分析只列候选，要录入请用「追加资产」" if not roster and w["docs"] else
+                       "还没有资产，先上传世界观文档" if not roster else
                        f"{len(roster) - classified} 个条目还没分类" if classified < len(roster) else f"{len(roster)} 个资产已分类"),
             "sheets": (sum(1 for c in chars if c["sheet_id"]), len(chars), False,
                        "还没有建成角色" if not chars else f"{sum(1 for c in chars if not c['sheet_id'])} 个角色还没定稿设计稿"),

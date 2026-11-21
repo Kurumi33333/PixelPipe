@@ -3,8 +3,10 @@
 Synthetic sheets cover every gate branch deterministically, and drive the same
 queue -> convert -> gates -> review -> approve -> export path the real generator uses.
 """
+import io
 import json
 import time
+import zipfile
 
 import pytest
 from PIL import Image
@@ -90,41 +92,58 @@ def test_record_copies_real_runs(tmp_path, monkeypatch):
     assert (tmp_path / "fixtures" / "gen_00007" / "raw_1.png").exists()
 
 
-def test_full_loop_without_codex(client, monkeypatch, tmp_path, reserve):
-    """Create -> draw every cell -> convert + gates -> review -> approve every cell -> Unity export."""
+def test_full_loop_without_codex(client, monkeypatch, reserve, adopt_creature_views):
+    """Create -> draw every cell -> convert + gates -> review -> approve every cell -> asset pack."""
     monkeypatch.setenv("PIXELPIPE_FAKE_GENERATION", "synthetic")
     monkeypatch.setenv("PIXELPIPE_FAKE_PROFILE", "good,merged")  # one keeper and one reject per cell
     reserve("t_echo", "sprout", "芽芽", "small_creature")
-    assert client.post(f"{P}/characters", json={"id": "sprout", "name": "芽芽", "template": "small_creature"}).status_code == 200
-    cells = client.get(f"{P}/characters/sprout").json()["cells"]
+    response = client.post(f"{P}/characters", json={"id": "sprout", "name": "芽芽", "template": "small_creature"})
+    assert response.status_code == 200, response.text
+    for c in response.json()["cells"]:
+        if c["clip"] != "view":
+            assert not c["ready"]
+            assert client.post(f"{P}/specs/{c['spec_id']}/draw-video", json={"n": 1}).status_code == 400
+
+    d = adopt_creature_views("t_echo", "sprout")
+    cells = [c for c in d["cells"] if c["clip"] != "view"]
     assert len(cells) == 2
+    from pixelpipe.workbench import get_workbench
+
+    wb = get_workbench("t_echo")
     for c in cells:
+        assert c["ready"]
+        assert c["direction"] == "w"
+        assert [p.name for p in wb._refs(wb.spec(c["spec_id"]))] == ["view_w_ref2.png"]
         assert len(client.post(f"{P}/specs/{c['spec_id']}/draw", json={"n": 2}).json()["generations"]) == 2
 
     deadline = time.time() + 240
     while time.time() < deadline:
         d = client.get(f"{P}/characters/sprout").json()
-        if d["progress"]["drawing"] == 0 and all(c["status"] == "review" for c in d["cells"]):
+        motions = [c for c in d["cells"] if c["clip"] != "view"]
+        if d["progress"]["drawing"] == 0 and all(c["status"] == "review" for c in motions):
             break
         time.sleep(0.5)
-    assert d["progress"]["review"] == 4 and all(c["status"] == "review" for c in d["cells"]), d["cells"]
+    assert d["progress"]["review"] == 4 and all(c["status"] == "review" for c in motions), motions
 
-    queue = [q for q in client.get(f"{P}/review").json() if q["character_id"] == "sprout"]
-    assert "pass" in {q["report"]["overall"] for q in queue}   # four draws run at once: how the keepers and rejects split over the cells varies
-    for cell in d["cells"]:
+    for cell in motions:
+        mine = client.get(f"{P}/specs/{cell['spec_id']}/candidates").json()
+        assert "pass" in {c["report"]["overall"] for c in mine}
         best = cell["show_candidate"]["id"]  # best-first: the passing one
         # four draws run at once, so which seed lands in which cell varies: the best card must be a pass whenever the cell has one
-        mine = [q for q in queue if q["spec_id"] == cell["spec_id"]]
-        assert (next(q for q in mine if q["id"] == best)["report"]["overall"] == "pass") == any(q["report"]["overall"] == "pass" for q in mine)
+        assert (next(c for c in mine if c["id"] == best)["report"]["overall"] == "pass") == any(c["report"]["overall"] == "pass" for c in mine)
         assert client.post(f"{P}/candidates/{best}/approve").status_code == 200
 
     d = client.get(f"{P}/characters/sprout").json()
-    assert d["progress"]["approved"] == d["progress"]["total"] == 2
-    out = client.post(f"{P}/export/unity", json={"assets_dir": str(tmp_path / "unity")}).json()
-    written = [m.replace("\\", "/") for m in out["written"]]  # Windows paths use backslashes
-    names = {m.rsplit("/", 1)[-1] for m in written if "/sprout/" in m}
-    assert names == {"idle_e.png", "move_e.png"}
-    manifest = json.loads((tmp_path / "unity" / "sprout" / "move_e.pixelpipe.json").read_text())
+    assert d["progress"]["approved"] == d["progress"]["total"] == 5
+    res = client.get(f"{P}/export/pack", params={"character": "sprout"})
+    assert res.status_code == 200 and res.headers["content-type"] == "application/zip"
+    pack = zipfile.ZipFile(io.BytesIO(res.content))
+    assert {n for n in pack.namelist() if n.endswith(".pixelpipe.json")} == {
+        "sprout/idle_w.pixelpipe.json", "sprout/idle_e.pixelpipe.json",
+        "sprout/move_w.pixelpipe.json", "sprout/move_e.pixelpipe.json",
+    }
+    assert {"sprout/idle_e.png", "sprout/move_e.png"} <= set(pack.namelist())
+    manifest = json.loads(pack.read("sprout/move_e.pixelpipe.json"))
     assert len(manifest["frames"]) == 6 and manifest["cell"] == [64, 64] and manifest["loop"] is True
 
 
@@ -154,7 +173,7 @@ def test_design_sheet_flow(client, monkeypatch, reserve):
     d = client.post(f"{P}/characters/lio/sheets/{ids[1]}/approve").json()
     assert d["sheet_id"] == ids[1] and [s["pick"] for s in d["sheets"]] == ["pending", "approved"]
 
-    spec = client.get(f"{P}/characters/lio").json()["cells"][0]["spec_id"]
+    spec = next(c["spec_id"] for c in d["cells"] if c["clip"] == "idle")
     prompt = client.get(f"{P}/specs/{spec}").json()["prompt"]
     assert "indigo cloak" not in prompt and "teal #2F7F86" not in prompt and "approved reference" in prompt   # the look comes from the sheet, not detail lists
 
@@ -225,13 +244,16 @@ def test_world_and_persistent_roster(client, monkeypatch):
     a, b = new
     assert client.post(f"{P}/roster/proposals/{pr['id']}/apply").status_code == 400   # already applied
 
-    # a proposal made on an older state cannot be applied
-    p1 = client.post(f"{P}/roster/plan", json={"mode": "add", "request": "丙：第三个"}).json()
-    p2 = client.post(f"{P}/roster/plan", json={"mode": "add", "request": "丁：第四个"}).json()
+    # a proposal made on an older state still applies item by item (§280 D): every anchor is looked up again, so an add whose
+    # passage is still unique goes through and only the anchors that are gone come back as conflicts
+    p1 = client.post(f"{P}/roster/plan", json={"mode": "add", "request": "丙（bing）：第三个"}).json()
+    p2 = client.post(f"{P}/roster/plan", json={"mode": "add", "request": "丁（ding）：第四个"}).json()
     assert client.post(f"{P}/roster/proposals/{p1['id']}/apply").status_code == 200
     assert client.get(f"{P}/roster/proposals").json()[0]["id"] == p2["id"] and client.get(f"{P}/roster/proposals").json()[0]["stale"]
-    assert client.post(f"{P}/roster/proposals/{p2['id']}/apply").status_code == 400
-    assert client.post(f"{P}/roster/proposals/{p2['id']}/reject").json()["status"] == "rejected"
+    ap2 = client.post(f"{P}/roster/proposals/{p2['id']}/apply").json()
+    assert ap2["status"] == "applied" and ap2["conflicts"] == [] and ap2["applied"][0].startswith("add:")
+    assert {e["name"] for e in client.get(f"{P}/roster").json()} >= {"丙", "丁"}
+    assert client.post(f"{P}/roster/proposals/{p2['id']}/apply").status_code == 400   # already applied
 
     # remove deletes the passage and the catalogue line; rolling back restores the document byte for byte
     before_rm = _doc(client, "lore.md")

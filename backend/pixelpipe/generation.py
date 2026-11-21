@@ -19,6 +19,9 @@ import sys
 import time
 from pathlib import Path
 
+from .agentrun import CODEX_MAX_EFFORT, CODEX_MODEL
+from .prompts_agent import VERBATIM
+
 CODEX_HOME = Path(os.environ.get("CODEX_HOME", Path.home() / ".codex"))
 
 
@@ -49,7 +52,7 @@ class QuotaExceeded(RuntimeError):
 
 
 def weekly_limit_pct() -> float:
-    return float(os.environ.get("PIXELPIPE_WEEKLY_LIMIT_PCT", "85"))
+    return float(os.environ.get("PIXELPIPE_WEEKLY_LIMIT_PCT", "95"))
 
 
 def quota_guard() -> None:
@@ -72,10 +75,6 @@ def _kill_tree(pid: int) -> None:
 ENGINES = ("codex", "nanobanana")
 
 
-VERBATIM = ("Call your built-in image generation tool exactly ONCE, then reply \"done\" and stop. The tool's `prompt` argument must be EXACTLY the text "
-            "between the markers below, character for character: do not translate, shorten, reorder or add anything (attach the reference "
-            "images the way the tool allows). The generated image may not be shown back to you; that is expected. Do NOT call the tool again, "
-            "do NOT retry. Do NOT run any shell commands, do NOT read, write, copy or move any files.\n<<<PROMPT\n{body}\nPROMPT>>>")
 
 
 def _body(prompt: str) -> str:
@@ -150,8 +149,19 @@ def salvage(run_dir: Path, started_at: float | None) -> dict | None:
     return meta
 
 
-def generate(prompt: str, images: list[Path], run_dir: Path, timeout: int, workdir: Path, engine: str = "codex",
-             codex_args: list[str] | None = None) -> dict:
+def record_inputs(images: list[Path], run_dir: Path) -> None:
+    """Keep a copy of every picture sent along with the prompt (run_dir/inputs/NN_<name>) so the UI can show exactly what the model was given (§344)."""
+    d = run_dir / "inputs"
+    d.mkdir(parents=True, exist_ok=True)
+    for old in d.iterdir():
+        old.unlink()
+    for i, img in enumerate(images, 1):
+        src = Path(img)
+        if src.is_file():
+            shutil.copy(src, d / f"{i:02d}_{src.name}")
+
+
+def generate(prompt: str, images: list[Path], run_dir: Path, timeout: int, workdir: Path, engine: str = "codex") -> dict:
     if engine == "nanobanana":
         from . import nanobanana
         return nanobanana.generate(prompt, images, run_dir, timeout, workdir)
@@ -163,10 +173,12 @@ def generate(prompt: str, images: list[Path], run_dir: Path, timeout: int, workd
         raise RuntimeError("real image generation is disabled (PIXELPIPE_DISABLE_GENERATION)")
     run_dir.mkdir(parents=True, exist_ok=True)
     (run_dir / "prompt.md").write_text(prompt, encoding="utf-8")
+    record_inputs(images, run_dir)
     codex = shutil.which("codex") or shutil.which("codex.cmd")
     if not codex:
         raise RuntimeError("codex CLI not found on PATH")
-    cmd = [codex, "exec", "-C", str(workdir), "-s", "read-only", "--json", "--skip-git-repo-check", *(codex_args or [])]
+    cmd = [codex, "exec", "-C", str(workdir), "-s", "read-only", "--json", "--skip-git-repo-check",
+           "-m", CODEX_MODEL, "-c", f'model_reasoning_effort="{CODEX_MAX_EFFORT}"']
     for img in images:
         cmd += ["-i", str(Path(img).resolve())]
     cmd += ["-"]

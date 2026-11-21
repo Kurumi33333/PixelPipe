@@ -1,33 +1,38 @@
-// The design-sheet step (handbook §59.40-§59.43): a family tree around one focused sheet. When the focus has variants they are the
-// centre of the page: the focus shrinks to a small reference pinned top-left, its variants are big on the right and joined to it by
-// curves, and the whole page scrolls. A focus with nothing made from it is shown big, with the sheets it descends from small on its
-// left and a dashed "make something from this" slot on its right. Sheets drawn from scratch sit in a rail on the left, each counting its
-// variants. Drawing new sheets is the "+" above the rail: a dialog with the look, the prompts and the count (inline while there are no sheets yet).
-import { CheckIcon, GitBranchIcon, GitCompareIcon, PlusIcon, XIcon } from 'lucide-react'
-import { useState } from 'react'
-import { DrawControls, DrawSourceSwitch, useDrawCount } from '@/components/draw-controls'
+// Design sheets stay on one canvas: a gallery, the focused sheet, and the family it belongs to.
+import { ArrowUpLeftIcon, CheckIcon, GitCompareIcon, PlusIcon, XIcon } from 'lucide-react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useIsMutating } from '@tanstack/react-query'
+import { DrawControls, useDrawCount } from '@/components/draw-controls'
 import { DrawProgress } from '@/components/draw-progress'
 import { ImageZoom, type Zoom } from '@/components/image-zoom'
 import { Muted, row, stack } from '@/components/layout'
+import { useFlip } from '@/components/flip'
 import { Links } from '@/components/links'
 import { OriginButton } from '@/components/origin-button'
+import { Press } from '@/components/press'
 import { CHIP, Pop, Ring } from '@/components/tile'
 import { Workspace } from '@/components/workspace'
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { ScrollHint } from '@/components/scroll-hint'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
-import { Branchable, useBranching } from '@/components/branching'
+import { Slider } from '@/components/ui/slider'
 import { BranchPanel, EditField } from '@/components/edit-change'
 import { cn } from '@/lib/utils'
 import { api, type CharacterDetail, type SheetRow } from './api'
 import { PurgeRejected } from '@/components/delete-rejected'
-import { useCharacterMutations, useDeleteRejected, useEngine } from './queries'
-import { SheetPrompts } from './SheetPrompts'
+import { qk, useCharacterMutations, useDeleteRejected, useSheetPrompt } from './queries'
+import { SheetPrompts, SheetReferencePicker } from './SheetPrompts'
 
 /** A tile is a fixed 3:2 box but the drawn sheets are 1.46-1.56:1, so `object-contain` leaves bars above and below. A finished sheet's
  *  tile is the chroma key colour itself, so the bars read as part of the picture; a sheet still drawing keeps the neutral stage. */
 const TILE_BG = (s: SheetRow) => (s.status === 'done' ? 'bg-sheet-key' : 'bg-stage')
+const tileBackground = (s: SheetRow) => ({ backgroundColor: s.status === 'done' ? s.chroma_key : undefined })
 
-const parentOf =(s: SheetRow) => s.origin?.edit_of ?? s.origin?.variant_of ?? null
+const parentOf = (s: SheetRow) => s.origin?.edit_of ?? s.origin?.variant_of ?? null
+const isPending = (s: SheetRow) => s.status === 'queued' || s.status === 'running'
+type SheetUi = {
+  compare?: boolean; position?: number; draft?: string; referencesOpen?: boolean; referenceIndices?: number[]
+}
 
 export function SheetStep({ pid, ch, onApproved }: { pid: string; ch: CharacterDetail; onApproved: () => void }) {
   // rejected draws are gone from the roster card too (wb_roster.py); showing them here made the asset look drawn when it is not
@@ -35,111 +40,112 @@ export function SheetStep({ pid, ch, onApproved }: { pid: string; ch: CharacterD
   const rejectedCount = ch.sheets.length - sheets.length
   const del = useDeleteRejected(pid, ch.id)
   const byId = new Map(sheets.map(s => [s.id, s]))
+  const parentFor = (sheet: SheetRow) => byId.get(parentOf(sheet) ?? -1)
+  const roots = sheets.filter(s => !parentFor(s))
   const [focusId, setFocusId] = useState<number | null>(null)
+  const [sheetUi, setSheetUi] = useState<Record<number, SheetUi>>({})
+  const updateSheet = (id: number, patch: SheetUi) => setSheetUi(state => ({ ...state, [id]: { ...state[id], ...patch } }))
   const done = sheets.filter(s => s.status === 'done')
-  const focus = byId.get(focusId ?? -1) ?? byId.get(ch.sheet_id ?? -1) ?? done[done.length - 1] ?? null
+  // opening the page: the adopted sheet, else the first sheet of the newest line of work (its root), so the whole family shows at once
+  const rootOf = (sheet: SheetRow | undefined) => {
+    while (sheet) {
+      const parent = parentFor(sheet)
+      if (!parent || parent.id >= sheet.id) break
+      sheet = parent
+    }
+    return sheet
+  }
+  const focus = byId.get(focusId ?? -1) ?? byId.get(ch.sheet_id ?? -1) ?? rootOf(done.at(-1)) ?? sheets.at(-1) ?? null
+  const canvas = useRef<HTMLDivElement>(null)
+  const scroll = useRef<HTMLDivElement>(null)
+  const capture = useFlip(focus?.id ?? null, canvas)
+  const focusOn = (id: number, origin?: HTMLElement) => {
+    if (id === focus?.id) return
+    capture(id, origin)
+    if (scroll.current) scroll.current.scrollTop = 0
+    setFocusId(id)
+  }
   const [zoom, setZoom] = useState<Zoom | null>(null)
+  const [referenceSelections, setReferenceSelections] = useState<Record<string, number[]>>({})
+  const selectedReferences = referenceSelections[ch.id] ?? []
+  const { data: referencePreview } = useSheetPrompt(pid, ch, selectedReferences, selectedReferences.length > 0)
+  const referenceIndices = referencePreview
+    ? selectedReferences.filter(index => referencePreview.references.some(ref => ref.index === index))
+    : selectedReferences
+  const setReferenceIndices = (indices: number[]) => setReferenceSelections(current => ({ ...current, [ch.id]: indices }))
   const open = (s: SheetRow) => setZoom({ src: api.sheetImage(pid, s.id), title: `${ch.name} · 设计稿 #${s.id}` })
 
-  const chain: SheetRow[] = []   // the sheets the focus descends from, oldest first
-  for (let p = focus && byId.get(parentOf(focus) ?? -1); p && chain.length < 6; p = byId.get(parentOf(p) ?? -1)) chain.unshift(p)
-  const kidsOf = (id: number) => sheets.filter(s => parentOf(s) === id)
-  const children = focus ? kidsOf(focus.id) : []
-  // the strip lists only the sheets drawn from scratch; what was made from them hangs off the tree, counted on the badge
-  const roots = sheets.filter(s => !byId.has(parentOf(s) ?? -1))
-  const descendants = (id: number): number => kidsOf(id).reduce((n, c) => n + 1 + descendants(c.id), 0)
-  const rootOfFocus = focus ? (chain[0] ?? focus).id : null
-
-  // a variant that has variants of its own opens as the new focus; one without opens its branch panel right beside it
-  const br = useBranching()
-  const branchId = br.openId
-  const card = (s: SheetRow, parent?: SheetRow) => {
-    const n = kidsOf(s.id).length
-    return (
-      <SheetCard pid={pid} ch={ch} s={s} parent={parent} approved={s.id === ch.sheet_id} onZoom={() => open(s)} onApproved={onApproved}
-        onFocus={s.id === focus?.id ? undefined : n > 0 ? () => setFocusId(s.id) : () => br.toggle(s.id)}
-        variants={n} branching={branchId === s.id} />
-    )
-  }
+  const parent = focus ? parentFor(focus) : undefined
+  const activeRoot = rootOf(focus ?? undefined)
+  const children = focus ? sheets.filter(s => parentOf(s) === focus.id).reverse() : []
 
   const [drawOpen, setDrawOpen] = useState(false)
-  const rail = (sheets.length > 0 || rejectedCount > 0) && (
-    <div className={cn(stack('xs'), 'min-h-0 w-36 shrink-0 border-r pr-3')} data-testid="sheet-strip-rail">
-      <div className={row('xs', { align: 'center' })}>
-        <Muted size="sm" className="flex-1" title="点一张设为焦点，它的变体会在右边展开">从零抽的稿</Muted>
-        <PurgeRejected count={rejectedCount} step="设计稿" busy={del.purge.isPending} onConfirm={() => del.purge.mutate('sheets')} />
-        <Button size="icon-sm" variant="ghost" aria-label="抽新设计稿" title="抽新设计稿" onClick={() => setDrawOpen(true)}><PlusIcon /></Button>
-      </div>
-      {/* the rail runs to the window's bottom edge; the padding keeps the last tile clear of it */}
-      <div className={cn(stack('sm'), 'min-h-0 flex-1 overflow-y-auto pb-8 pt-1')} data-testid="sheet-strip">
-        {[...roots].reverse().map(s => {
-          const n = descendants(s.id)
-          return (
-            <button key={s.id} type="button" onClick={() => setFocusId(s.id)} aria-pressed={s.id === rootOfFocus} aria-label={`设计稿 #${s.id}${n ? `，${n} 个变体` : ''}`}
-              className={cn('group relative aspect-[3/2] w-full shrink-0 overflow-hidden rounded-md', TILE_BG(s))}>
-              {s.status === 'done' ? <img src={api.sheetImage(pid, s.id)} alt="" loading="lazy" className="pixel size-full object-contain" />
-                : <span className="grid size-full place-items-center text-[10px] text-white/60">{s.status === 'failed' ? '失败' : '生成中'}</span>}
-              {s.id === ch.sheet_id && <span className="absolute right-0.5 top-0.5 rounded bg-pass p-0.5 text-background"><CheckIcon className="size-3" /></span>}
-              {n > 0 && <span className="absolute bottom-0.5 right-0.5 rounded bg-black/70 px-1.5 text-[11px] text-white">{n} 个变体</span>}
-              {/* an inset ring is painted under the picture, so the border is its own layer on top */}
-              <Ring className={s.id === rootOfFocus ? 'ring-white' : 'ring-transparent group-hover:ring-foreground/50'} />
-            </button>
-          )
-        })}
-      </div>
+  const toolbar = (sheets.length > 0 || rejectedCount > 0) && (
+    <div className={cn(row('xs', { align: 'center' }), 'shrink-0')} data-testid="sheet-toolbar">
+      <Muted size="sm" className="flex-1">设计稿 · {sheets.length} 张</Muted>
+      <PurgeRejected count={rejectedCount} step="设计稿" busy={del.purge.isPending} onConfirm={() => del.purge.mutate('sheets')} />
+      <Button size="icon-sm" variant="ghost" aria-label="抽新设计稿" title="抽新设计稿" onClick={() => setDrawOpen(true)}><PlusIcon /></Button>
     </div>
   )
 
   return (
     <>
-    <Workspace rail={rail} data-testid="sheet-step" floating={!sheets.length && <SheetDrawControls pid={pid} ch={ch} />}>
-      {!sheets.length && <div className="-mb-20 min-h-0 flex-1" data-testid="sheet-drawbar"><SheetPrompts pid={pid} ch={ch} /></div>}
-      {!focus
-        ? (sheets.length > 0 && <Muted size="sm">设计稿正在生成……</Muted>)
-        : children.length > 0
-          ? (
-            // the variants are the point: the focus is only the reference, small and pinned to the top-left
-            <Links className="grid grid-cols-[14rem_minmax(0,1fr)] items-start gap-x-16" data-testid="sheet-family">
-              <div className={cn(stack('sm'), 'sticky top-0')}>
-                {chain.map(a => <SmallTile key={a.id} pid={pid} s={a} onClick={() => setFocusId(a.id)} />)}
-                <div data-from="down" className={cn('relative aspect-[3/2] overflow-hidden rounded-md', TILE_BG(focus))} data-testid="sheet-focus" data-sheet={focus.id}>
-                  <Picture pid={pid} s={focus} onClick={() => open(focus)} />
-                  <Ring className="ring-foreground" />
-                  <div className={cn(CHIP, 'left-1.5 top-1.5')}><span className="px-1.5 text-xs">#{focus.id}</span><OriginButton origin={focus.origin} title={`设计稿 #${focus.id}`} /></div>
-                  {focus.id === ch.sheet_id && <span className={cn(CHIP, 'bottom-1.5 right-1.5 px-2 text-xs text-pass')}>已定稿</span>}
+    <Workspace data-testid="sheet-step" contentClassName={focus ? 'overflow-hidden pb-0 [scrollbar-gutter:auto]' : undefined}
+      floating={!sheets.length && <SheetDrawControls pid={pid} ch={ch} referenceIndices={referenceIndices} />}>
+      {!sheets.length && <div className="-mb-20 min-h-0 flex-1" data-testid="sheet-drawbar"><SheetPrompts pid={pid} ch={ch} referenceIndices={referenceIndices} onReferenceIndicesChange={setReferenceIndices} /></div>}
+      {toolbar}
+      {focus && (
+        <div ref={canvas} className="@container/sheets relative min-h-0 min-w-0 flex-1">
+          <div className="grid h-full min-h-0 min-w-0 grid-rows-[auto_minmax(0,1fr)] gap-4 @min-[60rem]/sheets:grid-cols-[7rem_minmax(0,1fr)] @min-[60rem]/sheets:grid-rows-1"
+            data-testid="sheet-family">
+            <ScrollHint axis="both" role="navigation" aria-label="切换设计稿" data-testid="sheet-all"
+              innerClassName={cn(row('sm'), 'overflow-x-auto overflow-y-hidden px-1 pt-1 @min-[60rem]/sheets:flex-col @min-[60rem]/sheets:overflow-x-hidden @min-[60rem]/sheets:overflow-y-auto')}>
+              {[...roots].reverse().map(s => (
+                <SmallTile key={s.id} pid={pid} s={s} selected={s.id === activeRoot?.id} approved={s.id === ch.sheet_id}
+                  focused={s.id === focus.id} onClick={origin => focusOn(s.id, origin)} />
+              ))}
+            </ScrollHint>
+            <div ref={scroll} className="@container/sheet-canvas min-h-0 min-w-0 overflow-y-auto">
+              <Links key={focus.id} className={cn('grid min-w-0 items-start gap-6 pb-2',
+                children.length > 0 && '@min-[42rem]/sheet-canvas:grid-cols-[18rem_minmax(0,36rem)]')}>
+                <div className={cn('min-w-0', children.length > 0 && 'sticky top-0 z-10 bg-background')}>
+                  <div className={cn(stack('sm'), 'min-w-0',
+                    children.length > 0 ? 'max-w-[min(75%,18rem)] @min-[42rem]/sheet-canvas:max-w-none' : 'max-w-xl')}
+                    data-testid="sheet-focus" data-sheet={focus.id}>
+                    {parent && <Button className="self-start" size="sm" variant="ghost" onClick={() => focusOn(parent.id)}>
+                      <ArrowUpLeftIcon data-icon="inline-start" />原稿 #{parent.id}
+                    </Button>}
+                    <SheetCard pid={pid} ch={ch} s={focus} parent={parent} approved={focus.id === ch.sheet_id}
+                      onOpen={() => open(focus)} onApproved={onApproved} linkFrom={children.length ? `sheet-${focus.id}` : undefined}
+                      ui={sheetUi[focus.id]} onUiChange={patch => updateSheet(focus.id, patch)} />
+                    {focus.status === 'done' && (
+                      <Pop>
+                        <Branch pid={pid} ch={ch} from={focus} ui={sheetUi[focus.id]} onUiChange={patch => updateSheet(focus.id, patch)}
+                          referenceIndices={sheetUi[focus.id]?.referenceIndices ?? referenceIndices} />
+                      </Pop>
+                    )}
+                  </div>
                 </div>
-                {/* the reference's own branch panel sits right under it (not in the grid of its variants, where it read as the last variant's) */}
-                {focus.status === 'done' && !children.some(c => c.id === branchId) && <Pop key="focus-branch"><Branch pid={pid} ch={ch} from={focus} attached /></Pop>}
-                <Muted>{chain.length ? '上面是它的来源，' : ''}这张是参考，右边是出自它的稿。</Muted>
-              </div>
-              <div className="grid min-w-0 flex-1 grid-cols-[repeat(auto-fill,minmax(min(100%,16rem),1fr))] gap-6" aria-label="出自它的">
-                <>
-                  {children.map(c => (
-                    // a variant's own branch panel opens right under it, in the same cell, so the two read as one thing
-                    <Branchable key={c.id} className={stack('sm')} open={branchId === c.id && c.status === 'done'} panel={<Branch pid={pid} ch={ch} from={c} attached />}>
-                      {card(c, focus)}
-                    </Branchable>
-                  ))}
-                </>
-              </div>
-            </Links>
-          )
-          : (
-            <Links className="flex flex-wrap items-start gap-x-20 gap-y-4" data-testid="sheet-family">
-              {chain.length > 0 && (
-                <div className={cn(stack('sm'), 'w-40 shrink-0')} aria-label="来源">
-                  {chain.map((a, i) => <SmallTile key={a.id} pid={pid} s={a} link={i === chain.length - 1 ? 'up' : undefined} onClick={() => setFocusId(a.id)} />)}
-                </div>
-              )}
-              <div className="min-w-[16rem] max-w-xl flex-1 basis-80" data-testid="sheet-focus" data-sheet={focus.id}>{card(focus, chain[chain.length - 1])}</div>
-              {focus.status === 'done' && <div className="w-60 shrink-0"><Branch pid={pid} ch={ch} from={focus} /></div>}
-            </Links>
-          )}
+                {children.length > 0 && (
+                  <SheetChildren sheets={children}>
+                    {children.map(s => (
+                      <SheetCard key={s.id} pid={pid} ch={ch} s={s} parent={focus} approved={s.id === ch.sheet_id}
+                        onOpen={() => focusOn(s.id)} openLabel={`查看衍生稿 #${s.id}`} onApproved={onApproved} linkTo={`sheet-${focus.id}`}
+                        ui={sheetUi[s.id]} onUiChange={patch => updateSheet(s.id, patch)} />
+                    ))}
+                  </SheetChildren>
+                )}
+              </Links>
+            </div>
+          </div>
+        </div>
+      )}
     </Workspace>
       <Dialog open={drawOpen} onOpenChange={setDrawOpen}>
         <DialogContent className="flex h-[min(90vh,56rem)] flex-col overflow-hidden border ring-0 [clip-path:inset(0_round_14px)] sm:max-w-5xl">
           <DialogHeader><DialogTitle>抽新设计稿</DialogTitle></DialogHeader>
-          <DrawPanel pid={pid} ch={ch} onDrawn={() => setDrawOpen(false)} />
+        <DrawPanel pid={pid} ch={ch} referenceIndices={referenceIndices} onReferenceIndicesChange={setReferenceIndices}
+          onDrawn={id => { setDrawOpen(false); if (id != null) focusOn(id) }} />
         </DialogContent>
       </Dialog>
       <ImageZoom zoom={zoom} onClose={() => setZoom(null)} />
@@ -147,50 +153,84 @@ export function SheetStep({ pid, ch, onApproved }: { pid: string; ch: CharacterD
   )
 }
 
+function SheetChildren({ sheets, children }: { sheets: SheetRow[]; children: ReactNode }) {
+  const group = useRef<HTMLElement>(null)
+  const pendingId = sheets.find(isPending)?.id
+  useEffect(() => {
+    if (pendingId == null) return
+    group.current?.querySelector(`[data-sheet="${pendingId}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [pendingId])
+  return (
+    <section ref={group} aria-label="衍生设计稿" data-testid="sheet-children"
+      className={cn(stack('md'), 'min-w-0 max-w-xl')}>
+      {children}
+    </section>
+  )
+}
+
 /** The picture of a sheet in a tile: the image, or the failure, or the progress of a draw in flight. */
-function Picture({ pid, s, onClick }: { pid: string; s: SheetRow; onClick?: () => void }) {
+function Picture({ pid, s, onClick, label }: { pid: string; s: SheetRow; onClick: () => void; label?: string }) {
   if (s.status === 'done') {
     return (
-      <button type="button" className="absolute inset-0 cursor-pointer" aria-label={`设计稿 #${s.id}`} onClick={onClick}>
+      <Press className="absolute inset-0 cursor-pointer" aria-label={label ?? `设计稿 #${s.id}`} onClick={onClick}>
         <img src={api.sheetImage(pid, s.id)} alt={`设计稿 #${s.id}`} loading="lazy" className="pixel size-full object-contain" />
-      </button>
+      </Press>
     )
   }
   return (
     <span className="absolute inset-0 grid place-items-center text-white/70">
-      {s.status === 'failed' ? <span className="px-2 text-center text-xs">失败：{s.error}</span> : <DrawProgress status={s.status} progress={s.progress} />}
+      {isPending(s) ? <DrawProgress status={s.status} progress={s.progress} /> : <span className="px-2 text-center text-xs">{s.error || '生成失败'}</span>}
     </span>
   )
 }
 
-function SmallTile({ pid, s, link, onClick }: { pid: string; s: SheetRow; link?: string; onClick: () => void }) {
+function SmallTile({ pid, s, selected, focused, approved, onClick }: {
+  pid: string; s: SheetRow; selected: boolean; focused: boolean; approved: boolean; onClick: (origin: HTMLElement) => void
+}) {
   return (
-    <button type="button" onClick={onClick} aria-label={`来源：设计稿 #${s.id}`} title={`#${s.id}，点一下设为焦点`} data-from={link}
-      className={cn('group relative block aspect-[3/2] w-full overflow-hidden rounded-md opacity-80 hover:opacity-100', TILE_BG(s))}>
-      <img src={api.sheetImage(pid, s.id)} alt="" loading="lazy" className="pixel size-full object-contain" />
-      <Ring className="ring-transparent group-hover:ring-foreground/50" />
+    <Press onClick={e => onClick(e.currentTarget)} aria-label={`切换至设计稿 #${s.id}${approved ? '，已采用' : ''}`}
+      aria-current={selected ? 'true' : undefined} title={`设计稿 #${s.id}`}
+      data-flip={focused ? undefined : s.id} data-flip-clip={focused ? undefined : ''}
+      style={tileBackground(s)}
+      className={cn('group relative block aspect-[3/2] w-24 shrink-0 overflow-hidden rounded-md hover:opacity-100 focus-visible:ring-inset @min-[60rem]/sheets:w-full',
+        selected ? 'opacity-100' : 'opacity-70', TILE_BG(s))}>
+      {s.status === 'done'
+        ? <img src={api.sheetImage(pid, s.id)} alt="" loading="lazy" className="pixel size-full object-contain" />
+        : <span className="absolute inset-0 grid place-items-center px-1 text-center text-xs text-white/70">
+            {isPending(s) ? (s.status === 'queued' ? '排队中' : '生成中') : '生成失败'}
+          </span>}
+      <Ring className={selected ? 'ring-foreground/70' : 'ring-transparent group-hover:ring-foreground/50'} />
       <span className="absolute left-1 top-1 rounded bg-black/60 px-1 text-[10px] text-white">#{s.id}</span>
-    </button>
+      {approved && <span className="absolute bottom-1 right-1 rounded bg-black/60 p-0.5 text-pass"><CheckIcon className="size-3.5" /></span>}
+    </Press>
   )
 }
 
 /** One sheet with its actions on the four corners: id / origin, discard, branch from it, adopt; compare against what it came from. */
-function SheetCard({ pid, ch, s, parent, approved, variants, branching, onZoom, onApproved, onFocus }: {
-  pid: string; ch: CharacterDetail; s: SheetRow; parent?: SheetRow; approved: boolean; variants: number; branching: boolean
-  onZoom: () => void; onApproved: () => void; onFocus?: () => void
+function SheetCard({ pid, ch, s, parent, approved, onOpen, openLabel, onApproved, linkFrom, linkTo, ui, onUiChange }: {
+  pid: string; ch: CharacterDetail; s: SheetRow; parent?: SheetRow; approved: boolean; linkFrom?: string; linkTo?: string
+  ui?: SheetUi; onUiChange: (patch: SheetUi) => void
+  onOpen: () => void; openLabel?: string; onApproved: () => void
 }) {
   const m = useCharacterMutations(pid, ch.id)
-  const [compare, setCompare] = useState(false)
-  const [pos, setPos] = useState(50)
+  const compare = !!ui?.compare
+  const pos = ui?.position ?? 50
+  const [replaceOpen, setReplaceOpen] = useState(false)
+  const [rejectOpen, setRejectOpen] = useState(false)
   const canCompare = s.status === 'done' && parent?.status === 'done' && s.origin?.edit_of != null
   const comparing = compare && canCompare
-  const note = s.origin?.edit_of != null ? `改自 #${s.origin.edit_of}：${s.origin.edit_change}` : s.origin?.variant_of != null ? `#${s.origin.variant_of} 的变体（外观参数沿用）` : ''
-  const pending = s.status === 'queued' || s.status === 'running'
+  const note = s.origin?.edit_of != null ? `改自 #${s.origin.edit_of}：${s.origin.edit_change}` : s.origin?.variant_of != null ? `按 #${s.origin.variant_of} 的参数重抽` : ''
+  const pending = isPending(s)
+  const hasDownstream = ch.cells.some(c => c.candidates > 0)
+  const replacing = !approved && s.id !== ch.sheet_id && hasDownstream
+  const approve = () => m.approveSheet.mutate(s.id, { onSuccess: () => { setReplaceOpen(false); onApproved() } })
+  const reject = () => m.rejectSheet.mutate(s.id, { onSuccess: () => setRejectOpen(false) })
   return (
     <div className={stack('xs')} data-testid="sheet-card" data-sheet={s.id} data-status={s.status}>
-      <div data-to="down" className={cn('relative aspect-[3/2] overflow-hidden rounded-lg', TILE_BG(s), pending && 'border-2 border-dashed border-foreground/40')}>
-        <Picture pid={pid} s={s} onClick={onZoom} />
-        {(branching || approved) && <Ring className={branching ? 'ring-white' : 'ring-pass'} />}
+      <div data-flip={s.id} data-from={linkFrom} data-from-edge={linkFrom ? 'auto' : undefined} data-to={linkTo} style={tileBackground(s)}
+        className={cn('relative aspect-[3/2] overflow-hidden rounded-lg', TILE_BG(s), pending && 'border-2 border-dashed border-foreground/40')}>
+        <Picture pid={pid} s={s} onClick={onOpen} label={openLabel} />
+        {approved && <Ring className="ring-pass" />}
         {comparing && parent && (
           <>
             <img src={api.sheetImage(pid, parent.id)} alt={`原图 #${parent.id}`} className="pixel pointer-events-none absolute inset-0 size-full object-contain"
@@ -198,7 +238,7 @@ function SheetCard({ pid, ch, s, parent, approved, variants, branching, onZoom, 
             <div className="pointer-events-none absolute inset-y-0 w-0.5 bg-white" style={{ left: `${pos}%` }} />
             <span className="pointer-events-none absolute bottom-10 left-2 rounded bg-black/60 px-1.5 text-[11px] text-white">原图 #{parent.id}</span>
             <span className="pointer-events-none absolute bottom-10 right-2 rounded bg-black/60 px-1.5 text-[11px] text-white">新图 #{s.id}</span>
-            <input type="range" min={0} max={100} value={pos} onChange={e => setPos(+e.target.value)} aria-label="对比位置" className="absolute inset-x-3 bottom-2 z-10 cursor-ew-resize" />
+            <Slider min={0} max={100} value={pos} onValueChange={v => onUiChange({ position: Array.isArray(v) ? v[0] : v })} aria-label="对比位置" className="absolute inset-x-3 bottom-2 z-10 cursor-ew-resize" />
           </>
         )}
         <div className={cn(CHIP, 'left-2 top-2')}>
@@ -207,56 +247,93 @@ function SheetCard({ pid, ch, s, parent, approved, variants, branching, onZoom, 
         </div>
         {canCompare && (
           <div className={cn(CHIP, 'left-1/2 top-2 -translate-x-1/2')}>
-            <Button size="sm" variant="ghost" aria-pressed={compare} onClick={() => setCompare(!compare)}><GitCompareIcon data-icon="inline-start" />{compare ? '退出对比' : '和原图对比'}</Button>
+            <Button size="icon-sm" variant="ghost" aria-pressed={compare} onClick={() => onUiChange({ compare: !compare })}
+              aria-label={compare ? '退出对比' : '和原图对比'} title={compare ? '退出对比' : '和原图对比'}><GitCompareIcon /></Button>
           </div>
         )}
         <div className={cn(CHIP, 'right-2 top-2')}>
-          <Button size="icon-sm" variant="ghost" onClick={() => m.rejectSheet.mutate(s.id)} aria-label={`淘汰设计稿 #${s.id}`} title="淘汰这张"><XIcon /></Button>
+          <Button size="icon-sm" variant="ghost" onClick={() => approved ? setRejectOpen(true) : reject()} aria-label={`淘汰设计稿 #${s.id}`} title="淘汰这张"><XIcon /></Button>
         </div>
-        {s.status === 'done' && !comparing && onFocus && (
-          <div className={cn(CHIP, 'bottom-2 left-2', branching && 'bg-white [&_button]:text-black [&_button:hover]:bg-black/10')}>
-            <Button size="sm" variant="ghost" aria-pressed={branching} onClick={onFocus} aria-label={`以设计稿 #${s.id} 为基础`}>
-              {branching ? <CheckIcon data-icon="inline-start" /> : <GitBranchIcon data-icon="inline-start" />}{variants ? `${variants} 个变体` : branching ? '正在以它为基础' : '以它为基础'}
-            </Button>
-          </div>
-        )}
         {s.status === 'done' && !comparing && (
           <div className={cn(CHIP, 'bottom-2 right-2')}>
             {approved
-              ? <span className={cn(row('xs', { align: 'center' }), 'px-2 text-xs text-pass')}><CheckIcon className="size-3.5" />已定稿</span>
-              : <Button size="sm" variant="ghost" onClick={() => m.approveSheet.mutate(s.id, { onSuccess: onApproved })} disabled={m.approveSheet.isPending}>
+              ? <span className={cn(row('xs', { align: 'center' }), 'px-2 text-xs text-pass')}><CheckIcon className="size-3.5" />已采用</span>
+              : <Button size="sm" variant="ghost" onClick={() => replacing ? setReplaceOpen(true) : approve()} disabled={m.approveSheet.isPending}>
                 <CheckIcon data-icon="inline-start" />定稿
               </Button>}
           </div>
         )}
       </div>
       {note && <Muted size="sm" className="truncate" title={note}>{note}</Muted>}
+      <Dialog open={replaceOpen} onOpenChange={setReplaceOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>换用这张设计稿？</DialogTitle>
+            <DialogDescription>
+              会清掉当前变体的四面、动作、采用资源和试玩调整，然后按这张设计稿重新做。所有设计稿都会保留，其他变体不受影响；清掉的后续内容不能恢复。
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setReplaceOpen(false)}>取消</Button>
+            <Button variant="destructive" disabled={m.approveSheet.isPending} onClick={approve}>换稿并清掉后续</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={rejectOpen} onOpenChange={setRejectOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>淘汰当前设计稿？</DialogTitle>
+            <DialogDescription>
+              会清掉这个变体已做的四面、动作、已采用资源和试玩调整。其他设计稿和其他变体都会保留；清掉的后续内容不能恢复。
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setRejectOpen(false)}>取消</Button>
+            <Button variant="destructive" disabled={m.rejectSheet.isPending} onClick={reject}>淘汰并清掉后续</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
 
 /** Where a new sheet is made from the focused one: one change, or the same look drawn again. */
-function Branch({ pid, ch, from, attached }: { pid: string; ch: CharacterDetail; from: SheetRow; attached?: boolean }) {
+function Branch({ pid, ch, from, referenceIndices, ui, onUiChange }: {
+  pid: string; ch: CharacterDetail; from: SheetRow; referenceIndices: number[]
+  ui?: SheetUi; onUiChange: (patch: SheetUi) => void
+}) {
   const m = useCharacterMutations(pid, ch.id)
+  const { data } = useSheetPrompt(pid, ch, referenceIndices)
+  const previous = ch.life_stage?.previous
   return (
-    <BranchPanel title={`＋ 以 #${from.id} 为基础`} attached={attached} data-testid="sheet-branch" data-to={attached ? undefined : 'down'}>
-      <EditField placeholder="只改一处，如：头发改成棕色" busy={m.drawEdits.isPending} onSubmit={change => m.drawEdits.mutate({ sid: from.id, change, n: 2 })} />
-      <Button size="sm" variant="outline" disabled={m.drawVariants.isPending} onClick={() => m.drawVariants.mutate({ sid: from.id, n: 2 })}>同参数再抽 ×2（变体）</Button>
-      <Muted>全新会话：改动只以这张图为参考；变体只用文字参数。</Muted>
+    <BranchPanel title={`在 #${from.id} 上继续`} data-testid="sheet-branch">
+      <EditField placeholder="想改哪一处？如：头发改成棕色" busy={m.drawEdits.isPending}
+        value={ui?.draft ?? ''} onValueChange={draft => onUiChange({ draft })}
+        onSubmit={change => m.drawEdits.mutate({ sid: from.id, change, n: 2 })} />
+      <Button size="sm" variant="outline" disabled={m.drawVariants.isPending || (!!previous && !previous.sheet_id)} title="按这张的同一组参数重新抽 2 张"
+        onClick={() => m.drawVariants.mutate({ sid: from.id, n: 2, referenceIndices })}>不改，重抽 ×2</Button>
+      {/* only worth showing when the character has pictures to lean on; it applies to the redraw above, not to the edit */}
+      {(data?.references.length ?? 0) > 0 && <SheetReferencePicker pid={pid} ch={ch} references={data?.references ?? []} referenceIndices={referenceIndices}
+        onReferenceIndicesChange={indices => onUiChange({ referenceIndices: indices })}
+        open={!!ui?.referencesOpen} onOpenChange={referencesOpen => onUiChange({ referencesOpen })} title="重抽时加参考图" />}
     </BranchPanel>
   )
 }
 
 const DRAW_N_KEY = 'pixelpipe.sheetDrawN'
 
-/** Engine, count and the draw button for new sheets from scratch. */
-function SheetDrawControls({ pid, ch, onDrawn, className }: { pid: string; ch: CharacterDetail; onDrawn?: () => void; className?: string }) {
+/** Count and draw controls for new sheets. */
+function SheetDrawControls({ pid, ch, referenceIndices, onDrawn, className }: {
+  pid: string; ch: CharacterDetail; referenceIndices: number[]; onDrawn?: (id?: number) => void; className?: string
+}) {
   const m = useCharacterMutations(pid, ch.id)
   const [n, step] = useDrawCount(DRAW_N_KEY)
-  const [engine, setEngine] = useEngine()
+  const saving = useIsMutating({ mutationKey: qk.bibleSave(pid, ch.id) }) > 0
+  const previous = ch.life_stage?.previous
   return (
-    <DrawControls n={n} step={step} unit="张" busy={m.drawSheets.isPending} onDraw={() => m.drawSheets.mutate({ n, engine }, { onSuccess: onDrawn })}
-      above={<DrawSourceSwitch value={engine} onChange={s => s !== 'video' && setEngine(s)} />} className={className} />
+    <DrawControls n={n} step={step} unit="张" disabled={!!previous && !previous.sheet_id} busy={m.drawSheets.isPending || saving}
+      onDraw={() => m.drawSheets.mutate({ n, referenceIndices }, { onSuccess: result => onDrawn?.(result.sheets.at(-1)) })}
+      className={className} />
   )
 }
 
@@ -264,13 +341,15 @@ function SheetDrawControls({ pid, ch, onDrawn, className }: { pid: string; ch: C
  * Everything that decides a draw of new sheets from scratch, in the dialog: the content scrolls under an edge blur and the count +
  * draw button float over its bottom-right corner. (With no sheets yet the page itself shows the look and floats the controls.)
  */
-function DrawPanel({ pid, ch, onDrawn }: { pid: string; ch: CharacterDetail; onDrawn: () => void }) {
+function DrawPanel({ pid, ch, referenceIndices, onReferenceIndicesChange, onDrawn }: {
+  pid: string; ch: CharacterDetail; referenceIndices: number[]; onReferenceIndicesChange: (indices: number[]) => void; onDrawn: (id?: number) => void
+}) {
   // the dialog does not scroll as a whole (§157): the look studio fills it and scrolls only the prompt text and the picker column,
   // whose bottom padding and blur sit under the floating controls
   return (
     <div className="relative min-h-0 flex-1" data-testid="sheet-drawbar">
-      <SheetPrompts pid={pid} ch={ch} />
-      <SheetDrawControls pid={pid} ch={ch} onDrawn={onDrawn} className="absolute bottom-0 right-0 z-10" />
+      <SheetPrompts pid={pid} ch={ch} referenceIndices={referenceIndices} onReferenceIndicesChange={onReferenceIndicesChange} />
+      <SheetDrawControls pid={pid} ch={ch} referenceIndices={referenceIndices} onDrawn={onDrawn} className="absolute bottom-0 right-0 z-10" />
     </div>
   )
 }

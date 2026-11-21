@@ -8,11 +8,30 @@ from __future__ import annotations
 import copy
 import json
 import os
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PROJECTS_DIR = Path(os.environ.get("PIXELPIPE_PROJECTS", REPO_ROOT / "projects"))
+DIRECTION_MIRRORS = {"e": "w"}
+
+
+def mirror_source(direction: str) -> str | None:
+    return DIRECTION_MIRRORS.get(direction)
+
+
+def source_cell(cell: str) -> str:
+    clip, _, direction = cell.rpartition("_")
+    source = mirror_source(direction)
+    return f"{clip}_{source}" if source else cell
+
+
+def motion_directions(clip: dict) -> list[str]:
+    directions = list(clip["directions"])
+    for target, source in DIRECTION_MIRRORS.items():
+        if target in directions or source in directions:
+            directions = list(dict.fromkeys([*directions, source, target]))
+    return directions
 
 # Tool defaults; project.json values override these key by key.
 DEFAULTS: dict = {
@@ -94,20 +113,9 @@ class Project:
 
     @property
     def style_text(self) -> str:
-        """The style line of the picture prompts that have a reference image: art.style_tags only (§73). The overall look written
-        from the world (local/art_style.json, handbook §58) goes only to the design sheet, which has no reference yet (`style_look`)."""
+        """The style line of every picture prompt: art.style_tags only (§73). The project has its own pixel-art spec; nothing is
+        analysed from the world and fed to the image model (handbook §578)."""
         return self.art["style_tags"]
-
-    @property
-    def style_look(self) -> str:
-        """style_text plus the overall look the art-style agent wrote from the world: the design-sheet prompt and the text agents."""
-        text = self.art["style_tags"]
-        f = self.local / "art_style.json"
-        try:
-            summary = json.loads(f.read_text(encoding="utf-8")).get("summary", "").strip() if f.exists() else ""
-        except (OSError, ValueError):
-            summary = ""
-        return f"{text}. Overall look of this game: {summary}" if summary else text
 
     @property
     def gen(self) -> dict:
@@ -171,6 +179,10 @@ class Project:
     def chroma_rgb(self) -> tuple[int, int, int]:
         h = self.gen["chroma_key"].lstrip("#")
         return tuple(int(h[i : i + 2], 16) for i in (0, 2, 4))
+
+    def with_chroma(self, key: str | None) -> Project:
+        """Use an asset or a saved job's key without changing the project default."""
+        return replace(self, cfg={**self.cfg, "generation": {**self.gen, "chroma_key": key}}) if key and key != self.gen["chroma_key"] else self
 
 
 def load_project(project_id: str) -> Project:

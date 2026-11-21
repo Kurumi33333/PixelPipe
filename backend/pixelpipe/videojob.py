@@ -7,11 +7,14 @@ import os
 import queue
 import re
 import subprocess
+import sys
 import threading
 import time
 import urllib.request
+from collections.abc import Callable
+from concurrent.futures import Future
 from pathlib import Path
-from typing import Callable
+from typing import Literal
 
 import numpy as np
 from PIL import Image
@@ -20,14 +23,17 @@ from .config import REPO_ROOT
 
 # the stages a video job goes through, in order: (key, label shown to the user)
 STAGES = [("queue", "排队"), ("prepare", "准备素材"), ("video", "生成视频"), ("download", "下载视频"), ("extract", "抽帧"),
-          ("pixelize", "像素化"), ("clean", "统一配色"), ("loop", "找循环"), ("gates", "入候选")]
+          ("pixelize", "像素化"), ("loop", "找循环"), ("gates", "入候选")]
 STAGE_KEYS = [k for k, _ in STAGES]
 
 # Defaults of the video route (§121): no motion reference video (it dragged the character into a tall realistic body and locks the clip
-# to 8 s), Omni 1.1 Flash, 4 s (7 points). A reference video can still be named per job: "Figure walking in place" is in the Flow project.
+# to 8 s), Omni 1.2 Flash, 4 s (4 points). A reference video can still be named per job: "Figure walking in place" is in the Flow project.
 DEFAULT_REF: str | None = None
-DEFAULT_MODEL = "Omni 1.1 Flash"
-DEFAULT_SECONDS = 4
+DEFAULT_MODEL = "Omni 1.2 Flash"   # 1.1 Flash is retired on Dec 5 (§403)
+DEFAULT_SECONDS = 4   # Omni 1.2 Flash: a 时长 slider, 4 s = 4 points
+VideoResolution = Literal["360p", "720p"]
+DEFAULT_RESOLUTION: VideoResolution = "360p"
+DEFAULT_ASPECT = "9:16"       # a standing figure fills a portrait frame; 16:9 wasted the sides
 
 # Several videos at once (§169): one resident Flow browser (scripts/flow/server.mjs), each job in a tab of its own. A slot is one Flow
 # project (a job takes "the newest video tile" of its project as its result, so two jobs must never share a project).
@@ -35,7 +41,18 @@ DEFAULT_SECONDS = 4
 SLOTS_FILE = REPO_ROOT / "projects" / "echo" / "local" / "flow-slots.json"
 
 
+# Which door Flow is driven through (§440): "real" = the user's own Chrome through the Playwright extension (scripts/flow/realjob.mjs, the only
+# route Flow still accepts); "own" = the resident browser with its own profile (scripts/flow/server.mjs, rolled-back route, mostly rejected).
+FLOW_MODE = os.environ.get("FLOW_MODE", "real").strip().lower()
+REAL = FLOW_MODE != "own"
+REAL_JOB = REPO_ROOT / "scripts" / "flow" / "realjob.py"   # Python/patchright driver (was realjob.mjs)
+REAL_STATE = REPO_ROOT / "projects" / "echo" / "local" / "flow-real-state.json"   # {"rejected_until": epoch seconds}
+BACKOFF_S = float(os.environ.get("FLOW_BACKOFF_MIN", "60")) * 60   # after a rejection nothing is submitted for this long (0 = off)
+
+
 def slot_projects() -> list[str | None]:
+    if REAL:
+        return [None]   # one real browser, one job at a time; the project comes from realjob's own config
     try:
         return json.loads(SLOTS_FILE.read_text(encoding="utf-8"))["projects"] or [None]
     except (OSError, ValueError, KeyError):
@@ -99,6 +116,174 @@ class FlowFailed(Exception):
         self.code = code
 
 
+_real_lock = threading.Lock()   # one real browser: one driver at a time, whatever the slots say
+
+
+def _rejected_until() -> float:
+    try:
+        return float(json.loads(REAL_STATE.read_text(encoding="utf-8")).get("rejected_until", 0))
+    except (OSError, ValueError, TypeError):
+        return 0.0
+
+
+def _set_rejected(seconds: float) -> None:
+    REAL_STATE.parent.mkdir(parents=True, exist_ok=True)
+    REAL_STATE.write_text(json.dumps({"rejected_until": time.time() + seconds}), encoding="utf-8")
+
+
+def real_stage(line: str) -> tuple[str, int | None] | None:
+    """Maps one `[real 12:00:01] message` stderr line of scripts/flow/realjob.mjs to (stage key, None)."""
+    m = re.match(r"\[real [\d:]+\] (.*)", line.strip())
+    if not m:
+        return None
+    msg = m.group(1)
+    if msg.startswith(("attaching", "uploading", "upload(", "drag-drop", "asset in library")):
+        return "prepare", None
+    if msg.startswith("submitting"):
+        return "video", None
+    if msg.startswith(("submit:", "download folder", "menu:", "saved", "recovering Flow images", "recovery scan:")):
+        return "download", None
+    return None
+
+
+def real_check(timeout_s: int = 90) -> dict:
+    """Is the Playwright extension connected to Chrome? {ok, attached} or {ok: False, code: "EXTENSION", error: <what to do>}."""
+    try:
+        r = subprocess.run([sys.executable, str(REAL_JOB), "--check"], cwd=str(REPO_ROOT), capture_output=True, text=True, encoding="utf-8", timeout=timeout_s)
+        return json.loads(r.stdout.strip().splitlines()[-1])
+    except (OSError, ValueError, IndexError, subprocess.TimeoutExpired) as e:
+        return {"ok": False, "code": "EXTENSION", "error": f"could not check the extension: {e}"}
+
+
+def _run_real(image: Path, prompt: str, out: Path, ref_video: str | None, on_stage: Callable[[str, int | None], None], timeout_s: int = 1500,
+              model: str = DEFAULT_MODEL, seconds: int = DEFAULT_SECONDS, resolution: str = DEFAULT_RESOLUTION, aspect: str = DEFAULT_ASPECT,
+              dry: bool = False, video_account: dict | None = None, **_ignored) -> dict:
+    """One video through the user's real Chrome (realjob.mjs); its stdout's last line is the verdict, stderr the progress. Raises FlowFailed(code)."""
+    if ref_video:
+        raise FlowFailed("SETTINGS", "the real-browser route has no motion reference video (set none, or FLOW_MODE=own)")
+    pf = out.with_suffix(".prompt.txt")
+    pf.write_text(prompt, encoding="utf-8")
+    args = ["--image", str(image), "--seconds", str(seconds), "--resolution", resolution, "--aspect", aspect, "--model", model]
+    if video_account and video_account["active"] == "browser":
+        args += ["--account", video_account["account"], "--project", video_account["project"]]
+    elif video_account and video_account["active"] != "primary":
+        raise FlowFailed("SETTINGS", "该任务用了旧的视频账号设置，请在 Flow 中重新选择账号后再提交。")
+    return _run_real_job(args + (["--dry"] if dry else []), pf, out, on_stage, timeout_s)
+
+
+_account_window: Future[dict | None] | None = None
+
+
+def open_flow_account_window() -> None:
+    """Open the usual Flow browser for the user to change accounts in Flow."""
+    global _account_window
+    if not _real_lock.acquire(blocking=False):
+        raise FlowFailed("BUSY", "Flow 正在处理任务或登录，等当前操作结束再试。")
+    try:
+        proc = subprocess.Popen([sys.executable, str(REAL_JOB.with_name("login.py")), "--capture-flow-selection"],
+                                cwd=str(REPO_ROOT), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL,
+                                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except OSError:
+        _real_lock.release()
+        raise
+
+    selection: Future[dict | None] = Future()
+    _account_window = selection
+
+    def capture_when_closed() -> None:
+        try:
+            stdout, _ = proc.communicate()
+            selection.set_result(json.loads(stdout).get("selection"))
+        except (OSError, ValueError, AttributeError) as e:
+            selection.set_exception(e)
+        finally:
+            _real_lock.release()
+
+    threading.Thread(target=capture_when_closed, name="flow-account-window", daemon=True).start()
+
+
+def selected_flow_account() -> dict:
+    selection = _account_window
+    if selection is None:
+        raise FlowFailed("LOGIN", "请先打开 Flow 切换账号。")
+    if not selection.done():
+        raise FlowFailed("BUSY", "请在 Flow 里切换账号并打开项目，然后关闭浏览器窗口。")
+    try:
+        result = selection.result()
+    except (OSError, ValueError, AttributeError) as e:
+        raise FlowFailed("LOGIN", "无法读取 Flow 浏览器里的选择，请重新打开窗口。") from e
+    if not result:
+        raise FlowFailed("PROJECT", "没有找到刚才打开的 Flow 项目。请先切换账号、打开项目，再关闭窗口。")
+    return result
+
+
+def run_flow_images(images: list[Path], prompt_file: Path, out: Path, on_stage: Callable[[str, int | None], None], *, count: int | None = None,
+                    recover: str | None = None) -> dict:
+    if recover:
+        args = ["--image-recover"]
+        if recover == "latest":
+            args.extend(("--latest", "--count", str(count or 1)))
+    else:
+        args = ["--image-job", *(arg for image in images for arg in ("--image", str(image)))]
+    if count is not None and not recover:
+        args.extend(("--count", str(count)))
+    return _run_real_job(args, prompt_file, out, on_stage, 1500, generation_stage="image", _recovery=bool(recover))
+
+
+def _run_real_job(args: list[str], prompt_file: Path, out: Path, on_stage: Callable[[str, int | None], None], timeout_s: int,
+                  *, generation_stage: str = "video", _recovery: bool = False) -> dict:
+    cmd = [sys.executable, str(REAL_JOB), *args, "--prompt-file", str(prompt_file), "--out", str(out)]
+    on_stage("prepare", None)
+    last = ""
+    with _real_lock:   # a second job waits here as "prepare"; the lock also keeps two jobs off the same tab
+        wait = _rejected_until() - time.time()
+        if wait > 0:
+            raise FlowFailed("COOLDOWN", f"Flow flagged unusual activity: paused for another {int(wait // 60) + 1} more minutes")
+        try:
+            proc = subprocess.Popen(cmd, cwd=str(REPO_ROOT), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                    stdin=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace")
+        except OSError as e:
+            raise FlowFailed("ERROR", f"could not start node: {e}")
+        killed: list[bool] = []
+        timer = threading.Timer(timeout_s, lambda: (killed.append(True), proc.kill()))
+        timer.start()
+        try:
+            with out.with_suffix(".flow.log").open("a" if _recovery else "w", encoding="utf-8") as logf:
+                for line in proc.stdout:
+                    logf.write(line)
+                    logf.flush()
+                    if line.strip().startswith("{"):
+                        last = line
+                    elif st := real_stage(line):
+                        key, pct = st
+                        on_stage(generation_stage if key == "video" else key, pct)
+            proc.wait()
+        finally:
+            timer.cancel()
+    try:
+        res = json.loads(last)
+    except ValueError:
+        checkpoint = out.with_suffix(".flow-state.json")
+        if generation_stage == "image" and not _recovery and not killed and checkpoint.is_file():
+            with out.with_suffix(".flow.log").open("a", encoding="utf-8") as logf:
+                logf.write("[backend] browser job ended without a verdict; trying read-only image recovery\n")
+            return _run_real_job(["--image-recover"], prompt_file, out, on_stage, timeout_s,
+                                 generation_stage="image", _recovery=True)
+        raise FlowFailed("TIMEOUT" if killed else "ERROR", "no verdict from the real-browser job (see the .flow.log in the run folder)")
+    if not res.get("ok"):
+        code = res.get("code", "ERROR")
+        checkpoint = out.with_suffix(".flow-state.json")
+        if generation_stage == "image" and not _recovery and code in {"TIMEOUT", "SUBMIT", "DOWNLOAD", "ERROR"} and checkpoint.is_file():
+            with out.with_suffix(".flow.log").open("a", encoding="utf-8") as logf:
+                logf.write(f"[backend] browser returned {code}; trying read-only image recovery\n")
+            return _run_real_job(["--image-recover"], prompt_file, out, on_stage, timeout_s,
+                                 generation_stage="image", _recovery=True)
+        if code == "FAILED" and BACKOFF_S > 0:
+            _set_rejected(BACKOFF_S)   # a rejection starts a quiet period: retrying deepens it (§432)
+        raise FlowFailed(code, res.get("error", "failed"))
+    return res
+
+
 def flow_stage(line: str) -> tuple[str, int | None] | None:
     """Maps one `[flow  12s] message` log line of scripts/flow/cli.mjs to (stage key, flow's own percentage)."""
     m = re.match(r"\[flow\s+\d+s\] (.*)", line.strip())
@@ -116,12 +301,13 @@ def flow_stage(line: str) -> tuple[str, int | None] | None:
     return None
 
 
-def run_flow(image: Path, prompt: str, out: Path, ref_video: str | None, on_stage: Callable[[str, int | None], None], timeout_s: int = 900,
-             model: str = DEFAULT_MODEL, seconds: int = DEFAULT_SECONDS, slot: int = 0) -> dict:
+def _run_flow_once(image: Path, prompt: str, out: Path, ref_video: str | None, on_stage: Callable[[str, int | None], None], timeout_s: int = 900,
+             model: str = DEFAULT_MODEL, seconds: int = DEFAULT_SECONDS, slot: int = 0,
+             resolution: str = DEFAULT_RESOLUTION, aspect: str = DEFAULT_ASPECT) -> dict:
     """Runs one video on the Flow server, in the slot's project, following its log lines as stages; raises FlowFailed(code) from its verdict."""
     pf = out.with_suffix(".prompt.txt")
     pf.write_text(prompt, encoding="utf-8")
-    body = {"image": str(image), "prompt": prompt, "out": str(out), "model": model, "project": slot_projects()[slot], "tag": f"slot{slot}"}
+    body = {"image": str(image), "prompt": prompt, "out": str(out), "model": model, "resolution": resolution, "aspect": aspect, "project": slot_projects()[slot], "tag": f"slot{slot}"}
     if ref_video:
         body["ref"] = ref_video   # the clip length then follows the reference video (8 s)
     else:
@@ -148,14 +334,23 @@ def run_flow(image: Path, prompt: str, out: Path, ref_video: str | None, on_stag
     return res
 
 
+def run_flow(*a, on_stage: Callable[[str, int | None], None], **kw) -> dict:
+    """One try, never asked again on its own: a rejection as "unusual activity" is not repeated (a quiet period follows, §409/§432)."""
+    if REAL:
+        kw.pop("slot", None)
+        return _run_real(*a, on_stage=on_stage, **kw)
+    if (kw.pop("video_account", None) or {}).get("active", "primary") != "primary":
+        raise FlowFailed("SETTINGS", "浏览器账号切换需要 Patchright 模式。")
+    return _run_flow_once(*a, on_stage=on_stage, **kw)
+
+
 def frames_to_sheet(frames: list[np.ndarray], layout: tuple[int, int], chroma: tuple[int, int, int], zoom: int = 4, pad: int = 12) -> Image.Image:
-    """The real-pixel frames as a drawn sheet: each art pixel a zoom x zoom block on the chroma background, one cell per frame, so the
-    normal conversion (pixel-grid fit, palette, gates) takes them like any other candidate."""
+    """Pack sampled RGBA frames in known grid cells with the chroma colour under transparent padding."""
     cols, rows = layout
     h, w = frames[0].shape[:2]
     cw, ch = w * zoom + 2 * pad, h * zoom + 2 * pad
-    sheet = Image.new("RGBA", (cw * cols, ch * rows), (*chroma, 255))
+    sheet = Image.new("RGBA", (cw * cols, ch * rows), (*chroma, 0))
     for i, f in enumerate(frames):
         im = Image.fromarray(f, "RGBA").resize((w * zoom, h * zoom), Image.NEAREST)
         sheet.alpha_composite(im, ((i % cols) * cw + pad, (i // cols) * ch + pad))
-    return sheet.convert("RGB")
+    return sheet

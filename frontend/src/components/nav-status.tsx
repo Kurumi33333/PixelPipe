@@ -1,7 +1,11 @@
 // Sidebar footer (replaces sidebar-07 NavUser): generation queue, Codex quota, Nano Banana usage and Flow points.
 import { BananaIcon, CoinsIcon, FlaskConicalIcon, GaugeIcon, ListOrderedIcon, RefreshCwIcon } from 'lucide-react'
+import { useState } from 'react'
+import { FlowVideoAccountDialog } from '@/components/flow-video-account'
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar'
 import { useFlowRefresh, useStatus } from '@/queries'
+
+const WEEKLY_WARNING_PCT = 85
 
 // The API reports used %; the sidebar shows what is left.
 const left = (used: number | null | undefined) => (used == null ? '—' : `${Math.round(Math.max(0, 100 - used) * 10) / 10}%`)
@@ -10,11 +14,14 @@ export function NavStatus() {
   const { data: s } = useStatus()
   const refresh = useFlowRefresh()
   const flow = s?.flow
+  const account = s?.flow_video_account
+  const [accountOpen, setAccountOpen] = useState(false)
   const weekly = s?.quota?.weekly_pct
   const running = s?.running ?? 0
   const waiting = s?.queue ?? 0
   const busy = running + waiting > 0
   const capped = weekly != null && s != null && weekly >= s.weekly_limit_pct
+  const warnQuota = capped || (weekly != null && weekly >= WEEKLY_WARNING_PCT)
   return (
     <SidebarMenu>
       {s?.generation && s.generation !== 'codex' && (
@@ -36,11 +43,11 @@ export function NavStatus() {
           data-testid="gen-queue"
         >
           <ListOrderedIcon className={busy ? 'text-primary' : undefined} />
-          <span>生图队列</span>
+          <span>队列</span>
           <span className="ml-auto text-xs tabular-nums text-muted-foreground">
             {!s ? '—' : !busy ? '空闲' : (
               <>
-                <span className="text-primary">{running} 画图中</span>
+                <span className="text-primary">{running} 画</span>
                 {waiting > 0 && ` · ${waiting} 排队`}
               </>
             )}
@@ -52,9 +59,9 @@ export function NavStatus() {
           tooltip={`剩余额度 5 小时 ${left(s?.quota?.five_hour_pct)} · 每周 ${left(weekly)}${capped ? `（已达上限 ${s.weekly_limit_pct}%，暂停生图）` : ''}`}
           className="cursor-default"
         >
-          <GaugeIcon className={capped ? 'text-destructive' : undefined} />
-          <span>{capped ? '额度已满' : 'Codex 剩余'}</span>
-          <span className="ml-auto text-xs text-muted-foreground tabular-nums">5h {left(s?.quota?.five_hour_pct)} · 周 {left(weekly)}</span>
+          <GaugeIcon className={warnQuota ? 'text-destructive' : undefined} />
+          <span>Codex</span>
+          <span className="ml-auto text-xs text-muted-foreground tabular-nums">5h {left(s?.quota?.five_hour_pct).replace('%', '')} · 周 {left(weekly).replace('%', '')}</span>
         </SidebarMenuButton>
       </SidebarMenuItem>
       {s?.nanobanana && (
@@ -67,7 +74,7 @@ export function NavStatus() {
             data-testid="nanobanana-usage"
           >
             <BananaIcon />
-            <span>Nano Banana 已用</span>
+            <span>Banana</span>
             <span className="ml-auto text-xs text-muted-foreground tabular-nums">
               {s.nanobanana.available ? `5h ${s.nanobanana.five_hour.images} · 周 ${s.nanobanana.weekly.images}` : '不可用'}
             </span>
@@ -77,17 +84,18 @@ export function NavStatus() {
       {flow && (
         <SidebarMenuItem>
           <SidebarMenuButton
-            tooltip={`Google Flow 点数：${flow.balance ?? '还没读过'}${flow.at ? `（${new Date(flow.at).toLocaleString()} 读取）` : ''}。本工具已花：今天 ${flow.spent.day}、7 天 ${flow.spent.week}、累计 ${flow.spent.total}（${flow.jobs} 段视频）${flow.last_cost ? `；上一段花 ${flow.last_cost}` : ''}。点一下重新读取`}
-            onClick={() => refresh.mutate()}
+            tooltip={`Google Flow 点数：${flow.balance ?? '还没读过'}${flow.at ? `（${new Date(flow.at).toLocaleString()} 读取）` : ''}。本工具已花：今天 ${flow.spent.day}、7 天 ${flow.spent.week}、累计 ${flow.spent.total}（${flow.jobs} 段视频）${flow.last_cost ? `；上一段花 ${flow.last_cost}` : ''}。${account ? '点击切换视频账号' : '点击重新读取'}`}
+            onClick={() => account ? setAccountOpen(true) : refresh.mutate()}
             disabled={refresh.isPending}
             data-testid="flow-points"
           >
             {refresh.isPending ? <RefreshCwIcon className="animate-spin" /> : <CoinsIcon />}
-            <span>Flow 点数</span>
+            <span>Flow</span>
             <span className="ml-auto text-xs text-muted-foreground tabular-nums">
-              {flow.balance ?? '—'}{flow.spent.day > 0 && ` · 今日 −${flow.spent.day}`}
+              {flow.balance ?? '—'}
             </span>
           </SidebarMenuButton>
+          {account && accountOpen && <FlowVideoAccountDialog settings={account} onClose={() => setAccountOpen(false)} />}
         </SidebarMenuItem>
       )}
     </SidebarMenu>

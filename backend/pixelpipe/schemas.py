@@ -27,6 +27,22 @@ class World(Out):
     updated_at: float | None
 
 
+class CharacterRestart(Out):
+    removed: dict[str, int]
+
+
+class LibraryBackup(Out):
+    id: str
+    size_bytes: int
+    modified_at: str
+    includes_roster: bool
+    protected: bool
+
+
+class LibraryBackupDelete(Out):
+    deleted: str
+
+
 class SheetRef(Out):
     id: int
     status: str
@@ -79,8 +95,11 @@ class ProposalRemove(Out):
 
 
 class ProposalWas(Out):
-    category: str | None
-    race: str | None
+    category: str | None = None
+    race: str | None = None
+    name: str | None = None
+    template: str | None = None
+    idea: str | None = None
 
 
 class ProposalUpdate(Out):
@@ -89,17 +108,39 @@ class ProposalUpdate(Out):
     category: AssetCategory
     race: str
     was: ProposalWas
+    fields: dict = {}
+
+
+class ProposalItem(Out):
+    """One thing a proposal can do (§280 D): a roster entry, a document edit, the bible fields, the height, the deletion."""
+    key: str
+    kind: str
+    label: str
+    id: str | None = None
+    doc: str | None = None
+    status: str | None = None
+    note: str = ""
+
+
+class ProposalConflict(Out):
+    """An item that can no longer be applied as planned: its anchor is gone, or the entry went another way."""
+    key: str
+    doc: str = ""
+    reason: str
 
 
 class RosterProposal(Out):
     id: int
-    kind: Literal["analyze", "add", "remove", "adopt"]
+    kind: Literal["analyze", "add", "remove", "adopt", "edit", "delete"]
     request: str
     summary: str
     status: Literal["pending", "applied", "rejected", "rolled_back"]
     created_at: str
     decided_at: str | None
     backup: bool
+    character_id: str | None = None
+    name: str = ""
+    error: str | None = None
     add: list[ProposalAdd]
     remove: list[ProposalRemove]
     update: list[ProposalUpdate]
@@ -107,8 +148,21 @@ class RosterProposal(Out):
     diff: list[str]
     docs: list[str]
     warnings: list[str]
+    items: list[ProposalItem] = []
+    applied: list[str] = []
+    dismissed: list[str] = []   # analysis candidates set aside (not adopted); reversible
+    conflicts: list[ProposalConflict] = []
+    irreversible: bool = False
+    backup_zip: str | None = None
     stale: bool
     can_rollback: bool
+
+
+class DocRef(Out):
+    """A paragraph of a world document that names a character (the character card's 「文档段落」, §280)."""
+    doc: str
+    excerpt: str
+    line: int
 
 
 class Catalog(Out):

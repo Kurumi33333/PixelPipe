@@ -1,11 +1,10 @@
-// App shell: shadcn sidebar-07 (collapsible to icons) + inset page with a header
+// App shell: collapsible sidebar + inset page with a header
 // (sidebar trigger, breadcrumb, command palette button, theme toggle).
-import { Link, useMatchRoute, useNavigate, useParams, useRouterState } from '@tanstack/react-router'
+import { Link, useNavigate, useParams, useRouterState } from '@tanstack/react-router'
 import { SearchIcon } from 'lucide-react'
 import { Fragment, useState, type ReactNode } from 'react'
 import { AppSidebar } from '@/components/app-sidebar'
 import { CommandMenu } from '@/components/command-menu'
-import { NextStep } from '@/components/next-step'
 import { NewProjectDialog } from '@/components/new-project-dialog'
 import { ThemeToggle } from '@/components/theme-toggle'
 import {
@@ -26,15 +25,15 @@ export function AppShell({ pid, children }: { pid: string; children?: ReactNode 
   const [cmdOpen, setCmdOpen] = useState(false)
   const [newProject, setNewProject] = useState(false)
   // Pages that lay themselves out to exactly one screen (and scroll inside their own panels) vs pages that scroll as a whole.
-  const fit = useRouterState({ select: st => /\/c\/[^/]+\/?$|\/review\/?$|\/prompts\/?$/.test(st.location.pathname) })
+  const fit = useRouterState({ select: st => /\/c\/[^/]+\/?$|\/(?:roster|world|effects|trash|export)\/?$/.test(st.location.pathname) })
 
   return (
     // The window never scrolls: pages either fit one screen (`fit`) or scroll inside an overlay ScrollArea.
     <SidebarProvider className="h-svh overflow-hidden">
-      <AppSidebar pid={pid} onNewProject={() => setNewProject(true)} />
+      <AppSidebar variant="inset" pid={pid} onNewProject={() => setNewProject(true)} />
       <SidebarInset className="min-h-0 min-w-0 overflow-hidden">
         <header className={cn(row('sm', { align: 'center' }), 'sticky top-0 z-10 h-14 shrink-0 border-b bg-background/80 px-4 backdrop-blur')}>
-          <SidebarTrigger className="-ml-1" />
+          <SidebarTrigger className="-ml-1" aria-label="展开或收起侧栏" />
           <Separator orientation="vertical" className="mr-2 data-vertical:h-4 data-vertical:self-auto" />
           <Crumbs pid={pid} />
           <div className={cn(row('xs', { align: 'center' }), 'ml-auto')}>
@@ -45,7 +44,6 @@ export function AppShell({ pid, children }: { pid: string; children?: ReactNode 
             <ThemeToggle />
           </div>
         </header>
-        {pid && <NextStep pid={pid} />}
         {fit
           ? <div className="min-h-0 flex-1 p-6">{children}</div>
           : <ScrollArea className="min-h-0 flex-1"><div className="p-6">{children}</div></ScrollArea>}
@@ -60,7 +58,6 @@ export function AppShell({ pid, children }: { pid: string; children?: ReactNode 
 
 function Crumbs({ pid }: { pid: string }) {
   const params = useParams({ strict: false }) as { sid?: string; cid?: string }
-  const match = useMatchRoute()
   const { data: projects = [] } = useProjects()
   const { data: specs = [] } = useSpecs(pid)
   const { data: chars = [] } = useCharacters(pid)
@@ -71,11 +68,8 @@ function Crumbs({ pid }: { pid: string }) {
   const { data: detail } = useCharacter(pid, spec?.character_id ?? '')
 
   const items: { label: string; link?: 'project' | 'character' }[] = [{ label: project?.name ?? pid, link: 'project' }]
-  if (cid) items.push({ label: ch?.name ?? cid, link: 'character' })
+  if (cid) items.push({ label: ch ? `${ch.name}${(ch.variant_count ?? 1) > 1 ? ` · ${ch.variant_name ?? '默认'}` : ''}` : cid, link: 'character' })
   if (spec) items.push({ label: `${detail?.clip_labels[spec.clip] ?? spec.clip} · ${DIR_LABEL[spec.direction] ?? spec.direction}` })
-  if (match({ to: '/p/$pid/workflow', params: { pid } })) items.push({ label: '流程总览' })
-  if (match({ to: '/p/$pid/review', params: { pid } })) items.push({ label: '审核收件箱' })
-  if (match({ to: '/p/$pid/prompts', params: { pid } })) items.push({ label: '提示词手册' })
 
   if (!pid) return null
   return (

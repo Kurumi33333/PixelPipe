@@ -1,7 +1,9 @@
 """End-to-end: spec -> candidates (imported / stubbed draw) -> gates -> review -> promote -> export."""
+import io
 import json
 import shutil
 import time
+import zipfile
 from pathlib import Path
 
 from conftest import BENCH_RAW, FZ2_RAW
@@ -76,18 +78,26 @@ def test_benchmark_import_review_promote_export(client, tmp_projects):
     assert meta["playback"]["order"] == human and meta["cell"] == [64, 80]
     assert (dst / "sheet.png").exists() and (dst / "source_raw.png").exists()
 
-    # A hand-curated asset in another format must be skipped, not crash the export.
+    # A hand-curated asset in another format must be left out of the pack, not crash it.
     legacy = tmp_projects / "t_echo" / "assets" / "approved" / "legacy" / "walk_s"
     legacy.mkdir(parents=True)
     (legacy / "asset.json").write_text('{"asset_id": "legacy/walk_s"}', encoding="utf-8")
 
-    unity = tmp_projects / "unity_assets"
-    res = client.post("/api/projects/t_echo/export/unity", json={"assets_dir": str(unity)}).json()
-    assert str(unity / "adventurer" / "walk_s.png") in res["written"]
-    assert str(Path("legacy") / "walk_s") in res["skipped"]
-    man = json.loads((unity / "adventurer" / "walk_s.pixelpipe.json").read_text())
+    res = client.get("/api/projects/t_echo/export/pack")
+    assert res.status_code == 200 and res.headers["content-type"] == "application/zip"
+    assert res.headers["content-disposition"] == 'attachment; filename="t_echo-assets.zip"'
+    pack = zipfile.ZipFile(io.BytesIO(res.content))
+    names = set(pack.namelist())
+    assert "adventurer/walk_s.png" in names and not any(n.startswith("legacy/") for n in names)
+    man = json.loads(pack.read("adventurer/walk_s.pixelpipe.json"))
     assert man["cell"] == [64, 80] and man["ppu"] == 32 and man["pivot"] == [0.5, 0.0]
     assert [f["rect"] for f in man["frames"]][1] == [64, 0, 64, 80]
+    assert man["scale"] == 1.0 and man["offset"] == [0, 0] and man["loop"] is True
+    info = json.loads(pack.read("pack.json"))
+    assert info["project"] == "t_echo" and info["ppu"] == 32 and info["rows_per_m"] == 20 and info["exported_at"]
+    hero = next(c for c in info["characters"] if c["id"] == "adventurer")
+    assert "walk_s" in hero["clips"] and hero["name"] and "height_m" in hero
+    assert "README.txt" in names and len(pack.read("README.txt").decode().strip().splitlines()) == 3
 
 
 def test_oversized_candidate_fails_size_gate(client):
@@ -181,9 +191,8 @@ def test_animation_edits_durations_and_export(client, tmp_projects):
 
     client.put(f"{url}/order", json={"order": order, "durations": durs})
     client.post(f"{url}/approve")
-    unity = tmp_projects / "unity_assets"
-    client.post("/api/projects/t_echo/export/unity", json={"assets_dir": str(unity)})
-    man = json.loads((unity / "adventurer" / "walk_s.pixelpipe.json").read_text())
+    pack = zipfile.ZipFile(io.BytesIO(client.get("/api/projects/t_echo/export/pack", params={"character": "adventurer"}).content))
+    man = json.loads(pack.read("adventurer/walk_s.pixelpipe.json"))
     assert [f["duration_ms"] for f in man["frames"]] == durs
 
 
@@ -253,3 +262,30 @@ def test_delete_only_rejected_candidates(client):
     assert gone not in ids and keep in ids
     assert not Path(conv).exists()
     assert client.delete(f"{base}/{gone}").status_code == 404
+
+
+def test_export_pack_needs_approved_assets(client, reserve):
+    """Nothing approved -> no pack (404, not an empty file): the export page has nothing to offer and says so."""
+    reserve("t_echo", "packless", "空手", "main_character")
+    assert client.post("/api/projects/t_echo/characters", json={"id": "packless", "name": "空手", "template": "main_character"}).status_code == 200
+    assert client.get("/api/projects/t_echo/export/pack", params={"character": "packless"}).status_code == 404
+    assert client.get("/api/projects/t_echo/export/pack", params={"character": "nope"}).status_code == 404
+
+
+def test_format_spec_reads_the_height_table(client, tmp_path, monkeypatch):
+    """The spec page's numbers come from the pipeline itself: the game's height table, the one head ratio, the conversion's rules."""
+    from pixelpipe import workbench
+
+    heights = tmp_path / "character_heights.json"
+    heights.write_text(json.dumps([{"id": "adventurer", "height": 2.7}, {"id": "ghost", "height": 0.5}]), encoding="utf-8")
+    monkeypatch.setattr(workbench, "CHARACTER_HEIGHTS", heights)
+    client.post("/api/projects/t_echo/characters/sync")
+    spec = client.get("/api/projects/t_echo/format-spec").json()
+    assert spec["rows_per_m"] == 20 and spec["min_rows"] == 16
+    assert spec["head_ratio"] == 3.5 and spec["canvas"] == [32, 48] and spec["max_colors"] == 14
+    by = {c["id"]: c for c in spec["characters"]}
+    assert by["adventurer"] == {"id": "adventurer", "name": "冒险者（主角候选）", "height_m": 2.7, "rows": 54}
+    assert by["ghost"] == {"id": "ghost", "name": "ghost", "height_m": 0.5, "rows": 16}   # no such character: its id, and the floor
+
+    monkeypatch.setattr(workbench, "CHARACTER_HEIGHTS", tmp_path / "missing.json")
+    assert client.get("/api/projects/t_echo/format-spec").json()["characters"] == []

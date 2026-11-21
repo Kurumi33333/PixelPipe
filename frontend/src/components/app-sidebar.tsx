@@ -1,52 +1,34 @@
-// shadcn sidebar-07 shell ("collapses to icons"), wired to PixelPipe data.
+// shadcn sidebar wired to PixelPipe data.
 import { Link, useMatchRoute } from '@tanstack/react-router'
-import { GlobeIcon, InboxIcon, LayoutDashboardIcon, ListChecksIcon, RulerIcon, ScrollTextIcon, UploadIcon, WorkflowIcon } from 'lucide-react'
+import { GridIcon, ListChecksIcon, SparklesIcon, Trash2Icon, UploadIcon } from 'lucide-react'
 import type * as React from 'react'
+import { NavWorld } from '@/components/nav-world'
 import { NavCharacters } from '@/components/nav-characters'
 import { NavStatus } from '@/components/nav-status'
 import { ProjectSwitcher } from '@/components/project-switcher'
 import {
-  Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuBadge,
-  SidebarMenuButton, SidebarMenuItem, SidebarRail,
+  Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarHeader, SidebarMenu, SidebarMenuBadge,
+  SidebarMenuButton, SidebarMenuItem,
 } from '@/components/ui/sidebar'
-import { useReview, useRoster } from '@/queries'
+import { useRoster } from '@/queries'
 
 export function AppSidebar({ pid, onNewProject, ...props }: React.ComponentProps<typeof Sidebar> & {
   pid: string
   onNewProject: () => void
 }) {
   const match = useMatchRoute()
-  const { data: review = [] } = useReview(pid)
   const { data: roster = [] } = useRoster(pid)
   const unbuilt = roster.filter(e => e.stage === 'new').length
   return (
-    <Sidebar collapsible="icon" {...props}>
+    <Sidebar collapsible="offcanvas" {...props}>
       <SidebarHeader>
         <ProjectSwitcher pid={pid} onNewProject={onNewProject} />
       </SidebarHeader>
       <SidebarContent>
         {pid && (
           <SidebarGroup>
-            <SidebarGroupLabel>项目</SidebarGroupLabel>
             <SidebarMenu>
-              <SidebarMenuItem>
-                <SidebarMenuButton tooltip="流程总览" isActive={!!match({ to: '/p/$pid/workflow', params: { pid } })}
-                  render={<Link to="/p/$pid/workflow" params={{ pid }} />}>
-                  <WorkflowIcon /><span>流程总览</span>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-              <SidebarMenuItem>
-                <SidebarMenuButton tooltip="资产概览" isActive={!!match({ to: '/p/$pid', params: { pid } })}
-                  render={<Link to="/p/$pid" params={{ pid }} />}>
-                  <LayoutDashboardIcon /><span>资产概览</span>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-              <SidebarMenuItem>
-                <SidebarMenuButton tooltip="世界观" isActive={!!match({ to: '/p/$pid/world', params: { pid } })}
-                  render={<Link to="/p/$pid/world" params={{ pid }} />}>
-                  <GlobeIcon /><span>世界观</span>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
+              <NavWorld pid={pid} />
               <SidebarMenuItem>
                 <SidebarMenuButton tooltip={`资产设定集 ${roster.length}`} isActive={!!match({ to: '/p/$pid/roster', params: { pid } })}
                   render={<Link to="/p/$pid/roster" params={{ pid }} />}>
@@ -54,40 +36,50 @@ export function AppSidebar({ pid, onNewProject, ...props }: React.ComponentProps
                 </SidebarMenuButton>
                 {unbuilt > 0 && <SidebarMenuBadge className="tabular-nums">{unbuilt}</SidebarMenuBadge>}
               </SidebarMenuItem>
-              <SidebarMenuItem>
-                <SidebarMenuButton tooltip={`审核收件箱 ${review.length}`} isActive={!!match({ to: '/p/$pid/review', params: { pid } })}
-                  render={<Link to="/p/$pid/review" params={{ pid }} />}>
-                  <InboxIcon /><span>审核收件箱</span>
-                </SidebarMenuButton>
-                {review.length > 0 && <SidebarMenuBadge className="tabular-nums">{review.length}</SidebarMenuBadge>}
-              </SidebarMenuItem>
-              <SidebarMenuItem>
-                <SidebarMenuButton tooltip="制作规格：尺寸、帧格、动画表" isActive={!!match({ to: '/p/$pid/format', params: { pid } })}
-                  render={<Link to="/p/$pid/format" params={{ pid }} />}>
-                  <RulerIcon /><span>制作规格</span>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-              <SidebarMenuItem>
-                <SidebarMenuButton tooltip="提示词手册：每次抽卡发出的提示词和参考图" isActive={!!match({ to: '/p/$pid/prompts', params: { pid } })}
-                  render={<Link to="/p/$pid/prompts" params={{ pid }} />}>
-                  <ScrollTextIcon /><span>提示词手册</span>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-              <SidebarMenuItem>
-                <SidebarMenuButton tooltip="导出到 Unity" isActive={!!match({ to: '/p/$pid/export', params: { pid } })}
-                  render={<Link to="/p/$pid/export" params={{ pid }} />}>
-                  <UploadIcon /><span>导出到 Unity</span>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
             </SidebarMenu>
           </SidebarGroup>
         )}
         {pid && <NavCharacters pid={pid} />}
+        {pid && (
+          <SidebarGroup className="mt-auto">
+            <SidebarMenu>
+              <SidebarMenuItem>
+                <SidebarMenuButton tooltip="特效库：浏览、换色、入库" isActive={!!match({ to: '/p/$pid/effects', params: { pid } })}
+                  render={<Link to="/p/$pid/effects" params={{ pid }} />}>
+                  <SparklesIcon /><span>特效库</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton tooltip="素材库：搜索并收藏 CC0 像素小图" isActive={!!match({ to: '/p/$pid/atlas', params: { pid } })}
+                  render={<Link to="/p/$pid/atlas" params={{ pid }} />}>
+                  <GridIcon /><span>素材库</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+
+                <SidebarMenuButton tooltip="导出资产包：下载 zip" isActive={!!match({ to: '/p/$pid/export', params: { pid } })}
+
+                  render={<Link to="/p/$pid/export" params={{ pid }} />}>
+
+                  <UploadIcon /><span>导出资产包</span>
+
+                </SidebarMenuButton>
+
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton tooltip="回收站：恢复或彻底删除已删内容" isActive={!!match({ to: '/p/$pid/trash', params: { pid } })}
+                  render={<Link to="/p/$pid/trash" params={{ pid }} />}>
+                  <Trash2Icon /><span>回收站</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+
+            </SidebarMenu>
+          </SidebarGroup>
+        )}
       </SidebarContent>
       <SidebarFooter>
         <NavStatus />
       </SidebarFooter>
-      <SidebarRail />
     </Sidebar>
   )
 }

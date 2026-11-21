@@ -1,58 +1,80 @@
-import { CheckIcon, MinusIcon, UploadIcon } from 'lucide-react'
-import { useState } from 'react'
+// Export page (§435): the approved clips of the whole project, or of one character, as a zip the Unity importer reads.
+// Nothing is written to a folder any more: each download is a plain link to the pack endpoint.
+import { DownloadIcon, PackageOpenIcon } from 'lucide-react'
+import { EmptyState, LoadingState } from '@/components/states'
+import type { ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
-import { Input } from '@/components/ui/input'
-import { useProjectMutations } from './queries'
-import { Page, PageTitle, row, stack } from '@/components/layout'
-import { cn } from '@/lib/utils'
+import { api } from './api'
+import { useCharacters, usePackClips } from './queries'
+import { Muted, Page, PageTitle, row, stack } from '@/components/layout'
 
-const DEFAULT_UNITY = 'D:\\Code_project\\PixelPipe\\game\\EchoDemo\\Assets\\Echo\\Characters'
-
-/** Export page: writes the approved assets into a Unity project (PNG + .pixelpipe.json per clip). */
 export function ExportPage({ pid }: { pid: string }) {
-  const { exportUnity } = useProjectMutations(pid)
-  const key = `pp.unityDir.${pid}`
-  const [dir, setDir] = useState(() => {
-    try { return localStorage.getItem(key) || DEFAULT_UNITY } catch { return DEFAULT_UNITY }
-  })
-  const doExport = () => {
-    try { localStorage.setItem(key, dir) } catch { /* private mode */ }
-    exportUnity.mutate(dir)
+  const { data: chars } = useCharacters(pid)
+  const ids = chars?.map(c => c.id) ?? []
+  const { ready, counts } = usePackClips(pid, ids)
+  if (!chars) return <LoadingState className="h-64" />
+  const total = ids.reduce((n, id) => n + (counts[id] ?? 0), 0)
+  if (ready && total === 0) {
+    return <Page width="full" className="h-full min-h-0">
+      <PageTitle>导出资产包</PageTitle>
+      <EmptyState title="暂无可导出动作" hint="采用动作后即可下载资产包。"
+        icon={<PackageOpenIcon className="size-8 text-muted-foreground" />} />
+    </Page>
   }
+
   return (
-    <Page width="narrow">
-      <PageTitle>导出到 Unity</PageTitle>
+    <Page width="medium" className="h-full overflow-y-auto">
+      <PageTitle>导出资产包</PageTitle>
       <Card>
         <CardHeader>
-          <CardTitle>Unity 项目</CardTitle>
-          <CardDescription>把已采用的资产写成 PNG + .pixelpipe.json，由 com.pixelpipe.importer 自动切片并生成动画</CardDescription>
+          <CardTitle>整个项目的资产包</CardTitle>
+          <CardDescription>
+            一个 zip：每个角色一个目录，里面是已采用片段的 &lt;片段&gt;.png 和 &lt;片段&gt;.pixelpipe.json；根目录的 pack.json 列出每个角色有哪些片段、身高从哪来，README.txt 讲怎么放进 Unity。
+          </CardDescription>
         </CardHeader>
-        <CardContent className={stack('md')}>
-          <Field>
-            <FieldLabel htmlFor="unity-dir">Unity 项目里的 Assets 目录</FieldLabel>
-            <div className={row('sm')}>
-              <Input id="unity-dir" value={dir} onChange={e => setDir(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && dir && !exportUnity.isPending) doExport() }} />
-              <Button onClick={doExport} disabled={!dir || exportUnity.isPending}>
-                <UploadIcon data-icon="inline-start" />导出
-              </Button>
-            </div>
-            <FieldDescription>每个角色一个子目录，已有的同名片段会被覆盖。路径会记在这台浏览器里。</FieldDescription>
-          </Field>
-          {exportUnity.data && (
-            <ul className={cn(stack('xs'), 'max-h-96 overflow-y-auto text-xs')}>
-              {exportUnity.data.written.length === 0 && <li className="text-muted-foreground">还没有已采用的资产。</li>}
-              {exportUnity.data.written.map(w => (
-                <li key={w} className={cn(row('xs', { align: 'center' }), 'text-pass')}><CheckIcon className="size-3.5" />{w}</li>
-              ))}
-              {exportUnity.data.skipped.map(s => (
-                <li key={s} className={cn(row('xs', { align: 'center' }), 'text-muted-foreground')}><MinusIcon className="size-3.5" />跳过（不是工作台格式）：{s}</li>
-              ))}
-            </ul>
-          )}
+        <CardContent className={stack('sm')}>
+          <div>
+            <DownloadButton href={api.packUrl(pid)} disabled={!ready}>
+              <DownloadIcon data-icon="inline-start" />下载整个资产包
+            </DownloadButton>
+          </div>
+          <Muted>
+            {!ready
+              ? '正在统计已采用的片段…'
+              : `共 ${total} 个片段。解压到 Unity 工程的 Assets 下，com.pixelpipe.importer 会按每个 .pixelpipe.json 切片并生成动画。`}
+          </Muted>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>按角色下载</CardTitle>
+          <CardDescription>每个角色单独一个 zip，目录结构和整包里的一样。四面只是动作的参考图，不在包里。</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <ul className={stack('sm')}>
+            {chars.map(c => {
+              const n = counts[c.id] ?? 0
+              return (
+                <li key={c.id} className={row('sm', { align: 'center' })}>
+                  <span className="min-w-0 flex-1 truncate text-sm">{c.name}</span>
+                  <Muted className="shrink-0 tabular-nums">{n > 0 ? `${n} 个片段` : '暂无已采用'}</Muted>
+                  <DownloadButton href={api.packUrl(pid, c.id)} disabled={!ready || n === 0} size="sm">
+                    下载此角色
+                  </DownloadButton>
+                </li>
+              )
+            })}
+          </ul>
         </CardContent>
       </Card>
     </Page>
   )
+}
+
+/** A download link wearing the Button look; a disabled button when nothing would be in the zip. */
+function DownloadButton({ href, disabled, size, children }: { href: string; disabled: boolean; size?: 'sm'; children: ReactNode }) {
+  if (disabled) return <Button disabled size={size}>{children}</Button>
+  return <Button render={<a href={href} download />} nativeButton={false} size={size}>{children}</Button>
 }

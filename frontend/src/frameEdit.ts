@@ -32,6 +32,36 @@ function scaled(src: Frame, sw: number, sh: number): HTMLCanvasElement {
   return c
 }
 
+/** `next` (a changed geometry: sw / sh / flip / dx / dy) with the erase / paint of `old` kept on the same picture pixels. Marks are in the
+ *  frame as shown, so after any geometry change they must be traced back to the untouched pixel and forward again (twin of edit.py's
+ *  rebase_marks). */
+export function rebaseMarks(old: FrameEdit, next: FrameEdit, w: number, h: number): FrameEdit {
+  if (!old.erase.length && !old.paint?.length) return next
+  const xs0 = scaleIndex(w, old.sw ?? 100, false), ys0 = scaleIndex(h, old.sh ?? 100, true)
+  const back = new Map<number, string | null>()   // untouched pixel -> colour (null = erased)
+  const trace = (x: number, y: number): number | null => {
+    x -= old.dx; y -= old.dy
+    if (old.flip) x = w - 1 - x
+    return x >= 0 && y >= 0 && x < w && y < h && xs0[x] >= 0 && ys0[y] >= 0 ? ys0[y] * w + xs0[x] : null
+  }
+  for (const [x, y] of old.erase) { const u = trace(x, y); if (u !== null) back.set(u, null) }
+  for (const [x, y, c] of old.paint ?? []) { const u = trace(x, y); if (u !== null) back.set(u, c) }
+  const ox: number[][] = Array.from({ length: w }, () => []), oy: number[][] = Array.from({ length: h }, () => [])
+  scaleIndex(w, next.sw ?? 100, false).forEach((u, i) => { if (u >= 0) ox[u].push(i) })
+  scaleIndex(h, next.sh ?? 100, true).forEach((v, i) => { if (v >= 0) oy[v].push(i) })
+  const erase: [number, number][] = []
+  const paint = new Map<number, [number, number, string]>()
+  for (const [u, c] of back) {
+    for (const x of ox[u % w]) for (const y of oy[Math.floor(u / w)]) {
+      const fx = (next.flip ? w - 1 - x : x) + next.dx, fy = y + next.dy
+      if (fx < 0 || fy < 0 || fx >= w || fy >= h) continue
+      if (c === null) erase.push([fx, fy])
+      else paint.set(fy * w + fx, [fx, fy, c])
+    }
+  }
+  return { ...next, erase, paint: [...paint.values()] }
+}
+
 export type Frame = HTMLImageElement | HTMLCanvasElement
 export const frameW = (f?: Frame) => (f ? ('naturalWidth' in f ? f.naturalWidth : f.width) : 0)
 export const frameH = (f?: Frame) => (f ? ('naturalHeight' in f ? f.naturalHeight : f.height) : 0)

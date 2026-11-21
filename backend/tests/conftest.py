@@ -2,6 +2,7 @@ import json
 import os
 import shutil
 import tempfile
+import time
 from pathlib import Path
 
 import pytest
@@ -58,6 +59,44 @@ def reserve():
 @pytest.fixture(scope="session")
 def tmp_projects() -> Path:
     return _TMP
+
+
+@pytest.fixture
+def adopt_creature_views(client, monkeypatch):
+    def adopt(pid: str, cid: str) -> dict:
+        project = f"/api/projects/{pid}"
+        url = f"{project}/characters/{cid}"
+        detail = client.get(url).json()
+        views = [c for c in detail["cells"] if c["clip"] == "view"]
+        with monkeypatch.context() as fake:
+            fake.setenv("PIXELPIPE_FAKE_GENERATION", "synthetic")
+            if detail["sheet_id"] is None:
+                sheet = client.post(f"{url}/sheets", json={"n": 1}).json()["sheets"][0]
+                deadline = time.monotonic() + 30
+                while time.monotonic() < deadline:
+                    state = client.get(url).json()["sheets"][-1]["status"]
+                    if state in ("done", "failed"):
+                        break
+                    time.sleep(0.1)
+                response = client.post(f"{url}/sheets/{sheet}/approve")
+                assert response.status_code == 200, response.text
+            response = client.post(f"{project}/specs/{views[0]['spec_id']}/draw", json={"n": 1})
+            assert len(response.json()["generations"]) == 1, response.text
+            deadline = time.monotonic() + 30
+            while time.monotonic() < deadline:
+                detail = client.get(url).json()
+                views = [c for c in detail["cells"] if c["clip"] == "view"]
+                if all(c["status"] == "review" for c in views):
+                    break
+                time.sleep(0.1)
+            assert all(c["status"] == "review" for c in views), views
+        sets = client.get(f"{url}/view-sets").json()
+        assert len(sets) == 1 and set(sets[0]["views"]) == {"s", "w", "n"}
+        result = client.post(f"{project}/candidates/{sets[0]['views']['w']['id']}/approve-set").json()
+        assert all(c["status"] == "approved" for c in result["cells"] if c["clip"] == "view")
+        return result
+
+    return adopt
 
 
 def pytest_sessionfinish(session, exitstatus):

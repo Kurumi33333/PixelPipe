@@ -19,9 +19,9 @@ def _append(row: dict) -> None:
         f.write(json.dumps({"at": datetime.now(timezone.utc).isoformat(timespec="seconds"), **row}) + "\n")
 
 
-def record_job(gen_id: int, cost: int | None, balance: int | None) -> None:
+def record_job(gen_id: int, cost: int | None, balance: int | None, account: str = "primary") -> None:
     """A finished video job: its cost (as the settings popup announced it) and the balance read afterwards."""
-    _append({"kind": "job", "gen_id": gen_id, "cost": cost, "balance": balance})
+    _append({"kind": "job", "gen_id": gen_id, "cost": cost, "balance": balance, "account": account})
 
 
 def record_balance(balance: int) -> None:
@@ -40,9 +40,9 @@ def _rows() -> list[dict]:
     return out
 
 
-def snapshot() -> dict:
+def snapshot(account: str = "primary") -> dict:
     """{balance, at (when it was read), last_cost, spent: {day, week, total}, jobs} — balance None until it was read once."""
-    rows = _rows()
+    rows = [row for row in _rows() if row.get("account", "primary") == account]
     now = datetime.now(timezone.utc)
     spent = {"day": 0, "week": 0, "total": 0}
     jobs = 0
@@ -69,6 +69,8 @@ def snapshot() -> dict:
 def refresh(timeout_s: int = 90) -> int | None:
     """Reads the balance from Flow now (a tab of the Flow server, ~4 s)."""
     from . import videojob
+    if videojob.REAL:   # the balance is read from the old resident browser, which real mode never opens (it would only get flagged)
+        raise RuntimeError("真实浏览器模式不读余额（FLOW_MODE=real）；点数以 Flow 页面里显示的为准")
     with videojob.call("/balance", timeout_s=timeout_s) as r:
         res = json.loads(r.read())
     if not res.get("ok"):

@@ -10,11 +10,12 @@ import os
 import re
 
 from .agent import _fake_split, _world_block
-from .agentrun import run_json
+from .prompts_agent import ANALYSIS_RULES, ASSET_DELETE_TASK, ASSET_EDIT_TASK, DELETE_TASK, EDIT_PROMPT, EDIT_RULES, EDIT_TASK, NO_EDITS, ROSTER_PROMPT, TASKS
+from . import codex
 from .config import Project
-from .worlddocs import CATALOG_END, CATALOG_START, CATEGORY_LABEL
+from .worlddocs import CATALOG_END, CATALOG_START, CATEGORY_LABEL, apply_one, is_html, own_units
 
-__all__ = ["CATEGORY_LABEL", "plan"]
+__all__ = ["CATEGORY_LABEL", "plan", "plan_delete", "plan_edit", "plan_entry_edit", "plan_remove_asset"]
 
 
 def _schema(templates: list[str], categories: list[str], docs: list[str]) -> dict:
@@ -41,58 +42,16 @@ def _schema(templates: list[str], categories: list[str], docs: list[str]) -> dic
                            "replace": {"type": "string", "description": "what the snippet becomes"},
                            "reason": {"type": "string", "description": "a few words for the reviewer, in the world's language"}}}
     return {"type": "object", "additionalProperties": False, "required": ["summary", "add", "remove", "update", "edits"],
-            "properties": {"summary": {"type": "string", "description": "2-4 sentences for the user: what changes and why, plus knock-on effects"},
+            "properties": {"summary": {"type": "string", "description": "2-4 sentences for the user: distinguish analysis findings from proposed changes and accurately state what will be written"},
                            "add": {"type": "array", "items": entry}, "remove": {"type": "array", "items": rem},
                            "update": {"type": "array", "items": meta, "description": "existing entries whose category / race should be corrected"},
                            "edits": {"type": "array", "items": edit, "description": "changes to the world documents"}}}
 
 
-PROMPT = """You are the art director's assistant for a pixel-art game asset pipeline.
-Do NOT run any shell commands and do NOT read or write files. Answer only with the JSON object.
 
-Project: {project_name}
-Project summary: {project_desc}
-Project art style: {style}
-{world}
-Asset templates (pick one per entry):
-{templates}
-Library shelves (category): {categories}
 
-Current asset roster (id | name | template | category | race | idea):
-{roster}
-{docs}
-Task: {task}
 
-Rules:
-- `add`: new entries only; never repeat an id or a name that is already in the roster. `remove`: only ids from the roster.
-- Every entry needs the right shelf (category) and race / species / faction (empty only when it has none).
-- `update`: fix category / race of existing entries when they are missing or wrong; leave correct ones out.
-- `summary`: tell the user what changes and which other entries or passages are affected.
-{edit_rules}"""
 
-EDIT_RULES = """- `edits`: the world documents are the source of truth and must describe the roster after this change. For every added asset,
-  write its setting into the place where it belongs (its race, region or creature chapter ...), in the document's own language,
-  tone, structure and markup: an HTML page gets HTML in the same classes as its neighbours; a page that keeps its content in a
-  JSON object inside <script> (`const DATA = {{...}}`) gets a new item in that JSON, valid JSON, same keys as its siblings. For
-  every removed asset, delete or rewrite the passages about it so nothing points at it any more.
-- Each edit replaces `find` with `replace`. `find` is copied character for character from the document and occurs in it exactly
-  once: long enough to be unique, otherwise as short as possible. Prefer inserting next to an existing sibling (find the end of the
-  sibling, replace with the sibling's end plus the new item). Change nothing unrelated.
-- Tokens like ⟦内嵌资源 3⟧ stand for embedded images and styles: keep every one exactly as it is, never inside `find` unless also in
-  `replace`. Never touch the asset catalogue between {start} and {end}: it is generated from the roster.
-"""
-
-NO_EDITS = "- `edits`: leave empty; this task does not change the world documents (the asset catalogue in them is regenerated).\n"
-
-TASKS = {
-    "analyze": ("Analyse the world text. Find every kind of asset the game needs art for that is NOT yet in the roster: the races and "
-                "their typical members (villagers, soldiers, nobles ...), named characters, creatures and monsters, buildings, plants, "
-                "scene props. Add them (at most {limit}) and correct category / race of the existing entries. "
-                "Do not invent things the world does not support."),
-    "add": "Add what the user asks for (at most {limit} entries), and write each one into the world documents. The user's request:\n{request}",
-    "remove": ("Remove these entries from the roster: {ids}. {request}\n"
-               "Delete or rewrite what the world documents say about them, and explain in `summary` what else mentioned them."),
-}
 
 
 def _fake_tags(name: str) -> dict:
@@ -110,7 +69,7 @@ def _unique_lines(text: str) -> list[str]:
 
 def _fake_edits(mode: str, docs: dict[str, str], add: list[dict], removed: list[dict]) -> list[dict]:
     """Offline stand-in for the Agent's document edits: new entries as a paragraph after the main document's last line,
-    removed ones by deleting the lines that name them."""
+    removed ones by deleting the blocks that begin with them (their line, list item, table row or paragraph)."""
     if not docs:
         return []
     main = max(docs, key=lambda n: len(docs[n]))
@@ -121,10 +80,156 @@ def _fake_edits(mode: str, docs: dict[str, str], add: list[dict], removed: list[
         edits.append({"doc": main, "find": lines[-1], "replace": f"{lines[-1]}\n\n{new}", "reason": "写入新增资产"})
     for r in removed:
         for name, text in docs.items():
-            for ln in _unique_lines(text):
-                if r["name"] in ln:
-                    edits.append({"doc": name, "find": ln + "\n" if ln + "\n" in text else ln, "replace": "", "reason": f"删掉{r['name']}"})
+            for unit in own_units(text, [r["name"], r.get("id") or ""], is_html(name)):
+                edits.append({"doc": name, "find": unit, "replace": "", "reason": f"删掉{r['name']}"})
     return edits
+
+
+def _fake_edit_edits(docs: dict[str, str], name: str, fields: dict, height_m: float | None) -> list[dict]:
+    """Offline stand-in for a character card edit: the paragraph that names the character gets the new setting appended."""
+    extra = "；".join(f"{k}：{v}" for k, v in fields.items() if isinstance(v, str) and v)
+    if height_m is not None:
+        extra = "；".join(p for p in (extra, f"身高 {height_m} 米") if p)
+    if not extra:
+        return []
+    for doc in sorted(docs, key=lambda n: -len(docs[n])):
+        for ln in _unique_lines(docs[doc]):
+            if name in ln:
+                return [{"doc": doc, "find": ln, "replace": f"{ln}\n{name}：{extra}", "reason": f"按角色卡更新「{name}」"}]
+    return []
+
+
+
+
+
+def _edit_schema(docs: list[str]) -> dict:
+    edit = {"type": "object", "additionalProperties": False, "required": ["doc", "find", "replace", "reason"],
+            "properties": {"doc": {"type": "string", "enum": docs or [""]},
+                           "find": {"type": "string", "description": "exact snippet copied verbatim from that document; must occur exactly once"},
+                           "replace": {"type": "string", "description": "what the snippet becomes"},
+                           "reason": {"type": "string", "description": "a few words for the reviewer, in the world's language"}}}
+    return {"type": "object", "additionalProperties": False, "required": ["summary", "edits"],
+            "properties": {"summary": {"type": "string", "description": "2-4 sentences for the user, in the world's language"},
+                           "edits": {"type": "array", "items": edit}}}
+
+
+def _doc_block(docs: dict[str, str]) -> str:
+    return "".join(f"\nWorld document `{n}` (you may edit it):\n=== BEGIN {n} ===\n{t}\n=== END {n} ===\n" for n, t in docs.items())
+
+
+def _plan_edits(project: Project, task: str, docs: dict[str, str], world: str, timeout: int = 900) -> dict:
+    """One Codex call for one entry's document edits: only that entry's passages, no roster change."""
+    prompt = EDIT_PROMPT.format(project_name=project.cfg.get("name", project.id), style=project.style_text,
+                                world=_world_block(world) if world else "", docs=_doc_block(docs), task=task,
+                                start=CATALOG_START, end=CATALOG_END)
+    return codex.ask_json("roster.edit", prompt, _edit_schema(list(docs)), timeout)
+
+
+def plan_edit(project: Project, name: str, fields: dict, height_m: float | None, docs: dict[str, str] | None = None,
+              world: str = "", timeout: int = 900) -> dict:
+    """The document half of a character card edit (§280 A): rewrite the paragraphs about this character to match `fields`."""
+    docs = docs or {}
+    if os.environ.get("PIXELPIPE_FAKE_AGENT"):
+        edits = _fake_edit_edits(docs, name, fields, height_m)
+        return {"summary": f"按角色卡更新「{name}」：{len(edits)} 处文档改动", "edits": edits}
+    if not docs:
+        return {"summary": "世界观里没有可编辑的文档，这次只改设定集", "edits": []}
+    vibe = "\n".join(f"- {k}: {v}" for k, v in fields.items() if str(v).strip()) or "(none)"
+    height = f"\nIts height is now {height_m} metres (3.5 heads tall)." if height_m is not None else ""
+    return _plan_edits(project, EDIT_TASK.format(name=name, vibe=vibe, height=height), docs, world, timeout)
+
+
+def plan_entry_edit(project: Project, name: str, fields: dict, docs: dict[str, str] | None = None,
+                    world: str = "", timeout: int = 900) -> dict:
+    """The document half of editing an unbuilt asset roster entry."""
+    docs = docs or {}
+    prose_fields = {k: v for k, v in fields.items() if k in ("name", "idea", "category", "race") and str(v).strip()}
+    if os.environ.get("PIXELPIPE_FAKE_AGENT"):
+        edits = _fake_edit_edits(docs, name, prose_fields, None)
+        return {"summary": f"按资产设定更新「{name}」：{len(edits)} 处文档改动", "edits": edits}
+    if not docs:
+        return {"summary": "世界观里没有可编辑的文档，这次只更新资产设定集", "edits": []}
+    vibe = "\n".join(f"- {k}: {v}" for k, v in prose_fields.items()) or "(no prose fields changed)"
+    return _plan_edits(project, ASSET_EDIT_TASK.format(name=name, vibe=vibe), docs, world, timeout)
+
+
+def _placeable(docs: dict[str, str], edits: list[dict]) -> list[bool]:
+    """Which of these edits still place when they are applied in this order, by the same rule the apply step uses (§280 D)."""
+    work, out = dict(docs), []
+    for e in edits:
+        work, why = apply_one(work, e)
+        out.append(why is None)
+    return out
+
+
+def _unit_edits(docs: dict[str, str], keys: list[str], label: str) -> list[dict]:
+    """The deterministic half of a delete plan: every block that begins with the character's name or id goes, whether or not
+    the Agent's edits noticed it (§280 B)."""
+    out = []
+    for name, text in docs.items():
+        for unit in own_units(text, keys, is_html(name)):
+            out.append({"doc": name, "find": unit, "replace": "", "reason": f"删掉「{label}」的整段"})
+    return out
+
+
+def _with_units(docs: dict[str, str], edits: list[dict], units: list[dict]) -> list[dict]:
+    """The Agent's edits plus the unit deletions, without doubling up: an edit that targets text a unit deletion takes whole is
+    dropped (the block goes anyway), an anchor that was already lost stays a conflict as before."""
+    if not units:
+        return edits
+    spans: dict[str, list[tuple[int, int]]] = {}
+    for e in units:
+        text = docs.get(e["doc"]) or ""
+        i = text.find(e["find"])
+        if i >= 0:
+            spans.setdefault(e["doc"], []).append((i, i + len(e["find"])))
+    kept = []
+    for e in edits:
+        text = docs.get(e.get("doc") or "") or ""
+        find = e.get("find") or ""
+        i = text.find(find) if find else -1
+        if i >= 0 and any(not (i + len(find) <= a or b <= i) for a, b in spans.get(e["doc"], [])):
+            continue
+        kept.append(e)
+    combined = kept + units
+    ok = _placeable(docs, combined)          # a unit whose anchor an edit above it changed is not offered at all
+    return kept + [u for u, placed in zip(units, ok[len(kept):]) if placed]
+
+
+def plan_delete(project: Project, name: str, refs: list[dict] | None = None, docs: dict[str, str] | None = None,
+                world: str = "", timeout: int = 900, keys: list[str] | None = None) -> dict:
+    """The document half of deleting a built character (§280 B): remove what the documents say about it. `keys` are the other
+    spellings it goes by (its id, a roster name); blocks beginning with any of them are deleted whole."""
+    docs = docs or {}
+    if os.environ.get("PIXELPIPE_FAKE_AGENT"):
+        res = {"summary": "", "edits": _fake_edits("remove", docs, [], [{"name": name}])}
+    elif not docs:
+        res = {"summary": "世界观里没有可编辑的文档，这次只删角色", "edits": []}
+    else:
+        lines = "\n".join(f"- {r['doc']} 第 {r['line']} 行：{r['excerpt']}" for r in (refs or [])) or "(none found)"
+        res = _plan_edits(project, DELETE_TASK.format(name=name, refs=lines), docs, world, timeout)
+    edits = list(res.get("edits") or [])
+    res["edits"] = _with_units(docs, edits, _unit_edits(docs, [name, *(keys or [])], name))
+    if not res.get("summary"):
+        res["summary"] = f"从文档里删掉「{name}」的段落：{len(res['edits'])} 处"
+    return res
+
+
+def plan_remove_asset(project: Project, name: str, docs: dict[str, str] | None = None,
+                      world: str = "", timeout: int = 900, keys: list[str] | None = None) -> dict:
+    """Draft removal of an unbuilt asset candidate from world prose; the generated catalogue is changed during atomic apply."""
+    docs = docs or {}
+    if os.environ.get("PIXELPIPE_FAKE_AGENT"):
+        res = {"summary": "", "edits": _fake_edits("remove", docs, [], [{"name": name}])}
+    elif not docs:
+        res = {"summary": "世界观里没有可编辑的文档，这次只删资产档案条目", "edits": []}
+    else:
+        res = _plan_edits(project, ASSET_DELETE_TASK.format(name=name), docs, world, timeout)
+    edits = list(res.get("edits") or [])
+    res["edits"] = _with_units(docs, edits, _unit_edits(docs, [name, *(keys or [])], name))
+    if not res.get("summary"):
+        res["summary"] = f"从世界观里移除「{name}」：{len(res['edits'])} 处文档改动"
+    return res
 
 
 def plan(project: Project, mode: str, request: str, roster: list[dict], templates: dict[str, dict], categories: list[str],
@@ -150,10 +255,10 @@ def plan(project: Project, mode: str, request: str, roster: list[dict], template
     task = TASKS[mode].format(limit=limit, request=request or "(none)", ids=", ".join(remove_ids or []))
     edits = mode != "analyze" and bool(docs)
     doc_block = "".join(f"\nWorld document `{n}` (you may edit it):\n=== BEGIN {n} ===\n{t}\n=== END {n} ===\n" for n, t in docs.items()) if edits else ""
-    prompt = PROMPT.format(
-        project_name=project.cfg.get("name", project.id), project_desc=project.cfg.get("description", ""), style=project.style_look,
+    prompt = ROSTER_PROMPT.format(
+        project_name=project.cfg.get("name", project.id), project_desc=project.cfg.get("description", ""), style=project.style_text,
         world="" if edits else _world_block(world),
         templates="\n".join(f"- {k}: {t.get('label', '')} ({t.get('description', '')})" for k, t in templates.items()),
         categories=", ".join(f"{k} = {CATEGORY_LABEL.get(k, k)}" for k in categories), roster=rows, docs=doc_block, task=task,
-        edit_rules=EDIT_RULES.format(start=CATALOG_START, end=CATALOG_END) if edits else NO_EDITS)
-    return run_json(prompt, _schema(list(templates), categories, list(docs) if edits else []), timeout)
+        edit_rules=EDIT_RULES.format(start=CATALOG_START, end=CATALOG_END) if edits else ANALYSIS_RULES if mode == "analyze" else NO_EDITS)
+    return codex.ask_json("roster.plan", prompt, _schema(list(templates), categories, list(docs) if edits else []), timeout)

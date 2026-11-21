@@ -1,0 +1,139 @@
+"""Flow image jobs that draw a motion sheet directly in the signed-in browser."""
+from __future__ import annotations
+
+import time
+from pathlib import Path
+
+from . import generation, videojob
+from .config import REPO_ROOT
+from .prompt_common import DIRECTIONS_ZH
+
+ENGINE = "flow_image"
+BACKGROUND = "#FFFFFF"
+_ASSETS = REPO_ROOT / "backend" / "assets" / "flow"
+_MOTIONS = {"idle": "待机", "walk": "行走", "run": "奔跑"}
+STAGES = [("queue", "排队"), ("prepare", "准备参考图"), ("image", "Flow 生图"), ("download", "取回原图"), ("gates", "转像素与检查")]
+
+
+def flow_image_guide_info(clip: str, direction: str) -> dict | None:
+    if clip not in _MOTIONS or not (_ASSETS / f"{clip}_{direction}.png").is_file():
+        return None
+    if clip == "idle":
+        return {"layout": (3, 1), "order": [1, 2, 3, 2], "durations": [240, 180, 240, 180]}
+    return {"layout": (3, 2), "order": list(range(1, 7)), "durations": [130 if clip == "walk" else 80] * 6}
+
+
+def run_images(folder: Path) -> list[Path]:
+    return sorted(p for p in folder.glob("raw_*") if p.suffix in (".png", ".jpg", ".webp"))
+
+
+class FlowImageMixin:
+    def draw_flow_image(self, spec: dict, n: int) -> list[int]:
+        if not 1 <= n <= 4:
+            raise ValueError("Flow 生图一次可抽 1–4 张")
+        clip, direction = spec["clip"], spec["direction"]
+        preset = flow_image_guide_info(clip, direction)
+        if not preset:
+            raise ValueError("这个动作和朝向还没有 Flow 生图参考")
+        project = self.p.with_chroma(BACKGROUND)
+        ref = self._view_ref(spec["character_id"], spec["direction"], spec["clip_def"].get("start", "view"), project)
+        if not ref:
+            raise ValueError("先采用该朝向的角色视图，再生成动作帧")
+        guide = _ASSETS / f"{clip}_{direction}.png"
+        cols, rows = preset["layout"]
+        prompt = (_ASSETS / "motion.md").read_text(encoding="utf-8").strip().format(
+            motion=_MOTIONS[clip], direction=DIRECTIONS_ZH[direction], cols=cols, rows=rows, frames=cols * rows,
+            action="双脚原地站定，只保留轻微呼吸与起伏。" if clip == "idle" else "按参考图逐格保留脚步、摆臂和动作相位。",
+        )
+        gid = self.db.insert("generations", spec_id=spec["id"], status="queued", engine=ENGINE,
+                             meta={"chroma_key": BACKGROUND, "sheet_layout": preset["layout"], "image_count": n,
+                                   "stage": "queue", "stage_log": [["queue", time.time()]]})
+        folder = self.p.runs_dir / f"gen_{gid:05d}"
+        try:
+            generation.record_inputs([guide, ref], folder)
+            (folder / "prompt.md").write_text(prompt, encoding="utf-8")
+            self.db.update("generations", gid, run_dir=str(folder))
+        except Exception as e:
+            self.db.update("generations", gid, status="failed", error=str(e), run_dir=str(folder))
+            raise
+        self._enqueue_jobs("gen", [gid], video=True)
+        return [gid]
+
+    def flow_image_guide(self, spec_id: int) -> Path | None:
+        spec = self.spec(spec_id)
+        clip, direction = spec["clip"], spec["direction"]
+        return _ASSETS / f"{clip}_{direction}.png" if flow_image_guide_info(clip, direction) else None
+
+    def recover_flow_image(self, gid: int) -> dict:
+        job = self.db.one("SELECT status, engine, run_dir, meta, error FROM generations WHERE id = ?", gid)
+        if not job:
+            raise KeyError(f"generation {gid} not found")
+        if job["engine"] != ENGINE:
+            raise ValueError("only Flow image jobs can recover Flow results")
+        if job["status"] in ("queued", "running"):
+            raise ValueError("this generation is already processing")
+        if job["status"] != "failed":
+            raise ValueError("only failed Flow image jobs can recover results")
+        if not job["run_dir"]:
+            raise ValueError("this generation has no local run folder")
+
+        folder = Path(job["run_dir"])
+        checkpoint = folder / "raw_1.flow-state.json"
+        if checkpoint.is_file() or run_images(folder):
+            mode = "checkpoint"
+        elif ((job["meta"] or {}).get("resume_mode") == "latest" or "no verdict" in str(job["error"] or "").lower()
+              or str(job["error"] or "").upper().startswith("TIMEOUT:")):
+            mode = "latest"
+        else:
+            raise ValueError("this failure has no saved Flow result to recover")
+
+        meta = dict(job["meta"] or {})
+        meta.pop("resume", None)
+        meta["resume_mode"] = mode
+        meta["stage"] = "queue"
+        meta["stage_pct"] = None
+        meta["stage_log"] = [*(meta.get("stage_log") or []), ["queue", time.time()]]
+        self.db.update("generations", gid, status="queued", error=None, meta=meta)
+        self._enqueue_jobs("gen", (gid,), video=True)
+        return {"generation": gid, "recovery": mode}
+
+    def run_flow_image(self, gid: int, job: dict) -> None:
+        if job["status"] not in ("queued", "running"):
+            return
+        folder = Path(job["run_dir"])
+        prompt = folder / "prompt.md"
+        refs = sorted((folder / "inputs").glob("*.png"))
+        meta = dict(job["meta"])
+        recovery = meta.get("resume_mode") or ("checkpoint" if meta.pop("resume", False) else None)
+        self.db.update("generations", gid, status="running", meta={**meta, "started_at": time.time()})
+        result = {}
+        images = run_images(folder)
+        checkpoint = folder / "raw_1.flow-state.json"
+        if not images or (recovery == "checkpoint" and checkpoint.is_file()):
+            try:
+                result = videojob.run_flow_images(refs, prompt, folder / "raw_1.png", lambda k, pct: self._vstage(gid, k, pct),
+                                                  count=job["meta"].get("image_count"), recover=recovery)
+            except videojob.FlowFailed as e:
+                self.db.update("generations", gid, error=str(e))
+            images = run_images(folder)
+        if not images:
+            error = self.db.one("SELECT error FROM generations WHERE id = ?", gid)["error"]
+            self.db.update("generations", gid, status="failed", error=error or "DOWNLOAD: Flow 没有保存任何图片")
+            return
+        self._vstage(gid, "gates")
+        existing = {row["raw_path"]: row for row in self.db.all("SELECT id, raw_path, report FROM candidates WHERE generation_id = ?", gid)}
+        for image in images:
+            candidate = existing.get(str(image))
+            if candidate is None:
+                self._add_candidate(gid, job["spec_id"], image)
+            elif candidate["report"] is None:
+                try:
+                    self.process_candidate(candidate["id"])
+                except Exception as e:
+                    self.db.update("candidates", candidate["id"], status="error", report={"error": str(e)})
+        meta = self.db.one("SELECT meta FROM generations WHERE id = ?", gid)["meta"]
+        self.db.update("generations", gid, status="done", meta={**meta, "images": [str(image) for image in images],
+                                                                "sent_prompts": [prompt.read_text(encoding="utf-8")], "prompt_verbatim": True,
+                                                                "settings": result.get("settings"), "flow_points": {"cost": result.get("cost")},
+                                                                "missing_images": result.get("failed"),
+                                                                "elapsed_s": round(time.time() - meta["started_at"], 1)})

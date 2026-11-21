@@ -49,6 +49,8 @@ def generate(prompt: str, images: list[Path], run_dir: Path, timeout: int, workd
     run_dir.mkdir(parents=True, exist_ok=True)
     body = _strip_codex_header(prompt)
     (run_dir / "prompt.md").write_text(body, encoding="utf-8")
+    from .generation import record_inputs
+    record_inputs(images, run_dir)
     paths = [str(Path(p).resolve()) for p in images]
     full = HEADER.format(paths=json.dumps(paths), aspect=aspect) + "\n\n" + body
     cmd = [agy, "-p", full, "--output-format", "stream-json", "--dangerously-skip-permissions", "--model", MODEL,

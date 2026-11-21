@@ -1,5 +1,5 @@
 // node scripts/flow/cli.mjs check
-// node scripts/flow/cli.mjs video --image a.png --ref "Figure walking in place" --prompt-file p.txt --out out.mp4 [--seconds 4] [--model "Omni 1.1 Flash"] [--headed] [--dry]
+// node scripts/flow/cli.mjs video --image a.png --ref "Figure walking in place" --prompt-file p.txt --out out.mp4 [--seconds 4] [--model "Omni 1.1 Flash"] [--aspect 9:16] [--resolution 360p] [--headed] [--dry] [--manual]
 // node scripts/flow/cli.mjs balance        -> {ok, balance}: the Flow points left
 // Prints one JSON line on stdout ({ok:true,...} or {ok:false,code,error}); logs go to stderr. Exit code 0 ok, 1 failure.
 import fs from 'node:fs'
@@ -21,7 +21,7 @@ try {
     if (!fs.existsSync(arg('image'))) throw new FlowError('NOREF', `image not found: ${arg('image')}`)
     if (!prompt.trim()) throw new FlowError('SUBMIT', 'empty prompt')
     const res = await withFlow(async page => {
-      const g = await generate(page, { image: arg('image'), refVideo: arg('ref'), prompt, seconds: arg('seconds') && Number(arg('seconds')), model: arg('model'), dry: rest.includes('--dry') })
+      const g = await generate(page, { image: arg('image'), refVideo: arg('ref'), prompt, seconds: arg('seconds') && Number(arg('seconds')), model: arg('model'), aspect: arg('aspect'), resolution: arg('resolution'), dry: rest.includes('--dry'), manual: rest.includes('--manual') })
       if (g.dry) return { cost: g.cost, dry: true }
       await downloadNewest(page, out)
       return { ...g, balance: await readBalance(page) }   // after the purchase: the balance and what it cost

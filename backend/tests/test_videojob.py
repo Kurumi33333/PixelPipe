@@ -1,10 +1,16 @@
-from pathlib import Path
 """The video route (§116): Flow log lines become stages; real-pixel frames become a sheet the normal conversion accepts."""
-import numpy as np
+from pathlib import Path
 
-from pixelpipe import videojob
-from pixelpipe.imaging.convert import convert_sheet
+import numpy as np
+import pytest
+
+from pixelpipe import flow_video_account, flowpoints, videojob
+from pixelpipe.config import REPO_ROOT
+from pixelpipe.imaging.convert import convert_sheet, convert_video_sheet
+from pixelpipe.imaging import videoframes
+from pixelpipe.imaging.video_views import split_view_frames
 from pixelpipe.imaging.videoframes import STAGES as FRAME_STAGES
+from pixelpipe.imaging.videoframes import VideoError
 
 
 def test_flow_log_lines_map_to_stages():
@@ -37,6 +43,33 @@ def test_frames_to_sheet_is_accepted_by_the_conversion():
     assert len(conv.frames) == 8
 
 
+def test_video_cut_merges_near_colours_and_keeps_distinct_colours_and_alpha(monkeypatch):
+    image = np.full((40, 40, 3), (255, 0, 255), np.uint8)
+    image[8:32, 8:32] = (65, 130, 197)
+    cols = np.empty((48, 1, 4, 3), np.uint8)
+    cols[:, 0, 0] = (65, 130, 197)
+    cols[:, 0, 1] = (19, 7, 53)
+    cols[:, 0, 2:] = (65, 130, 197)
+    cols[4, 0, 2] = (72, 137, 204)  # OKLab distance 0.022 from the dominant colour
+    alpha = np.ones(cols.shape[:3], dtype=bool)
+    alpha[47, 0, 0] = False
+    monkeypatch.setattr(videoframes, "_sample", lambda *args: (cols, alpha))
+    frames, info = videoframes.video_to_frames([image] * 48, frames=2, loop=False)
+    assert info["picked"] == [4, 47]
+    assert frames[0].tolist() == [[[197, 130, 65, 255], [53, 7, 19, 255], [197, 130, 65, 255], [197, 130, 65, 255]]]
+    assert frames[1].tolist() == [[[0, 0, 0, 0], [53, 7, 19, 255], [197, 130, 65, 255], [197, 130, 65, 255]]]
+
+
+def test_video_sheet_keeps_sampled_rgb_and_explicit_alpha():
+    key = (255, 0, 255)
+    frame = np.zeros((5, 5, 4), np.uint8)
+    frame[1:4, 1:4] = (197, 130, 65, 255)
+    frame[1, 1] = (200, 40, 200, 255)  # looks like the chroma key, but was sampled as foreground
+    sheet = videojob.frames_to_sheet([frame], (1, 1), key)
+    conv = convert_video_sheet(sheet, key, (1, 1), palette=np.array([[15, 12, 10], [200, 140, 80]]))
+    np.testing.assert_array_equal(conv.frames[0], frame[1:4, 1:4])
+
+
 def test_prompt_follows_reference_only_when_given():
     from pixelpipe.config import Project
     from pixelpipe.prompts import compile_video_prompt
@@ -47,3 +80,181 @@ def test_prompt_follows_reference_only_when_given():
     # the look comes only from the first image: no design words in the video prompt (§135)
     assert not any(w in compile_video_prompt(p, "e").lower() for w in ("chibi", "backpack", "hair", "proportions"))
     assert videojob.DEFAULT_REF is None and videojob.DEFAULT_SECONDS == 4
+
+
+def test_video_account_settings_and_balances_are_separate(client, monkeypatch, tmp_path):
+    monkeypatch.setattr(videojob, "REAL", True)
+    monkeypatch.setattr(flow_video_account, "SETTINGS", tmp_path / "account.json")
+    monkeypatch.setattr(flowpoints, "LOG", tmp_path / "points.jsonl")
+    flowpoints.record_job(1, 3, 100)
+    flowpoints.record_job(2, 3, 20, "browser:2")
+    url = "/api/flow/video-account"
+    project = "b01b4b18-6e29-4872-9706-df96b16b2731"
+    assert client.get("/api/status").json()["flow"]["balance"] == 100
+    monkeypatch.setattr(videojob, "_account_window", None)
+    assert client.put(url, json={"active": "browser"}).status_code == 409
+    monkeypatch.setattr(videojob, "selected_flow_account", lambda: {"account": "2", "project": project})
+    response = client.put(url, json={"active": "browser"})
+    assert response.json() == {"active": "browser", "account": "2", "project": project}
+    assert client.get("/api/status").json()["flow"]["balance"] == 20
+    assert client.put(url, json={"active": "primary"}).status_code == 200
+    assert client.get("/api/status").json()["flow"]["balance"] == 100
+    opened = []
+    monkeypatch.setattr(videojob, "open_flow_account_window", lambda: opened.append(True))
+    assert client.post(f"{url}/login").status_code == 422
+    assert client.post(f"{url}/login", json={"account": "browser"}).json() == {"opened": True}
+    assert opened == [True]
+
+
+def test_selected_browser_account_still_obeys_shared_cooldown(monkeypatch, tmp_path):
+    import time
+
+    monkeypatch.setattr(videojob, "_rejected_until", lambda: time.time() + 60)
+
+    def unexpected_launch(*args, **kwargs):
+        pytest.fail("a paused job must not start the browser")
+
+    monkeypatch.setattr(videojob.subprocess, "Popen", unexpected_launch)
+    with pytest.raises(videojob.FlowFailed) as exc:
+        videojob._run_real(tmp_path / "reference.png", "prompt", tmp_path / "video.mp4", None, lambda *args: None,
+                           video_account={"active": "browser", "account": "2", "project": "b01b4b18-6e29-4872-9706-df96b16b2731"})
+    assert exc.value.code == "COOLDOWN"
+
+
+def test_flow_account_picker_reads_only_project_visits_from_this_session(tmp_path):
+    import runpy
+    import sqlite3
+    from contextlib import closing
+
+    script = runpy.run_path(str(REPO_ROOT / "scripts" / "flow" / "login.py"))
+    profile = tmp_path / "Default"
+    profile.mkdir()
+    start = 100.0
+    cutoff = int((start + script["CHROME_EPOCH_OFFSET"]) * 1_000_000)
+    project = "b01b4b18-6e29-4872-9706-df96b16b2731"
+    with closing(sqlite3.connect(profile / "History")) as db:
+        db.executescript("CREATE TABLE urls (id INTEGER, url TEXT); CREATE TABLE visits (url INTEGER, visit_time INTEGER);")
+        db.executemany("INSERT INTO urls VALUES (?, ?)", [
+            (1, f"https://flow.google.com/project/{project}"),
+            (2, f"https://flow.google.com/u/2/project/{project}"),
+            (3, f"https://example.org/u/3/project/{project}"),
+            (4, "https://flow.google.com/u/1/"),
+        ])
+        db.executemany("INSERT INTO visits VALUES (?, ?)", [(1, cutoff - 1), (2, cutoff + 1), (3, cutoff + 2), (4, cutoff + 3)])
+        db.commit()
+    assert script["flow_selection"](tmp_path, start) == {"account": "2", "project": project}
+    assert script["flow_selection"](tmp_path, start + 1) is None
+
+
+def test_video_split_centers_each_track_with_one_offset_for_the_whole_clip():
+    key = (255, 0, 255)
+    frames = []
+    for step in (0, 8):
+        frame = np.full((100, 240, 3), key, np.uint8)
+        frame[25:75, 16 + step:44 + step] = (20, 20, 210)
+        frame[22:78, 92:123] = (20, 210, 20)
+        frame[25:75, 181:221] = (210, 20, 20)
+        frames.append(frame)
+
+    left, middle, right = split_view_frames(frames, 3)
+    for clip, color in zip((left, middle, right), ((20, 20, 210), (20, 210, 20), (210, 20, 20))):
+        mask = [np.any(frame != key, axis=-1) for frame in clip]
+        assert all(np.all(frame[fg] == color) for frame, fg in zip(clip, mask))
+        y, x = np.where(np.any(mask, axis=0))
+        assert abs((x.min() + x.max() + 1) - clip[0].shape[1]) <= 1
+        assert abs((y.min() + y.max() + 1) - clip[0].shape[0]) <= 1
+    x_positions = [np.where(np.any(frame != key, axis=-1))[1].min() for frame in left]
+    assert x_positions[1] - x_positions[0] == 8
+
+    frames[1][25:75, 42:96] = (20, 20, 210)
+    with pytest.raises(VideoError, match="未能分离"):
+        split_view_frames(frames, 3)
+
+
+def test_three_view_flow_job_uses_the_design_and_creates_independent_candidates(client, reserve, monkeypatch, tmp_path):
+    from contextlib import nullcontext
+
+    import cv2
+    from PIL import Image
+
+    from pixelpipe.imaging.sheetcheck import view_boxes
+    from pixelpipe.workbench import get_workbench
+
+    base = "/api/projects/t_echo"
+    character = "flow_three"
+    reserve("t_echo", character)
+    response = client.post(f"{base}/characters", json={"id": character, "name": "Three directions", "template": "main_character"})
+    assert response.status_code == 200, response.text
+    wb = get_workbench("t_echo")
+    bg = (255, 0, 255)
+    sheet = np.full((100, 260, 3), bg, np.uint8)
+    for x, color in zip((20, 80, 140, 200), ((210, 55, 45), (45, 150, 35), (255, 236, 30), (30, 55, 220))):
+        sheet[15:85, x:x + 36] = color
+    source = tmp_path / "four-views.png"
+    Image.fromarray(sheet).save(source)
+    detail = wb.import_sheet(character, source)
+    monkeypatch.setattr(videojob, "REAL", True)
+    monkeypatch.setattr(flow_video_account, "SETTINGS", tmp_path / "account.json")
+    project = "b01b4b18-6e29-4872-9706-df96b16b2731"
+    selected_account = flow_video_account.save({"account": "2", "project": project})
+
+    calls = []
+
+    def flow(image, prompt, out, ref, *, on_stage, slot, **settings):
+        calls.append(settings)
+        assert settings == {"aspect": "16:9", "seconds": 3, "video_account": selected_account, "resolution": "720p"}
+        assert "面朝观众" in prompt and "面朝左" in prompt and "背对观众" in prompt and "洋红" in prompt
+        with Image.open(image) as ref_image:
+            assert len(view_boxes(ref_image, bg)) == 3
+            assert not np.any(np.all(np.asarray(ref_image) == (255, 236, 30), axis=2))
+        writer = cv2.VideoWriter(str(out), cv2.VideoWriter_fourcc(*"mp4v"), 24, (320, 180))
+        assert writer.isOpened()
+        for i in range(60):
+            frame = np.full((180, 320, 3), bg, np.uint8)
+            for x, color in zip((36, 141, 246), ((35, 65, 220), (35, 155, 60), (220, 65, 35))):
+                frame[42:132, x:x + 39] = color
+                frame[39:66, x + 6:x + 33] = (28, 35, 42)
+                frame[72 + (i % 6) * 3:84 + (i % 6) * 3, x + 33:x + 46] = (225, 210, 195)
+            writer.write(frame)
+        writer.release()
+        return {}
+
+    monkeypatch.setattr(wb, "_enqueue_jobs", lambda *args, **kwargs: None)
+    monkeypatch.setattr(videojob, "run_flow", flow)
+    monkeypatch.setattr(videojob, "flow_slot", lambda: nullcontext(0))
+    monkeypatch.setattr(flowpoints, "record_job", lambda *args: None)
+    cells = {c["direction"]: c["spec_id"] for c in detail["cells"] if c["clip"] == "hurt"}
+    assert set(cells) == {"s", "w", "n"}
+    endpoint = f"{base}/specs/{cells['w']}/draw-video"
+    assert client.post(endpoint, json={"resolution": "1080p"}).status_code == 422
+    response = client.post(endpoint, json={"n": 1, "resolution": "720p"})
+    assert response.status_code == 200, response.text
+    gen_id, = response.json()["generations"]
+    queued = wb.character_detail(character)
+    assert queued["progress"]["drawing"] == 1
+    assert all(c["pending_draws"] == 1 for c in queued["cells"] if c["clip"] == "hurt")
+    assert set(next(g for g in wb.generations_list() if g["id"] == gen_id)["spec_ids"]) == set(cells.values())
+    assert client.post(f"{base}/specs/{cells['n']}/draw-video", json={"n": 1}).status_code == 400
+    flow_video_account.save()
+
+    wb.run_video(gen_id)
+    job = wb.db.one("SELECT status, error FROM generations WHERE id = ?", gen_id)
+    assert job["status"] == "done", job
+    assert len(calls) == 1
+    candidates = wb.db.all("SELECT * FROM candidates WHERE generation_id = ?", gen_id)
+    assert {c["spec_id"] for c in candidates} == set(cells.values())
+    assert all("conversion" in c["report"] for c in candidates), [c["report"] for c in candidates]
+    cross = cv2.getStructuringElement(cv2.MORPH_CROSS, (3, 3))
+    for candidate in candidates:
+        frames = wb._frames(candidate)
+        edges = []
+        for frame in frames:
+            alpha = frame[..., 3] > 0
+            interior = cv2.erode(alpha.astype(np.uint8), cross, borderValue=0).astype(bool)
+            edges.append(frame[alpha & ~interior, :3])
+        assert len(np.unique(np.concatenate(edges), axis=0)) == 1
+    left = next(c for c in candidates if c["spec_id"] == cells["w"])
+    wb.set_loop(left["id"], 3, 15)
+    assert wb.loop_info(left["id"])["manual"] is True
+    assert all(not wb.loop_info(c["id"])["manual"] for c in candidates if c["id"] != left["id"])
+    assert len(calls) == 1

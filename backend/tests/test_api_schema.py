@@ -29,3 +29,29 @@ def test_workflow_graph(client):
     assert after["world"]["state"] == "done" and after["world"]["count"] == 1
     assert client.get("/api/projects/nope/workflow").status_code == 404
     client.delete(f"{P}/world/docs/w.txt")  # the client is session-wide: leave the world docs as other tests expect them
+
+
+def test_review_inbox_is_gone(client):
+    """The inbox page is gone (§435): its route answers 404, the old Unity export too, and no hint text points at it."""
+    assert client.get("/api/projects/t_echo/review").status_code == 404
+    assert client.post("/api/projects/t_echo/export/unity", json={"assets_dir": "x"}).status_code == 404
+    hints = " ".join(n["hint"] for n in client.get("/api/projects/t_echo/workflow").json()["nodes"])
+    assert "收件箱" not in hints
+
+
+def test_effect_preview_only_serves_stock_modules(client, tmp_path, monkeypatch):
+    from pixelpipe import effects
+
+    monkeypatch.setattr(effects, "FX_REPO", tmp_path)
+    src = tmp_path / "src"
+    for relative in ("core/index.js", "fx/fire/torch.js", "fx/custom/echo--effect.js"):
+        module = src / relative
+        module.parent.mkdir(parents=True, exist_ok=True)
+        module.write_text("export const test = true;", encoding="utf-8")
+    base = "/api/effects/preview/module"
+    for relative in ("core/index.js", "fx/fire/torch.js"):
+        response = client.get(f"{base}/{relative}")
+        assert response.status_code == 200
+        assert response.headers["content-type"].startswith("text/javascript")
+    assert client.get(f"{base}/fx/custom/echo--effect.js").status_code == 404
+    assert client.get(f"{base}/fx/%2e%2e/core/index.js").status_code == 404

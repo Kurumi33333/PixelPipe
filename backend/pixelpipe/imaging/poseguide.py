@@ -31,7 +31,7 @@ REST_YAW = 18.0              # degrees the capture's idle stance faces off its f
 AMP_Z, AMP_Y = 0.65, 0.8      # a chibi pixel-art step is smaller than a real one: scale stride / lift / bob down from the mocap
 
 
-GUIDE_SUFFIXES = ("_legs", "_limbs", "_body")   # how much of the mannequin a guide shows; the rest of the name is the motion
+GUIDE_SUFFIXES = ("_legs", "_limbs", "_body", "_render")   # how much of the mannequin a guide shows; the rest of the name is the motion
 
 
 def motion_of(name: str) -> str:
@@ -232,13 +232,23 @@ def sheet(direction: str, canvas=(1536, 1024), cols=4, rows=2, n: int = 8, legs_
     return out
 
 
-def guide_path(root, name: str, direction: str, canvas=(1536, 1024), cols=4, rows=2, frames: int = 8):
+# Proportion of the 3D guide figure (render3d.PROPORTIONS). The raw mannequin has ~50% legs and a small head, and generated characters copy it (stilts).
+RENDER_PROPORTION = "hero4"
+
+
+def guide_path(root, name: str, direction: str, canvas=(1536, 1024), cols=4, rows=2, frames: int = 8, fill: float = 0.86):
     """The guide sheet for a clip + direction, written under <project>/guides/ the first time it is asked for."""
     from pathlib import Path
 
-    f = Path(root) / "guides" / f"{name}_{direction}_{cols}x{rows}.png"
+    tag = f"_{RENDER_PROPORTION}" if name.endswith("_render") and RENDER_PROPORTION else ""   # a retargeted figure never reuses an old cached guide
+    f = Path(root) / "guides" / f"{name}_{direction}_{cols}x{rows}{tag}{"" if fill == 0.86 else f"_f{fill:.2f}"}.png"
     if not f.exists():
         f.parent.mkdir(parents=True, exist_ok=True)
+        if name.endswith("_render"):   # a shaded 3D figure of the real motion (§217), not the mannequin drawing
+            from . import render3d
+
+            render3d.sheet(motion_of(name), direction, canvas, cols, rows, frames, MAGENTA, proportion=RENDER_PROPORTION, fill=fill).save(f)
+            return f
         sheet(direction, canvas, cols, rows, frames, legs_only=name.endswith("_legs"), limbs=name.endswith(("_limbs", "_body")), body=name.endswith("_body"),
               motion=motion_of(name)).save(f)
     return f
