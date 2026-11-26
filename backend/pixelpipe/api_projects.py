@@ -8,7 +8,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from . import config, fakegen, flow_video_account, generation, schemas
-from .api_support import wb
+from .api_support import _job_call, wb
 from .workbench import REJECT_TAGS, WORKERS, queue_size, running_size
 
 router = APIRouter()
@@ -121,3 +121,28 @@ def look_params():
 def workflow(pid: str):
     """The whole pipeline as a graph: one node per stage with progress, state and a hint for the user's next step."""
     return wb(pid).workflow_status()
+
+
+class BatchProductionItem(BaseModel):
+    id: str
+    name: str
+    character_id: str | None
+    error: str | None
+
+
+class BatchProductionStatus(BaseModel):
+    total: int
+    working: int
+    done: int
+    review: list[BatchProductionItem]
+    errors: list[BatchProductionItem]
+
+
+@router.get("/api/projects/{pid}/batch-production", response_model=BatchProductionStatus)
+def batch_production_status(pid: str):
+    return wb(pid).batch_production_status()
+
+
+@router.post("/api/projects/{pid}/batch-production", response_model=BatchProductionStatus)
+def start_batch_production(pid: str):
+    return _job_call(wb(pid).start_batch_production)

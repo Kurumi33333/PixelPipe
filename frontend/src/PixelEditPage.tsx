@@ -1,4 +1,4 @@
-// Pixel retouch workbench (handbook §67, §84): hand-edit one frame pixel by pixel, with palette colours only. The four-view popup
+// Pixel retouch workbench (handbook §67, §84): hand-edit one frame pixel by pixel. The four-view popup
 // below edits a view's single still; the animation editor puts the same workbench on any frame of a motion (OrderEditor).
 // Edits are stored as `candidates.edits[frame]` (paint + erase on top of the untouched `frames_orig`), so any retouch can be taken back.
 // Costs no draw credits: this is the hand tool, unlike "改一处重抽" which asks the model.
@@ -7,6 +7,7 @@ import { BrushIcon, EraserIcon, GridIcon, HandIcon, LinkIcon, UnlinkIcon, MinusI
 import type * as React from 'react'
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { Slider } from '@/components/ui/slider'
 import { Toggle } from '@/components/ui/toggle'
 import { Tip } from '@/components/tip'
@@ -22,7 +23,6 @@ import { useFramesById } from './pixel'
 
 const MAX_PIXELS = 8192
 const MAX_BRUSH = 48   // brush side in picture pixels, [ and ] step it faster as it grows
-const RECENT_COLOR_LIMIT = 6
 const ORIGINAL_KEY = 'O'
 // The cursor hotspot is the pipette tip at (2, 22) in the 24px SVG.
 const PIPETTE_CURSOR = 'url("/pipette-cursor.svg") 2 22, crosshair'
@@ -246,15 +246,11 @@ export function PixelWorkbench({ orig, overlay, colors, edit, onEdit, history, t
   const { checkpoint, undo, redo } = history
   const [tool, setTool] = useState<Tool>('brush')
   const [selectedColor, setSelectedColor] = useState('')
-  const [recentColors, setRecentColors] = useState<string[]>([])
-  const color = colors.includes(selectedColor) ? selectedColor : (colors[0] ?? '')
-  const rememberColor = (used: string) => {
-    if (!used) return
-    setRecentColors(recent => recent[0] === used ? recent : [used, ...recent.filter(c => c !== used)].slice(0, RECENT_COLOR_LIMIT))
-  }
-  const selectColor = (next: string) => {
+  const [customColor, setCustomColor] = useState('')
+  const color = selectedColor || colors[0] || ''
+  const selectPaintColor = (next: string) => {
     setSelectedColor(next)
-    rememberColor(next)
+    if (tool === 'erase' || tool === 'pick') setTool('brush')
   }
   const [grid, setGrid] = useState(true)
   const [size, setSize] = useState(1)   // square brush, [ and ] change it
@@ -420,16 +416,12 @@ export function PixelWorkbench({ orig, overlay, colors, edit, onEdit, history, t
       const d = pixelsOf(shown).data, i = (c[1] * w + c[0]) * 4
       if (d[i + 3] === 0) return
       const got = hex(d[i], d[i + 1], d[i + 2])
-      if (!colors.includes(got)) {
-        if (colors.length) notify.fail('这个颜色不在调色板里')
-        return
-      }
-      selectColor(got)
+      setSelectedColor(got)
+      if (!colors.includes(got)) setCustomColor(got)
       if (!temporaryPick) setTool('brush')
       return
     }
     if (showOrig || (tool !== 'erase' && !color)) return
-    if (tool !== 'erase') rememberColor(color)
     if (tool === 'fill') { flood(c[0], c[1]); return }
     checkpoint()
     last.current = c
@@ -521,16 +513,8 @@ export function PixelWorkbench({ orig, overlay, colors, edit, onEdit, history, t
   })
 
   const painted = edit.paint?.length ?? 0
-  const swatches = (label: string, palette: string[]) => (
-    <div className={row('xs', { wrap: true })} role="radiogroup" aria-label={label}>
-      {palette.map(c => (
-        <Tip key={c} label={c} side="left"><Press role="radio" aria-checked={c === color} aria-label={c} data-testid={label === '调色板' ? 'swatch' : undefined}
-          onClick={() => { selectColor(c); if (tool === 'erase' || tool === 'pick') setTool('brush') }}
-          style={{ background: c }} className={cn('size-5 rounded-sm ring-1 ring-inset ring-foreground/25', c === color && 'ring-2 ring-foreground ring-offset-1 ring-offset-popover')} /></Tip>
-      ))}
-    </div>
-  )
-  const recent = recentColors.filter(c => colors.includes(c))
+  const swatchClass = 'size-5 shrink-0 rounded-sm ring-1 ring-inset ring-foreground/25'
+  const selectedSwatchClass = 'ring-2 ring-foreground ring-offset-1 ring-offset-popover'
   const tools = (
     <div className={cn(stack('xs'), 'w-9 shrink-0')} role="toolbar" aria-label="工具" aria-orientation="vertical">
       {TOOLS.map(t => (
@@ -578,17 +562,28 @@ export function PixelWorkbench({ orig, overlay, colors, edit, onEdit, history, t
         {/* runs to the dialog's right edge (-mr-4 undoes its padding) so a scrollbar, if the notes ever need one, sits on that edge */}
         <div className={cn(stack('md'), '-mr-4 w-56 shrink-0 overflow-y-auto pr-4 [scrollbar-gutter:stable]')}>
           <div className={stack('xs')}>
-            {!!recent.length && <>
-              <span className="text-xs font-medium">最近用色</span>
-              {swatches('最近用色', recent)}
-            </>}
             <div className={cn(row('xs', { align: 'center' }), 'justify-between text-xs')}>
-              <span className="font-medium">调色板（{colors.length}）</span>
+              <span className="font-medium">调色板</span>
               {color && <Muted>当前色 {color.toUpperCase()}</Muted>}
             </div>
-            {swatches('调色板', colors)}
+            <div className={row('xs', { align: 'center' })} role="group" aria-label="调色板">
+              {colors.map(c => (
+                <Tip key={c} label={c.toUpperCase()} side="bottom"><Press aria-pressed={c === color} aria-label={c} data-testid="swatch"
+                  onClick={() => selectPaintColor(c)} style={{ background: c }}
+                  className={cn(swatchClass, c === color && selectedSwatchClass)} /></Tip>
+              ))}
+              <label title="自定义颜色" style={{ background: customColor || undefined }}
+                className={cn(swatchClass, 'relative grid place-items-center focus-within:ring-2 focus-within:ring-ring',
+                  customColor && customColor === color && !colors.includes(color) && selectedSwatchClass)}>
+                {!customColor && <PlusIcon aria-hidden className="size-3" />}
+                <Input type="color" aria-label="自定义颜色" className="absolute inset-0 size-full cursor-pointer opacity-0"
+                  value={customColor || color || '#000000'}
+                  onClick={() => { if (customColor) selectPaintColor(customColor) }}
+                  onChange={e => { setCustomColor(e.target.value); selectPaintColor(e.target.value) }} />
+              </label>
+            </div>
           </div>
-          <Muted>{w}×{h} 像素 · 画了 {painted} 格，擦了 {edit.erase.length} 格。只能用调色板里的颜色。</Muted>
+          <Muted>{w}×{h} 像素 · 画了 {painted} 格，擦了 {edit.erase.length} 格。</Muted>
           {aside}
           <Muted>滚轮缩放（以光标为中心）· 抓手（H）、空格或中键拖动平移 · [ ] 画笔大小 · X 画笔/橡皮互换 · 按住 Alt 临时吸色 · Shift 点击画直线 · Ctrl+0 适合窗口 · Ctrl+1 800%。</Muted>
         </div>

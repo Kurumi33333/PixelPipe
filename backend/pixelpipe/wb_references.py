@@ -72,10 +72,12 @@ class ReferenceMixin:
         return out
 
     def _refs(self, spec: dict, no_guide: bool = False, row: int | None = None, project: Project | None = None) -> list[Path]:
-        # the four views are redrawn from the design sheet; a motion gets only the approved view of its own direction (the sheet when the
+        # Views and combat stances are redrawn from the design sheet; a motion gets only the approved view of its own direction (the sheet when the
         # template has no views) and the pose guide of the motion
-        view = None if spec["clip_def"].get("view") else self._view_ref(
+        view = None if spec["clip_def"].get("view") or spec["clip_def"].get("pose_still") else self._view_ref(
             spec["character_id"], spec["direction"], spec["clip_def"].get("start", "view"), project)
+        if not spec["clip_def"].get("pose_still") and spec["clip_def"].get("start", "view") != "view" and not view:
+            raise ValueError("请先采用对应朝向和握法的战斗姿势")
         refs = [r for r in (view or self._sheet_ref(spec["character_id"]),) if r]
         if row is not None and spec["clip_def"].get("pose_guide") and not no_guide:
             refs.append(self._row_guide(spec["clip_def"], spec["direction"], row))

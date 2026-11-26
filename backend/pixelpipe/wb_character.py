@@ -151,6 +151,7 @@ class CharacterMixin:
         q = ", ".join("?" for _ in ids)
         self._delete_heights(ids)   # the height row is a file, not a database row: kept in the item's meta
         with self.db.transaction() as c:
+            c.execute(f"DELETE FROM batch_production WHERE id IN ({q})", ids)
             if drop_roster:
                 c.execute(f"DELETE FROM roster WHERE character_id IN ({q})", ids)
             else:

@@ -1,9 +1,11 @@
 # ── What is versioned ───────────────────────────────────────────────────────────
-# Workbench code, documentation, and bundled runtime inputs.
+# Workbench source, shared configuration, tests and bundled runtime inputs.
+# Game projects, generated assets, local accounts and experiments stay on disk.
 
 # ── Local tool config (stays on disk, not versioned) ────────────────────────────
 .claude/
 .github/
+.impeccable/
 
 # ── OS / editor ─────────────────────────────────────────────────────────────────
 .DS_Store
@@ -18,6 +20,7 @@ desktop.ini
 *.tmp
 *.bak
 *.orig
+/.tmp/
 
 # ── Backend (Python) ────────────────────────────────────────────────────────────
 __pycache__/
@@ -44,10 +47,15 @@ frontend/*.tsbuildinfo
 # ── Per-project local data ──────────────────────────────────────────────────────
 # database, gacha runs, candidates, the Flow login profile, flow-slots.json: never versioned
 projects/*/local/
+# Legacy location, migrated to projects/<id>/local/ on first use.
+projects/*/assets/effects-jobs.json
+# the last height-normalisation undo buffer beside the approved cells: working state, not a deliverable
+projects/*/assets/approved/*/normalize_undo.json
 # generated on demand (pose guides, concept renders, video clips, backups)
 projects/*/guides/
 projects/*/videos/
 projects/*/backups/
+projects/*/trash/
 projects/*/concept/materials/runs/
 projects/*/concept/kit_textures/runs/
 
@@ -58,27 +66,12 @@ scripts/flow/*.png
 # loose review GIFs/sheets in docs/previews/ are scratch; a deliberate one goes in a topic folder (docs/previews/<topic>/)
 /docs/previews/*.*
 
-# ── Unity: game/EchoDemo ────────────────────────────────────────────────────────
-game/EchoDemo/Library/
-game/EchoDemo/Temp/
-game/EchoDemo/Logs/
-game/EchoDemo/UserSettings/
-game/EchoDemo/Obj/
-game/EchoDemo/obj/
-game/EchoDemo/.vs/
-game/EchoDemo/*.csproj
-game/EchoDemo/*.sln
-game/EchoDemo/*.user
-game/EchoDemo/Build/
-game/EchoDemo/kit_bounds.txt
-# characters are imported from the approved assets by the importer, not stored twice
-game/EchoDemo/Assets/Echo/Characters/
-# build output and screenshots of the player
-game/Build/
-game/build/
-game/shots/
-game/Build3D/
-game/shots3d/
+# Local automation logs, secrets and frontend cache
+.playwright-cli/
+.env
+.env.*
+!.env.example
+frontend/.vite/
 
 # Local game project, project content, and review artifacts
 /game/
@@ -89,6 +82,55 @@ game/shots3d/
 /projects/*/characters/
 /projects/*/world/
 /projects/*/PROJECT.md
+/projects/*/ui_art/
 /docs/research/
 /docs/previews/
 /docs/pose_guides/
+
+# Local game-only asset/build tools (not workbench runtime dependencies)
+/tools/
+/scripts/game/
+/scripts/assets/
+/scripts/ai_ground_tile.py
+/scripts/paint_ground_tiles.py
+/scripts/paint_material_tiles.py
+/scripts/paint_water_tiles.py
+/backend/scripts/export_game_assets.py
+/backend/scripts/game_res_export.py
+/backend/scripts/ldtk/
+/backend/scripts/lowres_cast.py
+/backend/scripts/make_ui_frames.py
+/backend/scripts/make_ui_style_a.py
+/backend/scripts/polyhaven/
+/backend/scripts/quaternius/
+/backend/scripts/redraw_cast.py
+/backend/scripts/retarget_test.py
+/backend/scripts/ui_*.py
+/backend/tests/test_game_asset_export.py
+/backend/tests/test_redraw_cast.py
+
+# Local game plans, art reviews and development task notes
+/docs/ASSET_LICENCES.md
+/docs/ChapterOne.md
+/docs/CoreFoundation*.md
+/docs/ForestAdventure.md
+/docs/GAME_ROADMAP.md
+/docs/Gameplay*.md
+/docs/MODELING_BRIEF.md
+/docs/PERF.md
+/docs/PLAN_*.md
+/docs/THIRD_PARTY_NOTICES.md
+/docs/ThreeDeliverables*.md
+/docs/VFX/
+/docs/ui/
+/docs/task-*.md
+
+# Ad-hoc Flow diagnostics; realjob.mjs and realimage.mjs are runtime inputs
+/scripts/flow/download_top.py
+/scripts/flow/find_generated.py
+/scripts/flow/inspect_project.py
+/scripts/flow/probe.mjs
+/scripts/flow/probe_py.py
+/scripts/flow/probe_sites.py
+/scripts/flow/trace.mjs
+/scripts/flow/validate_download.py

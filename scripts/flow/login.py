@@ -1,16 +1,13 @@
 """One-time login for the patchright Flow profile.
 
-Opens a plain, visible Chrome on the profile the automation uses. Sign in to Google
-there, then close the window. The workbench can ask for the selected Flow project.
-(The sign-in must happen in a Chrome nothing is attached to: Google's sign-in page
-refuses a browser driven over a debugging transport.)
+Opens a Flow tab in the shared browser and reads the project selected before it closes.
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 import sqlite3
-import subprocess
 import sys
 import time
 from contextlib import closing
@@ -46,26 +43,26 @@ def flow_selection(profile: Path, since: float) -> dict | None:
 
 
 def main() -> None:
-    from flowpy.session import CHROME, PROFILE
+    from flowpy.session import PROFILE, launch
 
     PROFILE.mkdir(parents=True, exist_ok=True)
     capture = "--capture-flow-selection" in sys.argv
     if not capture:
         print(f"profile: {PROFILE}")
-        print("A Chrome window will open. Sign in to Google there, open Flow once, then CLOSE the window.")
+        print("A Flow tab will open. Sign in, open the project, then close that tab.")
     started = time.time()
-    proc = subprocess.Popen([
-        CHROME,
-        f"--user-data-dir={PROFILE}",
-        "--no-first-run",
-        "--no-default-browser-check",
-        "--window-position=80,60",
-        "--window-size=1000,900",
-        "--new-window",
-        "--disable-extensions",
-        "https://flow.google.com/",
-    ], stdout=subprocess.DEVNULL if capture else None, stderr=subprocess.DEVNULL if capture else None)
-    proc.wait()
+    async def wait_for_selection():
+        session = await launch()
+        try:
+            page = await session.ctx.new_page()
+            await page.goto("https://flow.google.com/", wait_until="domcontentloaded", timeout=60000)
+            await page.bring_to_front()
+            while not page.is_closed():
+                await asyncio.sleep(.5)
+        finally:
+            await session.close()
+
+    asyncio.run(wait_for_selection())
     if capture:
         try:
             selection = flow_selection(PROFILE, started)

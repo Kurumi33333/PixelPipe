@@ -14,7 +14,7 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { Skeleton } from '@/components/ui/skeleton'
+import { LoadingState } from '@/components/states'
 import { Spinner } from '@/components/ui/spinner'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
@@ -945,7 +945,7 @@ function PreviewView({ pid, prid, file, focus }: { pid: string; prid: number; fi
         : kind === 'other' ? <p className="m-auto text-sm text-muted-foreground">这个格式不能预览</p>
           : (
             <div ref={body} className="min-h-0 flex-1 overflow-y-auto border-t bg-stage/60 p-3" data-testid="preview-body">
-              {text === null ? <Skeleton className="h-full w-full" /> : <StaticDoc text={text} kind={kind} />}
+              {text === null ? <LoadingState className="h-full" label="正在读取文档…" /> : <StaticDoc text={text} kind={kind} />}
             </div>
           )}
     </div>

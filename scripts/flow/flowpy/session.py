@@ -6,7 +6,13 @@ history and fingerprint (no re-warm per run).
 """
 from __future__ import annotations
 
+import asyncio
+import json
 import os
+import socket
+import subprocess
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 from patchright.async_api import async_playwright
@@ -35,42 +41,54 @@ class Session:
 
     async def close(self) -> None:
         try:
-            await self.ctx.close()
-        except Exception:
-            pass
-        try:
             await self.pw.stop()
         except Exception:
             pass
 
 
 async def launch(offscreen: bool = False, slow_mo: int = 0) -> Session:
-    """Starts patchright's Chrome on our own persistent profile (real Chrome, headed, webdriver=false)."""
+    """Attach to the existing Flow browser or start a separate persistent Chrome."""
     PROFILE.mkdir(parents=True, exist_ok=True)
-    pw = await async_playwright().start()
-    args = [
-        "--no-first-run",
-        "--no-default-browser-check",
-        f"--window-size={VIEW['width'] + 16},{VIEW['height'] + 90}",
-        "--disable-blink-features=AutomationControlled",
-        "--window-position=-2400,-2400" if offscreen else "--window-position=80,60",
-    ]
-    if offscreen:
-        args += [
-            "--disable-backgrounding-occluded-windows",
-            "--disable-renderer-backgrounding",
-            "--disable-background-timer-throttling",
-        ]
+    state = PROFILE / "pixelpipe-browser.json"
+
+    def endpoint(port: int) -> dict:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/version", timeout=1) as response:
+            return json.load(response)
+
+    port = None
     try:
-        ctx = await pw.chromium.launch_persistent_context(
-            str(PROFILE),
-            channel="chrome",
-            headless=False,
-            chromium_sandbox=True,
-            no_viewport=True,
-            slow_mo=slow_mo,
-            args=args,
+        saved = json.loads(state.read_text(encoding="utf-8"))
+        candidate = int(saved["port"])
+        if endpoint(candidate).get("webSocketDebuggerUrl") == saved["websocket"]:
+            port = candidate
+    except (OSError, ValueError, KeyError, urllib.error.URLError):
+        pass
+
+    if port is None:
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            port = sock.getsockname()[1]
+        await asyncio.to_thread(subprocess.Popen,
+            [CHROME, f"--user-data-dir={PROFILE}", f"--remote-debugging-port={port}",
+             "--no-first-run", "--no-default-browser-check", "--disable-extensions",
+             f"--window-size={VIEW['width'] + 16},{VIEW['height'] + 90}",
+             "--window-position=80,60", "about:blank"],
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
+        for _ in range(100):
+            try:
+                info = endpoint(port)
+                state.write_text(json.dumps({"port": port, "websocket": info["webSocketDebuggerUrl"]}), encoding="utf-8")
+                break
+            except (OSError, ValueError, KeyError, urllib.error.URLError):
+                await asyncio.sleep(.2)
+        else:
+            raise FlowError("BUSY", "Flow 浏览器无法启动，请检查同一配置的 Chrome 是否已经打开。")
+    pw = await async_playwright().start()
+    try:
+        browser = await pw.chromium.connect_over_cdp(f"http://127.0.0.1:{port}", slow_mo=slow_mo)
+        ctx = browser.contexts[0]
     except Exception:
         await pw.stop()
         raise

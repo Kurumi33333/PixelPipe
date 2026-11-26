@@ -3,18 +3,16 @@ import type { ReactNode } from 'react'
 import { CircleAlertIcon, InboxIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
-import { Skeleton } from '@/components/ui/skeleton'
 import { Spinner } from '@/components/ui/spinner'
 import { row } from '@/components/layout'
 import { cn } from '@/lib/utils'
 
-/** A loading message for the canvas, a skeleton for a region, or an inline spinner beside a control. */
-export function LoadingState({ label = '加载中…', inline, centered, className }: {
-  label?: string; inline?: boolean; centered?: boolean; className?: string
+/** A centered spinner for content or an inline spinner beside a control. */
+export function LoadingState({ label = '加载中…', inline, className }: {
+  label?: string; inline?: boolean; className?: string
 }) {
   if (inline) return <span role="status" className={cn(row('xs', { align: 'center' }), 'text-sm text-muted-foreground', className)}><Spinner />{label}</span>
-  if (centered) return <ContentState role="status" title={label} className={className} icon={<Spinner className="size-6 text-muted-foreground" />} />
-  return <Skeleton role="status" aria-label={label} className={cn('h-48 w-full', className)} />
+  return <ContentState role="status" title={label} className={className} icon={<Spinner className="size-6 text-muted-foreground" />} />
 }
 
 type ContentStateProps = {

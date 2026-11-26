@@ -21,18 +21,21 @@ def _look_id(look: dict) -> str:
 
 
 class ViewMixin:
-    def _view_specs(self, cid: str) -> dict[str, dict]:
-        return {s["direction"]: s for s in self.db.all("SELECT * FROM specs WHERE character_id = ? AND clip = 'view'", cid)
+    def _view_specs(self, cid: str, clip: str = "view") -> dict[str, dict]:
+        return {s["direction"]: s for s in self.db.all("SELECT * FROM specs WHERE character_id = ? AND clip = ?", cid, clip)
                 if not mirror_source(s["direction"])}
 
-    def _add_view_set(self, gen_id: int, cid: str, raw: Path, out: Path, project: Project, order: list[str]) -> list[int]:
-        specs = self._view_specs(cid)
+    def _add_view_set(self, gen_id: int, cid: str, raw: Path, out: Path, project: Project, order: list[str], *,
+                      only_views: list[str] | None = None, clip: str = "view") -> list[int]:
+        specs = self._view_specs(cid, clip)
         out.mkdir(parents=True, exist_ok=True)
         ids = []
         cuts = [(d, img) for d, img in zip(order, split_views(Image.open(raw), project.chroma_rgb(), len(order))) if d in specs]
         for d, img in cuts:   # save the row before conversion so the views share one palette and height
             img.save(out / f"view_{d}.png")
         for d, _ in cuts:
+            if only_views is not None and d not in only_views:
+                continue
             ids.append(self._add_candidate(gen_id, specs[d]["id"], out / f"view_{d}.png"))
         return ids
 

@@ -6,10 +6,11 @@ from pathlib import Path
 
 from . import generation, videojob
 from .config import REPO_ROOT
+from .flow_image_options import FlowImageOptions
 from .prompt_common import DIRECTIONS_ZH
 
 ENGINE = "flow_image"
-BACKGROUND = "#FFFFFF"
+BACKGROUND = "#FF00FF"
 _ASSETS = REPO_ROOT / "backend" / "assets" / "flow"
 _MOTIONS = {"idle": "待机", "walk": "行走", "run": "奔跑"}
 STAGES = [("queue", "排队"), ("prepare", "准备参考图"), ("image", "Flow 生图"), ("download", "取回原图"), ("gates", "转像素与检查")]
@@ -28,7 +29,8 @@ def run_images(folder: Path) -> list[Path]:
 
 
 class FlowImageMixin:
-    def draw_flow_image(self, spec: dict, n: int) -> list[int]:
+    def draw_flow_image(self, spec: dict, n: int, options: FlowImageOptions | None = None,
+                        confirmed_cooldown_until: float | None = None) -> list[int]:
         if not 1 <= n <= 4:
             raise ValueError("Flow 生图一次可抽 1–4 张")
         clip, direction = spec["clip"], spec["direction"]
@@ -41,12 +43,26 @@ class FlowImageMixin:
             raise ValueError("先采用该朝向的角色视图，再生成动作帧")
         guide = _ASSETS / f"{clip}_{direction}.png"
         cols, rows = preset["layout"]
+        placement = "严格保持网格、姿势、顺序、间距、人物比例与脚底基线。"
+        action = "双脚原地站定，只保留轻微呼吸与起伏。" if clip == "idle" else "按参考图逐格保留脚步、摆臂和动作相位。"
+        size = "每帧角色的大小一致，保留动作本身的起伏。"
+        if clip == "walk":
+            placement = "保持参考图的网格与动作顺序，每格留足间距。"
+            action = (
+                "按参考图每格的步态相位和站距，给新角色自然重画姿势。"
+                "六帧连起来是一个完整走路循环，能看清左右脚交替迈出、落地和抬起，双臂与腿自然反向摆动。"
+                "双腿从身体下方交会的过渡帧保持参考图的窄站距，双脚靠近身体中线，一脚承重，另一脚从旁掠过。"
+                "支撑脚踏在地面，摆动脚可以抬起，头肩和身体重心随步态轻微起伏。"
+            )
+            size = "全程保持同一角色的体型和绘制比例，轮廓可随动作变化。"
         prompt = (_ASSETS / "motion.md").read_text(encoding="utf-8").strip().format(
             motion=_MOTIONS[clip], direction=DIRECTIONS_ZH[direction], cols=cols, rows=rows, frames=cols * rows,
-            action="双脚原地站定，只保留轻微呼吸与起伏。" if clip == "idle" else "按参考图逐格保留脚步、摆臂和动作相位。",
+            background=BACKGROUND, placement=placement, action=action, size=size,
         )
         gid = self.db.insert("generations", spec_id=spec["id"], status="queued", engine=ENGINE,
                              meta={"chroma_key": BACKGROUND, "sheet_layout": preset["layout"], "image_count": n,
+                                   "flow_image_options": (options or FlowImageOptions()).model_dump(),
+                                   "confirmed_cooldown_until": confirmed_cooldown_until,
                                    "stage": "queue", "stage_log": [["queue", time.time()]]})
         folder = self.p.runs_dir / f"gen_{gid:05d}"
         try:
@@ -112,7 +128,9 @@ class FlowImageMixin:
         if not images or (recovery == "checkpoint" and checkpoint.is_file()):
             try:
                 result = videojob.run_flow_images(refs, prompt, folder / "raw_1.png", lambda k, pct: self._vstage(gid, k, pct),
-                                                  count=job["meta"].get("image_count"), recover=recovery)
+                                                  count=job["meta"].get("image_count"), recover=recovery,
+                                                  options=FlowImageOptions.model_validate(meta.get("flow_image_options") or {}),
+                                                  confirmed_cooldown_until=meta.get("confirmed_cooldown_until"))
             except videojob.FlowFailed as e:
                 self.db.update("generations", gid, error=str(e))
             images = run_images(folder)
@@ -133,7 +151,7 @@ class FlowImageMixin:
                     self.db.update("candidates", candidate["id"], status="error", report={"error": str(e)})
         meta = self.db.one("SELECT meta FROM generations WHERE id = ?", gid)["meta"]
         self.db.update("generations", gid, status="done", meta={**meta, "images": [str(image) for image in images],
-                                                                "sent_prompts": [prompt.read_text(encoding="utf-8")], "prompt_verbatim": True,
+                                                                "sent_prompts": [result.get("sent_prompt") or prompt.read_text(encoding="utf-8")], "prompt_verbatim": True,
                                                                 "settings": result.get("settings"), "flow_points": {"cost": result.get("cost")},
                                                                 "missing_images": result.get("failed"),
                                                                 "elapsed_s": round(time.time() - meta["started_at"], 1)})

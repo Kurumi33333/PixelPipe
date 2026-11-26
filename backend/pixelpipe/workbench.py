@@ -14,6 +14,7 @@ from .prompts import is_creature
 from .store import Store
 from .trash import Trash
 from .wb_asset_lifecycle import AssetLifecycleMixin
+from .wb_batch import BatchProductionMixin
 from .wb_candidates import CandidateMixin
 from .wb_cast import CastMixin
 from .wb_character import CharacterMixin
@@ -67,6 +68,7 @@ def get_workbench(project_id: str) -> "Workbench":
 
 class Workbench(
     RosterTransactionMixin,
+    BatchProductionMixin,
     JobHistoryMixin,
     CastMixin,
     MatrixMixin,
@@ -116,6 +118,7 @@ class Workbench(
         self._recover_jobs()
         self.db.conn().execute("UPDATE candidates SET busy = NULL WHERE busy IS NOT NULL")   # a conversion cut off by a restart is not running any more
         self.db.conn().commit()
+        self._init_batch_production()
 
     def _heights_file(self) -> Path:
         return CHARACTER_HEIGHTS

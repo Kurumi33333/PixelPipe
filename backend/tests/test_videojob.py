@@ -6,8 +6,8 @@ import pytest
 
 from pixelpipe import flow_video_account, flowpoints, videojob
 from pixelpipe.config import REPO_ROOT
+from pixelpipe.imaging import obs_key, pixel_pusher, videoframes
 from pixelpipe.imaging.convert import convert_sheet, convert_video_sheet
-from pixelpipe.imaging import videoframes
 from pixelpipe.imaging.video_views import split_view_frames
 from pixelpipe.imaging.videoframes import STAGES as FRAME_STAGES
 from pixelpipe.imaging.videoframes import VideoError
@@ -53,11 +53,34 @@ def test_video_cut_merges_near_colours_and_keeps_distinct_colours_and_alpha(monk
     cols[4, 0, 2] = (72, 137, 204)  # OKLab distance 0.022 from the dominant colour
     alpha = np.ones(cols.shape[:3], dtype=bool)
     alpha[47, 0, 0] = False
-    monkeypatch.setattr(videoframes, "_sample", lambda *args: (cols, alpha))
+    monkeypatch.setattr(videoframes, "_sample", lambda ims, *args: (cols, alpha) if len(ims) == 48 else (cols[[4, 47]], alpha[[4, 47]]))
     frames, info = videoframes.video_to_frames([image] * 48, frames=2, loop=False)
     assert info["picked"] == [4, 47]
+    assert info["chroma_key_method"] == "obs"
     assert frames[0].tolist() == [[[197, 130, 65, 255], [53, 7, 19, 255], [197, 130, 65, 255], [197, 130, 65, 255]]]
     assert frames[1].tolist() == [[[0, 0, 0, 0], [53, 7, 19, 255], [197, 130, 65, 255], [197, 130, 65, 255]]]
+
+
+def test_obs_key_rejects_background_and_reduces_spill():
+    magenta = np.array([226, 19, 246])
+    frame = np.full((27, 27, 3), magenta, np.uint8)
+    frame[6:21, 6:21] = (50, 150, 220)
+    frame[9:18, 9:18] = (95, 51, 155)
+    clean, alpha = obs_key.key_frame(frame, magenta)
+
+    assert obs_key.supports(magenta)
+    assert not obs_key.supports(np.array([106, 107, 106]))
+    assert alpha[1, 1] == 0
+    assert alpha[7, 7] > .5
+    assert int(clean[13, 13, 0]) - int(clean[13, 13, 1]) < 95 - 51
+
+
+def test_pixel_pusher_padding_contains_no_trashed_rgb():
+    rgb = np.array([[[247, 19, 227], [222, 150, 50], [247, 19, 227], [40, 74, 96]]], np.uint8)
+    matte = np.array([[False, True, False, True]])
+    prepared = pixel_pusher._extend_foreground(rgb, matte)
+    np.testing.assert_array_equal(prepared[matte], rgb[matte])
+    assert set(map(tuple, prepared[~matte])) <= set(map(tuple, rgb[matte]))
 
 
 def test_video_sheet_keeps_sampled_rgb_and_explicit_alpha():
@@ -119,6 +142,63 @@ def test_selected_browser_account_still_obeys_shared_cooldown(monkeypatch, tmp_p
         videojob._run_real(tmp_path / "reference.png", "prompt", tmp_path / "video.mp4", None, lambda *args: None,
                            video_account={"active": "browser", "account": "2", "project": "b01b4b18-6e29-4872-9706-df96b16b2731"})
     assert exc.value.code == "COOLDOWN"
+
+
+@pytest.mark.parametrize(("route", "payload"), [("draw", {"engine": "flow_image"}), ("draw-video", {})])
+def test_draw_checks_cooldown_before_enqueueing(client, monkeypatch, route, payload):
+    import time
+    from types import SimpleNamespace
+
+    from pixelpipe import api_draws
+
+    until = time.time() + 60
+    queued = []
+
+    def draw(*args):
+        queued.append(args[-1])
+        return [42]
+
+    monkeypatch.setattr(videojob, "REAL", True)
+    monkeypatch.setattr(videojob, "_rejected_until", lambda: until)
+    monkeypatch.setattr(api_draws, "wb", lambda pid: SimpleNamespace(draw=draw, draw_video=draw))
+    url = f"/api/projects/echo/specs/1/{route}"
+    response = client.post(url, json=payload)
+    assert response.status_code == 409
+    detail = response.json()["detail"]
+    assert detail["code"] == "FLOW_COOLDOWN" and detail["until"] == until
+    assert 0 < detail["remaining_seconds"] <= 60
+    assert not queued
+
+    assert client.post(url, json={**payload, "confirmed_cooldown_until": until}).json() == {"generations": [42]}
+    assert queued == [until]
+
+
+def test_confirmed_retry_only_applies_to_the_same_cooldown(monkeypatch, tmp_path):
+    import json
+    import time
+    from types import SimpleNamespace
+
+    until = time.time() + 60
+    monkeypatch.setattr(videojob, "REAL_STATE", tmp_path / "flow-state.json")
+    monkeypatch.setattr(videojob, "BACKOFF_S", 120)
+    videojob.REAL_STATE.write_text(json.dumps({"rejected_until": until}), encoding="utf-8")
+    launches = []
+
+    def rejected(*args, **kwargs):
+        launches.append(True)
+        return SimpleNamespace(stdout=['{"ok":false,"code":"FAILED","error":"unusual activity"}'], wait=lambda: None)
+
+    monkeypatch.setattr(videojob.subprocess, "Popen", rejected)
+    def run(confirmed_until):
+        return videojob._run_real_job([], tmp_path / "prompt.md", tmp_path / "out.png", lambda *args: None, 5,
+                                      confirmed_cooldown_until=confirmed_until)
+
+    with pytest.raises(videojob.FlowFailed, match="FAILED: unusual activity"):
+        run(until)
+    with pytest.raises(videojob.FlowCooldown) as exc:
+        run(until)
+    assert exc.value.until > until
+    assert launches == [True]
 
 
 def test_flow_account_picker_reads_only_project_visits_from_this_session(tmp_path):
@@ -194,6 +274,7 @@ def test_three_view_flow_job_uses_the_design_and_creates_independent_candidates(
     Image.fromarray(sheet).save(source)
     detail = wb.import_sheet(character, source)
     monkeypatch.setattr(videojob, "REAL", True)
+    monkeypatch.setattr(videojob, "REAL_STATE", tmp_path / "flow-state.json")
     monkeypatch.setattr(flow_video_account, "SETTINGS", tmp_path / "account.json")
     project = "b01b4b18-6e29-4872-9706-df96b16b2731"
     selected_account = flow_video_account.save({"account": "2", "project": project})

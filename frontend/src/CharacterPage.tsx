@@ -40,7 +40,7 @@ export function CharacterPage({ pid, cid }: { pid: string; cid: string }) {
   useEffect(() => { setShown(null); setRestartOpen(false); setVariantOpen(false) }, [cid])
   if (!ch) {
     if (isError) return <ErrorState className="h-full" title="角色加载失败" error={error} onRetry={() => void refetch()} retrying={isFetching} />
-    return <LoadingState centered className="h-full" label="正在加载角色…" />
+    return <LoadingState className="h-full" label="正在加载角色…" />
   }
 
   const { approved, total } = ch.progress

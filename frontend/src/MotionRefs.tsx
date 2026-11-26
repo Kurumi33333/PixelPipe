@@ -37,7 +37,7 @@ export function MotionRefs({ pid, cell, directionLabel, reference, guide, onGuid
     : !video && poseGuide ? `${api.poseGuideImage(pid, cell.spec_id)}?g=${poseGuide}&v=${spec?.pose_guide_rev ?? 0}` : null
   const guideFrames = useSheetFrames(expanded || preview === 'guide' ? guideSrc : null, count)
   const order = sample?.order ?? guideFrames.map((_, i) => i + 1)
-  const title = videoSheet ? '采用的设计稿' : `采用的${directionLabel}`
+  const title = videoSheet ? cell.start !== 'view' && !cell.still ? '采用的三面战斗姿势' : '采用的设计稿' : `采用的${directionLabel}`
   const usesGuide = !!sample || guide
 
   return (

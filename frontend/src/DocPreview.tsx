@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { Button } from '@/components/ui/button'
-import { Skeleton } from '@/components/ui/skeleton'
+import { LoadingState } from '@/components/states'
 import { api } from './api'
 import { row, stack } from '@/components/layout'
 import { cn } from '@/lib/utils'
@@ -73,7 +73,7 @@ function TextPreview({ url }: { url: string }) {
   const text = useText(url)
   const [page, setPage] = useState(0)
   useEffect(() => setPage(0), [url])
-  if (text === null) return <Skeleton className="h-full w-full" />
+  if (text === null) return <LoadingState label="正在读取文档…" />
   const pages = paginate(text)
   return (
     <Pager page={Math.min(page, pages.length - 1)} total={pages.length} onPage={setPage}>
@@ -84,7 +84,7 @@ function TextPreview({ url }: { url: string }) {
 
 function MarkdownPreview({ url }: { url: string }) {
   const text = useText(url)
-  if (text === null) return <Skeleton className="h-full w-full" />
+  if (text === null) return <LoadingState label="正在读取文档…" />
   return (
     <div className="min-h-0 flex-1 overflow-y-auto rounded-lg bg-stage/60 p-3">
       <article className="md-body mx-auto max-w-3xl rounded-md bg-card p-8 shadow-lg" data-testid="doc-md">

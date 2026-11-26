@@ -16,9 +16,9 @@ export function failReason(error: string | null | undefined, hasVideo: boolean, 
   switch (code) {
     case 'FAILED':
       return /异常活动|unusual activity/i.test(detail)
-        ? { short: 'Flow 拒绝：检测到异常活动', long: 'Flow 返回「检测到异常活动」：它把这个账号或浏览器标记了（常见原因是它把自动操作当成了异常）。不是画面或提示词的问题。为了不再加重，系统会暂停一段时间不再提交，也不会自动重试；先在 Flow 页面里手动打开、确认没有风控提示，等一会儿再抽。' }
+        ? { short: 'Flow 拒绝：检测到异常活动', long: 'Flow 返回「检测到异常活动」，工作台已进入冷却。再次点击生成时，可以查看倒计时并选择等待或确认重试。' }
         : { short: 'Flow 没出结果', long: `Flow 拒绝了这次生成：${detail || '没有给出原因'}。` }
-    case 'COOLDOWN': return { short: 'Flow 暂停中', long: `刚被 Flow 标记过异常活动，为了安全暂停提交一段时间（还要约 ${detail.match(/(\d+) more minutes/)?.[1] ?? '几'} 分钟）。时间到了再抽，这条没有花点数。` }
+    case 'COOLDOWN': return { short: 'Flow 冷却中', long: '这次任务在工作台冷却期间暂停，未提交到 Flow。再次点击生成可查看剩余时间。' }
     case 'EXTENSION': return { short: '浏览器扩展没连上', long: '还没提交，没花点数。去 Chrome 工具栏点一下 Playwright 扩展图标，允许连接，然后重抽这一条。' }
     case 'LOGIN': return { short: 'Flow 登录过期', long: 'Flow 的登录过期了，到 Flow 页面重新登录后再抽。' }
     case 'BUSY': return { short: 'Flow 浏览器被占用', long: 'Flow 用的浏览器配置正被别的窗口占着，关掉那个窗口后再抽。' }

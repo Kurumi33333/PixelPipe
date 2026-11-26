@@ -20,6 +20,7 @@ from .prompt_common import (
 from .prompt_sheet import (
     DIR_NAMES,
     DIR_NAMES_ZH,
+    DRAWN_VIEW_ORDER,
 )
 
 # Tool-default clip wording (structure only, no numbers). Projects can override with a `prompt` field in the animation set.
@@ -163,24 +164,31 @@ def build_motion(project: Project, character: dict, clip: dict, direction: str, 
     ]
 
 
-# --- a pose still (§156): the adopted view of one direction redrawn in another pose; the battle clips start from it -----------
+# --- one three-view pose sheet; the battle clips start from its directional cuts ----------------
 def build_pose_still(project: Project, character: dict, clip: dict, direction: str, avoid: list[str] | None = None) -> list[Seg]:
     clip_en, clip_zh, clip_src = _clip(clip)
-    v, vz = DIR_NAMES.get(direction, direction), DIR_NAMES_ZH.get(direction, direction)
+    views = ", ".join(DIR_NAMES[d] for d in DRAWN_VIEW_ORDER)
+    views_zh = "、".join(DIR_NAMES_ZH[d] for d in DRAWN_VIEW_ORDER)
     forbidden = never_add(character["bible"], "extra props, extra characters")
     return [
         _header(),
-        Seg("task", "画什么", f"Image content: ONE pixel-art character, a single {v} view, the same character as the attached image in a new pose.",
-            f"画一个像素角色的{vz}单张：和参考图同一个人，换一个姿势。", CODE),
+        Seg("task", "画什么", f"Image content: ONE pixel-art character design sheet with exactly THREE views in one horizontal row, from left to right: {views}. "
+            "Show the same combat stance from three directions, not three animation frames. Do not draw a right-facing view.",
+            f"画同一角色的一张三面战斗姿势图，从左到右：{views_zh}。是同一个战斗姿势的三个方向，不是三个动作帧。不要画朝右的一面。", CODE),
         Seg("pose", "姿势", f"- Pose: {clip_en}.", f"姿势：{clip_zh}。", clip_src),
-        Seg("reference", "参考图怎么用", f"- Reference: the attached image is this character's approved {v} view. Same character, same strict {v} facing, "
-            "same size, same pixel grid and block size, same palette and proportions; only the pose changes.",
-            f"参考图：附上的是这个角色已采用的{vz}。同一个人、同一朝向、同样大小、像素格和块大小、配色和比例，只改姿势。", CODE),
+        Seg("reference", "参考图怎么用", "- Reference: the attached image is this character's approved three-view design sheet. "
+            "Copy the identity, clothing, palette, proportions, pixel grid and block size. Only change the pose and add only the weapon required by the pose. "
+            "All three views must show the same stance and consistent anatomy, grip and weapon; use strict straight-on front, left-facing profile and back views.",
+            "参考图是已采用的三面设计稿。保持人物、服装、配色、比例、像素格和颗粒大小；只改姿势，武器只添加姿势要求的。"
+            "三面姿势、身体结构、握法和武器一致，严格正面、朝左侧面和背面。", CODE),
         Seg("forbidden", "不要画", f"- Never add: {forbidden}.", f"不要画：{forbidden}。",
             "角色档案：负向提示" if (character["bible"].get("sheet_negative") or "").strip() else "代码默认"),
         _avoid(avoid),
-        Seg("layout", "版式", "- Layout: the figure alone in the middle, about half of the image height, wide empty space around it, feet on a baseline.",
-            "版式：人物单独在画面中间，约占一半高，四周留空，脚在基线上。", CODE),
+        Seg("layout", "版式", "- Layout: three equally wide columns in a single row, one complete figure centered in each column, "
+            "same scale and feet on one baseline. Leave clear background gaps between figures and margin around every figure, including the weapon. "
+            "No overlapping or cropped body parts or weapons.",
+            "版式：一行三个等宽区域，每区一个完整人物居中；大小一致，脚底在同一基线。人物之间留出清楚的背景间隔，"
+            "人物和武器四周留空，不重叠、不裁断。", CODE),
         _background(project, ", no shadow, no text, no labels, no frame, no grid lines.", "，不要阴影、文字、标注、边框或网格线。"),
         _aspect_seg(project),
     ]
@@ -237,20 +245,23 @@ def build_video(project: Project, direction: str | list[str], clip: str = "walk"
     if isinstance(direction, list):
         en = "; ".join(DIRECTIONS[d] for d in direction)
         zh = "、".join(DIRECTIONS_ZH[d] for d in direction)
+        combat = (clip_def or {}).get("start", "view") != "view"
+        reference = "adopted three-view combat stance sheet" if combat else "design sheet"
+        reference_zh = "已采用的三面战斗姿势图" if combat else "设计稿"
         if name == "magenta":
             czh = "洋红"
         return [
             Seg("task", "画什么",
-                f"Animate the same pixel-art character from the design sheet: {clip_en}. Three views in one horizontal row throughout the clip, left to right: {en}.",
-                f"请按设计稿生成同一个角色的像素动画：{clip_zh}。全程横向排列三个朝向，从左到右依次是{zh}。", clip_src),
+                f"Animate the same pixel-art character from the {reference}: {clip_en}. Three views in one horizontal row throughout the clip, left to right: {en}.{start}",
+                f"请按{reference_zh}生成同一个角色的像素动画：{clip_zh}。全程横向排列三个朝向，从左到右依次是{zh}。{start_zh}", clip_src),
             Seg("layout", "版式",
                 "Space the figures evenly and make them as large as possible without touching, overlapping, or leaving their own thirds of the canvas. "
                 "Keep each figure in place, fully visible, and facing its assigned direction. Keep the camera fixed.",
                 "三个角色水平、均匀地排在同一画布上。各自在自己的三分之一区域原地做动作，彼此留出空隙。在互不遮挡、不出框的前提下尽量放大。"
-                "全程沿用设计稿从左到右的顺序，保持各自朝向、位置和大小。镜头固定。", CODE),
+                f"全程沿用{reference_zh}从左到右的顺序，保持各自朝向、位置和大小。镜头固定。", CODE),
             Seg("look", "像素画风",
-                "Preserve the character's design, colours, pixel-art style, and pixel density from the design sheet.",
-                "角色的样貌、配色、像素画风和像素密度保持和设计稿一致。", CODE),
+                f"Preserve the character's design, colours, pixel-art style, and pixel density from the {reference}.",
+                f"角色的样貌、配色、像素画风和像素密度保持和{reference_zh}一致。", CODE),
             Seg("pace", "节奏",
                 "Perform the motion once over the full clip." if once else "Keep the motion smooth, with a seamless loop.",
                 "动作只做一次，铺满整段视频。" if once else "动作流畅，首尾无缝循环。", CODE),

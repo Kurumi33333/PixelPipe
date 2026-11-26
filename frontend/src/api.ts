@@ -137,6 +137,7 @@ export interface CharacterBible {
 // Response types come from the backend's OpenAPI schema (src/api.gen.ts, regenerate with `npm run gen:api`).
 type Schemas = components['schemas']
 export type VideoResolution = NonNullable<Schemas['DrawVideo']['resolution']>
+export type FlowImageOptions = Required<Schemas['FlowImageOptions']>
 
 /** The project's world: written text plus uploaded documents (md / txt / html, which roster changes rewrite). */
 export type World = Schemas['World']
@@ -160,6 +161,7 @@ export interface CharacterHeight { id: string; height_m: number | null; rows: nu
 
 /** The pipeline as a graph for the workflow overview page. */
 export type Workflow = Schemas['Workflow']
+export type BatchProductionStatus = Schemas['BatchProductionStatus']
 
 /** Where a picture came from (the prompt, what the image tool really received, time taken); `null` fields = not recorded. */
 export interface Origin { generation_id?: number | null; inputs?: string[]; /** which table `generation_id` is an id of: where the input pictures are served from */ inputs_of?: 'generations' | 'sheets'; prompt: string | null; /** the Chinese reading of the prompt (saved with new draws) */ prompt_zh?: string | null; sent_prompt: string | null; verbatim: boolean | null; elapsed_s: number | null; engine: string | null; images: number; variation: string | null; look: Record<string, string> | null; look_locked: string[]; edit_of?: number | null; edit_change?: string | null; variant_of?: number | null
@@ -312,7 +314,7 @@ export interface Playtest { cells: PlayCell[]; tuning: Record<string, CellFix>; 
 export interface FxEffect { id: string; category: string; name: string; desc: string; tags: string[]; size: [number, number]; origin: [number, number]; duration: number; loop: boolean; fps: number; actor: boolean; palette: string[] | null; custom?: boolean; slug?: string; base?: string | null; prompt?: string | null; change?: string | null; status?: FxStatus; parent?: string | null; at?: number }
 export type FxStatus = 'candidate' | 'adopted' | 'rejected'
 export interface FxJob { id: string; request: string; base: string | null; status: 'running' | 'done' | 'failed'; stage: string; slug: string | null; error: string | null; started: number }
-export interface FxCatalog { categories: { id: string; name: string; blurb: string }[]; palettes: Record<string, string[]>; effects: FxEffect[] }
+export interface FxCatalog { categories: { id: string; name: string; blurb: string }[]; palettes: Record<string, string[]>; effects: FxEffect[]; revision?: number }
 export interface FxOptions { palette?: string[]; seed?: number; flip?: boolean; light?: number }
 export interface FxItem {
   effect: string; name: string; clip: string; cell: [number, number]; pivot: [number, number]; loop: boolean; fps: number; scale: number
@@ -323,6 +325,17 @@ export interface AtlasItem extends AtlasHit { slug: string; at: number; licence:
 export interface AtlasStatus { queue: { waiting: number; active: number }; index: { state: 'none' | 'building' | 'ready' | 'failed'; done: number; total: number; error: string | null } }
 export interface FxLibrary { items: FxItem[]; favorites: string[]; ready: boolean }
 
+export class FlowCooldownError extends Error {
+  readonly until: number
+  readonly remainingSeconds: number
+
+  constructor(until: number, remainingSeconds: number) {
+    super('Flow 正在冷却')
+    this.until = until
+    this.remainingSeconds = remainingSeconds
+  }
+}
+
 export async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
   const r = await fetch(url, {
     method,
@@ -330,9 +343,15 @@ export async function req<T>(method: string, url: string, body?: unknown): Promi
     body: body ? JSON.stringify(body) : undefined,
   })
   if (!r.ok) {
-    let msg = `${r.status} ${r.statusText}`
-    try { msg = (await r.json()).detail ?? msg } catch { /* keep status text */ }
-    throw new Error(msg)
+    let detail: unknown
+    try { detail = (await r.json()).detail } catch { /* keep status text */ }
+    if (r.status === 409 && detail && typeof detail === 'object' &&
+        'code' in detail && detail.code === 'FLOW_COOLDOWN' &&
+        'until' in detail && typeof detail.until === 'number' &&
+        'remaining_seconds' in detail && typeof detail.remaining_seconds === 'number') {
+      throw new FlowCooldownError(detail.until, detail.remaining_seconds)
+    }
+    throw new Error(String(detail ?? `${r.status} ${r.statusText}`))
   }
   return r.json() as Promise<T>
 }
@@ -360,6 +379,8 @@ export const api = {
     `${P(pid)}/roster/proposals/${prid}/docs/${encodeURIComponent(name)}?side=${side}`,
   deleteWorldDoc: (pid: string, name: string) => req<World>('DELETE', `${P(pid)}/world/docs/${encodeURIComponent(name)}`),
   roster: (pid: string) => req<RosterEntry[]>('GET', `${P(pid)}/roster`),
+  batchProduction: (pid: string) => req<BatchProductionStatus>('GET', `${P(pid)}/batch-production`),
+  startBatchProduction: (pid: string) => req<BatchProductionStatus>('POST', `${P(pid)}/batch-production`),
   planRoster: (pid: string, mode: RosterProposal['kind'], request = '', ids: string[] = [], category?: AssetCategory) =>
     req<RosterProposal>('POST', `${P(pid)}/roster/plan`, { mode, request, ids, category }),
   selectRosterCandidates: (pid: string, proposalId: number, ids: string[]) =>
@@ -396,8 +417,8 @@ export const api = {
   approvedFrame: (pid: string, cid: string, cell: string, n: number, rev = 0) => `${P(pid)}/characters/${cid}/approved/${encodeURIComponent(cell)}/frames/${String(n).padStart(2, '0')}.png?v=${rev}`,
   fxCatalog: () => req<FxCatalog>('GET', '/api/effects/catalog'),
   fxThumb: (id: string, rev = 0, small = false) => `/api/effects/thumb/${id}.png?v=3.${rev}${small ? '&s=1' : ''}`,
-  fxPreviewModule: (module: string) => `/api/effects/preview/module/${module}`,
-  fxPreviewPoster: (id: string) => `/api/effects/preview/poster/${id}.png`,
+  fxPreviewModule: (module: string, rev: number) => `/api/effects/preview/module/${rev}/${module}`,
+  fxPreviewPoster: (id: string, rev: number) => `/api/effects/preview/poster/${id}.png?v=${rev}`,
   fxSheet: (id: string, opts: FxOptions, rev = 0) => { const q = [Object.keys(opts).length ? `opts=${encodeURIComponent(JSON.stringify(opts))}` : '', rev ? `v=${rev}` : ''].filter(Boolean).join('&'); return `/api/effects/sheet/${id}.png${q ? `?${q}` : ''}` },
   fxCustom: (pid: string) => req<{ items: FxEffect[]; broken: { slug: string; error: string }[] }>('GET', `${P(pid)}/effects/custom`),
   fxCustomCreate: (pid: string, name: string, base?: string) => req<FxEffect>('POST', `${P(pid)}/effects/custom`, { name, base: base ?? null }),
@@ -463,15 +484,23 @@ export const api = {
     req<Spec>('POST', `${P(pid)}/specs`, { character_id, clip, direction }),
   redrawRow: (pid: string, cid: number, row: number, n = 1, engine: Engine = 'codex') => req<{ generations: number[] }>('POST', `${P(pid)}/candidates/${cid}/redraw-row`, { row, n, engine }),
   drawCandidateEdits: (pid: string, cid: number, change: string, n: number, engine: Engine = 'codex') => req<{ generations: number[] }>('POST', `${P(pid)}/candidates/${cid}/edits`, { change, n, engine }),
-  drawVideo: (pid: string, sid: number, n: number, resolution: VideoResolution) => req<{ generations: number[] }>('POST', `${P(pid)}/specs/${sid}/draw-video`, { n, resolution }),
-  draw: (pid: string, sid: number, n: number, engine: Engine = 'codex', noGuide = false) => req<{ generations: number[] }>('POST', `${P(pid)}/specs/${sid}/draw`, { n, engine, no_guide: noGuide }),
+  drawVideo: (pid: string, sid: number, n: number, resolution: VideoResolution, confirmedCooldownUntil?: number) =>
+    req<{ generations: number[] }>('POST', `${P(pid)}/specs/${sid}/draw-video`, {
+      n, resolution, confirmed_cooldown_until: confirmedCooldownUntil,
+    }),
+  draw: (pid: string, sid: number, n: number, engine: Engine = 'codex', noGuide = false, flowImageOptions?: FlowImageOptions, confirmedCooldownUntil?: number) =>
+    req<{ generations: number[] }>('POST', `${P(pid)}/specs/${sid}/draw`, {
+      n, engine, no_guide: noGuide, flow_image_options: flowImageOptions, confirmed_cooldown_until: confirmedCooldownUntil,
+    }),
   candidates: (pid: string, sid: number) => req<Candidate[]>('GET', `${P(pid)}/specs/${sid}/candidates`),
   generations: (pid: string) => req<Generation[]>('GET', `${P(pid)}/generations`),
+  videoReference: (pid: string, sid: number, rev: string) => `${P(pid)}/specs/${sid}/video-reference?v=${encodeURIComponent(rev)}`,
   candidate: (pid: string, cid: number) => req<Candidate>('GET', `${P(pid)}/candidates/${cid}`),
   palette: (pid: string, cid: number) => req<{ colors: string[] }>('GET', `${P(pid)}/candidates/${cid}/palette`),
   setOrder: (pid: string, cid: number, p: AnimationPayload) => req<Candidate>('PUT', `${P(pid)}/candidates/${cid}/order`, p),
   reject: (pid: string, cid: number, reasons: string[]) => req<Candidate>('POST', `${P(pid)}/candidates/${cid}/reject`, { reasons }),
-  loopInfo: (pid: string, cid: number) => req<{ generation_id: number; frames: number; fps: number; start: number; period: number; manual: boolean }>('GET', `${P(pid)}/candidates/${cid}/loop`),
+  loopInfo: (pid: string, cid: number) => req<{ generation_id: number; frames: number; fps: number; output_frames: number; frame_ms: number; start: number; period: number; manual: boolean }>('GET', `${P(pid)}/candidates/${cid}/loop`),
+  loopFrames: (pid: string, cid: number) => `${P(pid)}/candidates/${cid}/loop/frames?v=2`,
   setLoop: (pid: string, cid: number, pick: { start: number; period: number } | null) => req<Candidate>('POST', `${P(pid)}/candidates/${cid}/loop`, pick ?? {}),
   reprocess: (pid: string, cid: number) => req<Candidate>('POST', `${P(pid)}/candidates/${cid}/reprocess`),
   approve: (pid: string, cid: number, force = false) => req<{ path: string; replaced: number[] }>('POST', `${P(pid)}/candidates/${cid}/approve${force ? '?force=true' : ''}`),

@@ -27,7 +27,7 @@ type Detail = { fx: string; slug?: string }   // slug: the library clip, when op
 
 export function EffectsPage({ pid }: { pid: string }) {
   const qc = useQueryClient()
-  const cat = useQuery({ queryKey: ['fx-catalog'], queryFn: api.fxCatalog, staleTime: Infinity, retry: false })
+  const cat = useQuery({ queryKey: ['fx-catalog'], queryFn: api.fxCatalog, staleTime: 60_000, refetchInterval: 60_000, retry: false })
   const lib = useQuery({ queryKey: ['fx-lib', pid], queryFn: () => api.fxLibrary(pid) })
   const custom = useQuery({ queryKey: ['fx-custom', pid], queryFn: () => api.fxCustom(pid) })
   const jobs = useQuery({ queryKey: ['fx-gen', pid], queryFn: () => api.fxGenJobs(pid), refetchInterval: q => q.state.data?.jobs.some(j => j.status === 'running') ? 3000 : false })
@@ -37,12 +37,14 @@ export function EffectsPage({ pid }: { pid: string }) {
   const [focus, setFocus] = useState<string | null>(null)       // the effect on the canvas
   const [detail, setDetail] = useState<Detail | null>(null)     // the second-level page
   const [editing, setEditing] = useState(false)
-  const [revs, setRevs] = useState<Record<string, number>>({})  // bumped when an own effect's code changes, so its pictures reload
+  const [localRevs, setRevs] = useState<Record<string, number>>({})  // bumped when an own effect's code changes
   const [genText, setGenText] = useState('')
   const [creating, setCreating] = useState(false)
   const [n, stepN] = useDrawCount('pixelpipe.fxDrawN', 2)
 
   const stock = useMemo(() => cat.data?.effects ?? [], [cat.data])
+  const revision = cat.data?.revision ?? 0
+  const revs = useMemo(() => ({ ...Object.fromEntries(stock.map(effect => [effect.id, revision])), ...localRevs }), [stock, revision, localRevs])
   const mine = useMemo(() => custom.data?.items ?? [], [custom.data])
   const live = useMemo(() => mine.filter(e => e.status !== 'rejected'), [mine])
   const rejected = mine.length - live.length
@@ -143,8 +145,8 @@ export function EffectsPage({ pid }: { pid: string }) {
     if (id) { setDetail({ fx: id }); setEditing(false) } else notify.info('先有一个特效才能入库')
   }
 
-  if (cat.isError) return <ErrorState title="特效库没打开" error={cat.error} onRetry={() => cat.refetch()} retrying={cat.isFetching} />
-  if (!cat.data) return <LoadingState label="正在读取特效目录…" className="h-64" />
+  if (!cat.data && cat.isError) return <ErrorState title="特效库没打开" error={cat.error} onRetry={() => cat.refetch()} retrying={cat.isFetching} />
+  if (!cat.data) return <LoadingState label="正在读取特效目录…" className="h-full" />
 
   const libSprite = (it: FxItem): Sprite => ({ url: api.fxLibraryImage(pid, it.clip, it.rev), cell: it.cell, fps: it.fps, frames: it.frames.length, loop: it.loop })
   const focused = focus ? byId.get(focus) : undefined

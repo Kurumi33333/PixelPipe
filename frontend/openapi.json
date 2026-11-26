@@ -82,6 +82,87 @@
         "title": "BatchCharacters",
         "type": "object"
       },
+      "BatchProductionItem": {
+        "properties": {
+          "character_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Character Id"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "character_id",
+          "error"
+        ],
+        "title": "BatchProductionItem",
+        "type": "object"
+      },
+      "BatchProductionStatus": {
+        "properties": {
+          "done": {
+            "title": "Done",
+            "type": "integer"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/BatchProductionItem"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "review": {
+            "items": {
+              "$ref": "#/components/schemas/BatchProductionItem"
+            },
+            "title": "Review",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "working": {
+            "title": "Working",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "working",
+          "done",
+          "review",
+          "errors"
+        ],
+        "title": "BatchProductionStatus",
+        "type": "object"
+      },
       "Bible": {
         "properties": {
           "confirm": {
@@ -349,10 +430,31 @@
       },
       "Draw": {
         "properties": {
+          "confirmed_cooldown_until": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed Cooldown Until"
+          },
           "engine": {
             "default": "codex",
             "title": "Engine",
             "type": "string"
+          },
+          "flow_image_options": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FlowImageOptions"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "n": {
             "default": 4,
@@ -370,6 +472,17 @@
       },
       "DrawVideo": {
         "properties": {
+          "confirmed_cooldown_until": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed Cooldown Until"
+          },
           "n": {
             "default": 1,
             "title": "N",
@@ -432,6 +545,37 @@
           "on"
         ],
         "title": "FavIn",
+        "type": "object"
+      },
+      "FlowImageOptions": {
+        "properties": {
+          "agent": {
+            "default": false,
+            "title": "Agent",
+            "type": "boolean"
+          },
+          "model": {
+            "default": "Nano Banana 2.1",
+            "enum": [
+              "Nano Banana 2.1",
+              "Nano Banana Pro",
+              "Nano Banana 2 Lite"
+            ],
+            "title": "Model",
+            "type": "string"
+          },
+          "thinking": {
+            "default": "高",
+            "enum": [
+              "低",
+              "中",
+              "高"
+            ],
+            "title": "Thinking",
+            "type": "string"
+          }
+        },
+        "title": "FlowImageOptions",
         "type": "object"
       },
       "FlowVideoAccount": {
@@ -3087,6 +3231,82 @@
         "summary": "Sprite"
       }
     },
+    "/api/projects/{pid}/batch-production": {
+      "get": {
+        "operationId": "batch_production_status_api_projects__pid__batch_production_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchProductionStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Batch Production Status"
+      },
+      "post": {
+        "operationId": "start_batch_production_api_projects__pid__batch_production_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchProductionStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Start Batch Production"
+      }
+    },
     "/api/projects/{pid}/candidates/{cid}": {
       "delete": {
         "operationId": "delete_candidate_api_projects__pid__candidates__cid__delete",
@@ -3553,7 +3773,7 @@
     },
     "/api/projects/{pid}/candidates/{cid}/palette": {
       "get": {
-        "description": "The colours a hand-painted pixel of this picture may use.",
+        "description": "Suggested main colours for manual pixel editing.",
         "operationId": "edit_palette_api_projects__pid__candidates__cid__palette_get",
         "parameters": [
           {
@@ -8788,6 +9008,52 @@
           }
         },
         "summary": "Pose Guide"
+      }
+    },
+    "/api/projects/{pid}/specs/{sid}/video-reference": {
+      "get": {
+        "operationId": "video_reference_api_projects__pid__specs__sid__video_reference_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "sid",
+            "required": true,
+            "schema": {
+              "title": "Sid",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Video Reference"
       }
     },
     "/api/projects/{pid}/templates": {

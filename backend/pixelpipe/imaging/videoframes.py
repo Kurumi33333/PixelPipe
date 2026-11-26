@@ -14,6 +14,7 @@ from collections.abc import Callable
 import cv2
 import numpy as np
 
+from . import obs_key, pixel_pusher
 from .convert import edge_profiles, fit_period, oklab
 
 STAGES = ("extract", "pixelize", "loop")
@@ -89,8 +90,7 @@ def fit_phase(ims: list[np.ndarray], box: tuple[int, int, int, int], s: float) -
 
 
 def _sample(ims: list[np.ndarray], masks: list[np.ndarray], xc: np.ndarray, yc: np.ndarray, r: float) -> tuple[np.ndarray, np.ndarray]:
-    """The core of every block of every frame on the one grid: colour = median of the figure's pixels in the core, alpha = the core
-    is mostly figure. Returns (n, H, W, 3) BGR and (n, H, W) bool."""
+    """Read a colour from covered samples and use the mean coverage for binary output alpha."""
     offs = np.arange(-int(round(r)), int(round(r)) + 1)
     yy = np.clip(np.round(yc).astype(int)[:, None, None, None] + offs[None, None, :, None], 0, ims[0].shape[0] - 1)
     xx = np.clip(np.round(xc).astype(int)[None, :, None, None] + offs[None, None, None, :], 0, ims[0].shape[1] - 1)
@@ -99,7 +99,7 @@ def _sample(ims: list[np.ndarray], masks: list[np.ndarray], xc: np.ndarray, yc: 
         px = im[yy, xx].astype(np.float32)                       # H, W, k, k, 3
         mm = m[yy, xx]                                           # H, W, k, k
         al = mm.mean((2, 3)) >= .5
-        px[~mm] = np.nan
+        px[mm < obs_key.FOREGROUND_SAMPLE_ALPHA] = np.nan
         with np.errstate(all="ignore"):
             import warnings
             with warnings.catch_warnings():
@@ -108,6 +108,13 @@ def _sample(ims: list[np.ndarray], masks: list[np.ndarray], xc: np.ndarray, yc: 
         cols.append(np.nan_to_num(col).astype(np.uint8))
         als.append(al)
     return np.stack(cols), np.stack(als)
+
+
+def _rgba(colours: np.ndarray, alpha: np.ndarray) -> np.ndarray:
+    result = np.zeros((*alpha.shape, 4), np.uint8)
+    result[alpha, :3] = colours[alpha, ::-1]
+    result[alpha, 3] = 255
+    return result
 
 
 def _crop(m: np.ndarray) -> np.ndarray:
@@ -296,7 +303,8 @@ def _pick_loop(rgba: np.ndarray, count: int, gait: bool, side: bool, robust: boo
 
 def video_to_frames(video: str | list[np.ndarray], frames: int = 8, loop: bool = True, gait: bool = False, side: bool = False,
                     thr: float = 90, ref: np.ndarray | None = None, loop_at: tuple[float, float] | None = None,
-                    on_stage: Callable[[str], None] = lambda s: None) -> tuple[list[np.ndarray], dict]:
+                    on_stage: Callable[[str], None] = lambda s: None, *,
+                    use_pixel_pusher: bool = False) -> tuple[list[np.ndarray], dict]:
     """Return sampled RGBA frames on one shared grid, and measurements.
 
     When supplied, the adopted view's silhouette (`ref`) determines the output figure size.
@@ -344,14 +352,14 @@ def video_to_frames(video: str | list[np.ndarray], frames: int = 8, loop: bool =
         X0, Y0 = box[0] + px, box[1] + py
         W, H = int((box[2] - X0) / s), int((box[3] - Y0) / s)
         xc, yc = X0 + (np.arange(W) + .5) * s, Y0 + (np.arange(H) + .5) * s
-        return (px, py), *_sample(ims, masks, xc, yc, s * .3)
-    (px, py), cols, als = grid(s)
+        return (px, py), (xc, yc), *_sample(ims, masks, xc, yc, s * .3)
+    (px, py), (xc, yc), cols, als = grid(s)
     size_k = size_iou = None
     if ref is not None and ref.any():   # the generator draws the figure a little bigger or smaller each clip: match the adopted view
         size_k, size_iou = match_scale(als, ref)
         if abs(size_k - 1) >= .02:      # read the video on a grid that size_k times wider: the figure comes out at the view's size
             s = round(native * size_k, 3)
-            (px, py), cols, als = grid(s)
+            (px, py), (xc, yc), cols, als = grid(s)
         # The head overlap can be fooled (a side view's hair, a bigger head), and the result then stands visibly taller or shorter than the
         # view (a walk came out 15 % too tall, §386). The median height over the clip is steady even in a gait (it is the figure the gate
         # G6_size reads too), so scale the reading grid until it is the view's height.
@@ -363,12 +371,10 @@ def video_to_frames(video: str | list[np.ndarray], frames: int = 8, loop: bool =
                 break
             size_k = round(size_k * med / rh, 3)
             s = round(native * size_k, 3)
-            (px, py), cols, als = grid(s)
+            (px, py), (xc, yc), cols, als = grid(s)
 
     H, W = als.shape[1:]
-    rgba = np.zeros((N, H, W, 4), np.uint8)
-    rgba[als, :3] = cols[als, ::-1]
-    rgba[als, 3] = 255
+    rgba = _rgba(cols, als)
 
     on_stage("loop")
     if loop and loop_at:   # the user chose the cycle by hand: start frame and length, nothing is searched
@@ -391,7 +397,27 @@ def video_to_frames(video: str | list[np.ndarray], frames: int = 8, loop: bool =
         idx, linfo = [int(round(a + k * (b - a) / max(frames - 1, 1))) for k in range(frames)], ({"manual": True, "start": a, "period": b - a} if loop_at else {})
     info = {"frames": N, "size": [W, H], "scale": s, "native_scale": native, "size_match": size_k, "size_overlap": size_iou,
             "phase": [round(px, 2), round(py, 2)], "edge_clipped": bool(edge), "picked": idx, **linfo}
-    picked = rgba[idx]
+    # Geometry and loop selection use the original grid fit. Key only the chosen
+    # source frames so the matte cannot shift the grid or change the selected poses.
+    if obs_key.supports(bg):
+        keyed = [obs_key.key_frame(ims[i], bg) for i in idx]
+        clean_frames = [frame for frame, _ in keyed]
+        alpha_maps = [alpha for _, alpha in keyed]
+        picked = _rgba(*_sample(clean_frames, alpha_maps, xc, yc, s * .3))
+        pusher_masks = [a >= obs_key.FOREGROUND_SAMPLE_ALPHA for a in alpha_maps]
+        info["chroma_key_method"] = "obs"
+    else:
+        picked = rgba[idx]
+        clean_frames = [ims[i] for i in idx]
+        pusher_masks = [masks[i] for i in idx]
+        info["chroma_key_method"] = "rgb-distance"
     opaque = picked[..., 3] > 0
     picked[opaque, :3] = _merge_near_colours(picked[opaque, :3])
+    if use_pixel_pusher:
+        try:
+            pixel_pusher.recolour(picked, clean_frames, pusher_masks,
+                                  (box[0] + px, box[1] + py), s)
+        except pixel_pusher.PixelPusherError as exc:
+            raise VideoError("PIXEL_PUSHER", str(exc)) from exc
+        info["colour_sampler"] = "pixel-pusher"
     return list(picked), info

@@ -320,6 +320,7 @@ def convert_sheet(
     min_block: float | None = None,
     max_block: float | None = None,
     motion_layout: tuple[int, int] | None = None,
+    min_native_height: float | None = None,
 ) -> Conversion:
     """`palette` locks the colours: every pixel snaps to the character's identity palette (taken from its anchor clip)
     instead of a palette built from this sheet, so hue drift between draws cannot reach the frames."""
@@ -341,20 +342,22 @@ def convert_sheet(
     # `min_block`: a class drawn on a very coarse grid (chunky low-res sprites, blocks well over 12 px) says so, or the search would settle on
     # half of the real period (every edge of a 20 px grid also lies on a 10 px grid) and read the figure at twice its true size.
     lo = min_block or (2.0 if single else 3.0)
-    joint = fit_period([p[0] for p in profs] + [p[1] for p in profs], lo=lo, hi=(max_block or lo * 2) if min_block else 12.0)
+    profiles = [p[0] for p in profs] + [p[1] for p in profs]
+    joint = fit_period(profiles, lo=lo, hi=(max_block or lo * 2) if min_block else 12.0)
+    notes: list[str] = []
+    if min_native_height:
+        max_period = max(2.1, float(np.median([y1 - y0 for _, y0, _, y1 in boxes])) / min_native_height)
+        if joint > max_period:
+            coarse = joint
+            joint = fit_period(profiles, lo=2.0, hi=max_period)
+            notes.append(f"rejected coarse motion grid: {coarse:.2f} -> {joint:.2f} px before resizing")
     px = fit_period([p[0] for p in profs], lo=joint * 0.97, hi=joint * 1.03, step=0.005)
     py = fit_period([p[1] for p in profs], lo=joint * 0.97, hi=joint * 1.03, step=0.005)
     snap = bool(min_block)
     natives = [native_sprite(rgb[s], fg[s], px, py, snap=snap) for s in slices]
-    notes: list[str] = []
     raw_height = None
     raw_heights = [int(a.shape[0]) for _, a in natives]
     grid_px, grid_py = px, py
-
-    def resize_sheet(factor: float):
-        if motion_layout:   # Scale the sampled frames together so each frame keeps its fitted grid phase.
-            return [_resample(col, mask, factor) for col, mask in natives]
-        return [native_sprite(rgb[s], fg[s], px / factor, py / factor, snap=snap) for s in slices]
 
     if scale_to:   # the whole sheet, one factor: the character stands as tall as its adopted view (§74, §78)
         raw_height = float(np.median(raw_heights))
@@ -369,7 +372,7 @@ def convert_sheet(
             # sample the drawing again on a grid 1/f as wide instead of stretching the collapsed sprite: nearest-neighbour by a
             # non-integer factor doubles every few rows and columns (§79)
             grid_px, grid_py = px / f, py / f
-            natives = resize_sheet(f)
+            natives = [native_sprite(rgb[s], fg[s], grid_px, grid_py, snap=snap) for s in slices]
             notes.append(f"resampled to the view's height {scale_to:g} (grid x{1 / f:.3f})")
         target_height = target_height or scale_to
         if single:   # a still view (§341): re-gridded to the game height, but not judged as a scaled animation
@@ -379,7 +382,7 @@ def convert_sheet(
         if raw_height > rows * 1.7:   # up to ~81 rows is left alone: small characters are not shrunk further
             f = rows / raw_height
             grid_px, grid_py = px / f, py / f
-            natives = resize_sheet(f)
+            natives = [native_sprite(rgb[s], fg[s], grid_px, grid_py, snap=snap) for s in slices]
             notes.append(f"coarse grid to {rows} rows (grid x{1 / f:.3f})")
     if equalize and not single and not motion_layout:
         raw_height = raw_height or float(np.median([a.shape[0] for _, a in natives]))

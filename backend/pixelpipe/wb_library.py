@@ -395,6 +395,7 @@ class LibraryMixin:
 
             for table in self.LIBRARY_TABLES:
                 conn.execute(f"DELETE FROM {table}")
+            conn.execute("DELETE FROM batch_production")
             if roster:
                 conn.execute("DELETE FROM roster_proposals")
                 conn.execute("DELETE FROM roster")

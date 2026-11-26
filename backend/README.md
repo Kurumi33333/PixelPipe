@@ -9,6 +9,11 @@ uv run pytest -q
 uv run uvicorn pixelpipe.api:app --host 127.0.0.1 --port 8000
 ```
 
+For video frame extraction, place the CLI from the
+[Pixel Pusher v0.0.7 release](https://github.com/wjhrdy/pixel-pusher/releases/tag/v0.0.7)
+in the repository's `local/bin/` as `pixel-pusher.exe` on Windows or
+`pixel-pusher` elsewhere. Set `PIXELPIPE_PIXEL_PUSHER` to use another path.
+
 | Module | Role |
 |---|---|
 | `config.py` | loads `projects/<id>/project.json` over tool defaults; per-project paths |

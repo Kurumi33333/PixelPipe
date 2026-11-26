@@ -83,15 +83,19 @@ def _despeckle(rgba: np.ndarray) -> np.ndarray:
     return out
 
 
+def interior_pixels(mask: np.ndarray) -> np.ndarray:
+    """Foreground pixels with four foreground neighbours."""
+    m = np.pad(mask, 1, constant_values=False)
+    return mask & m[:-2, 1:-1] & m[2:, 1:-1] & m[1:-1, :-2] & m[1:-1, 2:]
+
+
 def _outline(rgba: np.ndarray, colour: np.ndarray | None) -> np.ndarray:
     """Every opaque pixel with a transparent 4-neighbour becomes the one shared outline colour."""
     out = rgba.copy()
     mask = opaque(rgba)
     if colour is None or not mask.any():
         return out
-    m = np.pad(mask, 1, constant_values=False)
-    interior = m[:-2, 1:-1] & m[2:, 1:-1] & m[1:-1, :-2] & m[1:-1, 2:]
-    out[..., :3][mask & ~interior] = colour
+    out[..., :3][mask & ~interior_pixels(mask)] = colour
     return out
 
 

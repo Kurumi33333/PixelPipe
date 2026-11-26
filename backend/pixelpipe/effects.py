@@ -12,11 +12,13 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import logging
 import os
 import re
 import shutil
 import subprocess
 import threading
+import time
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
@@ -37,6 +39,8 @@ _THUMB_LOCK = threading.Lock()   # one big sheet is held in memory at a time whi
 CUSTOM = "custom"   # the checkout folder where projects' own effects are mirrored (effects_custom.py)
 _catalog: dict | None = None
 _catalog_lock = threading.Lock()
+UPDATE_INTERVAL = 24 * 60 * 60
+_log = logging.getLogger(__name__)
 
 
 def node() -> str | None:
@@ -47,16 +51,67 @@ def available() -> bool:
     return (FX_REPO / "tools" / "render.mjs").is_file() and node() is not None
 
 
+def _git(*args: str, timeout: int = 10) -> str:
+    result = subprocess.run(
+        ["git", "-C", str(FX_REPO), *args], check=True, capture_output=True,
+        text=True, encoding="utf-8", errors="replace", timeout=timeout,
+        env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
+    )
+    return result.stdout.strip()
+
+
+def _read_catalog() -> dict:
+    if not available():
+        raise KeyError(f"the pixelfx checkout or node is missing ({FX_REPO})")
+    out = subprocess.run([node(), str(_CATALOG_SCRIPT), str(FX_REPO)], check=True, capture_output=True, timeout=120)
+    data = json.loads(out.stdout.decode("utf-8"))
+    if (FX_REPO / ".git").exists():
+        try:
+            data["revision"] = int(_git("rev-parse", "--short=12", "HEAD")[:12], 16)
+        except (OSError, subprocess.SubprocessError):
+            data["revision"] = 0
+    return data
+
+
 def catalog() -> dict:
-    """{categories, palettes, effects}: read once from the checkout and kept."""
+    """Read from the local checkout and cache until a successful update."""
     global _catalog
     with _catalog_lock:
         if _catalog is None:
-            if not available():
-                raise KeyError(f"the pixelfx checkout or node is missing ({FX_REPO})")
-            out = subprocess.run([node(), str(_CATALOG_SCRIPT), str(FX_REPO)], check=True, capture_output=True, timeout=120)
-            _catalog = json.loads(out.stdout.decode("utf-8"))
+            _catalog = _read_catalog()
         return _catalog
+
+
+def check_upstream() -> None:
+    """At most once a day, fast-forward to the configured upstream while preserving local edits."""
+    global _catalog
+    if not available() or not (FX_REPO / ".git").exists():
+        return
+    repo_key = hashlib.sha256(os.fsencode(FX_REPO.resolve())).hexdigest()[:16]
+    marker = CACHE / f"pixelfx-checked-{repo_key}"
+    try:
+        if marker.exists() and time.time() - marker.stat().st_mtime < UPDATE_INTERVAL:
+            return
+        marker.parent.mkdir(parents=True, exist_ok=True)
+        marker.touch()
+        branch = _git("symbolic-ref", "--short", "HEAD")
+        remote = _git("config", "--get", f"branch.{branch}.remote")
+        if remote == ".":
+            return
+        _git("fetch", "--no-tags", remote, timeout=45)
+        with _catalog_lock:
+            current = _git("rev-parse", "HEAD")
+            upstream = _git("rev-parse", "@{upstream}")
+            if current == upstream:
+                return
+            _git("merge", "--ff-only", "--no-autostash", "--no-overwrite-ignore", upstream)
+            if _git("rev-parse", "HEAD") != current:
+                _catalog = _read_catalog()
+                _log.info("PixelFX catalog updated to %s", upstream[:12])
+    except subprocess.CalledProcessError as exc:
+        _log.warning("PixelFX automatic update skipped: %s", exc.stderr.strip() if exc.stderr else exc)
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError) as exc:
+        _log.warning("PixelFX automatic update skipped: %s", exc)
 
 
 def _effect(fx_id: str) -> dict:
@@ -96,10 +151,11 @@ def _key(opts: dict) -> str:
     return "default" if not opts else hashlib.sha1(json.dumps(opts, sort_keys=True).encode()).hexdigest()[:10]
 
 
-def _paths(fx_id: str, opts: dict) -> tuple[Path, Path]:
-    name = fx_id.split("/")[1]
-    d = CACHE / _key(opts) / fx_id
-    return d / f"{name}.png", d / f"{name}.json"
+def _render_cache(fx_id: str) -> Path:
+    if fx_id.startswith(CUSTOM + "/"):
+        return CACHE
+    revision = catalog().get("revision", 0)
+    return CACHE / f"stock-{revision}" if revision else CACHE
 
 
 def _render(ids: list[str], opts: dict, out: Path) -> None:
@@ -117,10 +173,12 @@ def sheet(fx_id: str, opts: dict | None = None) -> tuple[Path, Path]:
     """(png, json) of the effect's sprite sheet with these options, rendered once and cached."""
     _effect(fx_id)   # unknown id -> KeyError, and nothing odd ever reaches the command line
     o = clean_options(opts)
-    png, js = _paths(fx_id, o)
+    root = _render_cache(fx_id) / _key(o)
+    name = fx_id.split("/")[1]
+    png, js = root / fx_id / f"{name}.png", root / fx_id / f"{name}.json"
     if not (png.is_file() and js.is_file()):
         try:
-            _render([fx_id], o, CACHE / _key(o))
+            _render([fx_id], o, root)
         except subprocess.CalledProcessError as e:
             raise ValueError(f"render failed: {e.stderr.decode('utf-8', 'replace')[-300:]}") from e
     if not js.is_file():
@@ -142,7 +200,7 @@ def thumb(fx_id: str, small: bool = False) -> tuple[Path, dict]:
         return _thumb_small(fx_id)
     png, js = sheet(fx_id, {})
     name = fx_id.split("/")[1]
-    d = CACHE / "thumb" / fx_id
+    d = png.parents[3] / "thumb" / fx_id
     out, meta_f = d / f"{name}.png", d / f"{name}.json"
     if out.is_file() and meta_f.is_file():
         m = json.loads(meta_f.read_text(encoding="utf-8"))
@@ -214,6 +272,7 @@ def _thumb_small(fx_id: str) -> tuple[Path, dict]:
 
 def preview_module(module: str) -> Path:
     """Expose stock ES modules and their relative imports to the workbench origin."""
+    module = re.sub(r"^\d{1,15}/", "", module)
     valid = re.fullmatch(r"(?:core/[a-z0-9_-]+|fx/(?:[a-z0-9_-]+/)?[a-z0-9_-]+)\.js", module)
     if not valid or module.startswith(f"fx/{CUSTOM}/") or module == "fx/index.js":
         raise KeyError("unknown preview module")
@@ -229,7 +288,7 @@ def preview_poster(fx_id: str) -> Path:
     source = preview_module(f"fx/{fx_id}.js")
     _effect(fx_id)
     stamp = source.stat().st_mtime_ns
-    out = CACHE / "poster" / fx_id / f"preview-{stamp}.png"
+    out = _render_cache(fx_id) / "poster" / fx_id / f"preview-{stamp}.png"
     if not out.is_file():
         with _NODE_LOCK:
             if out.is_file():

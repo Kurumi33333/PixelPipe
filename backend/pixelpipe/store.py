@@ -102,6 +102,16 @@ CREATE TABLE IF NOT EXISTS assets (
     path TEXT NOT NULL,
     approved_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS batch_production (
+    id TEXT PRIMARY KEY,
+    roster_id TEXT,
+    state TEXT NOT NULL DEFAULT 'queued',
+    sheet_id INTEGER,
+    task TEXT,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    recovery_id INTEGER,
+    error TEXT
+);
 """
 
 JSON_COLS = {"busy", "bible", "spec", "meta", "report", "reject_reasons", "play_order", "play_ms", "edits", "changes", "reference_images"}

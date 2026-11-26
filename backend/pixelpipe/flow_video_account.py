@@ -34,7 +34,7 @@ def valid_selection(selection: Mapping) -> bool:
 
 def save(selection: dict | None = None) -> dict:
     if selection is not None and not valid_selection(selection):
-        raise ValueError("没有找到刚才选中的 Flow 项目，请在切换账号后打开项目，再关闭窗口。")
+        raise ValueError("没有找到刚才选中的 Flow 项目，请在切换账号后打开项目，再关闭切换账号标签页。")
     data = PRIMARY.copy() if selection is None else {"active": "browser", "account": selection["account"], "project": selection["project"]}
     SETTINGS.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=SETTINGS.parent) as directory:

@@ -3,6 +3,7 @@ import { EmptyState } from '@/components/states'
 import { ImageZoom, type Zoom } from '@/components/image-zoom'
 import { Press } from '@/components/press'
 import { AddCharacterDialog } from '@/components/add-character-dialog'
+import { BatchProduction } from '@/components/batch-production'
 import { BookOpenTextIcon, ChevronDownIcon, DicesIcon, HistoryIcon, ImagesIcon, LinkIcon, PlusIcon, RefreshCwIcon, ScanSearchIcon, Undo2Icon } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import ReactMarkdown from 'react-markdown'
@@ -18,7 +19,7 @@ import { cn } from '@/lib/utils'
 import { api, CATEGORY_LABEL, type AssetCategory, type RosterEntry, type RosterProposal } from './api'
 import { ClearLibraryCard } from './ClearLibraryCard'
 import { KIND, ProposalPanel, proposalStatus } from './ProposalDialog'
-import { useProjectMutations, useRoster, useRosterCatalog, useRosterMutations, useRosterOrphans, useRosterProposals, useTemplates } from './queries'
+import { useBatchProduction, useProjectMutations, useRoster, useRosterCatalog, useRosterMutations, useRosterOrphans, useRosterProposals, useTemplates } from './queries'
 import { StatusBadge, toStatus } from './status'
 import { StepBar, type StepItem } from '@/components/step-bar'
 import { PageTitle, ScrollColumn, row, stack } from '@/components/layout'
@@ -45,7 +46,8 @@ const catOf = (e: RosterEntry): CatTab => e.category ?? 'none'
 
 /** The persistent asset roster: analysis is read-only; changes to roster entries and world documents are reviewed and backed up before writing. */
 export function RosterPage({ pid }: { pid: string }) {
-  const { data: roster = [] } = useRoster(pid)
+  const batch = useBatchProduction(pid)
+  const { data: roster = [] } = useRoster(pid, !!batch.status.data?.working)
   const { data: templates = {} } = useTemplates(pid)
   const { data: proposals = [] } = useRosterProposals(pid)
   const { data: orphans = [] } = useRosterOrphans(pid)
@@ -119,6 +121,7 @@ export function RosterPage({ pid }: { pid: string }) {
           </Button>
           <ClearLibraryCard pid={pid} />
         </div>
+        <BatchProduction pid={pid} batch={batch} />
         <StepBar items={stepItems} shown={String(step)} onPick={k => setUserStep(Number(k))} />
       </div>
 

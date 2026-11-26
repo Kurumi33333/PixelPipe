@@ -10,6 +10,7 @@ from PIL import Image
 
 from . import codex, fakegen, generation
 from .config import Project, mirror_source, motion_directions
+from .flow_image_options import FlowImageOptions
 from .imaging.sheetcheck import split_views
 from .prompts import (
     DRAWN_VIEW_ORDER,
@@ -73,20 +74,27 @@ class DrawMixin:
         if mirror_source(spec["direction"]):
             raise ValueError("向右素材由向左素材镜像，请操作向左格")
 
-    def draw(self, spec_id: int, n: int, engine: str = "codex", no_guide: bool = False) -> list[int]:
+    def draw(self, spec_id: int, n: int, engine: str = "codex", no_guide: bool = False,
+             flow_image_options: FlowImageOptions | None = None, confirmed_cooldown_until: float | None = None, *,
+             only_views: set[str] | None = None) -> list[int]:
         s = self.spec(spec_id)
         self._assert_source_direction(s)
         if engine == FLOW_IMAGE_ENGINE:
-            return self.draw_flow_image(s, n)
+            return self.draw_flow_image(s, n, flow_image_options, confirmed_cooldown_until)
         codex.preflight(engine)
         ch = self.character(s["character_id"])
         draw_meta = {"chroma_key": self._draw_project(ch).gen["chroma_key"], **({"no_guide": True} if no_guide else {})}
-        if (s["clip_def"].get("view") or self.p.cls(ch["asset_class"]).get("static")) and not ch["sheet_id"]:
-            raise ValueError("pick the design sheet first: views and props are redrawn from it")
+        if (s["clip_def"].get("view") or s["clip_def"].get("pose_still") or self.p.cls(ch["asset_class"]).get("static")) and not ch["sheet_id"]:
+            raise ValueError("请先采用设计稿：四面图、战斗姿势和道具都以设计稿为参考")
         if engine not in generation.ENGINES:
             raise ValueError(f"unknown engine {engine}")
-        if s["clip_def"].get("view"):   # the draws of a view set all hang on its first view
-            spec_id = self._view_specs(ch["id"]).get(DRAWN_VIEW_ORDER[0], s)["id"]
+        if s["clip_def"].get("view") or s["clip_def"].get("pose_still"):
+            specs = self._view_specs(ch["id"], s["clip"])
+            spec_id = specs.get(DRAWN_VIEW_ORDER[0], s)["id"]
+            if s["clip_def"].get("pose_still"):
+                draw_meta["pose_specs"] = {d: specs[d]["id"] for d in DRAWN_VIEW_ORDER if d in specs}
+            if only_views is not None:
+                draw_meta["only_views"] = sorted(only_views)
         rows = self.p.sheet_layout(s["clip_def"]["frames"])[1]
         if s["clip_def"].get("by_row") and rows > 1 and not s["clip_def"].get("view"):   # §101: one draw per row, stitched when all are in
             ids = []
@@ -140,8 +148,10 @@ class DrawMixin:
         salvaged = generation.salvage(run_dir, (g["meta"] or {}).get("started_at")) if (g["meta"] or {}).get("resume") else None   # cut off by a restart (recover_jobs)
         edit = (g["meta"] or {}).get("edit_raw")   # one change to one picture (a view cut or a motion sheet)
         view_set = bool(spec["clip_def"].get("view"))
+        pose_set = bool((g["meta"] or {}).get("pose_specs")) and not edit
+        grouped = view_set or pose_set
         draw_meta = {**(g["meta"] or {}), "started_at": time.time()}
-        if view_set and not edit:
+        if grouped and not edit:
             # A recovered image predating this metadata was drawn as a four-pose row.
             draw_meta["view_order"] = draw_meta.get("view_order", VIEW_ORDER) if salvaged else DRAWN_VIEW_ORDER
         self.db.update("generations", gen_id, status="running", run_dir=str(run_dir), meta=draw_meta)
@@ -160,7 +170,7 @@ class DrawMixin:
                     refs = [r for r in refs if r]
                 band = self.p.cls(self.character(spec["character_id"])["asset_class"]).get("native_height_px")
                 meta = codex.draw("image.frame_edit" if edit else "image.frame", prompt, refs, run_dir, self.p.gen["timeout_s"],
-                                  g["engine"] or "codex", fake="sheet" if view_set else "frame",
+                                  g["engine"] or "codex", fake="sheet" if grouped else "frame",
                                   sheet_figures=1 if edit and view_set else len(DRAWN_VIEW_ORDER),
                                   native_height=sum(band) // 2 if band else 66)
         except generation.QuotaExceeded as e:  # leaves the cell open for a later fill
@@ -171,11 +181,11 @@ class DrawMixin:
             self.db.update("generations", gen_id, status="failed", error=str(e))
             self._row_done(gen_id)
             return
-        for k_ in ("edit_change", "edit_raw", "edit_of", "no_guide", "group", "row", "rows", "replace_of", "sheet_layout"):
+        for k_ in ("edit_change", "edit_raw", "edit_of", "no_guide", "group", "row", "rows", "replace_of", "sheet_layout", "only_views", "pose_specs"):
             if (g["meta"] or {}).get(k_) is not None:
                 meta[k_] = g["meta"][k_]
         meta["chroma_key"] = project.gen["chroma_key"]
-        if view_set and not edit:
+        if grouped and not edit:
             meta["view_order"] = draw_meta["view_order"]
         self.db.update("generations", gen_id, status=meta["status"], meta=meta)
         if row is not None:
@@ -188,8 +198,9 @@ class DrawMixin:
                 cut = split_views(Image.open(raw), project.chroma_rgb(), 1)[0]
                 cut.save(out / f"view_{spec['direction']}.png")
                 self._add_candidate(gen_id, spec["id"], out / f"view_{spec['direction']}.png")
-            elif view_set:
-                self._add_view_set(gen_id, spec["character_id"], Path(raw), run_dir / f"set_{k}", project, meta["view_order"])
+            elif grouped:
+                self._add_view_set(gen_id, spec["character_id"], Path(raw), run_dir / f"set_{k}", project, meta["view_order"],
+                                   only_views=meta.get("only_views"), clip=spec["clip"])
             else:
                 self._add_candidate(gen_id, spec["id"], Path(raw))
 

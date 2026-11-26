@@ -60,6 +60,8 @@ class JobHistoryMixin:
         if m.get("kind") == "video" or row.get("engine") == FLOW_IMAGE_ENGINE:
             stages = FLOW_IMAGE_STAGES if row.get("engine") == FLOW_IMAGE_ENGINE else videojob.STAGES
             out["stages"] = [{"key": k, "label": lb} for k, lb in stages]
+            if row.get("engine") == FLOW_IMAGE_ENGINE and (m.get("flow_image_options") or {}).get("agent"):
+                next(stage for stage in out["stages"] if stage["key"] == "image")["label"] = "Agent 生图 · 若提示确认，请在 Flow 窗口确认"
             out["stage"], out["stage_pct"], out["stage_log"] = m.get("stage"), m.get("stage_pct"), m.get("stage_log") or []
         return out
 
@@ -82,7 +84,7 @@ class JobHistoryMixin:
                     recovery_mode = "latest"
             recoverable = recovery_mode is not None
             out.append({**{k: r[k] for k in ("id", "spec_id", "status", "error", "created_at", "engine")}, "progress": self._progress(r, typical),
-                        "spec_ids": list(meta["video_specs"].values()) if meta.get("video_specs") else None,
+                        "spec_ids": list((meta.get("video_specs") or meta.get("pose_specs") or {}).values()) or None,
                         "has_video": bool(meta.get("video") or (run_dir and (run_dir / "video.mp4").is_file())),
                         "recoverable": recoverable, "recovery_mode": recovery_mode,
                         "edit_of": meta.get("edit_of"), "row": meta.get("row"), "group": meta.get("group")})
@@ -112,9 +114,9 @@ class JobHistoryMixin:
             raise KeyError(f"generation {gen_id} has no video")
         return f
 
-    def retry_video_processing(self, gen_id: int) -> dict:
+    def retry_video_processing(self, gen_id: int, *, only_specs: set[int] | None = None) -> dict:
         """Retry a failed video's local conversion without asking Flow to generate it again."""
-        g = self.db.one("SELECT status, meta FROM generations WHERE id = ?", gen_id)
+        g = self.db.one("SELECT status, meta, spec_id FROM generations WHERE id = ?", gen_id)
         if not g:
             raise KeyError(f"generation {gen_id} not found")
         meta = g["meta"] or {}
@@ -122,8 +124,15 @@ class JobHistoryMixin:
             raise ValueError("this generation is not a video")
         if g["status"] in ("queued", "running"):
             raise ValueError("this video is already processing")
-        if g["status"] != "failed":
+        if g["status"] != "failed" and not (only_specs is not None and g["status"] == "done"):
             raise ValueError("only failed video generations can be retried")
+        if only_specs is not None:
+            ids = set((meta.get("video_specs") or {}).values()) or {g["spec_id"]}
+            if not only_specs & ids:
+                raise ValueError("这段视频没有需要补全的方向")
+            meta = {**meta, "retry_specs": sorted(only_specs & ids), "retry_cut": f"batch_cut_{time.time_ns()}"}
+        else:
+            meta = {k: v for k, v in meta.items() if k not in ("retry_specs", "retry_cut")}
         self.generation_video(gen_id)  # verifies the downloaded file still exists inside this project
         queued_at = time.time()
         self.db.update("generations", gen_id, status="queued", error=None,

@@ -52,7 +52,7 @@ export function TrashPage({ pid }: { pid: string }) {
   })
 
   if (isError) return <div className="flex h-full min-h-0"><ErrorState error={error} onRetry={() => refetch()} retrying={isFetching} /></div>
-  if (!data) return <LoadingState className="h-64" />
+  if (!data) return <LoadingState className="h-full" />
   if (!data.items.length && !data.legacy.length) {
     return <Page width="full" className="h-full min-h-0">
       <PageTitle>回收站</PageTitle>

@@ -1,7 +1,7 @@
 // Export page (§435): the approved clips of the whole project, or of one character, as a zip the Unity importer reads.
 // Nothing is written to a folder any more: each download is a plain link to the pack endpoint.
 import { DownloadIcon, PackageOpenIcon } from 'lucide-react'
-import { EmptyState, LoadingState } from '@/components/states'
+import { EmptyState, ErrorState, LoadingState } from '@/components/states'
 import type { ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -10,10 +10,11 @@ import { useCharacters, usePackClips } from './queries'
 import { Muted, Page, PageTitle, row, stack } from '@/components/layout'
 
 export function ExportPage({ pid }: { pid: string }) {
-  const { data: chars } = useCharacters(pid)
+  const { data: chars, isError, error, refetch, isFetching } = useCharacters(pid)
   const ids = chars?.map(c => c.id) ?? []
   const { ready, counts } = usePackClips(pid, ids)
-  if (!chars) return <LoadingState className="h-64" />
+  if (!chars && isError) return <ErrorState className="h-full" error={error} onRetry={() => refetch()} retrying={isFetching} />
+  if (!chars) return <LoadingState className="h-full" label="正在读取角色…" />
   const total = ids.reduce((n, id) => n + (counts[id] ?? 0), 0)
   if (ready && total === 0) {
     return <Page width="full" className="h-full min-h-0">

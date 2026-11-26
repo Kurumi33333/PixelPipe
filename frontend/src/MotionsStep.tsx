@@ -1,12 +1,12 @@
 // The motions step (handbook §59.61), same bones as the design step: a rail of clips on the left (with one dot per editable
 // direction), a direction switcher, and the picked direction's looping candidates. Drawing is the floating
 // "抽 N 张" over the bottom-right corner. Adopting stays on the cell; the user picks the next one.
-import { MoreHorizontalIcon, ArrowLeftIcon, ArrowRightIcon, CheckIcon, ChevronDownIcon, DicesIcon, LockKeyholeIcon, RulerIcon, Grid3x3Icon, HandIcon, ListOrderedIcon, RepeatIcon, RotateCwIcon, XIcon } from 'lucide-react'
+import { MoreHorizontalIcon, ArrowLeftIcon, ArrowRightIcon, CheckIcon, ChevronDownIcon, DicesIcon, FlipHorizontalIcon, LockKeyholeIcon, RulerIcon, Grid3x3Icon, HandIcon, ImageIcon, PencilIcon, RepeatIcon, RotateCwIcon, XIcon } from 'lucide-react'
 import { EmptyState } from '@/components/states'
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { InFlight, groupInFlight } from '@/components/draw-progress'
 import { VideoChip } from '@/components/video-preview'
-import { DrawControls, DrawSourceSwitch, useDrawCount, type DrawSource } from '@/components/draw-controls'
+import { DrawControls, DrawSourceSwitch, FlowImageSettings, useDrawCount, useFlowImageOptions, type DrawSource } from '@/components/draw-controls'
 import { Muted, row, stack } from '@/components/layout'
 import { Branchable, EditBranches, branchFrom, useBranching } from '@/components/branching'
 import { EditPanel, EditToggle } from '@/components/edit-change'
@@ -18,6 +18,7 @@ import { DeleteOne, PurgeRejected } from '@/components/delete-rejected'
 import { Workspace } from '@/components/workspace'
 import { SizeCompareDialog } from '@/components/size-compare'
 import { LoopPickerDialog } from '@/components/loop-picker'
+import { ImageZoom } from '@/components/image-zoom'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -94,14 +95,17 @@ export function MotionsStep({ pid, ch, onGoViews, onGoSheet }: { pid: string; ch
   const [vn, vstep] = useDrawCount('pixelpipe.videoDrawN', 1, 4)
   const [resolution, setResolution] = useState<VideoResolution>('360p')
   const [fn, fstep] = useDrawCount('pixelpipe.flowImageDrawN', 4, 4)
+  const [flowImageOptions, setFlowImageOptions] = useFlowImageOptions()
   const [guide, setGuide] = useState(() => { try { return localStorage.getItem('pp.motionGuide') !== '0' } catch { return true } })   // draw with the pose-guide image + prompt line
   const changeGuide = (on: boolean) => { setGuide(on); try { localStorage.setItem('pp.motionGuide', on ? '1' : '0') } catch { /* not remembered */ } }
   const { data: status } = useStatus()
   const viaVideo = (c: Cell) => video && !c.still
-  const canDraw = (c: Cell) => viaVideo(c) ? ch.sheet_id != null : c.ready
+  const canDraw = (c: Cell) => viaVideo(c) && (c.start ?? 'view') === 'view' ? ch.sheet_id != null : c.ready
   const drawable = (list: Cell[]) => list.filter(c => canDraw(c) && c.status !== 'approved' && c.pending_draws === 0)
   const vOpen = (list: Cell[]) => [...new Map(drawable(list).filter(viaVideo).map(c => [c.clip, c.spec_id])).values()]
-  const iOpen = (list: Cell[]) => drawable(list).filter(c => flowImage ? c.flow_image_guide : !viaVideo(c)).map(c => c.spec_id)
+  const iOpen = (list: Cell[]) => [...new Map(drawable(list)
+    .filter(c => c.still || (flowImage ? c.flow_image_guide : !viaVideo(c)))
+    .map(c => [c.still ? c.clip : c.spec_id, c.spec_id])).values()]
   // One Flow request per clip and sample, even when multiple directional cells need it.
   const bulkVideo = useBulkDrawVideo(pid)
   // Omni Flash 1.2, three seconds per grouped video.
@@ -112,11 +116,18 @@ export function MotionsStep({ pid, ch, onGoViews, onGoSheet }: { pid: string; ch
   const canRun = (list: Cell[]) => vOpen(list).length + iOpen(list).length > 0 && !bulkBusy && affordable(list)
   const runLabel = (list: Cell[]) => {
     const v = vOpen(list).length, i = iOpen(list).length
-    if (flowImage) return i ? `${i} 格 × ${fn} 张` : '0 格'
-    const parts = [v && `${v} 个动作 × ${vn} 段，约 ${cost(list)} 积分`, i && `${i} 格 × ${n} 张`].filter(Boolean)
+    const poses = iOpen(list).filter(sid => list.some(c => c.spec_id === sid && c.still)).length
+    const images = i - poses
+    const parts = [v && `${v} 个动作 × ${vn} 段，约 ${cost(list)} 积分`,
+      poses && `${poses} 种姿势 × ${n} 组（三面）`, images && `${images} 格 × ${flowImage ? fn : n} 张`].filter(Boolean)
     return parts.join('；') || '0 格'
   }
-  const drawImages = (specs: number[]) => bulk.mutate(flowImage ? { specs, n: fn, engine: 'flow_image' } : { specs, n, noGuide: !guide })
+  const drawImages = (specs: number[]) => {
+    const poses = specs.filter(sid => motions.some(c => c.spec_id === sid && c.still))
+    const images = specs.filter(sid => !poses.includes(sid))
+    if (poses.length) bulk.mutate({ specs: poses, n })
+    if (images.length) bulk.mutate(flowImage ? { specs: images, n: fn, engine: 'flow_image', flowImageOptions } : { specs: images, n, noGuide: !guide })
+  }
   const run = (list: Cell[]) => {
     const vs = vOpen(list), is = iOpen(list)
     if (vs.length) bulkVideo.mutate({ specs: vs, n: vn, resolution })
@@ -166,22 +177,28 @@ export function MotionsStep({ pid, ch, onGoViews, onGoSheet }: { pid: string; ch
   const start = cell?.start ?? 'view'
   const startName = start === 'view' ? '四面图' : ch.clip_labels[start] ?? start
   const directionName = cell ? DIR_SHORT[cell.direction] : ''
-  const startCell = start === 'view' ? null : motions.find(c => c.clip === start && c.direction === cell?.direction)
+  const startCell = start === 'view' ? null : motions.find(c => c.clip === start && c.status !== 'approved')
+    ?? motions.find(c => c.clip === start && c.direction === cell?.direction)
   const vid = cell != null && viaVideo(cell)
-  const prerequisite = cell && !canDraw(cell) ? vid ? {
+  const prerequisite = cell && !canDraw(cell) ? (vid && start === 'view') || cell.still ? {
     title: '先采用一张设计稿',
     action: { label: '前往设计稿', go: onGoSheet },
   } : {
-    title: `先采用${directionName}的${startName}`,
+    title: start === 'view' ? `先采用${directionName}的${startName}` : `先采用${startName}的正面、左侧和背面`,
     action: startCell ? { label: `前往${startName}`, go: () => setPicked(startCell.spec_id) }
       : start === 'view' && ch.cells.some(c => c.clip === 'view' && c.direction === cell.direction)
         ? { label: '前往四面', go: onGoViews } : null,
   } : null
-  const videoSheet = vid && ch.sheet_id != null ? api.sheetImage(pid, ch.sheet_id) : undefined
+  const sourceRev = ch.cells.filter(c => c.clip === start).map(c => `${c.show_candidate?.id}-${c.show_candidate?.rev}`).join('_')
+  const videoSheet = vid && cell && start !== 'view' && canDraw(cell) ? api.videoReference(pid, cell.spec_id, sourceRev)
+    : (vid || cell?.still) && ch.sheet_id != null && start === 'view' ? api.sheetImage(pid, ch.sheet_id) : undefined
   const frameCount = cell?.flow_image_guide?.layout.reduce((cols, rows) => cols * rows)
   const controls = cell && (
-    <DrawControls n={vid ? vn : flowImage ? fn : n} step={vid ? vstep : flowImage ? fstep : step} unit={vid ? '段' : '张'} max={vid || flowImage ? 4 : 8} disabled={!canDraw(cell) || (vid && cell.pending_draws > 0)}
-      above={!cell.still && <DrawSourceSwitch flowImage={!!cell.flow_image_guide} value={flowImage ? 'flow_image' : video ? 'video' : 'codex'} onChange={changeSource} />}
+    <DrawControls n={vid ? vn : cell.still ? n : flowImage ? fn : n} step={vid ? vstep : cell.still ? step : flowImage ? fstep : step} unit={vid ? '段' : cell.still ? '组' : '张'} max={vid || (flowImage && !cell.still) ? 4 : 8} disabled={!canDraw(cell) || ((vid || cell.still) && cell.pending_draws > 0)}
+      above={!cell.still && <div className={row('xs', { align: 'center' })}>
+        <DrawSourceSwitch flowImage={!!cell.flow_image_guide} value={flowImage ? 'flow_image' : video ? 'video' : 'codex'} onChange={changeSource} />
+        {flowImage && <FlowImageSettings value={flowImageOptions} onChange={setFlowImageOptions} />}
+      </div>}
       hint={<span>
         {vid ? (
           <DropdownMenu>
@@ -197,7 +214,7 @@ export function MotionsStep({ pid, ch, onGoViews, onGoSheet }: { pid: string; ch
               </DropdownMenuRadioGroup>
             </DropdownMenuContent>
           </DropdownMenu>
-        ) : flowImage ? `每张 ${frameCount} 帧 · ` : `Codex · ${cell.still ? '单张姿势 · ' : guide ? '带引导图 · ' : '不带引导图 · '}`}{vid && ' '}队列 <span className="inline-block min-w-[2ch] text-left">{status?.queue ?? 0}</span>
+        ) : cell.still ? 'Codex · 每组三面姿势 · ' : flowImage ? `每张 ${frameCount} 帧 · ` : `Codex · ${guide ? '带引导图 · ' : '不带引导图 · '}`}{vid && ' '}队列 <span className="inline-block min-w-[2ch] text-left">{status?.queue ?? 0}</span>
       </span>}
       onDraw={() => vid ? bulkVideo.mutate({ specs: [cell.spec_id], n: vn, resolution }) : drawImages([cell.spec_id])} busy={vid ? bulkVideo.isPending : bulk.isPending} />
   )
@@ -210,12 +227,12 @@ export function MotionsStep({ pid, ch, onGoViews, onGoSheet }: { pid: string; ch
             <div className={cn(row('sm', { align: 'center', wrap: true }), 'justify-between')}>
               <h2 className="text-sm font-medium" data-testid="active-cell">{ch.clip_labels[clip] ?? clip}</h2>
               <Button size="sm" variant="ghost" disabled={!canRun(directions)} title={video && !affordable(directions) ? '积分不够' : undefined} onClick={() => run(directions)}>
-                <DicesIcon data-icon="inline-start" />{vid ? '生成动作' : '抽可生成的方向'}（{runLabel(directions)}）
+                <DicesIcon data-icon="inline-start" />{vid ? '生成动作' : cell.still ? '抽三面姿势' : '抽可生成的方向'}（{runLabel(directions)}）
               </Button>
             </div>
             <MotionDirections cells={directions} specId={cell.spec_id} onPick={setPicked} />
           </section>
-          {!prerequisite && <MotionRefs pid={pid} cell={cell} reference={reference} guide={guide} onGuide={changeGuide} video={vid} flowImage={flowImage} videoSheet={videoSheet}
+          {!prerequisite && <MotionRefs pid={pid} cell={cell} reference={reference} guide={guide} onGuide={changeGuide} video={vid} flowImage={flowImage && !cell.still} videoSheet={videoSheet}
             directionLabel={start === 'view' ? directionName : `${directionName}${startName}`} />}
           <Wall key={cell.spec_id} pid={pid} cell={cell} refView={reference} title={`${ch.clip_labels[clip] ?? clip} · ${directionName}`}
             prerequisite={prerequisite} onDelete={id => del.one.mutate(id)} deleting={del.one.isPending} />
@@ -410,6 +427,23 @@ function CandidateTile({ pid, cand, refView, onDelete, deleting, ms, tags, m, on
     if (!fixEdits || !cand.play_order) return
     m.setOrder.mutate({ cid: cand.id, order: cand.play_order, durations: cand.play_ms ?? undefined, edits: Object.keys(fixEdits).length ? fixEdits : cand.edits ? {} : undefined }, { onSuccess: () => setFix(null) })
   }
+  const mirrored = shown.length > 0 && shown.every((_, i) => cand.edits?.[String(i + 1)]?.flip)
+  const mirrorFrames = () => {
+    if (!cand.play_order || !shown.length) return
+    const edits: NonNullable<Candidate['edits']> = {}
+    shown.forEach((frame, i) => {
+      const key = String(i + 1)
+      const previous = cand.edits?.[key] ?? EMPTY_EDIT
+      const width = frameW(frame)
+      const next = {
+        ...previous, flip: !previous.flip, dx: -previous.dx,
+        erase: previous.erase.map(([x, y]): [number, number] => [width - 1 - x, y]),
+        paint: previous.paint?.map(([x, y, color]): [number, number, string] => [width - 1 - x, y, color]),
+      }
+      if (!isEmptyEdit(next)) edits[key] = next
+    })
+    m.setOrder.mutate({ cid: cand.id, order: cand.play_order, durations: cand.play_ms ?? undefined, edits })
+  }
   const refFrames = useFramesById(pid, refView ? refView.id : null, 1, String(refView?.rev ?? ''))
   const stage = useMemo<Stage>(() => ({ ...STAGE_FIGURE, mark: refFrames[0] ? opaqueBox(refFrames[0])?.height : undefined }), [refFrames])
   // one click: scale the whole clip in proportion so its tallest frame is as tall as the reference (the same two numbers the dialog's summary compares)
@@ -425,6 +459,9 @@ function CandidateTile({ pid, cand, refView, onDelete, deleting, ms, tags, m, on
   const [rejecting, setRejecting] = useState(false)
   const [reasons, setReasons] = useState<string[]>([])
   const [picking, setPicking] = useState(false)   // the hand loop picker
+  const [showRaw, setShowRaw] = useState(false)
+  const imageEngine = cand.engine === 'nanobanana' || cand.engine === 'flow_image' ? cand.engine : null
+  const openRaw = () => setShowRaw(true)
   const reprocessing = !!cand.busy || m.reprocess.isPending || m.setLoop.isPending   // the conversion runs in the backend and its state is in the database: it survives a reload
   const wasBusy = useRef(false)
   useEffect(() => {
@@ -449,7 +486,9 @@ function CandidateTile({ pid, cand, refView, onDelete, deleting, ms, tags, m, on
           <span className="px-1.5 text-xs">#{cand.id}</span>
           <OriginButton origin={cand.origin} title={`候选 #${cand.id}`} />
           {cand.engine === 'video' && <VideoChip pid={pid} gid={cand.generation_id} title={`候选 #${cand.id}`} />}
-          {(cand.engine === 'nanobanana' || cand.engine === 'flow_image') && <Badge variant="outline" className="mr-1 border-white/40 text-[10px] font-normal text-white" data-testid="engine-badge">{ENGINE_LABEL[cand.engine]}</Badge>}
+          {imageEngine && <Badge variant="outline" render={<Press onClick={openRaw} />}
+            title="查看原始返图" aria-label={`${ENGINE_LABEL[imageEngine]} · 查看原始返图`}
+            className="mr-1 border-white/40 text-[10px] font-normal text-white hover:button-surface hover:bg-white/15" data-testid="engine-badge">{ENGINE_LABEL[imageEngine]}</Badge>}
         </div>
         {!processing && cand.status !== 'rejected' && (
           <div className={cn(CHIP, 'right-2 top-2')}>
@@ -462,11 +501,13 @@ function CandidateTile({ pid, cand, refView, onDelete, deleting, ms, tags, m, on
         {!processing && (
           <div className={cn(CHIP, 'bottom-2 left-2')}>
             {!failed && <Button size="icon-sm" variant="ghost" aria-label="对比尺寸" title="和采用的参考图放在同一条地平线上比大小，也可以在这里调胖瘦 / 高矮 / 左右" onClick={() => { setComparing(true); if (cand.play_order) openFix() }}><RulerIcon /></Button>}
-            {!failed && <Button size="icon-sm" variant="ghost" aria-label="帧序" title="调帧序" onClick={onEdit}><ListOrderedIcon /></Button>}
+            {!failed && <Button size="icon-sm" variant="ghost" aria-label="帧序" title="调帧序" onClick={onEdit}><PencilIcon /></Button>}
+            {!failed && <Button size="icon-sm" variant={mirrored ? 'secondary' : 'ghost'} aria-label="水平镜像" aria-pressed={mirrored} title="水平镜像整组动画，再点一次翻回" disabled={!shown.length || reprocessing || m.setOrder.isPending || comparing} onClick={mirrorFrames}><FlipHorizontalIcon /></Button>}
             {!failed && <EditToggle active={editing} onClick={onToggleEdit} />}
             <DropdownMenu>
-              <DropdownMenuTrigger render={<Button size="icon-sm" variant="ghost" aria-label="更多操作" title="更多：重新转像素、手动选循环段" disabled={reprocessing} />}>{reprocessing ? <Spinner /> : <MoreHorizontalIcon />}</DropdownMenuTrigger>
+              <DropdownMenuTrigger render={<Button size="icon-sm" variant="ghost" aria-label="更多操作" title="更多操作" disabled={reprocessing} />}>{reprocessing ? <Spinner /> : <MoreHorizontalIcon />}</DropdownMenuTrigger>
               <DropdownMenuContent align="start" side="top" className="min-w-40">
+                {!imageEngine && cand.engine !== 'video' && <DropdownMenuItem onClick={openRaw}><ImageIcon />查看原始返图</DropdownMenuItem>}
                 <DropdownMenuItem title={cand.engine === 'video' ? '不重新生成视频，用当前算法把这段视频再转一次帧，不花点数' : '不重画，用当前算法把这张原图再转一次'} onClick={() => m.reprocess.mutate(cand.id)}>
                   <Grid3x3Icon />重新转像素
                 </DropdownMenuItem>
@@ -518,6 +559,7 @@ function CandidateTile({ pid, cand, refView, onDelete, deleting, ms, tags, m, on
         </div>
       )}
       <GateIssues report={r} />
+      {showRaw && <ImageZoom zoom={{ src: api.file(pid, cand.id, 'raw.png'), title: `候选 #${cand.id} · 原始返图` }} onClose={() => setShowRaw(false)} />}
       {cand.engine === 'video' && <LoopPickerDialog open={picking} onClose={() => setPicking(false)} pid={pid} cid={cand.id} onApply={pick => m.setLoop.mutateAsync({ cid: cand.id, pick })} />}
       <SizeCompareDialog open={comparing} onClose={() => { setComparing(false); setFix(null) }} title={`#${cand.id} 和采用的参考图比大小`} band={(r?.gates?.G6_size?.band as [number, number] | undefined) ?? null}
         items={[{ label: '参考', frames: refFrames, color: '#7dd3fc' }, { label: `#${cand.id}`, frames, order: cand.play_order ?? undefined, ms, color: '#fbbf24' }].filter(i => i.frames.length)}

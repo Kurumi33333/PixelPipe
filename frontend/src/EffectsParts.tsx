@@ -230,11 +230,11 @@ type PixelFxRuntime = {
   createFx(module: StockModule, position: { x: number; y: number }): LiveInstance
   composite(frame: PixelFrame, pixels: Uint8ClampedArray): void
 }
-function importPreview<T>(file: string): Promise<T> {
-  return import(/* @vite-ignore */ api.fxPreviewModule(file)) as Promise<T>
+function importPreview<T>(file: string, rev: number): Promise<T> {
+  return import(/* @vite-ignore */ api.fxPreviewModule(file, rev)) as Promise<T>
 }
 
-function LivePreview({ id, eager, onFailed }: { id: string; eager: boolean; onFailed: () => void }) {
+function LivePreview({ id, rev, eager, onFailed }: { id: string; rev: number; eager: boolean; onFailed: () => void }) {
   const poster = useRef<HTMLImageElement>(null)
   const cv = useRef<HTMLCanvasElement>(null)
   const fail = useRef(onFailed)
@@ -260,8 +260,8 @@ function LivePreview({ id, eager, onFailed }: { id: string; eager: boolean; onFa
       active = true
       const request = ++version
       void Promise.all([
-        importPreview<PixelFxRuntime>('core/index.js'),
-        importPreview<StockModule>(`fx/${id}.js`),
+        importPreview<PixelFxRuntime>('core/index.js', rev),
+        importPreview<StockModule>(`fx/${id}.js`, rev),
       ]).then(([runtime, module]) => {
         if (request !== version) return
         const { size: [width, height], origin: [x, y], fps = 30, duration = 1, loop } = module.meta
@@ -311,11 +311,11 @@ function LivePreview({ id, eager, onFailed }: { id: string; eager: boolean; onFa
       }).catch(() => { if (request === version) fail.current() })
     })
     return () => { unobserve(); leave() }
-  }, [id])
+  }, [id, rev])
   const pictureClass = 'pixel absolute inset-0 size-full object-contain p-1.5'
   return (
     <>
-      <img ref={poster} className={pictureClass} src={api.fxPreviewPoster(id)} alt="" decoding="async" loading={eager ? 'eager' : 'lazy'} />
+      <img ref={poster} className={pictureClass} src={api.fxPreviewPoster(id, rev)} alt="" decoding="async" loading={eager ? 'eager' : 'lazy'} />
       <canvas ref={cv} className={pictureClass} width={0} height={0} hidden />
     </>
   )
@@ -323,9 +323,10 @@ function LivePreview({ id, eager, onFailed }: { id: string; eager: boolean; onFa
 
 export function EffectPreview({ fx, rev, small, eager = false }: { fx: FxEffect; rev: number; small?: boolean; eager?: boolean }) {
   const [failed, setFailed] = useState<string>()
-  return fx.custom || failed === fx.id
+  const key = `${fx.id}/${rev}`
+  return fx.custom || failed === key
     ? <ThumbPlayer id={fx.id} rev={rev} loop={fx.loop} small={small} />
-    : <LivePreview key={fx.id} id={fx.id} eager={eager} onFailed={() => setFailed(fx.id)} />
+    : <LivePreview key={key} id={fx.id} rev={rev} eager={eager} onFailed={() => setFailed(key)} />
 }
 
 export function useDebounced<T>(value: T, ms: number) {

@@ -26,7 +26,7 @@ export function FlowVideoAccountDialog({ settings, onClose }: { settings: FlowVi
       <DialogContent showCloseButton={false} className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Flow 视频账号</DialogTitle>
-          <DialogDescription>在 Flow 的头像菜单登录或切换 Google 账号。打开要用于生成的项目，然后关闭浏览器窗口。</DialogDescription>
+          <DialogDescription>在 Flow 的头像菜单登录或切换 Google 账号。打开要用于生成的项目，然后关闭切换账号标签页。</DialogDescription>
         </DialogHeader>
         <div className={stack('sm')}>
           <Muted>{settings.active === 'browser' ? '新视频使用上次在 Flow 里选中的账号和项目。' : '新视频使用原账号。'}</Muted>
@@ -36,7 +36,7 @@ export function FlowVideoAccountDialog({ settings, onClose }: { settings: FlowVi
               disabled={login.isPending || save.isPending} onClick={() => { save.reset(); setRestorePrimary(current => !current) }}>恢复原账号</Button>
           )}
           {restorePrimary && <Muted role="status">保存后，新视频会恢复使用原账号。</Muted>}
-          {!restorePrimary && login.isSuccess && <Muted role="status">选好项目并关闭窗口后，点「保存」。</Muted>}
+          {!restorePrimary && login.isSuccess && <Muted role="status">选好项目并关闭标签页后，点「保存」。</Muted>}
           {(save.error || login.error) && <p role="alert" className="text-sm text-destructive">{(save.error ?? login.error)?.message}</p>}
         </div>
         <DialogFooter>

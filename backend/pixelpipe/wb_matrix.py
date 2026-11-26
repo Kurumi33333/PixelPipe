@@ -86,7 +86,7 @@ class MatrixMixin:
             "SELECT g.id, g.status, g.spec_id, g.meta FROM generations g JOIN specs s ON s.id = g.spec_id "
             "WHERE s.character_id = ? ORDER BY g.id DESC", cid,
         ):
-            targets = (job["meta"] or {}).get("video_specs")
+            targets = (job["meta"] or {}).get("video_specs") or (job["meta"] or {}).get("pose_specs")
             ids = [sid for sid in (targets.values() if targets else (job["spec_id"],)) if sid in jobs_by_spec]
             for sid in ids:
                 jobs_by_spec[sid].append(job)
@@ -177,10 +177,13 @@ class MatrixMixin:
         return out
 
     def cell_ready(self, d: dict, cell: dict) -> bool:
-        """The order of work: views and props need the approved design sheet, motions need the approved view of their direction."""
-        if cell["clip"] == "view" or self.p.cls(d["asset_class"]).get("static"):
+        """Views, combat stances and props need the design sheet; motions need their adopted directional start."""
+        if cell["clip"] == "view" or cell.get("still") or self.p.cls(d["asset_class"]).get("static"):
             return d["sheet_id"] is not None
         # a motion needs the picture it is drawn from: the adopted flat view of its direction (§77: HD-2D sprites are drawn eye-level),
         # or for a battle clip the adopted stance of its direction (§156)
         views = [c for c in d["cells"] if c["clip"] == cell.get("start", "view")]
+        if cell.get("start", "view") != "view":
+            return all(any(c["direction"] == direction and c["status"] == "approved" for c in views)
+                       for direction in ("s", "w", "n"))
         return not views or any(c["direction"] == cell["direction"] and c["status"] == "approved" for c in views)

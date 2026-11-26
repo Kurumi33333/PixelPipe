@@ -2,7 +2,7 @@ import { FileTextIcon, UploadIcon } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
-import { EmptyState, LoadingState } from '@/components/states'
+import { EmptyState, ErrorState, LoadingState } from '@/components/states'
 import { cn } from '@/lib/utils'
 import { DocPreview, docKind } from './DocPreview'
 import { useWorld } from './queries'
@@ -18,10 +18,11 @@ const KIND_LABEL = { html: 'HTML', md: 'Markdown', txt: '文本', other: '只读
  *  is just the picked document, full size — html as a page, md rendered, txt paged. Roster changes are written back into the
  *  uploaded md / txt / html files (§43). */
 export function WorldPage({ pid, doc }: { pid: string; doc?: string }) {
-  const { data } = useWorld(pid)
+  const { data, isError, error, refetch, isFetching } = useWorld(pid)
   const { upload, pending } = useWorldUpload(pid)
   const [drag, setDrag] = useState(false)
-  if (!data) return <LoadingState className="h-96" />
+  if (!data && isError) return <ErrorState className="h-full" error={error} onRetry={() => refetch()} retrying={isFetching} />
+  if (!data) return <LoadingState className="h-full" label="正在读取世界设定…" />
   const docs = data.docs
   const shown = docs.find(d => d.name === doc) ?? docs[0]
   const uploadControl = (

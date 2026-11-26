@@ -12,6 +12,7 @@ from PIL import Image
 
 from . import flow_video_account, flowpoints, generation, videojob
 from .config import motion_directions
+from .imaging import pixel_pusher
 from .imaging.convert import chroma_mask
 from .imaging.gates import LOCOMOTION, gate_profile
 from .imaging.sheetcheck import normalise, view_boxes
@@ -34,9 +35,49 @@ def video_cut_data(cand: dict, meta: dict) -> dict:
 
 
 class VideoMixin:
+    def video_reference(self, spec_id: int) -> Path:
+        """The same three-view input used by the preview and the grouped video job."""
+        spec = self.spec(spec_id)
+        start = spec["clip_def"].get("start", "view")
+        folder = self.p.runs_dir / "video_references" / spec["character_id"]
+        folder.mkdir(parents=True, exist_ok=True)
+        if start == "view":
+            sheet_id = self.character(spec["character_id"])["sheet_id"]
+            if not sheet_id:
+                raise ValueError("请先采用设计稿")
+            return self._flow_sheet(sheet_id, folder)
+        rows = self.db.all(
+            "SELECT c.*, s.direction FROM candidates c JOIN specs s ON s.id=c.spec_id "
+            "WHERE s.character_id=? AND s.clip=? AND c.status='approved'", spec["character_id"], start)
+        views = {r["direction"]: r for r in rows}
+        if any(d not in views for d in DRAWN_VIEW_ORDER):
+            raise ValueError("请先采用同一握法的正面、左侧和背面战斗姿势")
+        revision = "_".join(f"{views[d]['id']}-{self._rev(views[d])}" for d in DRAWN_VIEW_ORDER)
+        target = folder / f"{start}_{revision}.png"
+        if target.is_file():
+            return target
+        figures = []
+        for d in DRAWN_VIEW_ORDER:
+            with Image.open(Path(views[d]["conv_dir"]) / "frames" / "01.png") as image:
+                figure = image.convert("RGBA")
+            box = figure.getchannel("A").getbbox()
+            if not box:
+                raise ValueError("采用的战斗姿势为空，请重新选择")
+            figures.append(figure.crop(box))
+        # One integer zoom preserves the pixel density and proportions across all views.
+        zoom = max(1, min(716 // max(f.height for f in figures), 410 // max(f.width for f in figures)))
+        sheet = Image.new("RGBA", (1536, 1024), (*self.p.with_chroma(VIDEO_CHROMA).chroma_rgb(), 255))
+        baseline = (1024 + max(f.height for f in figures) * zoom) // 2
+        for i, figure in enumerate(figures):
+            figure = figure.resize((figure.width * zoom, figure.height * zoom), Image.Resampling.NEAREST)
+            sheet.alpha_composite(figure, (i * 512 + (512 - figure.width) // 2, baseline - figure.height))
+        sheet.convert("RGB").save(target)
+        return target
+
     # --- the video route (§116) ---------------------------------------------------------------------------------------
     def draw_video(self, spec_id: int, n: int = 1, ref_video: str | None = None,
-                   resolution: videojob.VideoResolution = videojob.DEFAULT_RESOLUTION) -> list[int]:
+                   resolution: videojob.VideoResolution = videojob.DEFAULT_RESOLUTION, confirmed_cooldown_until: float | None = None, *,
+                   only_specs: set[int] | None = None) -> list[int]:
         """Queue n Flow videos, each supplying the editable directions of one clip."""
         s = self.spec(spec_id)
         self._assert_source_direction(s)
@@ -45,6 +86,7 @@ class VideoMixin:
         sheet_id = self.character(s["character_id"])["sheet_id"]
         if not sheet_id or not self._sheet_ref(s["character_id"]):
             raise ValueError("先采用一张设计稿，Flow 将用它同时生成三个方向")
+        combat_ref = self.video_reference(spec_id) if s["clip_def"].get("start", "view") != "view" else None
         allowed = motion_directions(s["clip_def"])
         slots = {r["direction"]: r["id"] for r in self.db.all(
             "SELECT id, direction FROM specs WHERE character_id = ? AND clip = ?", s["character_id"], s["clip"])}
@@ -52,16 +94,29 @@ class VideoMixin:
         if not specs or spec_id not in specs.values():
             raise ValueError("这个动作方向未配置视频生成")
         spec_id = next(iter(specs.values()))
+        if only_specs is not None:
+            specs = {direction: sid for direction, sid in specs.items() if sid in only_specs}
+            if not specs:
+                raise ValueError("这个动作没有需要补全的方向")
         if self.db.one("SELECT id FROM generations WHERE spec_id = ? AND engine = 'video' "
                        "AND status IN ('queued','running') AND json_type(meta, '$.video_specs') IS NOT NULL", spec_id):
             raise ValueError("这个动作已有视频正在生成")
+        pixel_pusher.executable()
         video_account = flow_video_account.get() if videojob.REAL else None
         ids = [self.db.insert("generations", spec_id=spec_id, status="queued", engine="video",
                               meta={"kind": "video", "stage": "queue", "stage_log": [["queue", time.time()]],
                                     "ref_video": ref_video or videojob.DEFAULT_REF, "chroma_key": VIDEO_CHROMA,
                                     "sheet_id": sheet_id, "video_specs": specs, "view_order": DRAWN_VIEW_ORDER,
-                                    "video_account": video_account, "resolution": resolution})
+                                    "video_account": video_account, "resolution": resolution,
+                                    "confirmed_cooldown_until": confirmed_cooldown_until})
                for _ in range(n)]
+        if combat_ref:
+            for gid in ids:
+                folder = self.p.runs_dir / f"gen_{gid:05d}"
+                generation.record_inputs([combat_ref], folder)
+                snapshot = next((folder / "inputs").glob("*.png"))
+                meta = self.db.one("SELECT meta FROM generations WHERE id=?", gid)["meta"]
+                self.db.update("generations", gid, meta={**meta, "reference_image": str(snapshot)})
         self._enqueue_jobs("gen", ids, video=True)
         return ids
 
@@ -114,7 +169,7 @@ class VideoMixin:
     def _write_video_cut(self, source: str | list[np.ndarray], spec: dict, raw: Path, chroma: tuple[int, int, int],
                          loop_at: tuple[float, float] | None = None,
                          on_stage: Callable[[str], None] = lambda stage: None) -> None:
-        frames, info = video_to_frames(source, **self._video_cut(spec), loop_at=loop_at, on_stage=on_stage)
+        frames, info = video_to_frames(source, **self._video_cut(spec), loop_at=loop_at, on_stage=on_stage, use_pixel_pusher=True)
         videojob.frames_to_sheet(frames, self.p.sheet_layout(spec["clip_def"]["frames"]), chroma).save(raw)
         data = video_cut_path(raw)
         tmp = data.with_suffix(".tmp")
@@ -134,15 +189,23 @@ class VideoMixin:
         run_dir.mkdir(parents=True, exist_ok=True)
         video = run_dir / "video.mp4"
         prompt = compile_video_prompt(project, order if targets else spec["direction"], spec["clip"], meta.get("ref_video"), spec["clip_def"])
-        (run_dir / "prompt.md").write_text(prompt, encoding="utf-8")
+        prompt_file = run_dir / "prompt.md"
+        if not video.is_file() or not prompt_file.is_file():
+            prompt_file.write_text(prompt, encoding="utf-8")
         self.db.update("generations", gen_id, status="running", run_dir=str(run_dir), meta={**meta, "started_at": time.time()})
         try:
+            pixel_pusher.executable()
             if not video.is_file():   # a restart after the video came in does not buy it again
-                image = self._flow_sheet(meta["sheet_id"], run_dir) if targets else self._view_ref(
-                    spec["character_id"], spec["direction"], spec["clip_def"].get("start", "view"), project)
+                if targets:
+                    image = (Path(meta["reference_image"]) if meta.get("reference_image") else
+                             self.video_reference(spec["id"]) if spec["clip_def"].get("start", "view") != "view" else
+                             self._flow_sheet(meta["sheet_id"], run_dir))
+                else:
+                    image = self._view_ref(spec["character_id"], spec["direction"], spec["clip_def"].get("start", "view"), project)
                 if not image:
                     raise VideoError("VIEWS", "找不到这段视频的参考图")
-                generation.record_inputs([image], run_dir)
+                if not meta.get("reference_image"):
+                    generation.record_inputs([image], run_dir)
                 self._vstage(gen_id, "queue")
                 with videojob.flow_slot() as slot:   # one Flow project per slot (§169); the others wait here as "queue"
                     settings = {"aspect": "16:9", "seconds": 3,
@@ -150,6 +213,8 @@ class VideoMixin:
                     account = meta.get("video_account")
                     if account and account["active"] != "primary":
                         settings["video_account"] = account
+                    if videojob.REAL and meta.get("confirmed_cooldown_until") is not None:
+                        settings["confirmed_cooldown_until"] = meta["confirmed_cooldown_until"]
                     res = videojob.run_flow(image, prompt, video, meta.get("ref_video"),
                                             on_stage=lambda k, pct: self._vstage(gen_id, k, pct), slot=slot, **settings)
                 flowpoints.record_job(gen_id, res.get("cost"), res.get("balance"), flow_video_account.balance_key(meta.get("video_account")))
@@ -159,6 +224,8 @@ class VideoMixin:
                 current_meta = self.db.one("SELECT meta FROM generations WHERE id = ?", gen_id)["meta"] or {}
                 self.db.update("generations", gen_id, meta={**current_meta, "video": str(video)})
             cuts: list[tuple[int, Path]] = []
+            cut_dir = run_dir / meta["retry_cut"] if meta.get("retry_cut") else run_dir
+            cut_dir.mkdir(exist_ok=True)
             if targets:
                 self._vstage(gen_id, "extract")
                 sources = split_video_views(str(video), len(order))
@@ -166,7 +233,9 @@ class VideoMixin:
                     if direction not in targets:
                         continue
                     sid = targets[direction]
-                    raw = run_dir / f"raw_{direction}.png"
+                    if meta.get("retry_specs") and sid not in meta["retry_specs"]:
+                        continue
+                    raw = cut_dir / f"raw_{direction}.png"
                     try:
                         self._write_video_cut(source, self.spec(sid), raw, project.chroma_rgb(),
                                               on_stage=lambda k: self._vstage(gen_id, k) if k != "extract" else None)
@@ -174,10 +243,13 @@ class VideoMixin:
                         raise VideoError(e.code, f"{direction.upper()}：{e}") from e
                     cuts.append((sid, raw))
             else:
-                raw = run_dir / "raw_1.png"
+                raw = cut_dir / "raw_1.png"
                 self._write_video_cut(str(video), spec, raw, project.chroma_rgb(), on_stage=lambda k: self._vstage(gen_id, k))
                 cuts.append((spec["id"], raw))
             self._vstage(gen_id, "gates")
+        except pixel_pusher.PixelPusherError as e:
+            self.db.update("generations", gen_id, status="failed", error=f"PIXEL_PUSHER: {e}")
+            return
         except (videojob.FlowFailed, VideoError) as e:
             self.db.update("generations", gen_id, status="failed", error=f"{e.code}: {e}" if isinstance(e, VideoError) else str(e))
             return
@@ -185,10 +257,19 @@ class VideoMixin:
             self.db.update("generations", gen_id, status="failed", error=f"ERROR: {e}")
             raise
         m = self.db.one("SELECT meta FROM generations WHERE id = ?", gen_id)["meta"] or {}
-        self.db.update("generations", gen_id, meta={**m, "images": [str(raw) for _, raw in cuts], "video": str(video), "engine": "video"})
+        new_images = [str(raw) for _, raw in cuts]
+        images = list(dict.fromkeys([*(m.get("images") or []), *new_images])) if meta.get("retry_cut") else new_images
+        self.db.update("generations", gen_id, meta={**m, "images": images, "video": str(video), "engine": "video"})
         existing = {c["spec_id"]: c for c in self.db.all("SELECT id, spec_id, report FROM candidates WHERE generation_id = ?", gen_id)}
         for sid, raw in cuts:
-            if sid not in existing:
+            if meta.get("retry_cut"):
+                retry = self.db.one("SELECT id, report FROM candidates WHERE generation_id = ? AND spec_id = ? AND raw_path = ?",
+                                    gen_id, sid, str(raw))
+                if not retry:
+                    self._add_candidate(gen_id, sid, raw)
+                elif retry["report"] is None:
+                    self.process_candidate(retry["id"])
+            elif sid not in existing:
                 self._add_candidate(gen_id, sid, raw)
             elif existing[sid]["report"] is None:
                 self.process_candidate(existing[sid]["id"])
@@ -230,7 +311,9 @@ class VideoMixin:
         cap.release()
         data = video_cut_data(cand, meta)
         vi = data["info"]
-        return {"generation_id": cand["generation_id"], "frames": n, "fps": fps, "start": vi.get("start", 0), "period": vi.get("period", 0),
+        clip = self.spec(cand["spec_id"])["clip_def"]
+        return {"generation_id": cand["generation_id"], "frames": n, "fps": fps, "output_frames": clip["frames"], "frame_ms": clip["ms"],
+                "start": vi.get("start", 0), "period": vi.get("period", 0),
                 "manual": bool(data.get("loop_manual"))}
 
     def set_loop(self, cand_id: int, start: float | None, period: float | None) -> None:

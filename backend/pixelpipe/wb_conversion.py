@@ -5,6 +5,7 @@ import json
 import shutil
 import threading
 import time
+from math import ceil
 from pathlib import Path
 
 import numpy as np
@@ -14,6 +15,7 @@ from .imaging.convert import Conversion, convert_sheet, convert_video_sheet, mir
 from .imaging.finish import outline_frames
 from .imaging.gates import LOCOMOTION, LOOP, gate_profile, run_all, run_static
 from .imaging.stabilize import redraw_share, stabilize
+from .wb_flow_image import ENGINE as FLOW_IMAGE_ENGINE
 from .wb_jobs import _conversion_guard
 from .wb_video import video_cut_data
 from .wb_views import _look_id
@@ -68,6 +70,7 @@ class ConversionMixin:
         ch = self.character(spec["character_id"])
         cls = self.p.cls(ch["asset_class"])
         cdef = spec["clip_def"]
+        pose_height = self._pose_height(ch["id"], spec, cid) if cdef.get("pose_still") else None
         sheet = Image.open(cand["raw_path"])
         # a view or a pose still (§156) is one still figure: converted and gated like a prop
         static = bool(cls.get("static")) or bool(cdef.get("view")) or bool(cdef.get("pose_still"))
@@ -89,7 +92,7 @@ class ConversionMixin:
             lock = np.array(look["palette"], int)
         elif (not static or cdef.get("pose_still")) and self.p.art.get("lock_palette", True) and (cp := self.character_palette(ch["id"])):
             lock = np.array(cp, int)   # the colours the four views were converted to, so a motion cannot drift from them
-        gen = self.db.one("SELECT meta FROM generations WHERE id = ?", cand["generation_id"]) or {}
+        gen = self.db.one("SELECT engine, meta FROM generations WHERE id = ?", cand["generation_id"]) or {}
         meta = gen.get("meta") or {}
         sheet_layout = meta.get("sheet_layout")
         layout = tuple(sheet_layout) if sheet_layout else self.p.sheet_layout(cdef["frames"])
@@ -97,18 +100,35 @@ class ConversionMixin:
         project = self.p.with_chroma(meta.get("chroma_key"))
         key = project.chroma_rgb()
         video = meta.get("kind") == "video" and not static
+        flow_image = gen.get("engine") == FLOW_IMAGE_ENGINE
         if video:   # real pixels already registered by video_to_frames: no re-alignment
             conv = convert_video_sheet(sheet, key, layout, cls.get("palette_colors") or self.p.art["palette_colors"], palette=lock)
         else:
             cell_size = (look or {}).get("cell") or cls.get("cell")
+            if pose_height:
+                # Stances can be wider than the standing view. Let the sampled figure
+                # determine its canvas instead of shrinking it into the old class cell.
+                cell_size = None
+            # Flow draws its own sheet at a different pixel scale from the class guide.
+            view_height = self._view_height(ch["id"], spec["direction"]) if not static else None
+            min_native_height = None
+            if flow_image and view_height:
+                # A native-grid view may be taller than the class cell. Leave the
+                # same two pixels of clearance that convert_sheet reserves.
+                if cell_size:
+                    cell_size = (cell_size[0], max(cell_size[1], ceil(view_height) + 2))
+                # Reject grids that would leave considerably fewer rows than the target can display.
+                min_native_height = view_height * 0.6
             conv = convert_sheet(sheet, key, frames, cls.get("palette_colors") or self.p.art["palette_colors"],
                                  tuple(cell_size) if cell_size else None, single=static, palette=lock,
                                  equalize=gate_profile(cdef) == LOCOMOTION, fit_height=look["height"] if look and not look.get("native_grid") else None,
                                  rows=self.rows_for(ch["id"]),   # the coarse grid follows the character's height (§436 E)
-                                 min_block=cls.get("min_block_px"), max_block=cls.get("max_block_px"),   # a very coarse low-res class: the grid search starts above the half-period trap
+                                 min_block=None if flow_image else cls.get("min_block_px"),
+                                 max_block=None if flow_image else cls.get("max_block_px"),
                                  target_height=self._own_height(ch["id"], cid) if gate_profile(cdef) == LOCOMOTION else None,
                                  motion_layout=layout if sheet_layout and not static else None,
-                                 scale_to=(look["height"] if look and look.get("regrid") else (self._pose_height(ch["id"], spec, cid) if cdef.get("pose_still") else None)) if static else self._view_height(ch["id"], spec["direction"]))
+                                 scale_to=(look["height"] if look and look.get("regrid") else pose_height) if static else view_height,
+                                 min_native_height=min_native_height)
         small_loop = not static and gate_profile(cdef) == LOOP
         _finish_candidate_frames(
             conv,
@@ -118,9 +138,11 @@ class ConversionMixin:
         )
         if video and small_loop and len(conv.frames) >= 3:
             conv.redraw = redraw_share(conv.frames)
-        report = run_static(sheet, conv, project, cls, size_band=not (cdef.get("view") or cdef.get("pose_still"))) if static else run_all(
+        report = run_static(sheet, conv, project, cls, size_band=not (cdef.get("view") or cdef.get("pose_still")), own_height=pose_height) if static else run_all(
             sheet, conv, project, cls, layout, frames, front_view=spec["direction"] in ("s", "n"), profile=gate_profile(cdef),
-            identity=identity, pose=self._pose_expected(cdef, spec["direction"]), own_height=self._start_height(ch["id"], spec) or self._own_height(ch["id"], cid),
+            # Flow image sheets have their own guide and frame count, separate from the mocap pose sequence.
+            identity=identity, pose=None if flow_image else self._pose_expected(cdef, spec["direction"]),
+            own_height=self._start_height(ch["id"], spec) or self._own_height(ch["id"], cid),
             timed=meta.get("kind") == "video", ordered=bool(sheet_layout))
         vinfo = video_cut_data(cand, meta)["info"] if meta.get("kind") == "video" else {}
         if vinfo.get("loop_guess") and not static:   # no clear cycle was found: a person decides whether the guessed loop is usable

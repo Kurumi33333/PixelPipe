@@ -49,9 +49,10 @@ def test_effect_preview_only_serves_stock_modules(client, tmp_path, monkeypatch)
         module.parent.mkdir(parents=True, exist_ok=True)
         module.write_text("export const test = true;", encoding="utf-8")
     base = "/api/effects/preview/module"
-    for relative in ("core/index.js", "fx/fire/torch.js"):
+    for relative in ("core/index.js", "fx/fire/torch.js", "123/core/index.js", "123/fx/fire/torch.js"):
         response = client.get(f"{base}/{relative}")
         assert response.status_code == 200
         assert response.headers["content-type"].startswith("text/javascript")
     assert client.get(f"{base}/fx/custom/echo--effect.js").status_code == 404
+    assert client.get(f"{base}/123/fx/custom/echo--effect.js").status_code == 404
     assert client.get(f"{base}/fx/%2e%2e/core/index.js").status_code == 404

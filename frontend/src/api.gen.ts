@@ -318,6 +318,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{pid}/batch-production": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Batch Production Status */
+        get: operations["batch_production_status_api_projects__pid__batch_production_get"];
+        put?: never;
+        /** Start Batch Production */
+        post: operations["start_batch_production_api_projects__pid__batch_production_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{pid}/candidates/{cid}": {
         parameters: {
             query?: never;
@@ -463,7 +481,7 @@ export interface paths {
         };
         /**
          * Edit Palette
-         * @description The colours a hand-painted pixel of this picture may use.
+         * @description Suggested main colours for manual pixel editing.
          */
         get: operations["edit_palette_api_projects__pid__candidates__cid__palette_get"];
         put?: never;
@@ -2085,6 +2103,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{pid}/specs/{sid}/video-reference": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Video Reference */
+        get: operations["video_reference_api_projects__pid__specs__sid__video_reference_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{pid}/templates": {
         parameters: {
             query?: never;
@@ -2355,6 +2390,30 @@ export interface components {
              */
             confirm: boolean;
         };
+        /** BatchProductionItem */
+        BatchProductionItem: {
+            /** Character Id */
+            character_id: string | null;
+            /** Error */
+            error: string | null;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /** BatchProductionStatus */
+        BatchProductionStatus: {
+            /** Done */
+            done: number;
+            /** Errors */
+            errors: components["schemas"]["BatchProductionItem"][];
+            /** Review */
+            review: components["schemas"]["BatchProductionItem"][];
+            /** Total */
+            total: number;
+            /** Working */
+            working: number;
+        };
         /** Bible */
         Bible: {
             /**
@@ -2496,11 +2555,14 @@ export interface components {
         };
         /** Draw */
         Draw: {
+            /** Confirmed Cooldown Until */
+            confirmed_cooldown_until?: number | null;
             /**
              * Engine
              * @default codex
              */
             engine: string;
+            flow_image_options?: components["schemas"]["FlowImageOptions"] | null;
             /**
              * N
              * @default 4
@@ -2514,6 +2576,8 @@ export interface components {
         };
         /** DrawVideo */
         DrawVideo: {
+            /** Confirmed Cooldown Until */
+            confirmed_cooldown_until?: number | null;
             /**
              * N
              * @default 1
@@ -2539,6 +2603,26 @@ export interface components {
             id: string;
             /** On */
             on: boolean;
+        };
+        /** FlowImageOptions */
+        FlowImageOptions: {
+            /**
+             * Agent
+             * @default false
+             */
+            agent: boolean;
+            /**
+             * Model
+             * @default Nano Banana 2.1
+             * @enum {string}
+             */
+            model: "Nano Banana 2.1" | "Nano Banana Pro" | "Nano Banana 2 Lite";
+            /**
+             * Thinking
+             * @default 高
+             * @enum {string}
+             */
+            thinking: "低" | "中" | "高";
         };
         /** FlowVideoAccount */
         FlowVideoAccount: {
@@ -3888,6 +3972,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    batch_production_status_api_projects__pid__batch_production_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchProductionStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_batch_production_api_projects__pid__batch_production_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchProductionStatus"];
                 };
             };
             /** @description Validation Error */
@@ -7674,6 +7820,38 @@ export interface operations {
             query?: {
                 engine?: string | null;
             };
+            header?: never;
+            path: {
+                pid: string;
+                sid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    video_reference_api_projects__pid__specs__sid__video_reference_get: {
+        parameters: {
+            query?: never;
             header?: never;
             path: {
                 pid: string;

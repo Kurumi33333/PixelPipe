@@ -12,15 +12,19 @@ import json
 import os
 import re
 import sys
+from contextlib import suppress
 from pathlib import Path
+
+from pixelpipe.flow_image_options import DEFAULT_IMAGE_MODEL, FlowImageOptions
 
 REPO = Path(__file__).resolve().parents[2]
 CONFIG = REPO / "projects" / "echo" / "local" / "flow-real.json"
 
 from flowpy.session import FlowError, PROFILE, launch  # noqa: E402
 from flowpy.video import download_newest, generate, log, open_project, project_url, read_balance  # noqa: E402
-from flowpy.image import (IMAGE_SETTINGS, prepare_image, read_tiles, save_images,  # noqa: E402
-                          upload_reference, wait_for_images)
+from flowpy.image import (AGENT_PROMPT, DEFAULT_IMAGE_COUNT, IMAGE_ASPECT, IMAGE_PROMPT,  # noqa: E402
+                          pick_reference, prepare_agent_image, prepare_image, read_tiles, save_images,
+                          set_agent_mode, upload_reference, wait_for_images)
 from flowpy.human import Human  # noqa: E402
 
 
@@ -49,6 +53,7 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--new-project", action="store_true")
     p.add_argument("--download-only", action="store_true")
     p.add_argument("--image-job", action="store_true")
+    p.add_argument("--image-options")
     p.add_argument("--image-recover", action="store_true")
     p.add_argument("--latest", action="store_true")
     p.add_argument("--nth", type=int, default=0)
@@ -147,7 +152,11 @@ async def run_images(args) -> dict:
     prompt = prompt_text(args).strip()
     if not prompt:
         raise FlowError("SUBMIT", "empty prompt")
-    count = args.count or IMAGE_SETTINGS["count"]
+    try:
+        options = FlowImageOptions.model_validate_json(args.image_options) if args.image_options else FlowImageOptions()
+    except ValueError as exc:
+        raise FlowError("SETTINGS", "无效的 Flow 生图选项") from exc
+    count = args.count or DEFAULT_IMAGE_COUNT
     if not 1 <= count <= 4:
         raise FlowError("SETTINGS", "image count must be 1-4")
     refs = args.image
@@ -156,40 +165,50 @@ async def run_images(args) -> dict:
     if not args.out:
         raise FlowError("DOWNLOAD", "image job needs --out")
 
-    sess = await launch(offscreen=os.environ.get("FLOW_OFFSCREEN") == "1")
+    sess = await launch(offscreen=not options.agent and os.environ.get("FLOW_OFFSCREEN") == "1")
+    page = None
     try:
         page = await sess.page()
         human = Human(page)
         needles = []
         for i, ref in enumerate(refs):
-            needles.append(await upload_reference(page, ref, account, project, i == 0, True, human))
+            needles.append(await upload_reference(page, ref, account, project, i == 0, True, human, agent=options.agent))
+        await page.keyboard.press("Escape")
+        disabled_options = {"thinking"} if options.model != DEFAULT_IMAGE_MODEL else None
+        settings = {**options.model_dump(exclude=disabled_options), "aspect": IMAGE_ASPECT, "count": count}
+        prepare = prepare_agent_image if options.agent else prepare_image
+        prep = await prepare(page, settings, human)
+        if not prep.get("ok"):
+            raise FlowError(prep.get("code", "SETTINGS"), prep.get("error", "image preparation failed"))
         for needle in needles:
-            from flowpy.image import pick_reference
-            await pick_reference(page, needle)
+            await pick_reference(page, needle, agent=options.agent)
         attached = await page.locator("flow-image-ingredient-chip:visible").count()
         if attached < len(refs):
             raise FlowError("NOREF", f"only {attached} of {len(refs)} reference images are attached to the prompt")
         log(f"references attached: {attached}")
-        settings = {**IMAGE_SETTINGS, "count": count}
-        prep = await prepare_image(page, settings, human)
-        if not prep.get("ok"):
-            raise FlowError(prep.get("code", "SETTINGS"), prep.get("error", "image preparation failed"))
         baseline = await read_tiles(page)
-        box = page.get_by_role("textbox", name="您希望创作什么？").first
+        box = page.get_by_role("textbox", name=AGENT_PROMPT if options.agent else IMAGE_PROMPT).first
+        if options.agent:
+            prompt = f"请生成 {count} 张图片。每张都必须是一整张动作帧图。\n\n{prompt}"
         await human.fill(box, prompt)
 
         async def submit():
+            log("submitting image with agent" if options.agent else "submitting image")
             await human.click(page.get_by_role("button", name="开始生成").first)
 
-        res = await wait_for_images(page, count, submit, baseline)
+        res = await wait_for_images(page, count, submit, baseline, agent=options.agent)
         if not res.get("ok"):
             raise FlowError(res.get("code", "SUBMIT"), res.get("error", "submission failed"))
         saved, errors = await save_images(page, res["ids"], args.out)
         if not saved:
             raise FlowError("DOWNLOAD", errors[0] if errors else "could not download recovered Flow images")
-        return {"ok": True, "images": saved, "settings": prep.get("settings"), "cost": prep.get("cost"),
+        return {"ok": True, "images": saved, "settings": prep.get("settings"), "cost": prep.get("cost"), "sent_prompt": prompt,
                 "failed": res.get("failed", 0) + len(errors)}
     finally:
+        if options.agent and page is not None:
+            with suppress(Exception):
+                if await page.get_by_role("textbox", name=AGENT_PROMPT).is_visible():
+                    await set_agent_mode(page, False, human)
         await sess.close()
 
 

@@ -196,7 +196,7 @@ def test_animation_edits_durations_and_export(client, tmp_projects):
     assert [f["duration_ms"] for f in man["frames"]] == durs
 
 
-def test_paint_edits_stay_in_the_palette(client, tmp_projects):
+def test_paint_edits_accept_custom_colors(client, tmp_projects):
     import numpy as np
     from PIL import Image
 
@@ -205,16 +205,22 @@ def test_paint_edits_stay_in_the_palette(client, tmp_projects):
     url = f"/api/projects/t_echo/candidates/{cid}"
     conv = next((tmp_projects / "t_echo").rglob(f"cand_{cid:05d}"))
     colors = client.get(f"{url}/palette").json()["colors"]
-    assert colors and all(len(c) == 7 for c in colors)
+    assert len(set(colors)) == len(colors) == 6
+    before = np.asarray(Image.open(conv / "frames" / "01.png").convert("RGBA"))
     order = [1, 2, 3, 4, 5, 6, 7, 8]
-    ok = {"1": {"erase": [[3, 3]], "paint": [[3, 3, colors[0]], [4, 4, colors[-1]]]}}   # painting wins over erasing the same pixel
+    custom = "#010203"
+    assert custom not in colors
+    ok = {"1": {"erase": [[3, 3]], "paint": [[3, 3, colors[0]], [4, 4, custom]]}}   # painting wins over erasing the same pixel
     r = client.put(f"{url}/order", json={"order": order, "edits": ok})
     assert r.status_code == 200, r.text
     assert r.json()["edits"]["1"]["erase"] == [] and len(r.json()["edits"]["1"]["paint"]) == 2
     px = np.asarray(Image.open(conv / "frames" / "01.png").convert("RGBA"))
     assert px[3, 3, 3] == 255 and "#%02x%02x%02x" % tuple(px[3, 3, :3]) == colors[0]
-    assert client.put(f"{url}/order", json={"order": order, "edits": {"1": {"paint": [[1, 1, "#010203"]]}}}).status_code == 400
+    assert tuple(px[4, 4]) == (1, 2, 3, 255)
+    assert client.get(f"{url}/palette").json()["colors"] == colors
     assert client.put(f"{url}/order", json={"order": order, "edits": {"1": {"paint": [[1, 1, "red"]]}}}).status_code == 400
+    assert client.put(f"{url}/order", json={"order": order, "edits": {}}).status_code == 200
+    assert np.array_equal(np.asarray(Image.open(conv / "frames" / "01.png").convert("RGBA")), before)
 
 
 def test_anchor_locks_palette_and_identity_gate(client, tmp_path):

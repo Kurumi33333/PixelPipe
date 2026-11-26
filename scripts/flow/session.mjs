@@ -85,9 +85,7 @@ export async function openFlow({ headless = true, slowMo = 0 } = {}) {
   const args = [`--user-data-dir=${PROFILE}`, `--remote-debugging-port=${want}`, '--no-first-run', '--no-default-browser-check', '--window-size=1000,900',
     // The profile also carries the download managers' extensions (IDM, Xunlei: content scripts on every site, which Flow's "unusual activity"
     // notice names); nothing here needs an extension, so none is loaded.
-    '--disable-extensions',
-    // Blink's own automation feature, off (§428)
-    '--disable-blink-features=AutomationControlled']
+    '--disable-extensions']
   // off-screen, so it must not be throttled as a hidden window
   if (!headless) args.push('--window-position=80,60')   // the profile remembers the off-screen spot of the hidden windows: a visible one (login) must not open there
   if (headless) args.push('--window-position=-2400,-2400', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling')

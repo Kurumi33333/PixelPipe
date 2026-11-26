@@ -7,11 +7,20 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
+from . import videojob
 from .api_support import _call, _job_call, wb
+from .flow_image_options import FlowImageOptions
 from .videojob import DEFAULT_RESOLUTION, VideoResolution
 from .wb_flow_image import ENGINE as FLOW_IMAGE_ENGINE
 
 router = APIRouter()
+
+
+def _check_flow_cooldown(confirmed_until: float | None) -> None:
+    try:
+        videojob.check_flow_cooldown(confirmed_until)
+    except videojob.FlowCooldown as e:
+        raise HTTPException(409, {"code": "FLOW_COOLDOWN", "until": e.until, "remaining_seconds": e.remaining_seconds}) from e
 
 
 class NewSpec(BaseModel):
@@ -39,6 +48,8 @@ class Draw(BaseModel):
     n: int = 4
     engine: str = "codex"   # codex / nanobanana
     no_guide: bool = False   # a simple motion: no pose-guide image and no pose line in the prompt
+    flow_image_options: FlowImageOptions | None = None
+    confirmed_cooldown_until: float | None = None
 
 
 @router.get("/api/projects/{pid}/specs/{sid}/pose-guide")
@@ -54,13 +65,23 @@ def pose_guide(pid: str, sid: int, engine: str | None = None):
 def draw(pid: str, sid: int, body: Draw):
     if not 1 <= body.n <= 16:
         raise HTTPException(400, "n must be between 1 and 16")
-    return {"generations": _job_call(wb(pid).draw, sid, body.n, body.engine, body.no_guide)}
+    workbench = wb(pid)
+    if body.engine == FLOW_IMAGE_ENGINE:
+        _check_flow_cooldown(body.confirmed_cooldown_until)
+    return {"generations": _job_call(workbench.draw, sid, body.n, body.engine, body.no_guide, body.flow_image_options,
+                                      body.confirmed_cooldown_until)}
+
+
+@router.get("/api/projects/{pid}/specs/{sid}/video-reference")
+def video_reference(pid: str, sid: int):
+    return FileResponse(_call(wb(pid).video_reference, sid), media_type="image/png", headers={"Cache-Control": "no-cache"})
 
 
 class DrawVideo(BaseModel):
     n: int = 1
     ref_video: str | None = None   # title of the motion reference video in the Flow project (default none: videojob.DEFAULT_REF)
     resolution: VideoResolution = DEFAULT_RESOLUTION
+    confirmed_cooldown_until: float | None = None
 
 
 @router.post("/api/projects/{pid}/specs/{sid}/draw-video")
@@ -68,7 +89,10 @@ def draw_video(pid: str, sid: int, body: DrawVideo):
     """Create a Flow video for the clip and use it for each editable direction."""
     if not 1 <= body.n <= 4:
         raise HTTPException(400, "n must be between 1 and 4")
-    return {"generations": _job_call(wb(pid).draw_video, sid, body.n, body.ref_video, body.resolution)}
+    workbench = wb(pid)
+    if videojob.REAL:
+        _check_flow_cooldown(body.confirmed_cooldown_until)
+    return {"generations": _job_call(workbench.draw_video, sid, body.n, body.ref_video, body.resolution, body.confirmed_cooldown_until)}
 
 
 class CandidateEdits(BaseModel):

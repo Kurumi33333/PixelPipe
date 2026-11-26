@@ -5,6 +5,9 @@ Run: uv run uvicorn pixelpipe.api:app --host 127.0.0.1 --port 8000
 """
 from __future__ import annotations
 
+import asyncio
+from contextlib import asynccontextmanager, suppress
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -22,9 +25,31 @@ from . import (
     api_sheets,
     api_trash,
     api_world,
+    effects,
 )
+from .wb_batch import resume_batch_projects
+from .workbench import get_workbench
 
-app = FastAPI(title="PixelPipe", version="0.1.0")
+
+async def _refresh_effect_catalog() -> None:
+    while True:
+        await asyncio.to_thread(effects.check_upstream)
+        await asyncio.sleep(60 * 60)
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    resume_batch_projects(get_workbench)
+    refresh = asyncio.create_task(_refresh_effect_catalog())
+    try:
+        yield
+    finally:
+        refresh.cancel()
+        with suppress(asyncio.CancelledError):
+            await refresh
+
+
+app = FastAPI(title="PixelPipe", version="0.1.0", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
                    allow_methods=["*"], allow_headers=["*"])
 app.include_router(api_effects.router)

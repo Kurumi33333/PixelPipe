@@ -21,9 +21,10 @@
     "canvas": [1536, 1024]
   },
   "classes": {
-    "humanoid_adult": {"native_height_px": [124, 140], "cell": [96, 144], "pivot": "bottom_center"},
-    "humanoid_child": {"native_height_px": [124, 140], "cell": [96, 144], "pivot": "bottom_center"},
-    "humanoid_elder": {"native_height_px": [124, 140], "cell": [96, 144], "pivot": "bottom_center"},
+    "humanoid_adult": {"native_height_px": [56, 72], "cell": [96, 144], "pivot": "bottom_center"},
+    "humanoid_lowres": {"cell": [48, 72], "height_px": 58, "min_block_px": 8, "max_block_px": 10, "palette_colors": 48, "pivot": "bottom_center"},
+    "humanoid_child": {"native_height_px": [56, 72], "cell": [96, 144], "pivot": "bottom_center"},
+    "humanoid_elder": {"native_height_px": [56, 72], "cell": [96, 144], "pivot": "bottom_center"},
     "creature_small": {"native_height_px": [28, 64], "cell": [64, 64], "pivot": "bottom_center"},
     "creature_medium": {"native_height_px": [56, 128], "cell": [128, 128], "pivot": "bottom_center"},
     "creature_large": {"native_height_px": [128, 256], "cell": [256, 256], "pivot": "bottom_center"},
@@ -38,26 +39,38 @@
     "env_static": [
       {"clip": "still", "label": "静态", "frames": 1, "ms": 1000, "loop": true, "directions": ["s"]}
     ],
+    "humanoid_npc": [
+      {"clip": "view", "label": "四面", "frames": 1, "ms": 1000, "loop": false, "view": true, "directions": ["s", "w", "e", "n"]},
+      {"clip": "idle", "label": "待机", "frames": 6, "ms": 160, "loop": true, "pose_guide": "idle_render", "directions": ["s", "n", "e", "w"], "prompt": "idle breathing loop: subtle breathing, feet stay planted; the last frame flows back into the first."},
+      {"clip": "walk", "label": "行走", "frames": 8, "ms": 120, "loop": true, "pose_guide": "walk_render","directions": ["s", "n", "e", "w"]}
+    ],
     "humanoid_main": [
       {"clip": "view", "label": "四面", "frames": 1, "ms": 1000, "loop": false, "view": true, "directions": ["s", "w", "e", "n"]},
-      {"clip": "idle", "label": "待机", "frames": 6, "ms": 160, "loop": true, "pose_guide": "idle", "directions": ["s", "n", "e", "w"], "prompt": "idle breathing loop: subtle breathing, a gentle sway of any loose hair or cloth the character has, feet stay planted; the last frame flows back into the first."},
-      {"clip": "walk", "label": "行走", "frames": 8, "ms": 120, "loop": true, "pose_guide": "walk_body","directions": ["s", "n", "e", "w"]},
-      {"clip": "run", "label": "跑步", "frames": 8, "ms": 80, "loop": true, "pose_guide": "run", "directions": ["s", "n", "e", "w"]},
+      {"clip": "idle", "label": "待机", "frames": 6, "ms": 160, "loop": true, "pose_guide": "idle_render", "directions": ["s", "n", "e", "w"], "prompt": "idle breathing loop: subtle breathing, feet stay planted; the last frame flows back into the first."},
+      {"clip": "walk", "label": "行走", "frames": 8, "ms": 120, "loop": true, "pose_guide": "walk_render","directions": ["s", "n", "e", "w"]},
+      {"clip": "run", "label": "跑步", "frames": 8, "ms": 80, "loop": true, "pose_guide": "run_render", "directions": ["s", "n", "e", "w"]},
       {"clip": "stance", "per_grip": true, "label": "战斗姿势", "frames": 1, "ms": 1000, "loop": false, "pose_still": true, "directions": ["s", "n", "e", "w"]},
-      {"clip": "battle_idle", "per_grip": true, "label": "战斗待机", "frames": 6, "ms": 160, "loop": true, "pose_guide": "battle_idle", "start": "stance", "directions": ["s", "n", "e", "w"]},
-      {"clip": "attack", "per_grip": true, "label": "普通攻击", "frames": 8, "ms": 90, "loop": false, "pose_guide": "attack", "start": "stance", "directions": ["s", "n", "e", "w"]},
-      {"clip": "hurt", "label": "受击", "frames": 3, "ms": 100, "loop": false, "pose_guide": "hurt", "start": "stance", "directions": ["s", "n", "e", "w"]},
-      {"clip": "dash", "label": "闪避", "frames": 6, "ms": 70, "loop": false, "pose_guide": "dash", "start": "stance", "directions": ["s", "n", "e", "w"]},
-      {"clip": "cast", "per_grip": true, "label": "施法", "frames": 6, "ms": 80, "loop": false, "pose_guide": "cast", "start": "stance", "directions": ["s", "n", "e", "w"]},
-      {"clip": "charge", "per_grip": true, "label": "蓄力", "frames": 6, "ms": 120, "loop": true, "pose_guide": "charge", "start": "stance", "directions": ["s", "n", "e", "w"]},
-      {"clip": "interact", "label": "互动", "frames": 6, "ms": 120, "loop": false, "pose_guide": "interact", "directions": ["s", "n", "e", "w"]}
+      {"clip": "battle_idle", "per_grip": true, "label": "战斗待机", "frames": 6, "ms": 160, "loop": true, "pose_guide": "battle_idle_render", "start": "stance", "directions": ["s", "n", "e", "w"]},
+      {"clip": "attack", "per_grip": true, "label": "普通攻击", "frames": 8, "ms": 90, "loop": false, "pose_guide": "attack_render", "start": "stance", "directions": ["s", "n", "e", "w"]},
+      {"clip": "hurt", "label": "受击", "frames": 3, "ms": 100, "loop": false, "pose_guide": "hurt_render", "start": "stance", "directions": ["s", "n", "e", "w"]},
+      {"clip": "cast", "per_grip": true, "label": "施法", "frames": 6, "ms": 80, "loop": false, "pose_guide": "cast_render", "start": "stance", "directions": ["s", "n", "e", "w"]},
+      {"clip": "interact", "label": "互动", "frames": 6, "ms": 120, "loop": false, "pose_guide": "interact_render", "directions": ["s", "n", "e", "w"]}
     ],
     "creature_basic": [
-      {"clip": "idle", "label": "待机", "frames": 4, "ms": 180, "loop": true, "directions": ["e"], "mirror": ["w"]},
-      {"clip": "move", "label": "移动", "frames": 6, "ms": 110, "loop": true, "directions": ["e"], "mirror": ["w"]}
+      {"clip": "view", "label": "四面", "frames": 1, "ms": 1000, "loop": false, "view": true, "directions": ["s", "w", "e", "n"]},
+      {"clip": "idle", "label": "待机", "frames": 4, "ms": 180, "loop": true, "directions": ["w"]},
+      {"clip": "move", "label": "移动", "frames": 6, "ms": 110, "loop": true, "directions": ["w"]}
     ]
   },
   "asset_templates": {
+    "npc": {
+      "label": "村民 / NPC",
+      "description": "村里的常驻村民：四面设计图 + 待机、行走各 4 方向（无战斗动作）",
+      "asset_class": "humanoid_lowres",
+      "animation_set": "humanoid_npc",
+      "identity_anchor": {"clip": "walk", "direction": "s"},
+      "draws_per_cell": 2
+    },
     "env_prop_large": {
       "label": "大型环境道具",
       "description": "大树、高塔等需要更多像素细节的静态资产：更小的像素块（约 3px），原生尺寸更大",
@@ -85,7 +98,7 @@
     "main_character": {
       "label": "主要角色",
       "description": "主角和队友：探索 3 个动作 × 4 方向 + 战斗 4 个动作（静态头像以后加入）",
-      "asset_class": "humanoid_adult",
+      "asset_class": "humanoid_lowres",
       "animation_set": "humanoid_main",
       "identity_anchor": {"clip": "walk", "direction": "s"},
       "draws_per_cell": 4
@@ -124,20 +137,17 @@
     }
   },
   "grip_classes": {
-    "onehand": {"label": "单手近战", "prompt": "Grip: one-handed melee, but draw NO weapon: the main hand is closed as if gripping a sword hilt (the weapon is added later as a separate sprite); any sheathed weapon stays sheathed; the off hand is free",
-                "zh": "握法：单手近战，但不画武器——主手握拳、像握着剑柄（武器以后单独贴图），鞘里的武器不拔，副手空着",
-                "clips": {"attack": {"prompt": "one-handed sword slash with the empty gripping hand, as if swinging an invisible sword: wind-up, slash across, follow-through, back to the starting stance; never drawing a weapon"},
-                          "cast": {"prompt": "quick spell cast with the free off hand while the main hand stays closed in its grip, no chant: gather, thrust the off hand forward to release, settle back into the starting stance; no glow, projectile or effect (spell effects are separate assets)"},
-                          "charge": {"prompt": "holding a charged spell in the free off hand, the main hand still closed in its grip: off hand held forward, body braced and steady, only a slight tremble and breath; no glow or effect; loops seamlessly"}}},
+    "onehand": {"label": "单手近战", "prompt": "Grip: both hands empty",
+                "zh": "握法：两手都空着（武器以后单独贴图）",
+                "clips": {"attack": {"prompt": "an empty-handed downward slash by only the one raised fist shown in the first image, swung from above to below; the other hand stays resting at the waist exactly as in the first image and never moves, never rises; no real weapon and no effects"},
+                          "cast": null}},
     "bare": {"label": "空手", "prompt": "Grip: bare-handed: nothing in either hand, any weapon the character carries stays sheathed at the hip; fists for a fight",
              "zh": "握法：空手——两手都空着，身上的武器留在鞘里不拔；打架用拳头",
-             "clips": {"attack": {"pose_guide": "attack_bare", "prompt": "quick bare-handed one-two punch: jab, cross, back to the starting stance; never drawing or adding a weapon"}}},
+             "clips": {"attack": {"pose_guide": "attack_bare_render", "prompt": "quick bare-handed one-two punch: jab, cross, back to the starting stance; never drawing or adding a weapon"}}},
     "staff": {"label": "法杖", "prompt": "Grip: staff: a plain long wooden staff about the character's height, held upright in both hands or the main hand",
               "zh": "握法：法杖——一根和身高差不多的朴素长木杖，双手或主手竖握",
               "clips": {"attack": {"prompt": "basic staff strike: wind-up, swing the staff forward, follow-through, back to the starting stance"},
-                        "cast": {"prompt": "quick spell cast with the staff, no chant: raise the staff, thrust its tip forward to release, settle back into the starting stance; no glow, projectile or effect (spell effects are separate assets)"},
-                        "charge": {"prompt": "holding a charged spell with the staff: staff tip pointed forward, body braced and steady, only a slight tremble and breath; no glow or effect; loops seamlessly"}}}
+                        "cast": {"prompt": "quick spell cast with the staff, no chant: raise the staff, thrust its tip forward to release, settle back into the starting stance; no glow, projectile or effect (spell effects are separate assets)"}}}
   },
-  "mirror_policy": "only when the design is left/right symmetric and a human confirms it",
   "unity": {"version": "6000.3.26f1", "driver": "animator_controller"}
 }

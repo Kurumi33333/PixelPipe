@@ -5,11 +5,10 @@ import {
 import { SortableContext, arrayMove, horizontalListSortingStrategy, useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import {
-  ChevronLeftIcon, ChevronRightIcon, EraserIcon, ListRestartIcon, PauseIcon, PlayIcon, Redo2Icon, SkipBackIcon, SkipForwardIcon,
-  SparklesIcon, Undo2Icon, XIcon,
+  ChevronLeftIcon, ChevronRightIcon, PauseIcon, PlayIcon, Redo2Icon, RotateCcwIcon, SkipBackIcon, SkipForwardIcon, Undo2Icon, XIcon,
 } from 'lucide-react'
 import type * as React from 'react'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useConfirm } from '@/components/confirm'
 import { Button } from '@/components/ui/button'
@@ -51,14 +50,12 @@ const isTyping = (t: EventTarget | null) => !!(t as HTMLElement | null)?.closest
  * to rearrange, drag out / press × to remove; each slot has its own duration. Retouch: shift, flip and erase
  * pixels per frame. Preview: pause, step, onion skin, foot / centre guides. Ctrl+Z / Ctrl+Shift+Z undo and redo.
  */
-export function OrderEditor({ pid, cand, viewCid, ms, guide, open, onOpenChange, onSave, saving, nav }: {
+export function OrderEditor({ pid, cand, viewCid, ms, open, onOpenChange, onSave, saving, nav }: {
   pid: string
   cand: Candidate
   /** the adopted view of the same direction (candidate id): a see-through overlay while retouching */
   viewCid?: number
   ms: number
-  /** the pose guide cut into one canvas per frame, shown under the frames to compare each drawn frame with its guide */
-  guide?: HTMLCanvasElement[]
   open: boolean
   onOpenChange: (o: boolean) => void
   onSave: (p: AnimationPayload, then: 'close' | 'next') => void
@@ -69,9 +66,8 @@ export function OrderEditor({ pid, cand, viewCid, ms, guide, open, onOpenChange,
   // Edits are applied here on top of the untouched originals (frames_orig/ once the candidate has been edited).
   const raw = useFrames(pid, cand, `${frameBust(cand)}-ed`, cand.edits ? 'frames_orig' : 'frames')
   const viewFrames = useFramesById(pid, viewCid ?? null, 1)
-  const suggested = cand.report?.order?.order ?? []
   const initial = useMemo<Snap>(() => ({
-    slots: (cand.play_order ?? suggested).map((f, i) => slot(f, cand.play_ms?.[i] ?? ms)),
+    slots: (cand.play_order ?? cand.report?.order?.order ?? []).map((f, i) => slot(f, cand.play_ms?.[i] ?? ms)),
     edits: cand.edits ?? {},
   }), []) // eslint-disable-line react-hooks/exhaustive-deps -- state is seeded once per candidate (the parent keys on cand.id)
   const [snap, setSnap] = useState<Snap>(initial)
@@ -83,12 +79,10 @@ export function OrderEditor({ pid, cand, viewCid, ms, guide, open, onOpenChange,
   const [playing, setPlaying] = useState(true)
   const [cur, setCur] = useState(0)
   const [seek, setSeek] = useState<number | undefined>()
-  const [dragging, setDragging] = useState<number | null>(null)
+  const [dragging, setDragging] = useState<{ frame: number; zoom: number } | null>(null)
   const [tab, setTab] = useState('order')
   const [retouchFrame, setRetouchFrame] = useState(1)
   const [allMs, setAllMs] = useState(ms)
-  // guide cell (1-based) -> the drawn frame bound to it; drawn by hand, then 'reorder by links' makes the play order from it
-  const [links, setLinks] = useState<Record<number, number>>({})
   const onPos = useCallback((p: number) => setCur(p), [])
   const ask = useConfirm()
 
@@ -101,21 +95,10 @@ export function OrderEditor({ pid, cand, viewCid, ms, guide, open, onOpenChange,
   // Largest integer zoom that fits the preview column (280 wide, at most 300 tall, so the frame picker fits under it): frames range
   // from 64x64 to 96x144 and up.
   const thumbZoom = frames[0] ? Math.min(1, 96 / frameH(frames[0])) : 1   // thumbnails stay about 96 tall, so a 6-8 frame order fits one row
+  const poolFit = frames[0] ? Math.min(200 / frameH(frames[0]), 160 / frameW(frames[0])) : 2
+  const poolZoom = poolFit < 1 ? poolFit : Math.min(3, Math.floor(poolFit))
   const fitZoom = frames[0] ? Math.max(1, Math.min(5, Math.floor(Math.min(280 / frameW(frames[0]), 300 / frameH(frames[0]))))) : 3
   const pickZoom = frames[0] ? Math.min(1, 60 / frameH(frames[0])) : 0.5   // the picker's thumbnails: about 60 tall, four or five a row
-  // the guide cells (pose guide, one per frame) scaled smoothly to the pool thumbnails' height, so frame N sits over guide N
-  const guideThumbs = useMemo(() => {
-    if (!frames[0] || !guide?.length) return []
-    const h = Math.round(frameH(frames[0]) * thumbZoom)
-    return guide.map(g => {
-      const c = document.createElement('canvas')
-      c.height = h; c.width = Math.round(g.width * h / g.height)
-      const ctx = c.getContext('2d')!
-      ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'
-      ctx.drawImage(g, 0, 0, c.width, c.height)
-      return c
-    })
-  }, [guide, frames[0], thumbZoom]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // --- history ---------------------------------------------------------------------------
   const pushHistory = () => { setPast(p => [...p.slice(-99), snap]); setFuture([]) }
@@ -123,6 +106,10 @@ export function OrderEditor({ pid, cand, viewCid, ms, guide, open, onOpenChange,
   const commit = (fn: (s: Snap) => Snap) => { pushHistory(); setSnap(fn) }
   const undo = () => { const prev = past[past.length - 1]; if (!prev) return; setPast(past.slice(0, -1)); setFuture(f => [snap, ...f]); setSnap(prev) }
   const redo = () => { const next = future[0]; if (!next) return; setFuture(future.slice(1)); setPast(p => [...p, snap]); setSnap(next) }
+  const reset = () => {
+    commit(() => initial)
+    setAllMs(ms)
+  }
 
   const step = (d: number) => { setPlaying(false); setSeek((cur + d + order.length) % Math.max(order.length, 1)) }
   const requestClose = async (o: boolean) => {
@@ -161,17 +148,15 @@ export function OrderEditor({ pid, cand, viewCid, ms, guide, open, onOpenChange,
 
   function onDragStart(e: DragStartEvent) {
     const id = String(e.active.id)
-    setDragging(id.startsWith('pool-') ? Number(id.slice(5)) : slots.find(s => s.id === id)?.frame ?? null)
+    const fromPool = id.startsWith('pool-')
+    const frame = fromPool ? Number(id.slice(5)) : slots.find(s => s.id === id)?.frame
+    setDragging(frame == null ? null : { frame, zoom: fromPool ? poolZoom : thumbZoom })
   }
 
   function onDragEnd(e: DragEndEvent) {
     setDragging(null)
     const a = String(e.active.id)
     const over = e.over ? String(e.over.id) : null
-    if (over?.startsWith('guide-')) {
-      if (a.startsWith('pool-')) setLinks(l => ({ ...l, [Number(over.slice(6))]: Number(a.slice(5)) }))
-      return
-    }
     if (a.startsWith('pool-')) {
       if (!over || over === 'pool') return
       const f = Number(a.slice(5))
@@ -200,7 +185,7 @@ export function OrderEditor({ pid, cand, viewCid, ms, guide, open, onOpenChange,
 
   return (
     <Dialog open={open} onOpenChange={requestClose}>
-      {/* one fixed screen: the dialog never scrolls; only the play-order list scrolls inside its tab, and the workbench pans */}
+      {/* Keep the footer visible while the frames scroll inside their tab. */}
       <DialogContent className={cn(stack('md'), 'h-[calc(100%-2rem)] overflow-hidden sm:max-w-[min(90rem,calc(100%-2rem))]')}>
         <DialogHeader>
           <DialogTitle className={row('sm', { align: 'center', wrap: true })}>
@@ -253,7 +238,7 @@ export function OrderEditor({ pid, cand, viewCid, ms, guide, open, onOpenChange,
                 <TabsTrigger value="retouch">像素修正{Object.values(edits).some(e => !isEmptyEdit(e)) ? ' ●' : ''}</TabsTrigger>
               </TabsList>
               {/* runs to the dialog's right edge (-mr-4 undoes its padding) so its scrollbar sits on that edge */}
-              <TabsContent value="order" className={cn(stack('lg'), '-mr-4 min-h-0 overflow-y-auto pr-4 [scrollbar-gutter:stable]')}>
+              <TabsContent value="order" className={cn(stack('md'), '-mr-4 min-h-0 overflow-y-auto pr-4 [scrollbar-gutter:stable]')}>
                 <OrderZone slots={slots} frames={frames} playPos={cur} zoom={thumbZoom}
                   onRemove={id => setSlots(s => s.filter(x => x.id !== id))}
                   onMove={(i, d) => setSlots(s => (i + d < 0 || i + d >= s.length ? s : arrayMove(s, i, i + d)))}
@@ -266,16 +251,8 @@ export function OrderEditor({ pid, cand, viewCid, ms, guide, open, onOpenChange,
                   <Button size="sm" variant="secondary" onClick={() => setSlots(s => s.map(x => ({ ...x, ms: Math.max(20, Math.min(5000, allMs)) })))}>应用到全部</Button>
                   <Button size="sm" variant="ghost" onClick={() => setSlots(s => s.map(x => ({ ...x, ms })))}>恢复默认 {ms}ms</Button>
                 </div>
-                <LinkBoard links={links}>
-                  <PoolZone total={total} frames={frames} used={used} zoom={thumbZoom} onAppend={f => setSlots(s => [...s, slot(f, ms)])}
-                    onRetouch={f => { setRetouchFrame(f); setTab('retouch') }} />
-                  {guideThumbs.length > 0 && (
-                    <GuideZone thumbs={guideThumbs} links={links}
-                      onUnlink={i => setLinks(l => { const n = { ...l }; delete n[i]; return n })}
-                      onClear={() => setLinks({})}
-                      onApply={() => setSlots(() => Object.entries(links).sort((x, y) => +x[0] - +y[0]).map(([, f]) => slot(f, ms)))} />
-                  )}
-                </LinkBoard>
+                <PoolZone total={total} frames={frames} used={used} zoom={poolZoom} onAppend={f => setSlots(s => [...s, slot(f, ms)])}
+                  onRetouch={f => { setRetouchFrame(f); setTab('retouch') }} />
               </TabsContent>
               <TabsContent value="retouch" className={cn(stack('sm'), 'min-h-0')}>
                 <FrameRetouch pid={pid} candId={cand.id} raw={raw} view={viewFrames[0]} total={total} edits={edits} frame={retouchFrame}
@@ -286,16 +263,16 @@ export function OrderEditor({ pid, cand, viewCid, ms, guide, open, onOpenChange,
             </Tabs>
           </div>
           {/* on body: the dialog is centred with a transform, which makes the overlay's position:fixed relative to the dialog, not the screen */}
-          {createPortal(<DragOverlay zIndex={100}>{dragging != null && <FrameThumb img={frames[dragging - 1]} label={String(dragging)} zoom={thumbZoom} active />}</DragOverlay>, document.body)}
+          {createPortal(<DragOverlay zIndex={100}>{dragging && <FrameThumb img={frames[dragging.frame - 1]} label={String(dragging.frame)} zoom={dragging.zoom} active />}</DragOverlay>, document.body)}
         </DndContext>
 
         <DialogFooter className="flex-wrap gap-2 sm:justify-between">
           <div className={row('sm', { wrap: true })}>
             <Button variant="ghost" size="icon" aria-label="撤销" title="撤销 (Ctrl+Z)" disabled={!past.length} onClick={undo}><Undo2Icon /></Button>
             <Button variant="ghost" size="icon" aria-label="重做" title="重做 (Ctrl+Shift+Z)" disabled={!future.length} onClick={redo}><Redo2Icon /></Button>
-            <Button variant="secondary" onClick={() => setSlots(() => suggested.map(f => slot(f, ms)))}><SparklesIcon data-icon="inline-start" />建议帧序 {suggested.join(',')}</Button>
-            <Button variant="secondary" onClick={() => setSlots(() => Array.from({ length: total }, (_, i) => slot(i + 1, ms)))}><ListRestartIcon data-icon="inline-start" />原始顺序</Button>
-            <Button variant="ghost" onClick={() => setSlots(() => [])}><EraserIcon data-icon="inline-start" />清空</Button>
+            <Button variant="ghost" disabled={!dirty || saving} title="恢复上次保存的顺序、时长和像素修改" onClick={reset}>
+              <RotateCcwIcon data-icon="inline-start" />重置
+            </Button>
           </div>
           <div className={row('sm', { wrap: true })}>
             {nav?.onNext && (
@@ -367,7 +344,10 @@ function PoolZone({ total, frames, used, zoom, onAppend, onRetouch }: {
   const { setNodeRef, isOver } = useDroppable({ id: 'pool' })
   return (
     <section className={stack('xs')}>
-      <h3 className="text-xs text-muted-foreground">全部帧（生成顺序；拖进上方，或点击追加到末尾；双击去修正）</h3>
+      <div className={row('sm', { align: 'center', wrap: true })}>
+        <h3 className="text-sm font-medium">全部帧</h3>
+        <span className="text-xs text-muted-foreground">拖入播放顺序，点击追加，双击修正</span>
+      </div>
       <div ref={setNodeRef} className={cn(row('sm', { wrap: true }), 'rounded-md p-2', isOver && 'bg-fail/10')} data-testid="pool-zone">
         {Array.from({ length: total }, (_, i) => <PoolFrame key={i} f={i + 1} img={frames[i]} zoom={zoom} used={used(i + 1)} onAppend={onAppend} onRetouch={onRetouch} />)}
       </div>
@@ -375,82 +355,12 @@ function PoolZone({ total, frames, used, zoom, onAppend, onRetouch }: {
   )
 }
 
-/** Wraps the pool and the guide row and draws a line from each linked drawn frame down to its guide cell. */
-function LinkBoard({ links, children }: { links: Record<number, number>; children: React.ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null)
-  const [lines, setLines] = useState<{ x1: number; y1: number; x2: number; y2: number }[]>([])
-  const key = JSON.stringify(links)
-  useLayoutEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const measure = () => {
-      const o = el.getBoundingClientRect()
-      const out: typeof lines = []
-      for (const [g, f] of Object.entries(links)) {
-        const a = el.querySelector(`[data-testid=pool-frame][data-frame="${f}"]`)?.getBoundingClientRect()
-        const b = el.querySelector(`[data-guide="${g}"]`)?.getBoundingClientRect()
-        if (a && b) out.push({ x1: a.left + a.width / 2 - o.left, y1: a.bottom - o.top, x2: b.left + b.width / 2 - o.left, y2: b.top - o.top })
-      }
-      setLines(out)
-    }
-    measure()
-    const ro = new ResizeObserver(measure)
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
-  return (
-    <div ref={ref} className={cn(stack('lg'), 'relative')} data-testid="link-board">
-      {children}
-      <svg className="pointer-events-none absolute inset-0 size-full overflow-visible text-primary" aria-hidden>
-        {lines.map((l, i) => <line key={i} x1={l.x1} y1={l.y1} x2={l.x2} y2={l.y2} stroke="currentColor" strokeWidth={2} strokeLinecap="round" opacity={0.85} />)}
-      </svg>
-    </div>
-  )
-}
-
-/** The pose guide's cells in frame order. Drag a drawn frame onto a guide cell to link them; reorder makes the play order from the links. */
-function GuideZone({ thumbs, links, onUnlink, onClear, onApply }: {
-  thumbs: HTMLCanvasElement[]; links: Record<number, number>; onUnlink: (i: number) => void; onClear: () => void; onApply: () => void
-}) {
-  const n = Object.keys(links).length
-  return (
-    <section className={stack('xs')}>
-      <div className={row('sm', { align: 'center', wrap: true })}>
-        <h3 className="text-xs text-muted-foreground">引导图序列（把上方画好的帧拖到最像的引导格上连线；点引导格取消连线）</h3>
-        <Button size="sm" variant="secondary" disabled={!n} onClick={onApply} data-testid="link-apply">按连线重排（{n}/{thumbs.length}）</Button>
-        <Button size="sm" variant="ghost" disabled={!n} onClick={onClear}>清除连线</Button>
-      </div>
-      <div className={cn(row('sm', { wrap: true }), 'p-2')} data-testid="guide-zone">
-        {thumbs.map((t, i) => <GuideFrame key={i} i={i + 1} canvas={t} frame={links[i + 1]} onUnlink={() => onUnlink(i + 1)} />)}
-      </div>
-    </section>
-  )
-}
-
-function GuideFrame({ i, canvas, frame, onUnlink }: { i: number; canvas: HTMLCanvasElement; frame?: number; onUnlink: () => void }) {
-  const { setNodeRef, isOver } = useDroppable({ id: `guide-${i}` })
-  return (
-    <div ref={setNodeRef} data-testid="guide-frame" data-frame={i} data-guide={i} onClick={frame ? onUnlink : undefined}
-      className={cn('relative shrink-0 overflow-hidden rounded-md border', isOver ? 'border-primary' : frame ? 'border-primary/60' : 'border-border', frame && 'cursor-pointer')}>
-      <GuideCell canvas={canvas} />
-      <span className="absolute top-0.5 left-1 text-[11px] text-muted-foreground">{i}</span>
-      {frame && <span className="absolute right-1 bottom-1 rounded bg-primary px-1 text-[10px] text-primary-foreground">帧 {frame}</span>}
-    </div>
-  )
-}
-
-function GuideCell({ canvas }: { canvas: HTMLCanvasElement }) {
-  const ref = useRef<HTMLCanvasElement>(null)
-  useEffect(() => { ref.current?.getContext('2d')?.drawImage(canvas, 0, 0) }, [canvas])
-  return <canvas ref={ref} className="block" width={canvas.width} height={canvas.height} />
-}
-
 function PoolFrame({ f, img, zoom, used, onAppend, onRetouch }: {
   f: number; img?: Frame; zoom: number; used: number; onAppend: (f: number) => void; onRetouch: (f: number) => void
 }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: `pool-${f}` })
   return (
-    <div ref={setNodeRef} className={cn('relative touch-none', isDragging && 'opacity-40', used === 0 && 'opacity-50')} {...attributes} {...listeners}
+    <div ref={setNodeRef} className={cn('relative touch-none', isDragging && 'opacity-40')} {...attributes} {...listeners}
       data-testid="pool-frame" data-frame={f} data-used={used} onDoubleClick={() => onRetouch(f)}>
       <FrameThumb img={img} label={String(f)} zoom={zoom} onClick={() => onAppend(f)} />
       <span className={cn('absolute right-1 bottom-1 rounded px-1 text-[10px]', used === 0 ? 'bg-warn/80 text-black' : 'bg-background/80 text-muted-foreground')}>

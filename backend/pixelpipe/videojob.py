@@ -20,6 +20,7 @@ import numpy as np
 from PIL import Image
 
 from .config import REPO_ROOT
+from .flow_image_options import FlowImageOptions
 
 # the stages a video job goes through, in order: (key, label shown to the user)
 STAGES = [("queue", "排队"), ("prepare", "准备素材"), ("video", "生成视频"), ("download", "下载视频"), ("extract", "抽帧"),
@@ -47,7 +48,7 @@ FLOW_MODE = os.environ.get("FLOW_MODE", "real").strip().lower()
 REAL = FLOW_MODE != "own"
 REAL_JOB = REPO_ROOT / "scripts" / "flow" / "realjob.py"   # Python/patchright driver (was realjob.mjs)
 REAL_STATE = REPO_ROOT / "projects" / "echo" / "local" / "flow-real-state.json"   # {"rejected_until": epoch seconds}
-BACKOFF_S = float(os.environ.get("FLOW_BACKOFF_MIN", "60")) * 60   # after a rejection nothing is submitted for this long (0 = off)
+BACKOFF_S = float(os.environ.get("FLOW_BACKOFF_MIN", "60")) * 60   # pause unconfirmed submissions after a rejection (0 = off)
 
 
 def slot_projects() -> list[str | None]:
@@ -116,6 +117,13 @@ class FlowFailed(Exception):
         self.code = code
 
 
+class FlowCooldown(FlowFailed):
+    def __init__(self, until: float, remaining_seconds: float):
+        super().__init__("COOLDOWN", f"Flow flagged unusual activity: paused for another {int(remaining_seconds // 60) + 1} more minutes")
+        self.until = until
+        self.remaining_seconds = remaining_seconds
+
+
 _real_lock = threading.Lock()   # one real browser: one driver at a time, whatever the slots say
 
 
@@ -124,6 +132,13 @@ def _rejected_until() -> float:
         return float(json.loads(REAL_STATE.read_text(encoding="utf-8")).get("rejected_until", 0))
     except (OSError, ValueError, TypeError):
         return 0.0
+
+
+def check_flow_cooldown(confirmed_until: float | None = None) -> None:
+    until = _rejected_until()
+    remaining = until - time.time()
+    if remaining > 0 and until != confirmed_until:
+        raise FlowCooldown(until, remaining)
 
 
 def _set_rejected(seconds: float) -> None:
@@ -157,7 +172,7 @@ def real_check(timeout_s: int = 90) -> dict:
 
 def _run_real(image: Path, prompt: str, out: Path, ref_video: str | None, on_stage: Callable[[str, int | None], None], timeout_s: int = 1500,
               model: str = DEFAULT_MODEL, seconds: int = DEFAULT_SECONDS, resolution: str = DEFAULT_RESOLUTION, aspect: str = DEFAULT_ASPECT,
-              dry: bool = False, video_account: dict | None = None, **_ignored) -> dict:
+              dry: bool = False, video_account: dict | None = None, confirmed_cooldown_until: float | None = None, **_ignored) -> dict:
     """One video through the user's real Chrome (realjob.mjs); its stdout's last line is the verdict, stderr the progress. Raises FlowFailed(code)."""
     if ref_video:
         raise FlowFailed("SETTINGS", "the real-browser route has no motion reference video (set none, or FLOW_MODE=own)")
@@ -168,7 +183,8 @@ def _run_real(image: Path, prompt: str, out: Path, ref_video: str | None, on_sta
         args += ["--account", video_account["account"], "--project", video_account["project"]]
     elif video_account and video_account["active"] != "primary":
         raise FlowFailed("SETTINGS", "该任务用了旧的视频账号设置，请在 Flow 中重新选择账号后再提交。")
-    return _run_real_job(args + (["--dry"] if dry else []), pf, out, on_stage, timeout_s)
+    return _run_real_job(args + (["--dry"] if dry else []), pf, out, on_stage, timeout_s,
+                         confirmed_cooldown_until=confirmed_cooldown_until)
 
 
 _account_window: Future[dict | None] | None = None
@@ -207,18 +223,19 @@ def selected_flow_account() -> dict:
     if selection is None:
         raise FlowFailed("LOGIN", "请先打开 Flow 切换账号。")
     if not selection.done():
-        raise FlowFailed("BUSY", "请在 Flow 里切换账号并打开项目，然后关闭浏览器窗口。")
+        raise FlowFailed("BUSY", "请在 Flow 里切换账号并打开项目，然后关闭切换账号标签页。")
     try:
         result = selection.result()
     except (OSError, ValueError, AttributeError) as e:
         raise FlowFailed("LOGIN", "无法读取 Flow 浏览器里的选择，请重新打开窗口。") from e
     if not result:
-        raise FlowFailed("PROJECT", "没有找到刚才打开的 Flow 项目。请先切换账号、打开项目，再关闭窗口。")
+        raise FlowFailed("PROJECT", "没有找到刚才打开的 Flow 项目。请先切换账号、打开项目，再关闭切换账号标签页。")
     return result
 
 
 def run_flow_images(images: list[Path], prompt_file: Path, out: Path, on_stage: Callable[[str, int | None], None], *, count: int | None = None,
-                    recover: str | None = None) -> dict:
+                    recover: str | None = None, options: FlowImageOptions | None = None,
+                    confirmed_cooldown_until: float | None = None) -> dict:
     if recover:
         args = ["--image-recover"]
         if recover == "latest":
@@ -227,18 +244,20 @@ def run_flow_images(images: list[Path], prompt_file: Path, out: Path, on_stage: 
         args = ["--image-job", *(arg for image in images for arg in ("--image", str(image)))]
     if count is not None and not recover:
         args.extend(("--count", str(count)))
-    return _run_real_job(args, prompt_file, out, on_stage, 1500, generation_stage="image", _recovery=bool(recover))
+    if options is not None and not recover:
+        args.extend(("--image-options", options.model_dump_json()))
+    return _run_real_job(args, prompt_file, out, on_stage, 1500, generation_stage="image", _recovery=bool(recover),
+                         confirmed_cooldown_until=confirmed_cooldown_until)
 
 
 def _run_real_job(args: list[str], prompt_file: Path, out: Path, on_stage: Callable[[str, int | None], None], timeout_s: int,
-                  *, generation_stage: str = "video", _recovery: bool = False) -> dict:
+                  *, generation_stage: str = "video", _recovery: bool = False,
+                  confirmed_cooldown_until: float | None = None) -> dict:
     cmd = [sys.executable, str(REAL_JOB), *args, "--prompt-file", str(prompt_file), "--out", str(out)]
     on_stage("prepare", None)
     last = ""
     with _real_lock:   # a second job waits here as "prepare"; the lock also keeps two jobs off the same tab
-        wait = _rejected_until() - time.time()
-        if wait > 0:
-            raise FlowFailed("COOLDOWN", f"Flow flagged unusual activity: paused for another {int(wait // 60) + 1} more minutes")
+        check_flow_cooldown(confirmed_cooldown_until)
         try:
             proc = subprocess.Popen(cmd, cwd=str(REPO_ROOT), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                     stdin=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace")
@@ -260,15 +279,19 @@ def _run_real_job(args: list[str], prompt_file: Path, out: Path, on_stage: Calla
             proc.wait()
         finally:
             timer.cancel()
-    try:
-        res = json.loads(last)
-    except ValueError:
+        try:
+            res = json.loads(last)
+        except ValueError:
+            res = None
+        if res and not res.get("ok") and res.get("code") == "FAILED" and BACKOFF_S > 0:
+            _set_rejected(BACKOFF_S)
+    if res is None:
         checkpoint = out.with_suffix(".flow-state.json")
         if generation_stage == "image" and not _recovery and not killed and checkpoint.is_file():
             with out.with_suffix(".flow.log").open("a", encoding="utf-8") as logf:
                 logf.write("[backend] browser job ended without a verdict; trying read-only image recovery\n")
             return _run_real_job(["--image-recover"], prompt_file, out, on_stage, timeout_s,
-                                 generation_stage="image", _recovery=True)
+                                 generation_stage="image", _recovery=True, confirmed_cooldown_until=confirmed_cooldown_until)
         raise FlowFailed("TIMEOUT" if killed else "ERROR", "no verdict from the real-browser job (see the .flow.log in the run folder)")
     if not res.get("ok"):
         code = res.get("code", "ERROR")
@@ -277,9 +300,7 @@ def _run_real_job(args: list[str], prompt_file: Path, out: Path, on_stage: Calla
             with out.with_suffix(".flow.log").open("a", encoding="utf-8") as logf:
                 logf.write(f"[backend] browser returned {code}; trying read-only image recovery\n")
             return _run_real_job(["--image-recover"], prompt_file, out, on_stage, timeout_s,
-                                 generation_stage="image", _recovery=True)
-        if code == "FAILED" and BACKOFF_S > 0:
-            _set_rejected(BACKOFF_S)   # a rejection starts a quiet period: retrying deepens it (§432)
+                                 generation_stage="image", _recovery=True, confirmed_cooldown_until=confirmed_cooldown_until)
         raise FlowFailed(code, res.get("error", "failed"))
     return res
 

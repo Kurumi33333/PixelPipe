@@ -1,9 +1,10 @@
 // Server state via TanStack Query. Query keys are always scoped by project id.
 import { notify } from '@/lib/notify'
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api, GATE_LABEL, type AnimationPayload, type Candidate, type CharacterDetail, type PurgeScope, type QuickFields, type RosterEntry, type RosterProposal, type SheetPromptPreview, type Status, type VideoResolution } from './api'
+import { api, GATE_LABEL, type AnimationPayload, type Candidate, type CharacterDetail, type FlowImageOptions, type PurgeScope, type QuickFields, type RosterEntry, type RosterProposal, type SheetPromptPreview, type Status, type VideoResolution } from './api'
 import { setUndo } from './undo'
 import { useConfirm } from '@/components/confirm'
+import { useFlowSubmission } from '@/components/flow-cooldown'
 
 export const qk = {
   status: ['status'] as const,
@@ -157,8 +158,24 @@ export const useSheetPrompt = (pid: string, ch: Pick<CharacterDetail, 'id' | 'bi
 
 export const useWorld = (pid: string) => useQuery({ queryKey: ['project', pid, 'world'], queryFn: () => api.world(pid) })
 /** The asset roster; polled while design sheets are being drawn. */
-export const useRoster = (pid: string) => useQuery({ queryKey: ['project', pid, 'roster'], queryFn: () => api.roster(pid),
-  refetchInterval: q => (q.state.data?.some(e => e.sheets.some(s => s.status === 'queued' || s.status === 'running')) ? 3000 : false) })
+export const useRoster = (pid: string, batchWorking = false) => useQuery({ queryKey: ['project', pid, 'roster'], queryFn: () => api.roster(pid),
+  refetchInterval: q => (batchWorking || q.state.data?.some(e => e.sheets.some(s => s.status === 'queued' || s.status === 'running')) ? 3000 : false) })
+
+export function useBatchProduction(pid: string) {
+  const qc = useQueryClient()
+  const key = ['project', pid, 'batch-production'] as const
+  const status = useQuery({
+    queryKey: key,
+    queryFn: () => api.batchProduction(pid),
+    refetchInterval: q => q.state.data?.working || q.state.data?.review.length ? 2500 : false,
+  })
+  const start = useMutation({
+    mutationFn: () => api.startBatchProduction(pid),
+    onSuccess: data => { qc.setQueryData(key, data); qc.invalidateQueries({ queryKey: qk.project(pid) }) },
+    onError,
+  })
+  return { status, start }
+}
 
 export const useRosterOrphans = (pid: string) => useQuery({ queryKey: ['project', pid, 'roster-orphans'], queryFn: () => api.rosterOrphans(pid) })
 export const useRosterProposals = (pid: string) => useQuery({ queryKey: ['project', pid, 'roster-proposals'], queryFn: () => api.rosterProposals(pid) })
@@ -376,14 +393,20 @@ export function useFlowRefresh() {
 /** Draw into many cells with one click: one queue entry per spec (the same endpoint a single cell uses), n pictures each. */
 export function useBulkDraw(pid: string) {
   const qc = useQueryClient()
+  const submitFlow = useFlowSubmission()
   return useMutation({
-    mutationFn: async (v: { specs: number[]; n: number; noGuide?: boolean; engine?: 'flow_image' }) => {
-      for (const sid of v.specs) await api.draw(pid, sid, v.n, v.engine, v.noGuide)
-      return v
+    mutationFn: async (v: { specs: number[]; n: number; noGuide?: boolean; engine?: 'flow_image'; flowImageOptions?: FlowImageOptions }) => {
+      if (v.engine === 'flow_image') {
+        const queued = await submitFlow(v.specs, (sid, until) => api.draw(pid, sid, v.n, v.engine, v.noGuide, v.flowImageOptions, until))
+        return { ...v, queued }
+      }
+      for (const sid of v.specs) await api.draw(pid, sid, v.n, v.engine, v.noGuide, v.flowImageOptions)
+      return { ...v, queued: v.specs.length }
     },
     onSuccess: v => {
+      if (!v.queued) return
       qc.invalidateQueries({ queryKey: ['project', pid] })
-      notify.ok(v.engine === 'flow_image' ? '已加入 Flow 生图队列' : `已加入队列：${v.specs.length} 格 × ${v.n} 张`)
+      notify.ok(v.engine === 'flow_image' ? '已加入 Flow 生图队列' : `已加入队列：${v.queued} 格 × ${v.n} 张`)
     },
     onError,
   })
@@ -392,12 +415,15 @@ export function useBulkDraw(pid: string) {
 /** Each spec identifies one clip. Each submitted video supplies its directions. */
 export function useBulkDrawVideo(pid: string) {
   const qc = useQueryClient()
+  const submitFlow = useFlowSubmission()
   return useMutation({
     mutationFn: async (v: { specs: number[]; n: number; resolution: VideoResolution }) => {
-      for (const sid of v.specs) await api.drawVideo(pid, sid, v.n, v.resolution)
-      return v
+      const queued = await submitFlow(v.specs, (sid, until) => api.drawVideo(pid, sid, v.n, v.resolution, until))
+      return { ...v, queued }
     },
-    onSuccess: v => notify.ok(`已加入队列：${v.specs.length} 个动作 × ${v.n} 段 ${v.resolution} 视频`),
+    onSuccess: v => {
+      if (v.queued) notify.ok(`已加入队列：${v.queued} 个动作 × ${v.n} 段 ${v.resolution} 视频`)
+    },
     onSettled: () => qc.invalidateQueries({ queryKey: ['project', pid] }),
     onError,
   })

@@ -8,6 +8,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+from .imaging.convert import build_palette, oklab
 from .imaging.edit import apply_edit, clean_edits
 from .store import now
 from .wb_files import _replace_copy
@@ -49,9 +50,6 @@ class CandidateMixin:
             originals = {int(p.stem): np.asarray(Image.open(p).convert("RGBA")) for p in sorted(orig.glob("*.png"))}
             h, w = next(iter(originals.values())).shape[:2]
             edits = clean_edits(edits, len(originals), (h, w))
-            outside = {c for e in edits.values() for _, _, c in e["paint"]} - set(self.edit_palette(cid)["colors"])
-            if outside:
-                raise ValueError(f"colours outside the character's palette: {', '.join(sorted(outside))}")
             for k, arr in originals.items():
                 Image.fromarray(apply_edit(arr, edits[str(k)]) if str(k) in edits else arr, "RGBA").save(conv / "frames" / f"{k:02d}.png")
             self.db.update("candidates", cid, edits=edits or None)
@@ -91,19 +89,34 @@ class CandidateMixin:
             meta_file.write_text(json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8")
 
     def edit_palette(self, cid: int) -> dict:
-        """The colours a hand-painted pixel may use: the palette the picture was converted to (its look), else the colours it has."""
-        cand = self.candidate(cid)
-        conv = Path(cand["conv_dir"] or "")
-        look = conv / "look.json"
-        if look.is_file():
-            colors = [tuple(c) for c in json.loads(look.read_text(encoding="utf-8"))["palette"]]
-        else:
-            seen: set[tuple] = set()
-            for f in sorted((conv / ("frames_orig" if (conv / "frames_orig").is_dir() else "frames")).glob("*.png")):
-                a = np.asarray(Image.open(f).convert("RGBA"))
-                seen |= {tuple(int(v) for v in px[:3]) for px in a.reshape(-1, 4) if px[3] > 0}
-            colors = sorted(seen)
-        return {"colors": ["#{:02x}{:02x}{:02x}".format(*c[:3]) for c in colors]}
+        """Suggest up to six representative colours from the untouched frames."""
+        conv_dir = self.candidate(cid)["conv_dir"]
+        if not conv_dir:
+            return {"colors": []}
+        conv = Path(conv_dir)
+        originals = conv / "frames_orig"
+        visible = []
+        for path in sorted((originals if originals.is_dir() else conv / "frames").glob("*.png")):
+            with Image.open(path) as image:
+                rgba = np.asarray(image.convert("RGBA"))
+            visible.append(rgba[rgba[..., 3] > 0, :3])
+        if not visible:
+            return {"colors": []}
+
+        pixels = np.concatenate(visible)
+        colors = np.unique(pixels, axis=0)
+        if len(colors) > 6:
+            # Snap the cluster centres back to distinct colours that really appear in the sprite.
+            lab = oklab(colors)
+            distances = ((oklab(build_palette(pixels, 6))[:, None] - lab) ** 2).sum(-1)
+            picks = []
+            for distance in distances:
+                pick = int(distance.argmin())
+                picks.append(pick)
+                distances[:, pick] = np.inf
+            colors = colors[picks]
+        colors = colors[np.argsort(oklab(colors)[:, 0], kind="stable")]
+        return {"colors": ["#{:02x}{:02x}{:02x}".format(*color) for color in colors]}
 
     def _replay_edits(self, cid: int, prev: dict, palette: np.ndarray | None) -> None:
         """A picture converted again keeps its hand edits: painted colours go to the nearest colour of the new palette,
@@ -134,7 +147,8 @@ class CandidateMixin:
     # Gates whose failure means the animation is broken (not just off-size): approval is refused unless forced.
     BLOCKING_GATES = ("G1_background", "G2_layout", "G8_gait")
 
-    def approve(self, cid: int, approved_by: str = "user", force: bool = False, row: bool = False) -> dict:
+    def approve(self, cid: int, approved_by: str = "user", force: bool = False, row: bool = False, *,
+                require_pass: bool = False) -> dict:
         """Promote a candidate into projects/<id>/assets/approved/<character>/<clip>_<dir>/ (§8.3)."""
         cand = self.candidate(cid)
         requested = self.spec(cand["spec_id"])
@@ -152,7 +166,11 @@ class CandidateMixin:
                     self._look_override.pop(cid, None)
         if cand["status"] == "error":
             raise ValueError("cannot approve a candidate that failed conversion")
-        gates = (cand.get("report") or {}).get("gates", {})
+        report = cand.get("report") or {}
+        if require_pass and (report.get("overall") != "pass" or self.db.one(
+                "SELECT id FROM candidates WHERE spec_id = ? AND status = 'approved'", cand["spec_id"])):
+            raise ValueError("候选未通过全部检查，或该格已有采用结果")
+        gates = report.get("gates", {})
         broken = [k for k in self.BLOCKING_GATES if gates.get(k, {}).get("verdict") == "fail"]
         if broken and not force:
             raise ValueError(f"candidate {cid} fails {', '.join(broken)}: " + "; ".join(

@@ -15,7 +15,7 @@ ap.add_argument('--ms', type=int, default=120)
 a = ap.parse_args()
 os.makedirs(a.out, exist_ok=True)
 try:
-    frames, info = video_to_frames(a.video, frames=a.frames, on_stage=lambda s: print(f'[v2f] {s}', file=sys.stderr))
+    frames, info = video_to_frames(a.video, frames=a.frames, on_stage=lambda s: print(f'[v2f] {s}', file=sys.stderr), use_pixel_pusher=True)
 except VideoError as e:
     sys.exit(f'{e.code}: {e}')
 print(info, file=sys.stderr)

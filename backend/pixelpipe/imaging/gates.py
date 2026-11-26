@@ -223,19 +223,19 @@ def g5b_cycle(order_info: dict) -> tuple[str, dict]:
     return _v(c["complete"], warn=c["amp_balance"] >= 0.6), c
 
 
-def g6_size(conv: Conversion, cls: dict, own_height: float | None = None) -> tuple[str, dict]:
+def g6_size(conv: Conversion, cls: dict, own_height: float | None = None, *, final_size: bool = False) -> tuple[str, dict]:
     """Native height. With `own_height` (median of the character's approved clips) the yardstick is the character itself: clips
     drawn at another pixel density jump in size when the game switches between them. Otherwise the class band decides
     (pixel art is never rescaled)."""
     heights = [h for _, h in conv.native_sizes]
     band = cls.get("native_height_px")
-    if getattr(conv, "scaled_to", None):   # §74: the sheet was scaled to the game view's height; how far it had to be scaled is the test
+    if not final_size and getattr(conv, "scaled_to", None):   # §74: the sheet was scaled to the game view's height; how far it had to be scaled is the test
         drawn = float(conv.raw_height or np.median(heights))
         scale = conv.scaled_to / drawn
         v = "pass" if abs(scale - 1) <= 0.15 else ("warn" if abs(scale - 1) <= 0.3 else "fail")
         return v, {"native_height": int(np.median(heights)), "drawn_height": int(drawn), "game_height": round(float(conv.scaled_to), 1),
                    "scale": round(float(scale), 3)}
-    med = int(conv.raw_height if getattr(conv, "raw_height", None) else np.median(heights))   # as drawn, before it was evened out
+    med = int(conv.raw_height if not final_size and getattr(conv, "raw_height", None) else np.median(heights))
     if own_height:
         dev = med / own_height - 1
         v = "pass" if abs(dev) <= 0.08 else ("warn" if abs(dev) <= 0.15 else "fail")
@@ -292,7 +292,7 @@ def g7_identity(conv: Conversion, identity: dict | None, cfg: dict) -> tuple[str
     return verdict, {"off": round(off, 3), "mix": round(mix, 3), "size": round(size, 2)}
 
 
-def run_static(sheet: Image.Image, conv: Conversion, project, cls: dict, size_band: bool = True) -> dict:
+def run_static(sheet: Image.Image, conv: Conversion, project, cls: dict, size_band: bool = True, own_height: float | None = None) -> dict:
     """Gates for a single static prop (environment asset): clean background, square pixel grid, size band. A character view is a
     reference drawn big (the four-view row), not a game frame, so it skips the size band (`size_band=False`)."""
     from .convert import chroma_mask
@@ -300,8 +300,8 @@ def run_static(sheet: Image.Image, conv: Conversion, project, cls: dict, size_ba
     rgb = np.asarray(sheet.convert("RGB")).astype(int)
     bg = chroma_mask(rgb, project.chroma_rgb())
     gates = {"G1_background": g1_background(rgb, bg, conv.boxes), "G3_grid": g3_grid(conv)}
-    if size_band:
-        gates["G6_size"] = g6_size(conv, cls)
+    if size_band or own_height:
+        gates["G6_size"] = g6_size(conv, cls, own_height, final_size=bool(own_height))
     verdicts = [v for v, _ in gates.values()]
     overall = "fail" if "fail" in verdicts else ("warn" if "warn" in verdicts else "pass")
     order = {"order": [1], "steps": [], "mean_step": 0.0, "max_step": 0.0, "cycle": {"complete": None}, "original_steps": []}
