@@ -1,0 +1,83 @@
+name: Targeted pre-public privacy review
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/pre-public-review.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          lfs: false
+          submodules: false
+      - name: Review historical records without printing private values
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import subprocess, re, json, collections, pathlib
+          def git(*args): return subprocess.check_output(['git',*args],stderr=subprocess.DEVNULL)
+          history=git('rev-list','--objects','--all').decode('utf-8','replace').splitlines()
+          emails={s.strip().lower() for s in git('log','--all','--format=%ae%n%ce').decode('utf-8','replace').splitlines() if '@' in s and not s.lower().endswith('users.noreply.github.com')}
+          ex=re.compile(r'(^|/)(?:\.venv|venv|node_modules|site-packages|vendor|dist|build|Library|Temp|target|\.dart_tool)(?:/|$)',re.I)
+          debug=re.compile(r'(^|/)(?:\.playwright(?:-mcp|-cli)?|\.impeccable/live|spikes|local|logs|runs)(?:/|$)|\.(?:log|har|jsonl)$',re.I)
+          db=re.compile(r'\.(?:db|sqlite|sqlite3|db-wal|db-shm|sqlitedb)$',re.I)
+          realhome=re.compile(r'(?i)(?:[a-z]:[\\/]+Users[\\/]+|/Users/)[^\\/\s"<>]+|(?<![\w/.])/(?:home)/(?!(?:presentation|data|domain|application|widgets|pages|runner|user|app|ubuntu)(?:/|\b))[\w.-]+/')
+          mail=re.compile(r'(?i)[a-z0-9][a-z0-9._%+-]{0,63}@[a-z0-9.-]+\.[a-z]{2,24}\b')
+          jwt=re.compile(r'\beyJ[A-Za-z0-9_-]{12,}\.[A-Za-z0-9_-]{12,}\.[A-Za-z0-9_-]{12,}\b')
+          tokens=re.compile(r'(?i)\b(?:sk-proj-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9_-]{24,}|ghp_[A-Za-z0-9]{25,}|AIza[A-Za-z0-9_-]{30,}|sb_secret_[A-Za-z0-9_-]{20,})')
+          phone=re.compile(r'(?<!\d)(?:\+?86[- ]?)?1[3-9]\d{9}(?!\d)')
+          user_record=re.compile(r'(?i)["\x27](?:chat_history|conversation_history|patient_name|student_name|assessment_answers|user_prompt|user_message|message_content)["\x27]\s*[:=]')
+          auth=re.compile(r'(?i)(?:authorization["\x27]?\s*[:=]\s*["\x27]?bearer\s+[A-Za-z0-9_.-]{16,}|cookie["\x27]?\s*[:=]\s*["\x27][^"\x27\r\n]{25,})')
+          exts={'.py','.js','.jsx','.ts','.tsx','.dart','.rs','.cpp','.h','.md','.txt','.json','.jsonl','.yaml','.yml','.xml','.html','.sql','.toml','.ini','.env','.ps1','.bat','.sh','.csv','.log','.properties','.vue','.unity','.asset'}
+          totals=collections.Counter(); paths=collections.defaultdict(set)
+          def mark(k,p):
+              totals[k]+=1
+              if len(paths[k])<16: paths[k].add(re.sub(mail,'[EMAIL]',p)[:200])
+          proc=subprocess.Popen(['git','cat-file','--batch'],stdin=subprocess.PIPE,stdout=subprocess.PIPE)
+          seen=set()
+          for line in history:
+              sha,sep,p=line.partition(' ')
+              if not sep or sha in seen or ex.search(p) or p.startswith('.github/workflows/pre-public-'): continue
+              seen.add(sha)
+              isdebug=bool(debug.search(p)); ext=pathlib.PurePosixPath(p).suffix.lower()
+              if db.search(p): mark('database_object_candidate',p)
+              if p.startswith('game/'): mark('historic_game_object',p)
+              if not isdebug and ext not in exts: continue
+              if p.endswith(('package-lock.json','pnpm-lock.yaml','Cargo.lock','pubspec.lock','uv.lock')): continue
+              proc.stdin.write((sha+'\n').encode());proc.stdin.flush()
+              hdr=proc.stdout.readline().split()
+              if len(hdr)!=3: continue
+              size=int(hdr[2])
+              if hdr[1]!=b'blob' or size>8_000_000:
+                  left=size+1
+                  while left:
+                      b=proc.stdout.read(min(left,1048576))
+                      if not b: break
+                      left-=len(b)
+                  if hdr[1]==b'blob': mark('oversize_text',p)
+                  continue
+              data=proc.stdout.read(size);proc.stdout.read(1)
+              if b'\0' in data[:8192]: continue
+              s=data.decode('utf-8','replace')
+              totals['text_versions_examined']+=1
+              if isdebug: mark('debug_record_version',p)
+              found={m.group(0).lower() for m in mail.finditer(s)}
+              if found & emails: mark('commit_email_in_content',p)
+              if realhome.search(s): mark('absolute_user_path',p)
+              if isdebug and phone.search(s): mark('debug_phone_candidate',p)
+              if isdebug and jwt.search(s): mark('debug_jwt_candidate',p)
+              if isdebug and tokens.search(s): mark('debug_secret_candidate',p)
+              if isdebug and auth.search(s): mark('debug_auth_header_candidate',p)
+              if isdebug and user_record.search(s): mark('debug_user_record_field',p)
+              if isdebug and found: mark('debug_email_candidate',p)
+          proc.stdin.close();proc.wait()
+          current=git('ls-files','-z').decode('utf-8','replace').split('\0')
+          print('TARGETED_REVIEW '+json.dumps({'counts':dict(totals),'sample_paths':{k:sorted(v) for k,v in paths.items() if k not in ('historic_game_object','debug_record_version')},'current_debug_paths':[p for p in current if debug.search(p) and not p.startswith('.github/workflows/')][:40],'current_database_paths':[p for p in current if db.search(p)]},ensure_ascii=True))
+          PY
