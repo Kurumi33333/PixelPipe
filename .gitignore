@@ -134,3 +134,18 @@ frontend/.vite/
 /scripts/flow/probe_sites.py
 /scripts/flow/trace.mjs
 /scripts/flow/validate_download.py
+
+# Local credentials and authenticated browser state (never commit)
+!.env.sample
+!.env.template
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.key
+id_rsa
+id_ed25519
+storage-state.json
+storage_state.json
+cookies.json
+*.har
