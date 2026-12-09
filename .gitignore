@@ -149,3 +149,7 @@ storage-state.json
 storage_state.json
 cookies.json
 *.har
+
+# Private local browser automation and debugging output
+.playwright-mcp/
+.impeccable/live/
