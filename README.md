@@ -1,38 +1,52 @@
-# PixelPipe · Unity 像素资产工作台
+# PixelPipe
 
-把一张角色动作帧图变成 Unity 能用的精灵序列，中间要做什么？PixelPipe 把去背景、切帧、统一像素网格、质检和人工挑选放在同一个工作台里。美术可以逐帧检查候选，只有批准的资产才进入导出流程。
+面向 Unity 的像素角色资产工作台，提供动作序列帧的生成、图像处理、人工审核和导出。
 
-[工作台手册](docs/HANDBOOK.md) · [图像管线与离线模式](backend/README.md) · [前端开发](frontend/README.md)
+## 功能
 
-| 行走 · 朝南 | 跑步 · 朝南 |
+- 按项目、角色、动作和朝向组织资产规格及生成任务。
+- 对候选图去背景、切分精灵、统一像素网格和画布，再执行帧图质检。
+- 在工作台审批或返工候选，仅将已批准的资产导出至 Unity。
+- 项目配置独立存放；本地 SQLite、登录状态和产出不进入版本库。此仓库不包含 Unity 游戏工程。
+
+## 素材预览
+
+| 朝南行走 | 朝南跑步 |
 | :---: | :---: |
 | <img src="backend/assets/flow/walk_s.png" alt="朝南行走动作参考帧图" width="225"> | <img src="backend/assets/flow/run_s.png" alt="朝南跑步动作参考帧图" width="225"> |
 
-这是工作台随附的**动作参考图**：列与行定义了帧的排列，新角色沿用动作与版式，不必逐帧重新摆姿势。
+以上为生成管线内置的动作参考帧图，不是工作台截图。
 
-## 一份素材如何通过工作台
+## 技术栈
 
-1. **生成候选。** 按项目指定角色、动作和方向；真实生成和离线测试共用后续流程。
-2. **把图变成帧。** [图像处理](backend/pixelpipe/imaging)去掉色键背景、检测精灵、统一网格与画布，再检查动作周期中的帧顺序。
-3. **人工定稿。** 在 React 工作台里审阅候选，决定批准还是返工。[导出模块](backend/pixelpipe/wb_export.py)负责把定稿资产交给 Unity。
-4. **分项目保存。** 配置留在 `projects/<id>/project.json`；SQLite、生成结果和登录状态留在本地。本仓库提供工作台，不包含 Unity 游戏工程。
+React、TypeScript、Vite、Tailwind CSS；FastAPI、Pillow、OpenCV、SQLite。
 
-## 本地体验，不调用生成服务
+## 快速开始
 
-需要 Python 3.12+、uv、Node.js 和 npm。从仓库根目录打开两个终端：
+需要 Python 3.12+、uv、npm 和 Node.js 22.12+（或 20.19.x）。从仓库根目录打开两个终端。
+
+**终端 1：启动离线后端（PowerShell）。** 图片使用合成样本；队列、转换、质检、审核和导出使用实际代码。不调用外部生成服务。
 
 ```powershell
-# 终端一：FastAPI。仅图片来源换成合成样本，质检、审核与导出仍走实际代码。
 cd backend
 $env:PIXELPIPE_FAKE_GENERATION = "synthetic"
 uv run uvicorn pixelpipe.api:app --host 127.0.0.1 --port 8000
 ```
 
+在 Bash 中等效运行 `PIXELPIPE_FAKE_GENERATION=synthetic uv run uvicorn pixelpipe.api:app --host 127.0.0.1 --port 8000`。
+
+**终端 2：启动前端。**
+
 ```bash
-# 终端二：React + TypeScript
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
 
-打开 Vite 打印的地址（默认 `http://localhost:5173`）。要核对实现，可在 `backend/` 运行 `uv run pytest -q`；前端的 `npm run typecheck`、`npm run lint` 和 `npm run e2e` 分别覆盖类型、布局规则和工作台交互。
+访问 `http://localhost:5173`；如端口被占用，以 Vite 输出为准。真实生成与视频抽帧另需配置对应工具，见[后端说明](backend/README.md)。
+
+## 文档与检查
+
+- [开发手册](docs/HANDBOOK.md) · [前端说明](frontend/README.md) · [Unity 导出](backend/pixelpipe/wb_export.py)
+- 后端：在 `backend/` 运行 `uv run pytest -q`。
+- 前端：在 `frontend/` 运行 `npm run typecheck` 和 `npm run lint`；端到端测试需 Chromium，见前端说明。
