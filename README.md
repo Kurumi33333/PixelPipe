@@ -4,6 +4,12 @@
 
 [开发手册](docs/HANDBOOK.md) · [后端](backend/README.md) · [前端](frontend/README.md)
 
+## 工作台预览
+
+![PixelPipe 工作台的设计稿页：选择候选、查看预览、定稿或发起重抽](docs/readme/pixelpipe-workbench.jpg)
+
+*本地实际运行截图。图中的色块由模拟生成器产生，用于演示候选预览和人工定稿，不代表真实模型的画质。*
+
 ## 动作参考
 
 | 朝南行走 | 朝南跑步 |
