@@ -24,7 +24,7 @@ namespace EchoDemo.Editor.WorldPcg
 
         static void BindLightingField(GridRoomPlan plan, EchoRoomCloudCookie cookie)
         {
-            var field = BakeLightingField(plan);
+            var field = BakeLightingField(plan, FrameTrees(cookie.transform.root));
             string path = System.IO.Path.ChangeExtension(GridRoomPlan.Room01PlanPath, "LightingField.asset");
             cookie.lightingField = EchoBuilder.SaveOrReplaceAsset(field, path);
             cookie.fieldWorldSize = new Vector2(plan.width, plan.depth) * GridRoomPlan.CellSize;
@@ -32,7 +32,7 @@ namespace EchoDemo.Editor.WorldPcg
             AssetDatabase.SaveAssetIfDirty(cookie.lightingField);
         }
 
-        static Texture2D BakeLightingField(GridRoomPlan plan)
+        static Texture2D BakeLightingField(GridRoomPlan plan, Transform[] foreground)
         {
             int w = plan.width * SamplesPerCell, h = plan.depth * SamplesPerCell;
             var tex = new Texture2D(w, h, TextureFormat.RGBA32, false, true)
@@ -42,6 +42,9 @@ namespace EchoDemo.Editor.WorldPcg
                 wrapMode = TextureWrapMode.Clamp
             };
             var pixels = new Color32[w * h];
+            var anchors = System.Array.ConvertAll(foreground, t => new Vector2(
+                t.position.x / GridRoomPlan.CellSize + plan.width * .5f - .5f,
+                t.position.z / GridRoomPlan.CellSize - .5f));
             float seed = (plan.seed & 1023) * 0.13f;
             for (int j = 0; j < h; j++)
             for (int i = 0; i < w; i++)
@@ -73,6 +76,8 @@ namespace EchoDemo.Editor.WorldPcg
                     if (prop.layer == "bg_forest" || prop.layer == "fg_frame")
                         tree += Pool(x-prop.gx, z-prop.gz, 1.8f, 1.7f);
                 }
+                foreach (var anchor in anchors)
+                    tree += Pool(x - anchor.x, z - anchor.y, 1.8f, 1.7f);
                 road = Mathf.Clamp01(road);
                 focus = Mathf.Clamp01(focus);
                 float noise = Mathf.PerlinNoise(seed + x*.29f, z*.31f);

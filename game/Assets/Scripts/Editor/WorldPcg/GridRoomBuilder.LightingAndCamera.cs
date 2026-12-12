@@ -40,7 +40,6 @@ namespace EchoDemo.Editor.WorldPcg
                 sud.lightCookieSize = cookieSize;
             }
             var cloudCookie = sunGo.AddComponent<EchoRoomCloudCookie>();
-            BindLightingField(plan, cloudCookie);
             cloudCookie.canopyMask = cookieTex;
             cloudCookie.canopyWeight = 0.88f;
             cloudCookie.cloudStrength = 0.74f;
@@ -49,7 +48,6 @@ namespace EchoDemo.Editor.WorldPcg
             cloudCookie.driftSpeed = 1.0f;
             cloudCookie.editModeTime = 11.5f;
             cloudCookie.cookieWorldSize = cookieSize;
-            cloudCookie.ForceRender();
 
             var bounceGo = new GameObject("RoomGoldenBounce");
             bounceGo.transform.SetParent(parent, false);
@@ -109,6 +107,9 @@ namespace EchoDemo.Editor.WorldPcg
             echoCam.roomHorizontalSafety = 1.02f;
             echoCam.dofFocusBias = 3.8f;
             echoCam.SnapToTargetInEditor();
+            Debug.Log("[GridRoom] " + FitForeground(plan, parent.parent, echoCam));
+            BindLightingField(plan, cloudCookie);
+            cloudCookie.ForceRender();
 
             // Top-down inspection camera
             var topGo = new GameObject("RoomOverviewCam");

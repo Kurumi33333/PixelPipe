@@ -193,12 +193,12 @@ namespace EchoDemo
         }
 
         /// <summary>Frustum-aware clamping for Box-Garden small rooms: stops the camera cleanly before any edge exposes void.</summary>
-        public Vector3 ClampCameraPositionToRoom(Vector3 desiredCamPos)
+        public Vector3 ClampCameraPositionToRoom(Vector3 desiredCamPos, float aspect = 0f)
         {
             if (!useRoomBounds) return desiredCamPos;
             if (!cam) cam = GetComponent<Camera>();
             float fovDeg = cam ? cam.fieldOfView : 26f;
-            float aspect = (cam && cam.aspect > 0.1f) ? cam.aspect : (16f / 9f);
+            if (aspect <= .1f) aspect = (cam && cam.aspect > .1f) ? cam.aspect : 16f / 9f;
             float halfFovRad = fovDeg * 0.5f * Mathf.Deg2Rad;
             float pitchDeg = baseRotSet ? baseRot.eulerAngles.x : transform.eulerAngles.x;
             if (pitchDeg > 180f) pitchDeg -= 360f;

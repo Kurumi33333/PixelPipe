@@ -335,12 +335,8 @@ namespace EchoDemo.Editor.WorldPcg
             }
 
             // 5. Foreground bottom-left & bottom-right bokeh framing pines visible in camera lower corners
-            AddTree("pine",  -14.8f, 3.8f, 0.98f, fgParent, fgBokeh: true);
-            AddTree("cedar", -12.0f, 2.2f, 0.92f, fgParent, fgBokeh: true, mirror: true);
-            AddTree("pine",  -17.6f, 5.4f, 1.02f, fgParent, fgBokeh: true);
-            AddTree("pine",   13.4f, 2.4f, 0.94f, fgParent, fgBokeh: true);
-            AddTree("cedar",  16.2f, 3.8f, 1.02f, fgParent, fgBokeh: true, mirror: true);
-            AddTree("pine",   19.2f, 5.8f, 1.06f, fgParent, fgBokeh: true);
+            foreach (var seed in FrameSeeds)
+                AddTree(seed.species, seed.x, seed.z, seed.scale, fgParent, fgBokeh: true, mirror: seed.species == "cedar");
 
             // 6. Woodland & terrace shrubs softening cliff bases, stair flanks & garden yard
             (float x, float z, float s)[] shrubs =

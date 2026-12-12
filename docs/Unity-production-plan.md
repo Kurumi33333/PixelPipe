@@ -98,3 +98,8 @@ Unity CLI 在 Room01 验证村庄、森林、雪地和洞穴四套预设共 16 �
 
 P3 已验收。树冠沿用 Cookie。PCSS 半影按世界距离计算，SSAO 接入材质阶段，补上岩壁深度与法线通道。相机跟随角色脚底接触仅覆盖 Echo 支撑面。Room01_StairBeamsMat 已从 P2 待迁移清单转入 Echo/TerraceStoneLit，保留原贴图与法线，统一使用 EchoEvaluateStandardPBR。
 Unity CLI 实拍 game/local/lighting-lab/p5-details.png 与 p5-shadows.png。六个 Shader、生产场景与架构检查通过。五个台阶落点在编辑模式验证角色位置与接触坐标同步，未测试连续行走、其他共用石材场景和 GPU 帧耗。P6 等待验收。
+
+### P6 镜头驱动的前景构图 · 2026-12-13 · 待视觉验收
+
+P5 已通过。Room01 在生成和原地重新拟合时复用同一逻辑。默认 16∶9 视角下，79 条视线与前景树包围范围的相交次数从 36 降至 0。重复拟合两次，六棵树位置与光照场哈希一致。仅横移和贴地，保留房屋、道路、传送点及相机。场景重载后复拍 game/local/lighting-lab/p6-key.png 和 p6-framing.png。
+GridRoom 检查通过 36 个模型，生产场景与架构检查通过。在编辑模式用角色移动逻辑走通小屋门前、石阶和北侧道路。南侧传送点中心 Z=1，角色范围下限 Z=6.5，现有移动范围无法抵达。未验证开门、跨地图切换、其他宽高比或完整重新生成场景。
