@@ -20,6 +20,7 @@ Shader "Echo/TerraceStoneLit"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
         #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Color.hlsl"
+        #include "EchoLightingCommon.hlsl"
 
         TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex);
         TEXTURE2D(_BumpMap); SAMPLER(sampler_BumpMap);
@@ -148,45 +149,10 @@ Shader "Echo/TerraceStoneLit"
                 half topChamfer = saturate((half)((N.y - wn.y) * 1.6) + bevelMask);
                 half3 albedo = texCol * _Color.rgb * blockTint;
                 albedo *= (0.95h + microLum * 0.10h);
-                albedo *= (1.0h - cavityDark);
-                albedo += (half)(topChamfer * _BevelLift) * half3(0.18, 0.16, 0.13);
-
-                float4 shadowCoord = TransformWorldToShadowCoord(wp);
-                Light mainLight = GetMainLight(shadowCoord, wp, half4(1, 1, 1, 1));
-                float3 L = mainLight.direction;
-                half ndotl = saturate(dot(N, L));
-
-                half mortarOcc = 1.0h - cavityDark * 0.28h;
-                half3 ambient = SampleSH(N) * mortarOcc;
-                half aoDirect = mortarOcc;
-                #ifdef _SCREEN_SPACE_OCCLUSION
-                    float2 scrUV = GetNormalizedScreenSpaceUV(i.positionCS);
-                    AmbientOcclusionFactor ao = GetScreenSpaceAmbientOcclusion(scrUV);
-                    ambient *= ao.indirectAmbientOcclusion;
-                    aoDirect *= ao.directAmbientOcclusion;
-                #endif
-                ndotl *= aoDirect;
-
-                half3 direct = mainLight.color * (mainLight.distanceAttenuation * mainLight.shadowAttenuation * ndotl);
-                #ifdef _ADDITIONAL_LIGHTS
-                    uint count = GetAdditionalLightsCount();
-                    for (uint li = 0u; li < count; ++li)
-                    {
-                        Light l = GetAdditionalLight(li, wp);
-                        direct += l.color * (l.distanceAttenuation * l.shadowAttenuation * saturate(dot(N, l.direction)));
-                    }
-                #endif
-
-                // Gentle matte step-nosing bevel lift (zero harsh Blinn-Phong specular glare)
-                half sunFacing = smoothstep(0.0h, 0.25h, (half)dot(N, L));
-                half bevel = saturate((dot(N, L) - dot(wn, L)) * 2.4h + bevelMask * 0.25h);
-                half mossHint = saturate((texCol.g - max(texCol.r, texCol.b)) * 3.0h);
-                half stoneBevelMask = lerp(0.85h, 0.20h, mossHint) * (1.0h - crevice * 0.80h);
-                half3 stoneRim = mainLight.color * (mainLight.distanceAttenuation * mainLight.shadowAttenuation * aoDirect * sunFacing) * stoneBevelMask * (bevel * 0.12h);
-
-                half3 col = albedo * 0.88h * (ambient + direct) + stoneRim;
-                col = MixFog(col, i.fogFactor);
-                return half4(col, 1.0);
+                albedo += topChamfer * _BevelLift * half3(.18h, .16h, .13h);
+                // Mortar competes with contact AO in EchoFragmentPBR, once.
+                return EchoEvaluateStandardPBR(wp, N, i.positionCS, i.fogFactor,
+                    albedo, 0.0h, .18h, 1.0h - cavityDark);
             }
             ENDHLSL
         }

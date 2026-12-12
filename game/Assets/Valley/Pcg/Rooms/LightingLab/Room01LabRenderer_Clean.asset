@@ -162,13 +162,13 @@ MonoBehaviour:
   m_Settings:
     AOMethod: 1
     Downsample: 0
-    AfterOpaque: 1
+    AfterOpaque: 0
     Source: 1
     NormalSamples: 1
-    Intensity: 0.45
-    DirectLightingStrength: 0.14
-    Radius: 0.36
+    Intensity: 1.18
+    DirectLightingStrength: 0.36
+    Radius: 0.43
     Samples: 1
-    BlurQuality: 2
+    BlurQuality: 0
     Falloff: 65
     SampleCount: -1

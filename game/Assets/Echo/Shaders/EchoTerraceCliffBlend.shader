@@ -159,6 +159,9 @@ Shader "Echo/TerraceCliffBlend"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/ShadowCasterPass.hlsl"
             ENDHLSL
         }
+        // Static opaque geometry shares the rock depth and normal passes.
+        UsePass "Echo/RockTriplanarLit/DepthOnly"
+        UsePass "Echo/RockTriplanarLit/DepthNormals"
     }
     Fallback "Universal Render Pipeline/Lit"
 }

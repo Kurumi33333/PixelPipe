@@ -4,7 +4,20 @@
 // Shared HD-2D URP lighting helpers (expects Core.hlsl + Lighting.hlsl included by caller).
 
 #include "EchoLightingField.hlsl"
-float _EchoPcssSoftness;
+
+
+// The room camera follows the actor's floor pivot. Keep the occlusion
+// on the supporting surface only, including when climbing a step.
+float4 _EchoFootContact;
+half EchoGroundContact(float3 posWS, half up)
+{
+    float3 delta = posWS - _EchoFootContact.xyz;
+    float2 axis = delta.xz * float2(2.2, 3.1);
+    float r2 = dot(axis, axis);
+    half footprint = saturate(1.0 - r2);
+    half support = smoothstep(.38h, .84h, up) * (1.0 - smoothstep(.035, .17, abs(delta.y)));
+    return 1.0h - .64h * _EchoFootContact.w * support * footprint * footprint;
+}
 
 static const float2 ECHO_POISSON_16[16] =
 {
@@ -23,7 +36,14 @@ static const float2 ECHO_POISSON_16[16] =
 half EchoSampleMainLightPCSS(float3 posWS, float2 posCS, half fallbackShadow)
 {
 #if defined(_MAIN_LIGHT_SHADOWS) || defined(_MAIN_LIGHT_SHADOWS_CASCADE)
-    float4 shadowCoord = TransformWorldToShadowCoord(posWS);
+    #if defined(_MAIN_LIGHT_SHADOWS_CASCADE)
+    int cascade = (int)ComputeCascadeIndex(posWS);
+    if (cascade >= MAX_SHADOW_CASCADES) return fallbackShadow;
+    #else
+    const int cascade = 0;
+    #endif
+    float4x4 worldToShadow = _MainLightWorldToShadow[cascade];
+    float4 shadowCoord = mul(worldToShadow, float4(posWS, 1));
     if (BEYOND_SHADOW_FAR(shadowCoord))
         return 1.0h;
 
@@ -41,14 +61,15 @@ half EchoSampleMainLightPCSS(float3 posWS, float2 posCS, half fallbackShadow)
     float2 qMax = 1.0 - texelSize * 2.0;
     #endif
 
-    // Per-pixel Interleaved Gradient Noise rotation (cleaned up cleanly by TAA).
+    // Rotate the Poisson pattern to break repeated sampling bands.
     float ang = frac(52.9829189 * frac(dot(floor(posCS), float2(0.06711056, 0.00583715)))) * 6.2831853;
     float s, c;
     sincos(ang, s, c);
     float2x2 rot = float2x2(c, -s, s, c);
 
     // Step 1: Blocker Search (12 rotated Poisson taps via raw shadow depth load).
-    float2 searchRad = texelSize * 8.0;
+    float texelsPerMeter = length(worldToShadow[0].xyz) * mapDims.x;
+    float2 searchRad = texelSize * clamp(.15 * texelsPerMeter, 2.0, 8.0);
     float blockerSum = 0.0;
     int blockerCount = 0;
     [unroll] for (int i = 0; i < 12; i++)
@@ -73,7 +94,7 @@ half EchoSampleMainLightPCSS(float3 posWS, float2 posCS, half fallbackShadow)
 
     // Early-out for fully sunlit pixels.
     if (blockerCount == 0)
-        return 1.0h;
+        return fallbackShadow;
 
     // Step 2: Restrained physical penumbra — keep crisp shadow contour, only gently feather & fade far tips.
     float avgBlocker = blockerSum / (float)blockerCount;
@@ -83,8 +104,10 @@ half EchoSampleMainLightPCSS(float3 posWS, float2 posCS, half fallbackShadow)
     float blockerDist = max(0.0, receiverDepth - avgBlocker);
     #endif
 
-    float softness = _EchoPcssSoftness > 0.001 ? _EchoPcssSoftness : 65.0;
-    float penumbraTexels = clamp(0.85 + blockerDist * softness, 0.85, 6.2);
+    // Directional cascades are orthographic. Convert depth to metres before
+    // computing the penumbra, then convert the radius back to atlas texels.
+    float separation = blockerDist / max(length(worldToShadow[2].xyz), 1e-6);
+    float penumbraTexels = clamp(.55 + separation * .043 * texelsPerMeter, .55, 7.0);
     float2 filterRad = texelSize * penumbraTexels;
 
     // Step 3: 16-tap hardware bilinear PCF with tight penumbra radius (silky, zero stipple).
@@ -98,7 +121,7 @@ half EchoSampleMainLightPCSS(float3 posWS, float2 posCS, half fallbackShadow)
     half rawShadow = shadowSum * (1.0h / 16.0h);
 
     // Subtle far-end sky-wrap fade: tight dark contact at base, gently lighter/faded at tall treetop tips.
-    half distDensity = 1.0h - saturate((half)(blockerDist * 3.8)) * 0.28h;
+    half distDensity = 1.0h - .19h * smoothstep(.45h, 4.5h, (half)separation);
     half shadowStrength = GetMainLightShadowParams().x * distDensity;
     half atten = LerpWhiteTo(rawShadow, shadowStrength);
     half shadowFade = GetMainLightShadowFade(posWS);
@@ -201,7 +224,11 @@ half4 EchoFragmentPBR(InputData inputData, SurfaceData surfaceData, float2 posCS
 
     #if defined(_SCREEN_SPACE_OCCLUSION)
     AmbientOcclusionFactor aoFactor = GetScreenSpaceAmbientOcclusion(inputData.normalizedScreenSpaceUV);
-    surfaceData.occlusion = min(surfaceData.occlusion, aoFactor.indirectAmbientOcclusion);
+    // Keep the stronger occlusion instead of multiplying screen contacts
+    // and painted crevices. Preserve a diffuse floor in already shaded areas.
+    half contact = max(.36h, aoFactor.indirectAmbientOcclusion);
+    surfaceData.occlusion = min(surfaceData.occlusion, contact);
+    aoFactor.directAmbientOcclusion = lerp(1.0h, aoFactor.directAmbientOcclusion, mainLight.shadowAttenuation);
     mainLight.color *= aoFactor.directAmbientOcclusion;
     #endif
 
@@ -229,6 +256,7 @@ half4 EchoFragmentPBR(InputData inputData, SurfaceData surfaceData, float2 posCS
     LIGHT_LOOP_END
     #endif
 
+    color *= EchoGroundContact(inputData.positionWS, inputData.normalWS.y);
     color += surfaceData.emission;
     return half4(color, surfaceData.alpha);
 }

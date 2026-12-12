@@ -554,13 +554,14 @@ namespace EchoDemo.Editor.WorldPcg
                 {
                     f.SetActive(true);
                     var so = new SerializedObject(f);
-                    SetSsaoBool(so, "m_Settings.AfterOpaque", true);
+                    SetSsaoBool(so, "m_Settings.AfterOpaque", false);
                     SetSsaoBool(so, "m_Settings.Downsample", false);
-                    SetSsaoFloat(so, "m_Settings.Intensity", 0.45f);
-                    SetSsaoFloat(so, "m_Settings.DirectLightingStrength", 0.14f);
-                    SetSsaoFloat(so, "m_Settings.Radius", 0.36f);
+                    SetSsaoFloat(so, "m_Settings.Intensity", 1.18f);
+                    SetSsaoFloat(so, "m_Settings.DirectLightingStrength", 0.36f);
+                    SetSsaoFloat(so, "m_Settings.Radius", 0.43f);
                     SetSsaoFloat(so, "m_Settings.Falloff", 65f);
                     SetSsaoInt(so, "m_Settings.Samples", 1);
+                    SetSsaoInt(so, "m_Settings.BlurQuality", 0);
                     so.ApplyModifiedPropertiesWithoutUndo();
                     EditorUtility.SetDirty(f);
                 }

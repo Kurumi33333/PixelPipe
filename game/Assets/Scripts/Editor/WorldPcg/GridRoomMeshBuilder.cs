@@ -687,9 +687,9 @@ namespace EchoDemo.Editor.WorldPcg
             return mat;
         }
 
-        static Material BuildStairBeamsMaterial()
+        internal static Material BuildStairBeamsMaterial()
         {
-            var sh = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            var sh = Shader.Find("Echo/TerraceStoneLit") ?? throw new System.InvalidOperationException("Missing Echo/TerraceStoneLit");
             var mat = AssetDatabase.LoadAssetAtPath<Material>(StairMatPath);
             if (!mat || mat.shader != sh)
             {
@@ -701,15 +701,13 @@ namespace EchoDemo.Editor.WorldPcg
                     ?? Resources.Load<Texture2D>("EchoGround/steps_flagstone_d");
             var norm = AssetDatabase.LoadAssetAtPath<Texture2D>($"{GridRoomHeroBuildingBuilder.HeroTexDir}/hero_stair_stone_n.png")
                     ?? Resources.Load<Texture2D>("EchoGround/steps_flagstone_n");
-            if (diff) mat.SetTexture("_BaseMap", diff);
+            if (diff) mat.SetTexture("_MainTex", diff);
             if (norm)
             {
                 mat.SetTexture("_BumpMap", norm);
                 mat.SetFloat("_BumpScale", 0.65f);
-                mat.EnableKeyword("_NORMALMAP");
             }
-            mat.SetColor("_BaseColor", new Color(0.84f, 0.80f, 0.74f));
-            mat.SetFloat("_Smoothness", 0.18f);
+            mat.SetColor("_Color", new Color(0.86f, 0.82f, 0.76f));
             EditorUtility.SetDirty(mat);
             return mat;
         }

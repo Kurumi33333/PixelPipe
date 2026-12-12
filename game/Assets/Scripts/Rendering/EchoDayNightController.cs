@@ -55,6 +55,7 @@ namespace EchoDemo
         private void OnEnable()
         {
             if (Application.isPlaying || Instance == null) Instance = this;
+            UpdateFootContact();
             EnableReflections();
             ResolveReferences();
             ApplyNow();
@@ -78,7 +79,11 @@ namespace EchoDemo
         {
             ReleaseOptics();
             DisableReflections();
-            if (Instance == this) Instance = null;
+            if (Instance == this)
+            {
+                Shader.SetGlobalVector(FootContactId, Vector4.zero);
+                Instance = null;
+            }
             if (m_RuntimeRoomProfile != null)
             {
                 if (Application.isPlaying) Destroy(m_RuntimeRoomProfile);
@@ -95,6 +100,29 @@ namespace EchoDemo
                 ResolveReferences();
                 ApplyNow();
             }
+        }
+
+        private static readonly int FootContactId = Shader.PropertyToID("_EchoFootContact");
+        private EchoCamera roomCamera;
+
+        private void LateUpdate() => UpdateFootContact();
+
+        private void UpdateFootContact()
+        {
+            if (Instance != this) return;
+            if (!roomCamera || !roomCamera.isActiveAndEnabled)
+            {
+                var main = Camera.main;
+                roomCamera = main ? main.GetComponent<EchoCamera>() : null;
+            }
+            var actor = roomCamera && roomCamera.useRoomBounds ? roomCamera.target : null;
+            Vector4 contact = Vector4.zero;
+            if (actor && actor.gameObject.activeInHierarchy)
+            {
+                contact = actor.position;
+                contact.w = 1f;
+            }
+            Shader.SetGlobalVector(FootContactId, contact);
         }
 
         private void Update()

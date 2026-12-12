@@ -48,7 +48,7 @@ namespace EchoDemo.Editor.WorldPcg
             EnsureLabAssets(out int labRendererIndex);
 
             // A. Calibrate Room 01 Materials
-            CalibrateUrpLitMat("Assets/Valley/Pcg/Rooms/Room01_StairBeamsMat.mat", true, 0f, 0.48f, new Color(0.86f, 0.82f, 0.76f, 1f));
+            GridRoomMeshBuilder.BuildStairBeamsMaterial();
             CalibrateUrpLitMat("Assets/Valley/Materials/Props/RoomProp_stone02.mat", true, 0f, 0.36f, new Color(0.80f, 0.76f, 0.70f, 1f));
             CalibrateUrpLitMat("Assets/Valley/Materials/Props/RoomProp_metal02.mat", true, 0.85f, 0.62f, new Color(0.78f, 0.76f, 0.74f, 1f));
 

@@ -93,3 +93,8 @@ Unity CLI 主编辑器复拍 game/local/lighting-lab/p4-shafts.png，左旧右�
 
 P4 二次验收通过。P3 移除 _HighlightGain，在体积光后新增半分辨率高光提取、三层降采样和 HDR 合成。沿用时段 Bloom 参数，压缩峰值时保持 RGB 比例，限制光晕进入暗纹。原生 Bloom 在控制器退出时恢复。
 Unity CLI 在 Room01 验证村庄、森林、雪地和洞穴四套预设共 16 个时段，检查渲染参数、扩散开关和控制器交接。生产场景和架构检查通过。game/local/lighting-lab/p3-optics.png 为正午与黄昏，p3-dark.png 为夜间与洞穴预设。未测独立包 GPU 帧耗。P5 等待验收。
+
+### P5 多尺度阴影 · 2026-12-13 · 待视觉验收
+
+P3 已验收。树冠沿用 Cookie。PCSS 半影按世界距离计算，SSAO 接入材质阶段，补上岩壁深度与法线通道。相机跟随角色脚底接触仅覆盖 Echo 支撑面。Room01_StairBeamsMat 已从 P2 待迁移清单转入 Echo/TerraceStoneLit，保留原贴图与法线，统一使用 EchoEvaluateStandardPBR。
+Unity CLI 实拍 game/local/lighting-lab/p5-details.png 与 p5-shadows.png。六个 Shader、生产场景与架构检查通过。五个台阶落点在编辑模式验证角色位置与接触坐标同步，未测试连续行走、其他共用石材场景和 GPU 帧耗。P6 等待验收。
