@@ -8,7 +8,6 @@ Shader "Echo/VolumetricSun"
         _HeightBase ("Height Base", Float) = 0.0
         _HeightFalloff ("Height Falloff", Float) = 0.14
         _Tint ("Sunbeam Tint", Color) = (1.0, 0.86, 0.62, 1.0)
-        _HighlightGain ("Surface Highlight Gain", Range(0, 3)) = 0
         _AerialStart ("Aerial Perspective Start", Float) = 33.0
         _AerialDensity ("Aerial Perspective Density", Float) = 0.020
         _AerialMaxMix ("Aerial Max Mix", Range(0, 0.85)) = 0.52
@@ -20,6 +19,15 @@ Shader "Echo/VolumetricSun"
         Tags { "RenderType"="Opaque" "RenderPipeline"="UniversalPipeline" }
         ZWrite Off ZTest Always Cull Off
 
+        HLSLINCLUDE
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
+            #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
+
+            half4 _EchoOptics;
+        ENDHLSL
+
         Pass
         {
             Name "VolumetricRaymarch"
@@ -29,10 +37,6 @@ Shader "Echo/VolumetricSun"
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile_fragment _ _LIGHT_COOKIES
 
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
-            #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
 
             #include "EchoLightingField.hlsl"
 
@@ -146,14 +150,9 @@ Shader "Echo/VolumetricSun"
             #pragma vertex Vert
             #pragma fragment FragComposite
 
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
-            #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
 
             TEXTURE2D_X(_VolumetricTex);
             float4 _VolumetricTex_TexelSize;
-            half _HighlightGain;
             float _Intensity;
             float _AerialStart;
             float _AerialDensity;
@@ -182,16 +181,6 @@ Shader "Echo/VolumetricSun"
                 float3 viewDir = ray / max(sceneDist, 1e-4);
 
                 half3 col = baseCol.rgb;
-                // Lift only bright surface detail before haze, scatter and URP bloom.
-                if (_HighlightGain > 0.0h)
-                {
-                    half y = Luminance(col);
-                    half peak = isSky ? 0.0h : smoothstep(0.18h, 0.78h, y);
-                    // Favour small glints over broad, pale surfaces and preserve hot emissive cores.
-                    half contrast = saturate(fwidth(y) / max(y, 0.18h));
-                    half lift = peak * lerp(0.22h, 1.0h, contrast) * rcp(1.0h + y * y);
-                    col += lerp(col, y.xxx, 0.12h * peak) * (_HighlightGain * lift);
-                }
                 if (!isSky && _AerialDensity > 0.0001)
                 {
                     float aerialDist = max(0.0, sceneDist - _AerialStart);
@@ -227,6 +216,83 @@ Shader "Echo/VolumetricSun"
                     col = col * transmission + vol.rgb * (_Intensity * integral);
                 }
                 return half4(col, baseCol.a);
+            }
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "OpticalPrefilter"
+            HLSLPROGRAM
+            #pragma vertex Vert
+            #pragma fragment Prefilter
+            half4 Prefilter(Varyings input) : SV_Target
+            {
+                UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
+                half3 color = max(0.0h, SAMPLE_TEXTURE2D_X(_BlitTexture, sampler_LinearClamp, input.texcoord).rgb);
+                // Include warm saturated sources while leaving low-luminance foliage alone.
+                half y = lerp(Luminance(color), max(color.r, max(color.g, color.b)), .32h);
+                half threshold = .35h * _EchoOptics.x;
+                half knee = max(.03h, threshold * .75h);
+                half soft = clamp(y - threshold + knee, 0.0h, 2.0h * knee);
+                half energy = max(y - threshold, soft * soft / (4.0h * knee));
+                // Bound the halo of emissive texels without clipping their source.
+                return half4(color * (energy / max(y, .0001h)) / (1.0h + .24h * energy), 0);
+            }
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "OpticalDownsample"
+            HLSLPROGRAM
+            #pragma vertex Vert
+            #pragma fragment Downsample
+            half4 Downsample(Varyings input) : SV_Target
+            {
+                UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
+                float2 uv = input.texcoord;
+                float2 d = _BlitTexture_TexelSize.xy;
+                half3 sum = 0;
+                [unroll] for (int y = -1; y <= 1; y++)
+                [unroll] for (int x = -1; x <= 1; x++)
+                {
+                    half w = (x == 0 ? 2 : 1) * (y == 0 ? 2 : 1);
+                    sum += w * SAMPLE_TEXTURE2D_X(_BlitTexture, sampler_LinearClamp, uv + float2(x,y)*d).rgb;
+                }
+                return half4(sum * .0625h, 0);
+            }
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "OpticalComposite"
+            HLSLPROGRAM
+            #pragma vertex Vert
+            #pragma fragment OpticalComposite
+            TEXTURE2D_X(_EchoNearGlow);
+            TEXTURE2D_X(_EchoMidGlow);
+            TEXTURE2D_X(_EchoWideGlow);
+            half4 _EchoOpticalTint;
+            half4 OpticalComposite(Varyings input) : SV_Target
+            {
+                UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
+                float2 uv = input.texcoord;
+                half4 src = SAMPLE_TEXTURE2D_X(_BlitTexture, sampler_LinearClamp, uv);
+                half3 nearGlow = SAMPLE_TEXTURE2D_X(_EchoNearGlow, sampler_LinearClamp, uv).rgb;
+                half3 midGlow = SAMPLE_TEXTURE2D_X(_EchoMidGlow, sampler_LinearClamp, uv).rgb;
+                half3 wideGlow = SAMPLE_TEXTURE2D_X(_EchoWideGlow, sampler_LinearClamp, uv).rgb;
+                half3 halo = lerp(nearGlow, lerp(midGlow, wideGlow, .52h), _EchoOptics.z);
+                // Limit wide spill into deep shadow. Preserve scene edge detail.
+                half y = Luminance(max(0.0h, src.rgb));
+                // Redistribute less light into the dark texels of a broad bright patch.
+                half surround = Luminance(nearGlow);
+                half local = .28h + .72h * saturate(y / (.10h + 1.55h * surround));
+                half3 rgb = src.rgb + halo * _EchoOpticalTint.rgb * (_EchoOptics.y * local * 2.1h);
+                // A shared RGB scale preserves hue before the existing ACES transform.
+                float peak = max(rgb.r, max(rgb.g, rgb.b));
+                float excess = max(0.0, peak - .84);
+                float shoulder = excess / (1.0 + .68 * excess);
+                rgb *= 1.0 - (excess - shoulder) / max(.84, peak);
+                return half4(rgb, src.a);
             }
             ENDHLSL
         }

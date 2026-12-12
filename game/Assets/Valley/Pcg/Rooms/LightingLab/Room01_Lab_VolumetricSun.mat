@@ -31,7 +31,6 @@ Material:
     - _Anisotropy: 0.8
     - _HeightBase: 1
     - _HeightFalloff: 0.12
-    - _HighlightGain: 2.4
     - _Intensity: 0
     - _MaxDistance: 72
     m_Colors:

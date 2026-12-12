@@ -60,8 +60,23 @@ namespace EchoDemo
             ApplyNow();
         }
 
+        private EchoVolumetricSunFeature opticsFeature;
+        private Bloom suppressedBloom;
+
+        private void ReleaseOptics()
+        {
+            if (opticsFeature && opticsFeature.settings.optics is EchoDayNightKeyframe key)
+            {
+                if (suppressedBloom) suppressedBloom.intensity.Override(key.bloomIntensity);
+                opticsFeature.settings.optics = null;
+            }
+            opticsFeature = null;
+            suppressedBloom = null;
+        }
+
         private void OnDisable()
         {
+            ReleaseOptics();
             DisableReflections();
             if (Instance == this) Instance = null;
             if (m_RuntimeRoomProfile != null)
@@ -174,6 +189,7 @@ namespace EchoDemo
         {
             if (!profile)
             {
+                ReleaseOptics();
                 ApplyReflections(1f);
                 return;
             }
@@ -214,6 +230,13 @@ namespace EchoDemo
             m_RuntimeRoomProfile.globalVolumeProfile = volProf;
             m_RuntimeRoomProfile.ApplyToScene(targetVol);
 
+            var volFeat = activeRenderer ? activeRenderer.rendererFeatures.OfType<EchoVolumetricSunFeature>().FirstOrDefault() : null;
+            bool customOptics = volFeat && volFeat.settings.material && volFeat.settings.material.passCount >= 5;
+            Bloom bl = null;
+            if (volProf) volProf.TryGet(out bl);
+            if (opticsFeature != volFeat || suppressedBloom != bl || !customOptics) ReleaseOptics();
+            opticsFeature = customOptics ? volFeat : null;
+            suppressedBloom = customOptics ? bl : null;
             // 3. Volume Post-Processing & APV Indirect Scale
             if (volProf)
             {
@@ -224,10 +247,10 @@ namespace EchoDemo
                     ca.saturation.Override(k.saturation);
                     ca.colorFilter.Override(k.colorFilter);
                 }
-                if (volProf.TryGet(out Bloom bl))
+                if (bl)
                 {
                     bl.threshold.Override(k.bloomThreshold);
-                    bl.intensity.Override(k.bloomIntensity);
+                    bl.intensity.Override(customOptics ? 0f : k.bloomIntensity);
                     bl.scatter.Override(k.bloomScatter);
                     bl.tint.Override(k.bloomTint);
                 }
@@ -239,19 +262,16 @@ namespace EchoDemo
             }
 
             // 4. Volumetric scattering and aerial perspective
-            if (activeRenderer)
+            if (volFeat)
             {
-                var volFeat = activeRenderer.rendererFeatures.OfType<EchoVolumetricSunFeature>().FirstOrDefault();
-                if (volFeat != null)
-                {
-                    volFeat.settings.intensity = k.scatterIntensity;
-                    volFeat.SetActive(k.aerialDensity > 0.0001f || volFeat.settings.intensity > 0.001f);
-                    volFeat.settings.aerialStart = k.aerialStart;
-                    volFeat.settings.aerialDensity = k.aerialDensity;
-                    volFeat.settings.aerialMaxMix = k.aerialMaxMix;
-                    volFeat.settings.aerialCoolColor = k.aerialCool;
-                    volFeat.settings.aerialWarmColor = k.aerialWarm;
-                }
+                volFeat.settings.optics = customOptics ? k : null;
+                volFeat.settings.intensity = k.scatterIntensity;
+                volFeat.SetActive(customOptics || k.aerialDensity > 0.0001f || volFeat.settings.intensity > 0.001f);
+                volFeat.settings.aerialStart = k.aerialStart;
+                volFeat.settings.aerialDensity = k.aerialDensity;
+                volFeat.settings.aerialMaxMix = k.aerialMaxMix;
+                volFeat.settings.aerialCoolColor = k.aerialCool;
+                volFeat.settings.aerialWarmColor = k.aerialWarm;
             }
 
             // 5. Cloud Cookie

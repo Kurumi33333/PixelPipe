@@ -88,3 +88,8 @@ Unity CLI 主编辑器复拍 game/local/lighting-lab/p4-shafts.png，左旧右�
 ### P4 二次验收 · 2026-12-13
 
 村庄黄昏主光旋转改为 (32, -38, 0)，同步默认值。去掉 Cookie 与光照场叠加的二次阈值，改用连续权重及光学厚度合成，复用表面日照色。Unity CLI 同机位复拍 game/local/lighting-lab/p4b-shafts.png，左为 P4 首版，右为修订版，上正午下黄昏。七个 Shader 无编译错误，两项场景及架构检查均通过。等待视觉验收。
+
+### P3 HDR 光学合成 · 2026-12-13 · 待视觉验收
+
+P4 二次验收通过。P3 移除 _HighlightGain，在体积光后新增半分辨率高光提取、三层降采样和 HDR 合成。沿用时段 Bloom 参数，压缩峰值时保持 RGB 比例，限制光晕进入暗纹。原生 Bloom 在控制器退出时恢复。
+Unity CLI 在 Room01 验证村庄、森林、雪地和洞穴四套预设共 16 个时段，检查渲染参数、扩散开关和控制器交接。生产场景和架构检查通过。game/local/lighting-lab/p3-optics.png 为正午与黄昏，p3-dark.png 为夜间与洞穴预设。未测独立包 GPU 帧耗。P5 等待验收。
