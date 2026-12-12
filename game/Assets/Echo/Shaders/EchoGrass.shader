@@ -135,7 +135,7 @@ Shader "Echo/Grass"
                 half3 albedo = t.rgb * lerp(_Root.rgb, _Tip.rgb, v.uv.y) * v.col.rgb;
                 Light sun = GetMainLight(TransformWorldToShadowCoord(v.wpos), v.wpos, half4(1, 1, 1, 1));
                 sun.shadowAttenuation = EchoSampleMainLightPCSS(v.wpos, v.pos.xy, sun.shadowAttenuation);
-                half3 lit = EchoSampleAmbientGI(v.wpos, float3(0, 1, 0), v.pos) + sun.color * sun.shadowAttenuation * (0.55 + 0.45 * v.uv.y);
+                half3 lit = EchoOpeningLight(v.wpos, half3(0,1,0)) * .48h + EchoSampleAmbientGI(v.wpos, float3(0, 1, 0), v.pos) + sun.color * sun.shadowAttenuation * (0.55 + 0.45 * v.uv.y);
                 if (_NewLook > 0.5)
                 {
                     half lt = dot(t.rgb, half3(0.299, 0.587, 0.114));

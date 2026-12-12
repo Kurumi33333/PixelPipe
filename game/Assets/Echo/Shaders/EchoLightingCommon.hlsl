@@ -3,6 +3,7 @@
 
 // Shared HD-2D URP lighting helpers (expects Core.hlsl + Lighting.hlsl included by caller).
 
+#include "EchoLightingField.hlsl"
 float _EchoPcssSoftness;
 
 static const float2 ECHO_POISSON_16[16] =
@@ -174,6 +175,7 @@ half4 EchoFragmentPBR(InputData inputData, SurfaceData surfaceData, float2 posCS
     mainLight.color *= aoFactor.directAmbientOcclusion;
     #endif
 
+    inputData.bakedGI += EchoOpeningLight(inputData.positionWS, inputData.normalWS);
     half3 color = GlobalIllumination(
         brdfData,
         inputData.bakedGI,

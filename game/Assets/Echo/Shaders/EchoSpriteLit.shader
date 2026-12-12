@@ -100,7 +100,7 @@ Shader "Echo/SpriteLit"
                 half3 lit = ml.color * lerp(spriteSun * 0.38h, lerp(0.20h, 1.04h, treeSun) * 0.80h, baked) * lerp(0.26h, 1.0h, ml.shadowAttenuation);
                 // §502: ambient + subtle ground bounce
                 half3 ambSample = lerp(EchoSampleAmbientGI(v.wp, half3(0, 1, 0), v.pos), EchoSampleAmbientGI(v.wp, baked > 0.1h ? nTreeWS : normalize(half3(n.x, n.y, n.z)), v.pos), 0.65);
-                half3 amb = ambSample;
+                half3 amb = ambSample + EchoOpeningLight(v.wp, half3(0,1,0)) * lerp(.23h, .10h, baked);
                 amb += _EchoBounce.rgb * saturate(0.50 - 0.50 * (baked > 0.1h ? nTreeWS.y : n.y)) * lerp(0.85, 0.35, v.uv.y);
                 #ifdef _SCREEN_SPACE_OCCLUSION
                 AmbientOcclusionFactor ao = GetScreenSpaceAmbientOcclusion(GetNormalizedScreenSpaceUV(v.pos));

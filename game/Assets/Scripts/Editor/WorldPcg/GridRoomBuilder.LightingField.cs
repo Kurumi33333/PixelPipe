@@ -1,0 +1,98 @@
+using UnityEditor;
+using UnityEngine;
+
+namespace EchoDemo.Editor.WorldPcg
+{
+    public static partial class GridRoomBuilder
+    {
+        // Stored on the map, independent of camera position, time of day and cloud animation.
+        const int SamplesPerCell = 6;
+
+        [MenuItem("Echo/Lighting/GridRoom/Rebake Room 01 Lighting Field")]
+        public static void BakeRoom01LightingField()
+        {
+            var scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
+            if (Application.isPlaying || scene.path != Room01ScenePath)
+                throw new System.InvalidOperationException("Open Room01 in Edit Mode before baking.");
+            var cycle = EchoDayNightController.Instance;
+            if (!cycle || !cycle.cloudCookie || cycle.gameObject.scene != scene)
+                throw new System.InvalidOperationException("Missing room light controller.");
+            BindLightingField(GridRoomPlan.LoadOrCreateRoom01(), cycle.cloudCookie);
+            cycle.cloudCookie.ForceRender();
+            UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(scene);
+        }
+
+        static void BindLightingField(GridRoomPlan plan, EchoRoomCloudCookie cookie)
+        {
+            var field = BakeLightingField(plan);
+            string path = System.IO.Path.ChangeExtension(GridRoomPlan.Room01PlanPath, "LightingField.asset");
+            cookie.lightingField = EchoBuilder.SaveOrReplaceAsset(field, path);
+            cookie.fieldWorldSize = new Vector2(plan.width, plan.depth) * GridRoomPlan.CellSize;
+            EditorUtility.SetDirty(cookie);
+            AssetDatabase.SaveAssetIfDirty(cookie.lightingField);
+        }
+
+        static Texture2D BakeLightingField(GridRoomPlan plan)
+        {
+            int w = plan.width * SamplesPerCell, h = plan.depth * SamplesPerCell;
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false, true)
+            {
+                name = plan.roomId + "_LightingField",
+                filterMode = FilterMode.Bilinear,
+                wrapMode = TextureWrapMode.Clamp
+            };
+            var pixels = new Color32[w * h];
+            float seed = (plan.seed & 1023) * 0.13f;
+            for (int j = 0; j < h; j++)
+            for (int i = 0; i < w; i++)
+            {
+                float x = (i + .5f) / SamplesPerCell - .5f;
+                float z = (j + .5f) / SamplesPerCell - .5f;
+                float road = 0f, fringe = 0f, focus = 0f, tree = 0f;
+                // Smooth the cell footprints across both axes so paths can bend and change width.
+                int ix = Mathf.RoundToInt(x), iz = Mathf.RoundToInt(z);
+                for (int b = iz - 3; b <= iz + 3; b++)
+                for (int a = ix - 3; a <= ix + 3; a++)
+                {
+                    var surface = plan.GetSurface(a, b);
+                    if (surface is not ('D' or 'C' or 'B' or 'S')) continue;
+                    float falloff = Mathf.Exp(-.57f * ((x-a)*(x-a) + (z-b)*(z-b)));
+                    road += falloff * .27f;
+                    fringe += Mathf.Exp(-.22f * ((x-a)*(x-a) + (z-b)*(z-b))) * .13f;
+                    if (surface == 'S' || surface == 'B') focus += falloff * .33f;
+                }
+                foreach (var s in plan.structures)
+                {
+                    if (!s.addDoorLight && s.role != "hero_home" && s.role != "gate") continue;
+                    focus += Pool(x-s.gx-(s.gridW-1)*.5f, z-s.gz+.65f, 2.25f, 1.5f);
+                }
+                foreach (var prop in plan.props)
+                {
+                    if (prop.addWarmLight || prop.addEchoLight)
+                        focus += Pool(x-prop.gx, z-prop.gz, 1.6f, 1.3f);
+                    if (prop.layer == "bg_forest" || prop.layer == "fg_frame")
+                        tree += Pool(x-prop.gx, z-prop.gz, 1.8f, 1.7f);
+                }
+                road = Mathf.Clamp01(road);
+                focus = Mathf.Clamp01(focus);
+                float noise = Mathf.PerlinNoise(seed + x*.29f, z*.31f);
+                float sweep = Mathf.Sin(x*1.08f + z*.83f + seed + noise*2.6f);
+                float breakUp = Mathf.SmoothStep(.015f, 1f, .45f + .64f*sweep + (noise-.5f)*.9f);
+                float pool = Mathf.Clamp01(road*.46f + fringe*.81f);
+                float opening = Mathf.Clamp01((pool + focus*.6f) * breakUp + focus*.14f);
+                float shade = 1f - .66f * Mathf.Clamp01(tree);
+                // R = sun access, G = diffuse sky fill, B = scattering potential, A = focal footprint.
+                pixels[j*w+i] = new Color((.16f + .17f*noise + opening)*shade,
+                    (opening*.94f + road*.055f)*shade, opening*shade, focus);
+            }
+            tex.SetPixels32(pixels);
+            tex.Apply(false, false);
+            return tex;
+        }
+
+        static float Pool(float x, float z, float rx, float rz)
+        {
+            return Mathf.Exp(-(x*x/(rx*rx) + z*z/(rz*rz)));
+        }
+    }
+}

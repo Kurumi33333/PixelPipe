@@ -12,6 +12,13 @@ namespace EchoDemo
     public sealed class EchoRoomCloudCookie : MonoBehaviour
     {
         public Texture2D canopyMask;
+        public Texture2D lightingField;
+        public Vector2 fieldWorldSize;
+        [Range(0f, 1f)] public float fieldStrength = 1f;
+        static readonly int Field = Shader.PropertyToID("_EchoLightingField");
+        static readonly int FieldMap = Shader.PropertyToID("_EchoFieldMap");
+        static readonly int FieldGain = Shader.PropertyToID("_EchoFieldGain");
+        static EchoRoomCloudCookie owner;
         [Range(0f, 1f)] public float canopyWeight = 0.48f;
         [Range(0f, 1f)] public float cloudStrength = 0.88f;
         [Range(0f, 1f)] public float cloudCoverage = 0.52f;
@@ -57,7 +64,7 @@ namespace EchoDemo
                     rt.Release();
                     DestroyImmediate(rt);
                 }
-                rt = new RenderTexture(256, 256, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear)
+                rt = new RenderTexture(256, 256, 0, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear)
                 {
                     name = "EchoRoomCloudCookieRT",
                     wrapMode = TextureWrapMode.Repeat,
@@ -91,15 +98,41 @@ namespace EchoDemo
             mat.SetFloat("_Coverage", Mathf.Clamp01(cloudCoverage));
             mat.SetFloat("_CloudTiling", Mathf.Max(0.5f, cloudTiling));
 
-            Graphics.Blit(null, rt, mat);
-
+            // Convert cookie UV to the ground intersection of each sun ray. The field
+            // stays anchored to the grid while the directional light rotates.
             if (!sunData) sunData = GetComponent<UniversalAdditionalLightData>() ?? gameObject.AddComponent<UniversalAdditionalLightData>();
+            var ray = transform.forward;
+            bool valid = lightingField && fieldWorldSize.x > 0 && fieldWorldSize.y > 0 && ray.y < -.05f;
+            float daylight = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(3.35f, 6.7f, sun.intensity));
+            float gain = valid ? daylight * fieldStrength : 0;
+            var map = valid ? new Vector4(1f/fieldWorldSize.x, 1f/fieldWorldSize.y, .5f, 0f) : Vector4.zero;
+            var origin = transform.position + transform.right * sunData.lightCookieOffset.x + transform.up * sunData.lightCookieOffset.y;
+            Vector3 Ground(Vector3 v) => v - ray * (v.y / Mathf.Min(-.05f, ray.y));
+            var right = Ground(transform.right * cookieWorldSize.x);
+            var up = Ground(transform.up * cookieWorldSize.y);
+            var center = Ground(origin);
+            mat.SetVector("_FieldX", new Vector4(right.x, up.x, center.x, 0));
+            mat.SetVector("_FieldZ", new Vector4(right.z, up.z, center.z, 0));
+            mat.SetTexture(Field, lightingField);
+            mat.SetVector(FieldMap, map);
+            mat.SetFloat(FieldGain, gain);
+            owner = this;
+            Shader.SetGlobalTexture(Field, lightingField);
+            Shader.SetGlobalVector(FieldMap, map);
+            Shader.SetGlobalFloat(FieldGain, gain);
+            Graphics.Blit(null, rt, mat);
             sun.cookie = rt;
             sunData.lightCookieSize = cookieWorldSize;
         }
 
         void Cleanup()
         {
+            if (owner == this)
+            {
+                owner = null;
+                Shader.SetGlobalFloat(FieldGain, 0f);
+                Shader.SetGlobalTexture(Field, null);
+            }
             if (sun && sun.cookie == rt)
                 sun.cookie = canopyMask;
             if (rt)

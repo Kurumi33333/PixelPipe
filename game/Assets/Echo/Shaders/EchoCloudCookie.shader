@@ -20,6 +20,8 @@ Shader "Hidden/Echo/CloudCookie"
             #pragma fragment frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
+            #include "EchoLightingField.hlsl"
+            float4 _FieldX, _FieldZ;
             float _TimeSec;
             float _Strength;
             float _Coverage;
@@ -127,6 +129,16 @@ Shader "Hidden/Echo/CloudCookie"
                     float canopyOpen = SAMPLE_TEXTURE2D(_CanopyMask, sampler_CanopyMask, v.uv).r;
                     half3 canopyCol = lerp(_CanopyTint.rgb * 0.48, half3(1.0, 1.0, 1.0), canopyOpen);
                     c *= lerp(half3(1.0, 1.0, 1.0), canopyCol, _CanopyWeight);
+                }
+                if (_EchoFieldGain > 0)
+                {
+                    float3 coord = float3(v.uv - .5, 1);
+                    float2 xz = float2(dot(coord, _FieldX.xyz), dot(coord, _FieldZ.xyz));
+                    half4 f = EchoField(xz);
+                    half open = saturate(f.r);
+                    half3 shade = c * half3(.46h, .54h, .65h);
+                    half3 clear = lerp(c, clearSun, .58h) * half3(1.95h, 1.70h, 1.30h);
+                    c = lerp(c, lerp(shade, clear, open * open), _EchoFieldGain);
                 }
                 return half4(c, 1.0);
             }

@@ -40,6 +40,7 @@ namespace EchoDemo.Editor.WorldPcg
                 sud.lightCookieSize = cookieSize;
             }
             var cloudCookie = sunGo.AddComponent<EchoRoomCloudCookie>();
+            BindLightingField(plan, cloudCookie);
             cloudCookie.canopyMask = cookieTex;
             cloudCookie.canopyWeight = 0.88f;
             cloudCookie.cloudStrength = 0.74f;

@@ -26821,6 +26821,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Echo.Rendering::EchoDemo.EchoRoomCloudCookie
   canopyMask: {fileID: 2800000, guid: e7faf699bd8cd1943ab72f48f16b1fb6, type: 3}
+  lightingField: {fileID: 2800000, guid: bbe4febd13852cb4f8fe9f30e940b38b, type: 2}
+  fieldWorldSize: {x: 52, y: 36}
+  fieldStrength: 1
   canopyWeight: 0.88
   cloudStrength: 0.85
   cloudCoverage: 0.52
