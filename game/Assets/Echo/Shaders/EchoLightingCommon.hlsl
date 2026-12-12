@@ -159,21 +159,6 @@ inline half3 EchoSampleAmbientGI(float3 posWS, float3 normalWS, float4 posCS)
 #endif
 }
 
-// Shape irradiance before it reaches the albedo. Probe specular, emission and
-// local lights keep their own energy. No second environment-reflection gain.
-inline half EchoWarmSun()
-{
-    half ratio = _MainLightColor.g / max(_MainLightColor.r, .001h);
-    return saturate(_EchoFieldGain) * smoothstep(.20h, .63h, 1.0h - ratio);
-}
-
-inline half3 EchoSunSpectrum(half3 lightColor, half warmth)
-{
-    // Restore green and blue energy in low-angle sunlight without tinting lamps.
-    half3 golden = lightColor.r * half3(.96h, .72h, .40h);
-    return lerp(lightColor, golden, warmth * .79h);
-}
-
 inline half3 EchoSkyResponse(half3 gi, half3 opening, Light sun, half warmth)
 {
     // Shadow maps alone miss the canopy and cloud attenuation in the cookie.

@@ -208,7 +208,7 @@ namespace EchoDemo
                 new EchoDayNightKeyframe
                 {
                     label = "Dusk", hour = 18.0f,
-                    sunEuler = new Vector3(24f, -48f, 0f),
+                    sunEuler = new Vector3(32f, -38f, 0f),
                     sunColor = new Color(1.0f, 0.64f, 0.32f, 1f),
                     sunIntensity = 8.2f, shadowStrength = 0.96f,
                     ambientIntensity = 0.18f,

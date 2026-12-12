@@ -78,7 +78,7 @@ MonoBehaviour:
     skyTodBlend: 0
   - label: Dusk
     hour: 18
-    sunEuler: {x: 24, y: -48, z: 0}
+    sunEuler: {x: 32, y: -38, z: 0}
     sunColor: {r: 1, g: 0.64, b: 0.32, a: 1}
     sunIntensity: 8.2
     shadowStrength: 0.96

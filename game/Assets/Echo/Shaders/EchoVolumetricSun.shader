@@ -95,7 +95,9 @@ Shader "Echo/VolumetricSun"
                 float2 sunSlope = sunDir.xz / max(sunDir.y, .05);
                 float daylight = saturate(_EchoFieldGain) * smoothstep(.05, .22, sunDir.y);
                 // Low sun travels farther through the same layer. Limit grazing glare.
-                float sunVisibility = smoothstep(.28, .63, sunDir.y);
+                float sunVisibility = smoothstep(.20, .64, sunDir.y);
+                half3 sunlight = EchoSunSpectrum(_MainLightColor.rgb, EchoWarmSun());
+                half3 airTint = lerp(_Tint.rgb, 1.0h.xxx, .55h * daylight);
                 half3 accum = 0;
                 for (int i = 0; i < STEPS; i++)
                 {
@@ -117,19 +119,22 @@ Shader "Echo/VolumetricSun"
                     {
                         float2 foot = p.xz - sunSlope * p.y;
                         half aperture = EchoField(foot).b;
-                        // Retain some diffuse haze, but only direct sun makes a shaft.
-                        float direct = smoothstep(.62, 1.28, cookieCol.r);
-                        float layer = smoothstep(.18, 3.4, height) * (1.0 - smoothstep(9.0, 16.0, height));
-                        float beam = layer * direct * smoothstep(.39, .86, aperture);
-                        density = lerp(haze, .34 * haze + 2.67 * sunVisibility * beam, daylight);
+                        // The cookie already attenuates the light. A second cut-off creates
+                        // a visible band. Give the opening a wide, continuous shoulder.
+                        float layer = smoothstep(.35, 5.2, height) * (1.0 - smoothstep(6.5, 13.0, height));
+                        float beam = layer * aperture * aperture;
+                        density = lerp(haze, .32 * haze + 1.83 * sunVisibility * beam, daylight);
                     }
                     float distFade = smoothstep(4.0, 14.0, t) * saturate(1.0 - t / (_MaxDistance * 1.15));
                     accum += cookieCol * (shadow * (half)(density * distFade * stepLen));
                 }
 
                 // Cookie and visibility are already integrated above. Apply the light colour once.
-                half3 scatter = accum * (half)(phase * 0.038) * _MainLightColor.rgb * _Tint.rgb;
-                return half4(scatter, 1.0h);
+                half3 scatter = accum * (half)(phase * 0.038) * sunlight * airTint;
+                // Store optical depth so the composite attenuates the background
+                // and adds in-scattering from the same column of air.
+                half tau = (half)(daylight * phase * .038) * Luminance(accum);
+                return half4(scatter, tau);
             }
             ENDHLSL
         }
@@ -200,7 +205,7 @@ Shader "Echo/VolumetricSun"
                 }
                 if (_Intensity > 0.001)
                 {
-                    half3 sum = 0;
+                    half4 sum = 0;
                     half wSum = 0;
                     [unroll] for (int dy = -1; dy <= 1; dy++)
                     {
@@ -211,12 +216,15 @@ Shader "Echo/VolumetricSun"
                             float wDepth = exp(-abs(zSample - zCenter) * 0.35);
                             float wSpatial = (dx == 0 && dy == 0) ? 1.0 : ((dx == 0 || dy == 0) ? 0.6 : 0.35);
                             half w = (half)(wDepth * wSpatial);
-                            sum += SAMPLE_TEXTURE2D_X(_VolumetricTex, sampler_LinearClamp, suv).rgb * w;
+                            sum += SAMPLE_TEXTURE2D_X(_VolumetricTex, sampler_LinearClamp, suv) * w;
                             wSum += w;
                         }
                     }
-                    half3 vol = sum / max(wSum, 1e-4h);
-                    col += vol * (half)_Intensity;
+                    half4 vol = sum / max(wSum, 1e-4h);
+                    float tau = vol.a * _Intensity;
+                    float transmission = exp(-tau);
+                    float integral = tau < .001 ? 1.0 - .5 * tau : (1.0 - transmission) / tau;
+                    col = col * transmission + vol.rgb * (_Intensity * integral);
                 }
                 return half4(col, baseCol.a);
             }
