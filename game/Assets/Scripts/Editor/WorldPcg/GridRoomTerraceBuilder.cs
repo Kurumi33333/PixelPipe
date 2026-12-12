@@ -277,9 +277,8 @@ namespace EchoDemo.Editor.WorldPcg
             var sh = Shader.Find("Echo/TerraceCliffBlend") ?? Shader.Find("Universal Render Pipeline/Lit");
             if (!mat || mat.shader != sh)
             {
-                if (mat) AssetDatabase.DeleteAsset(BlendMatPath);
                 mat = new Material(sh) { name = "Room01_TerraceCliffBlendMat" };
-                AssetDatabase.CreateAsset(mat, BlendMatPath);
+                mat = EchoBuilder.SaveOrReplaceAsset(mat, BlendMatPath);
             }
 
             if (sh && sh.name == "Echo/TerraceCliffBlend")

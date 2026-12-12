@@ -3,6 +3,7 @@ Shader "Echo/SpriteLit"
     Properties { _MainTex ("Sprite", 2D) = "white" {} _Color ("Tint", Color) = (1,1,1,1) _Cutoff ("Cutoff", Range(0,1)) = 0.5 _Sway ("Sway", Float) = 0 _Bump ("Bump", Float) = 2.2
         _HazeColor ("Haze colour", Color) = (0.74, 0.83, 0.93, 1) _HazeStart ("Haze start", Float) = 45 _HazeEnd ("Haze end", Float) = 230 _HazeMax ("Haze max", Range(0,1)) = 0.85
         _NormalMap ("Normal map (sprite secondary texture)", 2D) = "black" {} _NormalStrength ("Baked normal strength", Range(0, 2)) = 1
+        [HideInInspector] _PlayerSilhouette ("Player silhouette", Float) = 0
         _CanopyCutout ("Canopy cutout", Float) = 0
         _Translucency ("Foliage Sun Translucency", Range(0, 2)) = 0.62
         [HideInInspector] _HitRed ("Hurt flush (set per renderer)", Range(0, 1)) = 0 [HideInInspector] _HitWhite ("Hurt white frame (set per renderer)", Range(0, 1)) = 0
@@ -34,7 +35,7 @@ Shader "Echo/SpriteLit"
             #include "Assets/Echo/Shaders/EchoLightingCommon.hlsl"
             TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex);
             TEXTURE2D(_NormalMap); SAMPLER(sampler_NormalMap); float4 _EchoBounce; float4 _EchoLawn;
-            CBUFFER_START(UnityPerMaterial) float4 _MainTex_ST; float4 _MainTex_TexelSize; half4 _Color; half _Cutoff; half _Sway; half _Bump; half4 _HazeColor; float _HazeStart; float _HazeEnd; half _HazeMax; half _NormalStrength; half _CanopyCutout; half _Translucency; half _HitRed; half _HitWhite; half _HitElem; half _HitElemAmt; CBUFFER_END
+            CBUFFER_START(UnityPerMaterial) float4 _MainTex_ST; float4 _MainTex_TexelSize; half4 _Color; half _Cutoff; half _Sway; half _Bump; half4 _HazeColor; float _HazeStart; float _HazeEnd; half _HazeMax; half _NormalStrength; half _CanopyCutout; half _PlayerSilhouette; half _Translucency; half _HitRed; half _HitWhite; half _HitElem; half _HitElemAmt; CBUFFER_END
             struct A { float4 pos : POSITION; float2 uv : TEXCOORD0; half4 col : COLOR; };
             struct V { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; half4 col : COLOR; float3 wp : TEXCOORD1; float relX : TEXCOORD2; half height01 : TEXCOORD3; };
             V vert(A a)
@@ -198,7 +199,7 @@ Shader "Echo/SpriteLit"
             #pragma vertex silhouetteVert
             #pragma fragment silhouetteFrag
             TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex);
-            CBUFFER_START(UnityPerMaterial) float4 _MainTex_ST; float4 _MainTex_TexelSize; half4 _Color; half _Cutoff; half _Sway; half _Bump; half4 _HazeColor; float _HazeStart; float _HazeEnd; half _HazeMax; half _NormalStrength; half _CanopyCutout; half _Translucency; half _HitRed; half _HitWhite; half _HitElem; half _HitElemAmt; CBUFFER_END
+            CBUFFER_START(UnityPerMaterial) float4 _MainTex_ST; float4 _MainTex_TexelSize; half4 _Color; half _Cutoff; half _Sway; half _Bump; half4 _HazeColor; float _HazeStart; float _HazeEnd; half _HazeMax; half _NormalStrength; half _CanopyCutout; half _PlayerSilhouette; half _Translucency; half _HitRed; half _HitWhite; half _HitElem; half _HitElemAmt; CBUFFER_END
             struct SilhouetteAttributes { float4 pos : POSITION; float2 uv : TEXCOORD0; half4 col : COLOR; };
             struct SilhouetteVaryings { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; half4 col : COLOR; };
             SilhouetteVaryings silhouetteVert(SilhouetteAttributes a)
@@ -213,7 +214,7 @@ Shader "Echo/SpriteLit"
             }
             half4 silhouetteFrag(SilhouetteVaryings v) : SV_Target
             {
-                clip(_EchoSilhouetteEnabled - 0.5);
+                clip(min(_EchoSilhouetteEnabled, _PlayerSilhouette) - 0.5);
                 half alpha = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, v.uv).a * v.col.a;
                 clip(alpha - _Cutoff);
                 clip(0.4 - EchoBayer4(v.pos.xy));
@@ -237,7 +238,7 @@ Shader "Echo/SpriteLit"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Assets/Echo/Shaders/EchoLightingCommon.hlsl"
             TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex);
-            CBUFFER_START(UnityPerMaterial) float4 _MainTex_ST; float4 _MainTex_TexelSize; half4 _Color; half _Cutoff; half _Sway; half _Bump; half4 _HazeColor; float _HazeStart; float _HazeEnd; half _HazeMax; half _NormalStrength; half _CanopyCutout; half _Translucency; half _HitRed; half _HitWhite; half _HitElem; half _HitElemAmt; CBUFFER_END
+            CBUFFER_START(UnityPerMaterial) float4 _MainTex_ST; float4 _MainTex_TexelSize; half4 _Color; half _Cutoff; half _Sway; half _Bump; half4 _HazeColor; float _HazeStart; float _HazeEnd; half _HazeMax; half _NormalStrength; half _CanopyCutout; half _PlayerSilhouette; half _Translucency; half _HitRed; half _HitWhite; half _HitElem; half _HitElemAmt; CBUFFER_END
             float3 _LightDirection;
             struct A { float4 pos : POSITION; float2 uv : TEXCOORD0; };
             struct V { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; float2 localXY : TEXCOORD1; };
@@ -304,7 +305,7 @@ Shader "Echo/SpriteLit"
             #pragma multi_compile_fragment _ _GBUFFER_NORMALS_OCT
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex);
-            CBUFFER_START(UnityPerMaterial) float4 _MainTex_ST; float4 _MainTex_TexelSize; half4 _Color; half _Cutoff; half _Sway; half _Bump; half4 _HazeColor; float _HazeStart; float _HazeEnd; half _HazeMax; half _NormalStrength; half _CanopyCutout; half _Translucency; half _HitRed; half _HitWhite; half _HitElem; half _HitElemAmt; CBUFFER_END
+            CBUFFER_START(UnityPerMaterial) float4 _MainTex_ST; float4 _MainTex_TexelSize; half4 _Color; half _Cutoff; half _Sway; half _Bump; half4 _HazeColor; float _HazeStart; float _HazeEnd; half _HazeMax; half _NormalStrength; half _CanopyCutout; half _PlayerSilhouette; half _Translucency; half _HitRed; half _HitWhite; half _HitElem; half _HitElemAmt; CBUFFER_END
             struct A { float4 pos : POSITION; float2 uv : TEXCOORD0; };
             struct V { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; };
             V vert(A a)
@@ -335,7 +336,7 @@ Shader "Echo/SpriteLit"
             #pragma fragment frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex);
-            CBUFFER_START(UnityPerMaterial) float4 _MainTex_ST; float4 _MainTex_TexelSize; half4 _Color; half _Cutoff; half _Sway; half _Bump; half4 _HazeColor; float _HazeStart; float _HazeEnd; half _HazeMax; half _NormalStrength; half _CanopyCutout; half _Translucency; half _HitRed; half _HitWhite; half _HitElem; half _HitElemAmt; CBUFFER_END
+            CBUFFER_START(UnityPerMaterial) float4 _MainTex_ST; float4 _MainTex_TexelSize; half4 _Color; half _Cutoff; half _Sway; half _Bump; half4 _HazeColor; float _HazeStart; float _HazeEnd; half _HazeMax; half _NormalStrength; half _CanopyCutout; half _PlayerSilhouette; half _Translucency; half _HitRed; half _HitWhite; half _HitElem; half _HitElemAmt; CBUFFER_END
             struct A { float4 pos : POSITION; float2 uv : TEXCOORD0; };
             struct V { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; };
             V vert(A a)

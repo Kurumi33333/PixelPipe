@@ -24,7 +24,18 @@ namespace EchoDemo
         Animator anim; string facing = "s", current = "";
         float t;
 
-        void Awake() { anim = GetComponentInChildren<Animator>(); EchoWorldState.HeroTransform = transform; }
+        void Awake()
+        {
+            anim = GetComponentInChildren<Animator>();
+            EchoWorldState.HeroTransform = transform;
+            // SpriteLit is also shared by vegetation. Only the hero may draw through occluders.
+            var sprite = GetComponentInChildren<SpriteRenderer>(true);
+            if (!sprite) return;
+            var properties = new MaterialPropertyBlock();
+            sprite.GetPropertyBlock(properties);
+            properties.SetFloat("_PlayerSilhouette", 1f);
+            sprite.SetPropertyBlock(properties);
+        }
         void OnEnable() { EchoWorldState.HeroTransform = transform; }
 
         void Update()

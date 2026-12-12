@@ -322,13 +322,7 @@ namespace EchoDemo.Editor.WorldPcg
 
             var mesh = mb.ToMesh($"{prefabName}_Mesh");
             string meshPath = $"{HeroAssetsDir}/{prefabName}_Mesh.asset";
-            if (AssetDatabase.LoadAssetAtPath<Mesh>(meshPath) != null)
-                AssetDatabase.DeleteAsset(meshPath);
-            AssetDatabase.CreateAsset(mesh, meshPath);
-
-            var existingPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath);
-            if (existingPrefab != null)
-                AssetDatabase.DeleteAsset(prefabPath);
+            mesh = EchoBuilder.SaveOrReplaceAsset(mesh, meshPath);
 
             var go = new GameObject(prefabName);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
@@ -499,9 +493,8 @@ namespace EchoDemo.Editor.WorldPcg
                 var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
                 if (!mat || mat.shader != urpLit)
                 {
-                    if (mat) AssetDatabase.DeleteAsset(path);
                     mat = new Material(urpLit) { name = matName };
-                    AssetDatabase.CreateAsset(mat, path);
+                    mat = EchoBuilder.SaveOrReplaceAsset(mat, path);
                 }
                 var d = AssetDatabase.LoadAssetAtPath<Texture2D>($"{HeroTexDir}/{texStem}_d.png");
                 var n = AssetDatabase.LoadAssetAtPath<Texture2D>($"{HeroTexDir}/{texStem}_n.png");
@@ -524,9 +517,8 @@ namespace EchoDemo.Editor.WorldPcg
                 var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
                 if (!mat || mat.shader != urpLit)
                 {
-                    if (mat) AssetDatabase.DeleteAsset(path);
                     mat = new Material(urpLit) { name = matName };
-                    AssetDatabase.CreateAsset(mat, path);
+                    mat = EchoBuilder.SaveOrReplaceAsset(mat, path);
                 }
                 mat.SetColor("_BaseColor", baseCol);
                 mat.SetFloat("_Smoothness", smoothness);

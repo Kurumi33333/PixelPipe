@@ -50,6 +50,15 @@ namespace EchoDemo.Editor.WorldPcg
             "24_手泵石水槽",
         };
 
+        // Retain the root GUID. Rebuild the generated sub-assets together with their prefabs.
+        static EchoBakedContainer PrepareContainer(EchoBakedContainer fresh, string path)
+        {
+            var container = EchoBuilder.SaveOrReplaceAsset(fresh, path);
+            foreach (var part in AssetDatabase.LoadAllAssetsAtPath(path))
+                if (part && AssetDatabase.IsSubAsset(part)) UnityEngine.Object.DestroyImmediate(part, true);
+            return container;
+        }
+
         public static string GetBakedPrefabPath(string baseName) => $"{BakedPrefabsDir}/{baseName}_HD2D.prefab";
 
         public static GameObject LoadBakedPrefab(string baseName)
@@ -146,11 +155,9 @@ namespace EchoDemo.Editor.WorldPcg
 
             // 1. Collect and persist all shared Materials & Textures once into a single shared container
             string sharedDataPath = $"{BakedDataDir}/VillageBaked_Shared.asset";
-            if (AssetDatabase.LoadMainAssetAtPath(sharedDataPath) != null)
-                AssetDatabase.DeleteAsset(sharedDataPath);
             var sharedContainer = ScriptableObject.CreateInstance<EchoBakedContainer>();
             sharedContainer.category = "VillageBaked_Shared";
-            AssetDatabase.CreateAsset(sharedContainer, sharedDataPath);
+            sharedContainer = PrepareContainer(sharedContainer, sharedDataPath);
 
             for (int i = 0; i < instantiated.Count; i++)
             {
@@ -276,15 +283,13 @@ namespace EchoDemo.Editor.WorldPcg
             }
 
             string dataPath = $"{BakedDataDir}/{baseName}_Data.asset";
-            if (AssetDatabase.LoadMainAssetAtPath(dataPath) != null)
-                AssetDatabase.DeleteAsset(dataPath);
 
             int addedMeshes = 0;
             if (nonPersistentMeshes.Count > 0)
             {
                 var container = ScriptableObject.CreateInstance<EchoBakedContainer>();
                 container.category = baseName;
-                AssetDatabase.CreateAsset(container, dataPath);
+                container = PrepareContainer(container, dataPath);
 
                 foreach (var mesh in nonPersistentMeshes)
                 {

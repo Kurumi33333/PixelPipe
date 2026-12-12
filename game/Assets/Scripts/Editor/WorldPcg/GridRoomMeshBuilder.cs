@@ -188,7 +188,7 @@ namespace EchoDemo.Editor.WorldPcg
             mesh.SetTriangles(stairTris, 1);
             mesh.RecalculateBounds();
             mesh.RecalculateTangents();
-            mesh = SaveOrReplaceAsset(mesh, GridMeshPath);
+            mesh = EchoBuilder.SaveOrReplaceAsset(mesh, GridMeshPath);
 
             var mats = new[] { BuildTerrainSplatMaterial(), BuildStairBeamsMaterial() };
             var meshGo = new GameObject("GridStageMesh");
@@ -649,9 +649,8 @@ namespace EchoDemo.Editor.WorldPcg
             var mat = AssetDatabase.LoadAssetAtPath<Material>(TerrainMatPath);
             if (!mat || mat.shader != splatSh)
             {
-                if (mat) AssetDatabase.DeleteAsset(TerrainMatPath);
                 mat = new Material(splatSh) { name = "Room01_TerraceSplatMat" };
-                AssetDatabase.CreateAsset(mat, TerrainMatPath);
+                mat = EchoBuilder.SaveOrReplaceAsset(mat, TerrainMatPath);
             }
 
             if (splatSh != null && splatSh.name == "Echo/TerraceSplatLit")
@@ -694,9 +693,8 @@ namespace EchoDemo.Editor.WorldPcg
             var mat = AssetDatabase.LoadAssetAtPath<Material>(StairMatPath);
             if (!mat || mat.shader != sh)
             {
-                if (mat) AssetDatabase.DeleteAsset(StairMatPath);
                 mat = new Material(sh) { name = "Room01_StairBeamsMat" };
-                AssetDatabase.CreateAsset(mat, StairMatPath);
+                mat = EchoBuilder.SaveOrReplaceAsset(mat, StairMatPath);
             }
 
             var diff = AssetDatabase.LoadAssetAtPath<Texture2D>($"{GridRoomHeroBuildingBuilder.HeroTexDir}/hero_stair_stone_d.png")
@@ -812,16 +810,15 @@ namespace EchoDemo.Editor.WorldPcg
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
             mesh.RecalculateTangents();
-            mesh = SaveOrReplaceAsset(mesh, WaterMeshPath);
+            mesh = EchoBuilder.SaveOrReplaceAsset(mesh, WaterMeshPath);
 
             var echoRiver = Shader.Find("Echo/River");
             var shader = echoRiver != null ? echoRiver : (Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"));
             var mat = AssetDatabase.LoadAssetAtPath<Material>(WaterMatPath);
             if (!mat || mat.shader != shader)
             {
-                if (mat) AssetDatabase.DeleteAsset(WaterMatPath);
                 mat = new Material(shader) { name = "Room01_WaterMat" };
-                AssetDatabase.CreateAsset(mat, WaterMatPath);
+                mat = EchoBuilder.SaveOrReplaceAsset(mat, WaterMatPath);
             }
 
             if (echoRiver != null && mat.shader == echoRiver)
@@ -936,7 +933,7 @@ namespace EchoDemo.Editor.WorldPcg
             vistaMesh.RecalculateNormals();
             vistaMesh.RecalculateBounds();
             vistaMesh.RecalculateTangents();
-            vistaMesh = SaveOrReplaceAsset(vistaMesh, VistaMeshPath);
+            vistaMesh = EchoBuilder.SaveOrReplaceAsset(vistaMesh, VistaMeshPath);
 
             var vistaMat = AssetDatabase.LoadAssetAtPath<Material>(TerrainMatPath) ?? BuildTerrainSplatMaterial();
             var vistaGo = new GameObject("DistantValleyTerrain");
@@ -1050,14 +1047,14 @@ namespace EchoDemo.Editor.WorldPcg
             mesh.SetColors(cols);
             mesh.SetTriangles(tris, 0);
             mesh.RecalculateBounds();
-            mesh = SaveOrReplaceAsset(mesh, OverheadMeshPath);
+            mesh = EchoBuilder.SaveOrReplaceAsset(mesh, OverheadMeshPath);
 
             var sh = Shader.Find("Universal Render Pipeline/Simple Lit") ?? Shader.Find("Universal Render Pipeline/Lit");
             var mat = AssetDatabase.LoadAssetAtPath<Material>(FlagMatPath);
             if (!mat)
             {
                 mat = new Material(sh) { name = "Room01_OverheadMat" };
-                AssetDatabase.CreateAsset(mat, FlagMatPath);
+                mat = EchoBuilder.SaveOrReplaceAsset(mat, FlagMatPath);
             }
             EditorUtility.SetDirty(mat);
 
@@ -1076,14 +1073,6 @@ namespace EchoDemo.Editor.WorldPcg
             c.Add(col); c.Add(col); c.Add(col); c.Add(col);
             t.Add(i); t.Add(i + 2); t.Add(i + 1);
             t.Add(i); t.Add(i + 3); t.Add(i + 2);
-        }
-
-        static Mesh SaveOrReplaceAsset(Mesh mesh, string assetPath)
-        {
-            if (AssetDatabase.LoadAssetAtPath<Mesh>(assetPath) != null)
-                AssetDatabase.DeleteAsset(assetPath);
-            AssetDatabase.CreateAsset(mesh, assetPath);
-            return mesh;
         }
 
         struct RoadSample

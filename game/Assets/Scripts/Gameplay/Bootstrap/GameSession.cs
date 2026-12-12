@@ -4,7 +4,7 @@ using VContainer.Unity;
 
 namespace EchoDemo
 {
-    /// <summary>Ties the valley scene to the save: puts the player where the save says, autosaves on every story flag, every 30 s and on quit.
+    /// <summary>Ties the loaded room to the save: puts the player where the save says, autosaves on every story flag, every 30 s and on quit.
     /// Without a parent scope (scene opened alone) the services are absent and the session does nothing.</summary>
     public class GameSession : IStartable, ITickable, System.IDisposable
     {
@@ -20,7 +20,7 @@ namespace EchoDemo
             Debug.Log($"[Session] start state={(state != null)} save={(save != null)} hud={(hud != null)}");
             if (state == null) return;
             foreach (var p in Object.FindObjectsByType<EchoPlayer>(FindObjectsSortMode.None)) if (p.enabled) player = p;
-            if (player && state.HasPos) player.transform.position = state.PlayerPos;
+            if (player && state.HasPos && state.PositionScene == player.gameObject.scene.name) player.transform.position = state.PlayerPos;
             if (hud) hud.Clock = state.Clock;
             state.Fired += OnFlag; Application.quitting += FlushOnQuit; next = Time.time + 30f;
         }
@@ -31,7 +31,7 @@ namespace EchoDemo
         void Flush(bool sync)
         {
             if (state == null) return;
-            if (player) { state.PlayerPos = player.transform.position; state.HasPos = true; }
+            if (player) { state.PositionScene = player.gameObject.scene.name; state.PlayerPos = player.transform.position; state.HasPos = true; }
             if (hud) state.Clock = hud.Clock;
             var sw = System.Diagnostics.Stopwatch.StartNew();
             if (sync) save.Save(); else save.SaveAsync();

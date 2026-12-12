@@ -16,8 +16,8 @@ namespace EchoDemo.Editor
     /// 1) Verifies the 6 layered .asmdef modules, absence of Scripts/Runtime, zero loose .cs in Scripts/, and acyclic dependencies.
     /// 2) Verifies at most 1 [RuntimeInitializeOnLoadMethod] class (EchoSubsystemBootstrap) across Core/Feedback/Rendering/Gameplay.
     /// 3) Verifies removal of Assets/Shaders, Assets/UI2, and Assets/Screenshots clutter directories.
-    /// 4) Verifies Valley.unity has EchoValleySceneManifest.isBakedGrandValley == true, zero Missing Scripts, and Baked/ files &lt; 50 MB.</summary>
-    public static class EchoArchitectureGuard
+    /// 4) Verifies production scene order, references and baked file size.</summary>
+    public static partial class EchoArchitectureGuard
     {
         static readonly string[] RequiredAsmdefs =
         {
@@ -119,8 +119,8 @@ namespace EchoDemo.Editor
             }
             checks.Add("RootClutterDirs=0");
 
-            // Check 4: Valley.unity has EchoValleySceneManifest.isBakedGrandValley == true, 0 Missing Scripts, and Baked/ files <= 30 MB
-            ValidateBakedValley(violations, checks);
+            CheckProductionScenes(violations, checks);
+            ValidateBakedSizes(violations, checks);
 
             // Check 5: All baked-world scripts respect IsAnyLoadedValleyBaked() so Scene edits are never clobbered on Play
             ValidateBakedPlayModeRespectsScene(violations, checks);
@@ -213,68 +213,8 @@ namespace EchoDemo.Editor
             }
         }
 
-        static void ValidateBakedValley(List<string> violations, List<string> checks)
+        static void ValidateBakedSizes(List<string> violations, List<string> checks)
         {
-            const string valleyPath = "Assets/Valley/Valley.unity";
-            if (!File.Exists(Path.GetFullPath(valleyPath)))
-            {
-                violations.Add($"Missing scene: {valleyPath}");
-                return;
-            }
-
-            // Missing prefab instances can log errors yet report zero missing scripts.
-            var source = new Regex(@"^\s*m_SourcePrefab:.*?guid:\s*([0-9a-fA-F]{32})");
-            var missing = File.ReadLines(valleyPath).Select(line => source.Match(line))
-                .Where(match => match.Success).Select(match => match.Groups[1].Value).Distinct()
-                .Where(guid => string.IsNullOrEmpty(AssetDatabase.GUIDToAssetPath(guid))).ToArray();
-            if (missing.Length > 0)
-                violations.Add($"{valleyPath}: {missing.Length} missing source prefab GUIDs (e.g. {missing[0]}). Scene inspection skipped.");
-
-            Scene valleyScene = default;
-            for (int i = 0; i < SceneManager.sceneCount; i++)
-            {
-                var s = SceneManager.GetSceneAt(i);
-                if (s.path == valleyPath && s.isLoaded) { valleyScene = s; break; }
-            }
-
-            bool openedTemporarily = false;
-            if (missing.Length == 0 && !valleyScene.IsValid() && !EditorApplication.isPlayingOrWillChangePlaymode)
-            {
-                valleyScene = EditorSceneManager.OpenScene(valleyPath, OpenSceneMode.Additive);
-                openedTemporarily = true;
-            }
-
-            try
-            {
-                if (missing.Length == 0 && valleyScene.IsValid() && valleyScene.isLoaded)
-                {
-                    var manifest = EchoValleySceneManifest.FindInScene(valleyScene);
-                    if (!manifest || !manifest.isBakedGrandValley)
-                        violations.Add("Valley.unity is missing EchoValleySceneManifest with isBakedGrandValley == true.");
-
-                    int missingScripts = 0;
-                    foreach (var root in valleyScene.GetRootGameObjects())
-                    {
-                        if (!root) continue;
-                        foreach (var tr in root.GetComponentsInChildren<Transform>(true))
-                            if (tr) missingScripts += GameObjectUtility.GetMonoBehavioursWithMissingScriptCount(tr.gameObject);
-                    }
-                    if (missingScripts > 0)
-                        violations.Add($"Valley.unity contains {missingScripts} Missing Script component(s).");
-
-                    checks.Add($"ValleyBaked={(manifest && manifest.isBakedGrandValley)}, MissingScripts={missingScripts}");
-                }
-                else if (missing.Length == 0)
-                {
-                    violations.Add("Valley.unity could not be inspected.");
-                }
-            }
-            finally
-            {
-                if (openedTemporarily && valleyScene.IsValid())
-                    EditorSceneManager.CloseScene(valleyScene, true);
-            }
-
             string bakedFullDir = Path.GetFullPath("Assets/Valley/Baked");
             if (!Directory.Exists(bakedFullDir))
             {
@@ -340,14 +280,11 @@ namespace EchoDemo.Editor
         {
             ["Assets/Scripts/Editor/EchoMemoryBench.cs"] = 661,
             ["Assets/Scripts/Editor/EchoShaderGraphFactory.cs"] = 688,
-            ["Assets/Scripts/Editor/EchoValleyBaker.cs"] = 1052,
             ["Assets/Scripts/Editor/EchoVfxGraphFactory.cs"] = 645,
             ["Assets/Scripts/Editor/EchoVfxStudioBuilder.cs"] = 1710,
             ["Assets/Scripts/Editor/EchoVfxTextureAndMeshGen.cs"] = 899,
-            ["Assets/Scripts/Editor/ValleyMap.cs"] = 780,
             ["Assets/Scripts/Editor/WorldPcg/EchoAssetIngest.cs"] = 637,
             ["Assets/Scripts/Editor/WorldPcg/GridRoomMeshBuilder.cs"] = 1226,
-            ["Assets/Scripts/Editor/WorldPcg/PcgSceneBuilder.cs"] = 794,
             ["Assets/Scripts/Editor/WorldPcg/PcgTerrainEngine.cs"] = 665,
             ["Assets/Scripts/Gameplay/Combat/EchoBattle.cs"] = 1365,
             ["Assets/Scripts/Gameplay/Combat/EchoBattleHud.cs"] = 1111,
@@ -371,10 +308,8 @@ namespace EchoDemo.Editor
         static readonly HashSet<string> AllowedRenderSettingsWriters = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
             "Assets/Scripts/Diagnostics/EchoFxLab.cs",
-            "Assets/Scripts/Editor/EchoBuilder.cs",
             "Assets/Scripts/Editor/EchoForestSkyEditor.cs",
             "Assets/Scripts/Editor/EchoNormalTest.cs",
-            "Assets/Scripts/Editor/EchoValleyBaker.cs",
             "Assets/Scripts/Editor/FxLabBuilder.cs",
             "Assets/Scripts/Editor/ValleyKit.cs",
             "Assets/Scripts/Editor/WorldPcg/EchoTerraceCliffEditor.cs",
@@ -382,7 +317,6 @@ namespace EchoDemo.Editor
             "Assets/Scripts/Editor/WorldPcg/LightingLabCore.cs",
             "Assets/Scripts/Editor/WorldPcg/LightingLabPbrUpgrade.cs",
             "Assets/Scripts/Editor/WorldPcg/LightingLabRounds.cs",
-            "Assets/Scripts/Editor/WorldPcg/PcgSceneBuilder.cs",
             "Assets/Scripts/Gameplay/Interaction/EchoInterior.cs",
             "Assets/Scripts/Gameplay/World/EchoPolyHaven.cs",
             "Assets/Scripts/Gameplay/World/EchoTerraceScene.cs",

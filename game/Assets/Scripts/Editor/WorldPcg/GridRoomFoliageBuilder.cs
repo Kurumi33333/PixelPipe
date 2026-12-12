@@ -364,9 +364,8 @@ namespace EchoDemo.Editor.WorldPcg
             var mat = AssetDatabase.LoadAssetAtPath<Material>(matPath);
             if (!mat || mat.shader != shader)
             {
-                if (mat) AssetDatabase.DeleteAsset(matPath);
                 mat = new Material(shader) { name = matName };
-                AssetDatabase.CreateAsset(mat, matPath);
+                mat = EchoBuilder.SaveOrReplaceAsset(mat, matPath);
             }
 
             mat.SetTexture("_MainTex", cardTex);
@@ -572,7 +571,7 @@ namespace EchoDemo.Editor.WorldPcg
             if (!mat)
             {
                 mat = new Material(shader) { name = $"Room01_{name}Mat" };
-                AssetDatabase.CreateAsset(mat, matPath);
+                mat = EchoBuilder.SaveOrReplaceAsset(mat, matPath);
             }
             else if (mat.shader != shader)
             {

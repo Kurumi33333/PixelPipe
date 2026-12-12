@@ -32,6 +32,7 @@ namespace EchoDemo
         public readonly List<PetRecord> Team = new();
         public int DeployedId = -1;
         public string PlayerName = "鲁迪";
+        public string PositionScene;
         public Vector3 PlayerPos; public bool HasPos; public float Clock = 9 * 60 + 20;
         public event Action<string> Fired;
 
@@ -55,6 +56,7 @@ namespace EchoDemo
             Team.Clear();
             DeployedId = -1;
             PlayerName = string.IsNullOrWhiteSpace(playerName) ? "鲁迪" : playerName.Trim();
+            PositionScene = null;
             PlayerPos = Vector3.zero;
             HasPos = false;
             Clock = 9 * 60 + 20;
@@ -71,6 +73,7 @@ namespace EchoDemo
         class Dto
         {
             public int version = 1;
+            public string positionScene;
             public List<string> flags = new();
             public List<string> countKeys = new();
             public List<int> countVals = new();
@@ -85,7 +88,7 @@ namespace EchoDemo
 
         public string ToJson()
         {
-            var d = new Dto { clock = Clock, hasPos = HasPos, x = PlayerPos.x, y = PlayerPos.y, z = PlayerPos.z, deployedId = DeployedId, playerName = PlayerName };
+            var d = new Dto { version = 2, positionScene = PositionScene, clock = Clock, hasPos = HasPos, x = PlayerPos.x, y = PlayerPos.y, z = PlayerPos.z, deployedId = DeployedId, playerName = PlayerName };
             d.flags.AddRange(Flags);
             foreach (var kv in Counts) { d.countKeys.Add(kv.Key); d.countVals.Add(kv.Value); }
             foreach (var kv in Items) { d.itemKeys.Add(kv.Key); d.itemVals.Add(kv.Value); }
@@ -120,7 +123,7 @@ namespace EchoDemo
             PlayerName = string.IsNullOrWhiteSpace(d.playerName) ? "鲁迪" : d.playerName.Trim();
             if (!Items.ContainsKey("bread")) Items["bread"] = 2;
             if (!Items.ContainsKey("water")) Items["water"] = 1;
-            Clock = d.clock; HasPos = d.hasPos; PlayerPos = new Vector3(d.x, d.y, d.z);
+            Clock = d.clock; HasPos = d.hasPos && d.version >= 2; PositionScene = d.positionScene; PlayerPos = new Vector3(d.x, d.y, d.z);
         }
     }
 }

@@ -9,8 +9,8 @@ EditorBuildSettings:
     path: Assets/Valley/Boot.unity
     guid: cf2fa057a0ac5434d91312e55c92da55
   - enabled: 1
-    path: Assets/Valley/Valley.unity
-    guid: 922539c82b5a8184d8e23ee6fb74a9f1
+    path: Assets/Valley/Rooms/Room01_HomeHomestead.unity
+    guid: 972b65a0cbeef7c488961d1810d82aa5
   m_configObjects:
     com.unity.dt.app-ui: {fileID: 11400000, guid: 1b1c20d82303e4b5781c3ef50ac1449f, type: 2}
   m_UseUCBPForAssetBundles: 0

@@ -9,7 +9,7 @@ namespace EchoDemo
     /// GameState (the playthrough), SaveService (JSON slot), SceneService (additive zone loading). `-newgame` ignores an existing save.</summary>
     public class EchoBoot : LifetimeScope
     {
-        public const string FirstZone = "Valley";
+        public const string FirstZone = "Room01_HomeHomestead";
 
         protected override void Awake() { DontDestroyOnLoad(gameObject); base.Awake(); }
 

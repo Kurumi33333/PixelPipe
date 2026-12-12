@@ -408,9 +408,8 @@ namespace EchoDemo.Editor.WorldPcg
                     var ov = AssetDatabase.LoadAssetAtPath<Material>(ovPath);
                     if (!ov || ov.shader != src.shader)
                     {
-                        if (ov) AssetDatabase.DeleteAsset(ovPath);
                         ov = new Material(src) { name = $"{safeName}_ot2_{tag}" };
-                        AssetDatabase.CreateAsset(ov, ovPath);
+                        ov = EchoBuilder.SaveOrReplaceAsset(ov, ovPath);
                     }
                     var tex = isFir ? (firTex ?? leafTex) : (leafTex ?? firTex);
                     if (ov.HasProperty("_MainTex") && tex) ov.SetTexture("_MainTex", tex);
@@ -456,8 +455,6 @@ namespace EchoDemo.Editor.WorldPcg
 
                     string safeName = string.Join("_", src.name.Split(Path.GetInvalidFileNameChars()));
                     string overridePath = $"{MatOverridesDir}/{safeName}_{tag}.mat";
-                    var existing = AssetDatabase.LoadAssetAtPath<Material>(overridePath);
-                    if (existing) AssetDatabase.DeleteAsset(overridePath);
 
                     var ov = new Material(src) { name = $"{safeName}_{tag}" };
                     Color factor = new Color(tint.r * mul, tint.g * mul, tint.b * mul, 1f);
@@ -480,7 +477,7 @@ namespace EchoDemo.Editor.WorldPcg
                         ov.SetFloat("_Smoothness", Mathf.Min(src.GetFloat("_Smoothness"), 0.12f));
                     if (ov.HasProperty("roughnessFactor"))
                         ov.SetFloat("roughnessFactor", Mathf.Max(src.GetFloat("roughnessFactor"), 0.90f));
-                    AssetDatabase.CreateAsset(ov, overridePath);
+                    ov = EchoBuilder.SaveOrReplaceAsset(ov, overridePath);
                     EditorUtility.SetDirty(ov);
                     shared[i] = ov;
                     changed = true;

@@ -13,6 +13,7 @@ namespace EchoDemo
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void BeforeSceneLoad()
         {
+            awaitingFirstZone = false;
             bootedScenes.Clear();
             EchoWorldState.ResetSessionState();
 
@@ -40,11 +41,14 @@ namespace EchoDemo
             SceneManager.sceneUnloaded += OnSceneUnloaded;
         }
 
+        static bool awaitingFirstZone;
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void AfterSceneLoad()
         {
             string activeName = SceneManager.GetActiveScene().name;
             bool isIsolatedLab = activeName == "FxLab" || activeName == "CineLab";
+            if (activeName == "Boot") { awaitingFirstZone = true; return; }
             bool isGridRoom = EchoGridRoomManifest.IsActiveGridRoomOwningLighting()
                            || activeName.StartsWith("Room", System.StringComparison.OrdinalIgnoreCase);
 
@@ -76,15 +80,20 @@ namespace EchoDemo
                 EchoTitle.Boot();
             }
 
-            // 2. Boot any already-loaded gameplay zone scenes (handles direct Play from Valley.unity or Room01)
+            // 2. Boot any already-loaded gameplay zone scenes (handles direct Play from Room01)
             for (int i = 0; i < SceneManager.sceneCount; i++)
                 BootSceneSubsystems(SceneManager.GetSceneAt(i));
         }
 
         static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
         {
-            // Handles Boot.unity -> SceneService.LoadZone("Valley", LoadSceneMode.Additive) as well as Single scene loads!
             BootSceneSubsystems(scene);
+            if (awaitingFirstZone && scene.name == EchoBoot.FirstZone)
+            {
+                awaitingFirstZone = false;
+                if (EchoDayNightController.Instance) EchoDayNightController.Instance.ApplyNow();
+                AfterSceneLoad();
+            }
         }
 
         static void OnSceneUnloaded(Scene scene)

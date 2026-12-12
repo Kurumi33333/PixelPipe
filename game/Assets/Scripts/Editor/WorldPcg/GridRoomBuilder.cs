@@ -16,7 +16,7 @@ namespace EchoDemo.Editor.WorldPcg
     /// hard architectural edges, pool-of-light theatrical lighting, and vertical storytelling.</summary>
     public static partial class GridRoomBuilder
     {
-        public const string Room01ScenePath = "Assets/Valley/Rooms/Room01_HomeHomestead.unity";
+        public const string Room01ScenePath = "Assets/Valley/Rooms/" + EchoBoot.FirstZone + ".unity";
         const string CanopyCookiePath = "Assets/Valley/Pcg/Rooms/Room01_CanopyCookie.png";
         const string MatOverridesDir = "Assets/Valley/Pcg/Rooms/MatOverrides";
 
@@ -33,6 +33,7 @@ namespace EchoDemo.Editor.WorldPcg
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             var root = new GameObject($"[GridRoom_{plan.roomId}]");
             SceneManager.MoveGameObjectToScene(root, scene);
+            root.AddComponent<ValleyScope>();
             var roomManifest = root.AddComponent<EchoGridRoomManifest>();
             roomManifest.roomId = plan.roomId;
             roomManifest.ownsSceneLighting = true;
