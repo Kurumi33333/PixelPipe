@@ -1,0 +1,140 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7645c62b39efd544aab34a433ec260b1, type: 3}
+  m_Name: DayNight_Forest
+  m_EditorClassIdentifier: Echo.Rendering::EchoDemo.EchoDayNightProfile
+  skyboxMaterial: {fileID: 2100000, guid: 6d6a78398f3e6ad49867899110b2f934, type: 2}
+  keyframes:
+  - label: Dawn
+    hour: 6
+    sunEuler: {x: 26, y: 70, z: 0}
+    sunColor: {r: 0.99424005, g: 0.835888, b: 0.617024, a: 1}
+    sunIntensity: 6.16
+    shadowStrength: 0.99
+    ambientIntensity: 0.17
+    ambientSky: {r: 0.047, g: 0.084, b: 0.124, a: 1}
+    ambientEquator: {r: 0.032, g: 0.045, b: 0.041, a: 1}
+    ambientGround: {r: 0.014, g: 0.011, b: 0.009, a: 1}
+    reflectionIntensity: 0.42
+    apvIntensity: 0.39839998
+    apvSkyOcc: 0.9
+    postExposure: 0.16
+    contrast: 11
+    saturation: -5
+    colorFilter: {r: 0.97, g: 1, b: 0.98, a: 1}
+    bloomThreshold: 0.84
+    bloomIntensity: 0.4
+    bloomScatter: 0.84
+    bloomTint: {r: 1, g: 0.9, b: 0.76, a: 1}
+    cloudCoverage: 0.6
+    cloudStrength: 0.88
+    scatterIntensity: 0.33
+    aerialStart: 29.6
+    aerialDensity: 0.108
+    aerialMaxMix: 0.63
+    aerialCool: {r: 0.115, g: 0.18, b: 0.195, a: 1}
+    aerialWarm: {r: 0.32, g: 0.39, b: 0.21, a: 1}
+    localLightMultiplier: 1.1209999
+    skyTodBlend: 0.35
+  - label: Day
+    hour: 12
+    sunEuler: {x: 37, y: 44, z: 0}
+    sunColor: {r: 0.9909, g: 0.92806, b: 0.70072, a: 1}
+    sunIntensity: 6.2479997
+    shadowStrength: 0.99
+    ambientIntensity: 0.24
+    ambientSky: {r: 0.047, g: 0.084, b: 0.124, a: 1}
+    ambientEquator: {r: 0.032, g: 0.045, b: 0.041, a: 1}
+    ambientGround: {r: 0.024, g: 0.019, b: 0.015, a: 1}
+    reflectionIntensity: 0.75
+    apvIntensity: 0.64739996
+    apvSkyOcc: 0.9
+    postExposure: 0.42000002
+    contrast: 11
+    saturation: -5
+    colorFilter: {r: 0.97, g: 1, b: 0.98, a: 1}
+    bloomThreshold: 0.88
+    bloomIntensity: 0.42
+    bloomScatter: 0.84
+    bloomTint: {r: 1, g: 0.95, b: 0.84, a: 1}
+    cloudCoverage: 0.6
+    cloudStrength: 0.88
+    scatterIntensity: 0.3036
+    aerialStart: 29.6
+    aerialDensity: 0.108
+    aerialMaxMix: 0.63
+    aerialCool: {r: 0.115, g: 0.18, b: 0.195, a: 1}
+    aerialWarm: {r: 0.32, g: 0.39, b: 0.21, a: 1}
+    localLightMultiplier: 0.649
+    skyTodBlend: 0
+  - label: Dusk
+    hour: 18
+    sunEuler: {x: 24, y: -48, z: 0}
+    sunColor: {r: 0.99424005, g: 0.692272, b: 0.38048, a: 1}
+    sunIntensity: 7.2159996
+    shadowStrength: 0.99
+    ambientIntensity: 0.18
+    ambientSky: {r: 0.047, g: 0.084, b: 0.124, a: 1}
+    ambientEquator: {r: 0.032, g: 0.045, b: 0.041, a: 1}
+    ambientGround: {r: 0.015, g: 0.01, b: 0.009, a: 1}
+    reflectionIntensity: 0.36
+    apvIntensity: 0.36519998
+    apvSkyOcc: 0.9
+    postExposure: 0.16
+    contrast: 11
+    saturation: -5
+    colorFilter: {r: 0.97, g: 1, b: 0.98, a: 1}
+    bloomThreshold: 0.76
+    bloomIntensity: 0.48
+    bloomScatter: 0.86
+    bloomTint: {r: 1, g: 0.84, b: 0.6, a: 1}
+    cloudCoverage: 0.6
+    cloudStrength: 0.88
+    scatterIntensity: 0.26400003
+    aerialStart: 29.6
+    aerialDensity: 0.108
+    aerialMaxMix: 0.63
+    aerialCool: {r: 0.115, g: 0.18, b: 0.195, a: 1}
+    aerialWarm: {r: 0.32, g: 0.39, b: 0.21, a: 1}
+    localLightMultiplier: 2.655
+    skyTodBlend: 0.65
+  - label: Night
+    hour: 22.5
+    sunEuler: {x: 30, y: -40, z: 0}
+    sunColor: {r: 0.69011194, g: 0.844336, b: 0.954944, a: 1}
+    sunIntensity: 2.904
+    shadowStrength: 0.99
+    ambientIntensity: 0.25
+    ambientSky: {r: 0.047, g: 0.084, b: 0.124, a: 1}
+    ambientEquator: {r: 0.032, g: 0.045, b: 0.041, a: 1}
+    ambientGround: {r: 0.015, g: 0.022, b: 0.038, a: 1}
+    reflectionIntensity: 0.085
+    apvIntensity: 0.2988
+    apvSkyOcc: 0.86
+    postExposure: 0.24000001
+    contrast: 11
+    saturation: -5
+    colorFilter: {r: 0.97, g: 1, b: 0.98, a: 1}
+    bloomThreshold: 0.68
+    bloomIntensity: 0.44
+    bloomScatter: 0.84
+    bloomTint: {r: 1, g: 0.85, b: 0.58, a: 1}
+    cloudCoverage: 0.6
+    cloudStrength: 0.88
+    scatterIntensity: 0.046200003
+    aerialStart: 29.6
+    aerialDensity: 0.108
+    aerialMaxMix: 0.63
+    aerialCool: {r: 0.043, g: 0.078, b: 0.11, a: 1}
+    aerialWarm: {r: 0.32, g: 0.39, b: 0.21, a: 1}
+    localLightMultiplier: 5.782
+    skyTodBlend: 1

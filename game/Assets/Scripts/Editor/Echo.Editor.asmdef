@@ -1,0 +1,32 @@
+{
+    "name": "Echo.Editor",
+    "rootNamespace": "EchoDemo.Editor",
+    "references": [
+        "Echo.Core",
+        "Echo.Feedback",
+        "Echo.Rendering",
+        "Echo.Gameplay",
+        "Echo.Diagnostics",
+        "VContainer",
+        "Unity.RenderPipelines.Universal.Runtime",
+        "Unity.RenderPipelines.Core.Runtime",
+        "Unity.VisualEffectGraph.Runtime",
+        "Unity.Cinemachine",
+        "Unity.Splines",
+        "Unity.Mathematics",
+        "LDtkUnity.Runtime",
+        "LDtkUnity.Editor",
+        "PixelPipe.Importer.Editor"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

@@ -1,0 +1,25 @@
+{
+    "name": "Echo.Gameplay",
+    "rootNamespace": "EchoDemo",
+    "references": [
+        "Echo.Core",
+        "Echo.Feedback",
+        "Echo.Rendering",
+        "VContainer",
+        "Unity.RenderPipelines.Universal.Runtime",
+        "Unity.RenderPipelines.Core.Runtime",
+        "Unity.Cinemachine",
+        "Unity.Splines",
+        "Unity.Mathematics",
+        "LDtkUnity.Runtime"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

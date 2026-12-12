@@ -1,0 +1,4 @@
+amb_birds, amb_river, amb_wind  (handbook s556)
+  OpenGameArt "Park ambiences" by Thimras, CC0 (park_ambience_birds / river / wind). Cut to 70 s, high-passed (birds), loop-crossfaded, normalised, Ogg Vorbis.
+amb_night
+  OpenGameArt "Crickets Ambient Noise - loopable" by Wolfgang_, CC0. Re-crossfaded loop, normalised, Ogg Vorbis.

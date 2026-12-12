@@ -1,0 +1,44 @@
+Recorded sound effects in this folder (all CC0 1.0, public domain dedication; trimmed, mixed to mono and peak-normalised from the originals):
+
+hit_*, slash_*, hurt_*, hop_*, splashsoil_*, chime_*
+  Kenney "Impact Sounds" 1.0  https://kenney.nl/assets/impact-sounds  (impactPunch_medium, impactPunch_heavy, impactSoft_heavy, footstep_grass, impactSoft_medium, impactBell_heavy)
+
+whoosh_*
+  Kenney "RPG Audio"  https://kenney.nl/assets/rpg-audio  (cloth1-4)
+
+splash_*, zap_*, fire_*, ice_*
+  lentikula "Free CC0 Basic Spell Impacts SFX"  https://lentikula.itch.io/freecc0-basic-spell-impacts-sfx  (Water / Lightning / Fire / Ice Spell Impact 1-5)
+
+Downloaded 2026-11-11. Original archives are kept outside the repository in local/keep/audio_dl/.
+
+charge_*, chargefire_*, cast_*, castfire_*, chargewind_*
+  Made from the same CC0 recordings: the wash of a Water / Fire Spell Impact played backwards (charge), its first splash under a
+  Kenney cloth swish (cast), a Kenney cloth swish played backwards twice (chargewind).
+
+chargeloop_0, chargeloopfire_0, chargeloopwind_0
+  Seamless beds made from the same CC0 recordings (Water / Fire Spell Impact washes levelled and overlapped; Kenney cloth swishes).
+
+fire_* (reworked 2026-11-11): Fire Spell Impact cut to start on its peak, layered with a slowed impactSoft_heavy and an impactMining (Kenney Impact Sounds), soft-clipped.
+
+Reworked 2026-11-11 from the same Kenney packs (layered, slowed, soft-clipped):
+hit_*, slash_*, crit_*, chip_*, hurt_*  impactPunch / impactSoft / impactWood / impactPlate / impactGeneric (Impact Sounds)
+castwind_*, wind_*, chargewind_*, chargeloopwind_0  knifeSlice, drawKnife, chop, cloth (RPG Audio) + impactPunch_heavy
+
+pickup_*  Kenney "RPG Audio" handleCoins, handleCoins2 (CC0).
+
+chime_*, heal_0, chain_0, toggle_*, error_0
+  Kenney "Interface Sounds"  https://kenney.nl/assets/interface-sounds  (confirmation_001-004, toggle_001-003, error_007), CC0.
+success_0, levelup_0, revive_0
+  Kenney "Music Jingles"  https://kenney.nl/assets/music-jingles  (Pizzicato jingles 04, 02, 10), CC0.
+(chime_* no longer uses impactBell_heavy.)
+
+hit_*, slash_*, crit_*, hurt_*, chip_*
+  OpenGameArt "independent.nu ljudbank hits and punches" by supergamez2014, CC0 (trimmed only).
+vslime_*, vshade_*, vbeast_*, vbeetle_*, vdie_*
+  OpenGameArt "RPG Sound Pack" by HaelDB and "80 CC0 RPG SFX" by NoirPhantom89, CC0.
+vfrog_*, vbird_*, vbat_*, vsnake_*  (pixelfx critter voices, handbook s546)
+  OpenGameArt, all CC0, trimmed / segmented only:
+  vfrog  "frog croaks" and "ribbit frog sounds";
+  vbat   "Bat Screeches";
+  vbird  "bird chirping sounds" and "Ambient Bird Sounds" by isaiah658 (cut into single calls);
+  vsnake "80 CC0 RPG SFX" by NoirPhantom89 (creature_misc_06 / 04 / 01, hissy ones).

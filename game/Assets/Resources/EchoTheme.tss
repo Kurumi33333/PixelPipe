@@ -1,0 +1,8 @@
+/* EchoTheme.tss -- theme of every exploration page: the bundled serif on a 1600x900 reference canvas, cream text. Skin and layout live in Echo.uss. */
+@import url("unity-theme://default");
+
+:root {
+    -unity-font-definition: url("Fonts/EchoSerif-Bold.otf");
+    font-size: 22px;
+    color: rgb(245, 237, 217);
+}

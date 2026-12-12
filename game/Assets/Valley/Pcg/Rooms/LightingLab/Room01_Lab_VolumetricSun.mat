@@ -1,0 +1,42 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: Room01_Lab_VolumetricSun
+  m_Shader: {fileID: 4800000, guid: bca0e10ae8b02d04fa851503e7ba8faf, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs: []
+    m_Ints: []
+    m_Floats:
+    - _AerialDensity: 0.055
+    - _AerialMaxMix: 0.52
+    - _AerialStart: 36.5
+    - _Anisotropy: 0.8
+    - _HeightBase: 1
+    - _HeightFalloff: 0.12
+    - _HighlightGain: 2.4
+    - _Intensity: 0
+    - _MaxDistance: 72
+    m_Colors:
+    - _AerialCoolColor: {r: 0.095, g: 0.135, b: 0.185, a: 1}
+    - _AerialWarmColor: {r: 0.24, g: 0.21, b: 0.14, a: 1}
+    - _Tint: {r: 1, g: 0.87, b: 0.64, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1

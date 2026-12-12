@@ -1,0 +1,61 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: rock_moss_set_02
+  m_Shader: {fileID: 4800000, guid: 0c276c1a6c0769946b375d9d2e6bc4b6, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 1
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _CliffBump:
+        m_Texture: {fileID: 2800000, guid: 6294b1f609726244b850ac1326a0f4c7, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _CliffMap:
+        m_Texture: {fileID: 2800000, guid: 7eec58f0f0695664cb4c5f19f182835e, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _MossBump:
+        m_Texture: {fileID: 2800000, guid: 1ecace16c7b2498297fb8b130caf9516, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _MossMap:
+        m_Texture: {fileID: 2800000, guid: f568d98abe5e4f5b82690cf27254c815, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _TopBump:
+        m_Texture: {fileID: 2800000, guid: 6294b1f609726244b850ac1326a0f4c7, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _TopMap:
+        m_Texture: {fileID: 2800000, guid: 7eec58f0f0695664cb4c5f19f182835e, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _AntiTiling: 0
+    - _BumpStrength: 0.82
+    - _MossMix: 0.54
+    - _MossSmoothness: 0.14
+    - _Scale: 3.2
+    - _Smoothness: 0.22
+    m_Colors:
+    - _Color: {r: 0.56, g: 0.54, b: 0.49, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1

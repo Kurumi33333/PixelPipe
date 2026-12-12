@@ -1,0 +1,1316 @@
+{
+ "frames": [
+  {
+   "filename": "poison-mist 0",
+   "frame": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 56
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 56
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 56
+   },
+   "duration": 42
+  },
+  {
+   "filename": "poison-mist 1",
+   "frame": {
+    "x": 96,
+    "y": 0,
+    "w": 96,
+    "h": 56
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 56
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 56
+   },
+   "duration": 42
+  },
+  {
+   "filename": "poison-mist 2",
+   "frame": {
+    "x": 192,
+    "y": 0,
+    "w": 96,
+    "h": 56
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 56
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 56
+   },
+   "duration": 42
+  },
+  {
+   "filename": "poison-mist 3",
+   "frame": {
+    "x": 288,
+    "y": 0,
+    "w": 96,
+    "h": 56
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 56
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 56
+   },
+   "duration": 42
+  },
+  {
+   "filename": "poison-mist 4",
+   "frame": {
+    "x": 384,
+    "y": 0,
+    "w": 96,
+    "h": 56
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 56
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 56
+   },
+   "duration": 42
+  },
+  {
+   "filename": "poison-mist 5",
+   "frame": {
+    "x": 480,
+    "y": 0,
+    "w": 96,
+    "h": 56
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 56
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 56
+   },
+   "duration": 42
+  },
+  {
+   "filename": "poison-mist 6",
+   "frame": {
+    "x": 0,
+    "y": 56,
+    "w": 96,
+    "h": 56
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 56
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 56
+   },
+   "duration": 42
+  },
+  {
+   "filename": "poison-mist 7",
+   "frame": {
+    "x": 96,
+    "y": 56,
+    "w": 96,
+    "h": 56
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 56
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 56
+   },
+   "duration": 42
+  },
+  {
+   "filename": "poison-mist 8",
+   "frame": {
+    "x": 192,
+    "y": 56,
+    "w": 96,
+    "h": 56
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 56
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 56
+   },
+   "duration": 42
+  },
+  {
+   "filename": "poison-mist 9",
+   "frame": {
+    "x": 288,
+    "y": 56,
+    "w": 96,
+    "h": 56
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 56
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 56
+   },
+   "duration": 42
+  },
+  {
+   "filename": "poison-mist 10",
+   "frame": {
+    "x": 384,
+    "y": 56,
+    "w": 96,
+    "h": 56
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 56
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 56
+   },
+   "duration": 42
+  },
+  {
+   "filename": "poison-mist 11",
+   "frame": {
+    "x": 480,
+    "y": 56,
+    "w": 96,
+    "h": 56
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 56
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 56
+   },
+   "duration": 42
+  },
+  {
+   "filename": "poison-mist 12",
+   "frame": {
+    "x": 0,
+    "y": 112,
+    "w": 96,
+    "h": 56
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 56
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 56
+   },
+   "duration": 42
+  },
+  {
+   "filename": "poison-mist 13",
+   "frame": {
+    "x": 96,
+    "y": 112,
+    "w": 96,
+    "h": 56
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 56
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 56
+   },
+   "duration": 42
+  },
+  {
+   "filename": "poison-mist 14",
+   "frame": {
+    "x": 192,
+    "y": 112,
+    "w": 96,
+    "h": 56
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 56
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 56
+   },
+   "duration": 42
+  },
+  {
+   "filename": "poison-mist 15",
+   "frame": {
+    "x": 288,
+    "y": 112,
+    "w": 96,
+    "h": 56
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 56
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 56
+   },
+   "duration": 42
+  },
+  {
+   "filename": "poison-mist 16",
+   "frame": {
+    "x": 384,
+    "y": 112,
+    "w": 96,
+    "h": 56
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 56
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 56
+   },
+   "duration": 42
+  },
+  {
+   "filename": "poison-mist 17",
+   "frame": {
+    "x": 480,
+    "y": 112,
+    "w": 96,
+    "h": 56
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 56
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 56
+   },
+   "duration": 42
+  },
+  {
+   "filename": "poison-mist 18",
+   "frame": {
+    "x": 0,
+    "y": 168,
+    "w": 96,
+    "h": 56
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 56
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 56
+   },
+   "duration": 42
+  },
+  {
+   "filename": "poison-mist 19",
+   "frame": {
+    "x": 96,
+    "y": 168,
+    "w": 96,
+    "h": 56
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 56
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 56
+   },
+   "duration": 42
+  },
+  {
+   "filename": "poison-mist 20",
+   "frame": {
+    "x": 192,
+    "y": 168,
+    "w": 96,
+    "h": 56
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 56
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 56
+   },
+   "duration": 42
+  },
+  {
+   "filename": "poison-mist 21",
+   "frame": {
+    "x": 288,
+    "y": 168,
+    "w": 96,
+    "h": 56
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 56
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 56
+   },
+   "duration": 42
+  },
+  {
+   "filename": "poison-mist 22",
+   "frame": {
+    "x": 384,
+    "y": 168,
+    "w": 96,
+    "h": 56
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 56
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 56
+   },
+   "duration": 42
+  },
+  {
+   "filename": "poison-mist 23",
+   "frame": {
+    "x": 480,
+    "y": 168,
+    "w": 96,
+    "h": 56
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 56
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 56
+   },
+   "duration": 42
+  },
+  {
+   "filename": "poison-mist 24",
+   "frame": {
+    "x": 0,
+    "y": 224,
+    "w": 96,
+    "h": 56
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 56
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 56
+   },
+   "duration": 42
+  },
+  {
+   "filename": "poison-mist 25",
+   "frame": {
+    "x": 96,
+    "y": 224,
+    "w": 96,
+    "h": 56
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 56
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 56
+   },
+   "duration": 42
+  },
+  {
+   "filename": "poison-mist 26",
+   "frame": {
+    "x": 192,
+    "y": 224,
+    "w": 96,
+    "h": 56
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 56
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 56
+   },
+   "duration": 42
+  },
+  {
+   "filename": "poison-mist 27",
+   "frame": {
+    "x": 288,
+    "y": 224,
+    "w": 96,
+    "h": 56
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 56
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 56
+   },
+   "duration": 42
+  },
+  {
+   "filename": "poison-mist 28",
+   "frame": {
+    "x": 384,
+    "y": 224,
+    "w": 96,
+    "h": 56
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 56
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 56
+   },
+   "duration": 42
+  },
+  {
+   "filename": "poison-mist 29",
+   "frame": {
+    "x": 480,
+    "y": 224,
+    "w": 96,
+    "h": 56
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 56
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 56
+   },
+   "duration": 42
+  },
+  {
+   "filename": "poison-mist 30",
+   "frame": {
+    "x": 0,
+    "y": 280,
+    "w": 96,
+    "h": 56
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 56
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 56
+   },
+   "duration": 42
+  },
+  {
+   "filename": "poison-mist 31",
+   "frame": {
+    "x": 96,
+    "y": 280,
+    "w": 96,
+    "h": 56
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 56
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 56
+   },
+   "duration": 42
+  },
+  {
+   "filename": "poison-mist 32",
+   "frame": {
+    "x": 192,
+    "y": 280,
+    "w": 96,
+    "h": 56
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 56
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 56
+   },
+   "duration": 42
+  },
+  {
+   "filename": "poison-mist 33",
+   "frame": {
+    "x": 288,
+    "y": 280,
+    "w": 96,
+    "h": 56
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 56
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 56
+   },
+   "duration": 42
+  },
+  {
+   "filename": "poison-mist 34",
+   "frame": {
+    "x": 384,
+    "y": 280,
+    "w": 96,
+    "h": 56
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 56
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 56
+   },
+   "duration": 42
+  },
+  {
+   "filename": "poison-mist 35",
+   "frame": {
+    "x": 480,
+    "y": 280,
+    "w": 96,
+    "h": 56
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 56
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 56
+   },
+   "duration": 42
+  },
+  {
+   "filename": "poison-mist 36",
+   "frame": {
+    "x": 0,
+    "y": 336,
+    "w": 96,
+    "h": 56
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 56
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 56
+   },
+   "duration": 42
+  },
+  {
+   "filename": "poison-mist 37",
+   "frame": {
+    "x": 96,
+    "y": 336,
+    "w": 96,
+    "h": 56
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 56
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 56
+   },
+   "duration": 42
+  },
+  {
+   "filename": "poison-mist 38",
+   "frame": {
+    "x": 192,
+    "y": 336,
+    "w": 96,
+    "h": 56
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 56
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 56
+   },
+   "duration": 42
+  },
+  {
+   "filename": "poison-mist 39",
+   "frame": {
+    "x": 288,
+    "y": 336,
+    "w": 96,
+    "h": 56
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 56
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 56
+   },
+   "duration": 42
+  },
+  {
+   "filename": "poison-mist 40",
+   "frame": {
+    "x": 384,
+    "y": 336,
+    "w": 96,
+    "h": 56
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 56
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 56
+   },
+   "duration": 42
+  },
+  {
+   "filename": "poison-mist 41",
+   "frame": {
+    "x": 480,
+    "y": 336,
+    "w": 96,
+    "h": 56
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 56
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 56
+   },
+   "duration": 42
+  },
+  {
+   "filename": "poison-mist 42",
+   "frame": {
+    "x": 0,
+    "y": 392,
+    "w": 96,
+    "h": 56
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 56
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 56
+   },
+   "duration": 42
+  },
+  {
+   "filename": "poison-mist 43",
+   "frame": {
+    "x": 96,
+    "y": 392,
+    "w": 96,
+    "h": 56
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 56
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 56
+   },
+   "duration": 42
+  },
+  {
+   "filename": "poison-mist 44",
+   "frame": {
+    "x": 192,
+    "y": 392,
+    "w": 96,
+    "h": 56
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 56
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 56
+   },
+   "duration": 42
+  },
+  {
+   "filename": "poison-mist 45",
+   "frame": {
+    "x": 288,
+    "y": 392,
+    "w": 96,
+    "h": 56
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 56
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 56
+   },
+   "duration": 42
+  },
+  {
+   "filename": "poison-mist 46",
+   "frame": {
+    "x": 384,
+    "y": 392,
+    "w": 96,
+    "h": 56
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 56
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 56
+   },
+   "duration": 42
+  },
+  {
+   "filename": "poison-mist 47",
+   "frame": {
+    "x": 480,
+    "y": 392,
+    "w": 96,
+    "h": 56
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 56
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 56
+   },
+   "duration": 42
+  },
+  {
+   "filename": "poison-mist 48",
+   "frame": {
+    "x": 0,
+    "y": 448,
+    "w": 96,
+    "h": 56
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 56
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 56
+   },
+   "duration": 42
+  },
+  {
+   "filename": "poison-mist 49",
+   "frame": {
+    "x": 96,
+    "y": 448,
+    "w": 96,
+    "h": 56
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 56
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 56
+   },
+   "duration": 42
+  },
+  {
+   "filename": "poison-mist 50",
+   "frame": {
+    "x": 192,
+    "y": 448,
+    "w": 96,
+    "h": 56
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 56
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 56
+   },
+   "duration": 42
+  },
+  {
+   "filename": "poison-mist 51",
+   "frame": {
+    "x": 288,
+    "y": 448,
+    "w": 96,
+    "h": 56
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 56
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 56
+   },
+   "duration": 42
+  },
+  {
+   "filename": "poison-mist 52",
+   "frame": {
+    "x": 384,
+    "y": 448,
+    "w": 96,
+    "h": 56
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 56
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 56
+   },
+   "duration": 42
+  },
+  {
+   "filename": "poison-mist 53",
+   "frame": {
+    "x": 480,
+    "y": 448,
+    "w": 96,
+    "h": 56
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 56
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 56
+   },
+   "duration": 42
+  },
+  {
+   "filename": "poison-mist 54",
+   "frame": {
+    "x": 0,
+    "y": 504,
+    "w": 96,
+    "h": 56
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 56
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 56
+   },
+   "duration": 42
+  },
+  {
+   "filename": "poison-mist 55",
+   "frame": {
+    "x": 96,
+    "y": 504,
+    "w": 96,
+    "h": 56
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 56
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 56
+   },
+   "duration": 42
+  },
+  {
+   "filename": "poison-mist 56",
+   "frame": {
+    "x": 192,
+    "y": 504,
+    "w": 96,
+    "h": 56
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 56
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 56
+   },
+   "duration": 42
+  },
+  {
+   "filename": "poison-mist 57",
+   "frame": {
+    "x": 288,
+    "y": 504,
+    "w": 96,
+    "h": 56
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 56
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 56
+   },
+   "duration": 42
+  }
+ ],
+ "meta": {
+  "app": "https://github.com/patch-gg/pixelfx",
+  "version": "1",
+  "image": "poison-mist.png",
+  "format": "RGBA8888",
+  "size": {
+   "w": 576,
+   "h": 560
+  },
+  "scale": "1",
+  "frameTags": [
+   {
+    "name": "poison-mist",
+    "from": 0,
+    "to": 57,
+    "direction": "forward"
+   }
+  ],
+  "pixelfx": {
+   "id": "custom/echo--effect",
+   "name": "绿沼毒雾",
+   "fps": 24,
+   "loop": true,
+   "frames": 58,
+   "frameSize": [
+    96,
+    56
+   ],
+   "pivot": [
+    48,
+    48
+   ],
+   "columns": 6,
+   "options": {}
+  }
+ }
+}

@@ -1,0 +1,85 @@
+{
+  "pixelpipe_version": 1,
+  "character": "human_adventurer_v2",
+  "clip": "battle_idle_e",
+  "texture": "battle_idle_e.png",
+  "cell": [
+    47,
+    67
+  ],
+  "ppu": 32,
+  "pivot": [
+    0.48936170212765956,
+    0.0
+  ],
+  "loop": true,
+  "source": "human_adventurer_v2/battle_idle_e",
+  "scale": 1.0,
+  "offset": [
+    0,
+    0
+  ],
+  "frames": [
+    {
+      "name": "battle_idle_e_00",
+      "rect": [
+        0,
+        0,
+        47,
+        67
+      ],
+      "duration_ms": 160
+    },
+    {
+      "name": "battle_idle_e_01",
+      "rect": [
+        47,
+        0,
+        47,
+        67
+      ],
+      "duration_ms": 160
+    },
+    {
+      "name": "battle_idle_e_02",
+      "rect": [
+        94,
+        0,
+        47,
+        67
+      ],
+      "duration_ms": 160
+    },
+    {
+      "name": "battle_idle_e_03",
+      "rect": [
+        141,
+        0,
+        47,
+        67
+      ],
+      "duration_ms": 160
+    },
+    {
+      "name": "battle_idle_e_04",
+      "rect": [
+        188,
+        0,
+        47,
+        67
+      ],
+      "duration_ms": 160
+    },
+    {
+      "name": "battle_idle_e_05",
+      "rect": [
+        235,
+        0,
+        47,
+        67
+      ],
+      "duration_ms": 160
+    }
+  ],
+  "normal": "battle_idle_e_n.png"
+}

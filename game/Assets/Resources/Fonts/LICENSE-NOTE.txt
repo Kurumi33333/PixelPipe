@@ -1,0 +1,1 @@
+EchoSerif-Bold.otf is a subset of Noto Serif CJK SC Bold (Copyright 2014-2021 Adobe, SIL Open Font License 1.1, https://openfontlicense.org). Subsetting to the characters the game uses is permitted; the font name is not reserved for derivatives under the Noto license terms.

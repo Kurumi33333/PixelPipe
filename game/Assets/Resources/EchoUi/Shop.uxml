@@ -1,0 +1,21 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
+    <Style src="../Echo.uss" />
+    <ui:VisualElement class="center-layer" picking-mode="Ignore">
+        <ui:VisualElement name="shop" class="panel" picking-mode="Position">
+            <ui:VisualElement class="panel-head">
+                <ui:Label text="药师伊蕾娜 · 补给兑换" class="title-plate" />
+                <ui:Label name="shop-close" text="×" class="close-btn key" />
+            </ui:VisualElement>
+            <ui:VisualElement class="shop-counts">
+                <ui:Label name="leaf" text="回响草 0" class="chip" />
+                <ui:Label name="trap" text="捕捉符 0" class="chip" />
+                <ui:Label name="potion" text="药水 0" class="chip" />
+            </ui:VisualElement>
+            <ui:VisualElement name="shop-row-0" class="shop-line ui-btn"><ui:Label text="1" class="key" /><ui:Label text="2 株回响草 → 2 枚共鸣捕捉符" /></ui:VisualElement>
+            <ui:VisualElement name="shop-row-1" class="shop-line ui-btn"><ui:Label text="2" class="key" /><ui:Label text="1 株回响草 → 1 瓶治疗药水" /></ui:VisualElement>
+            <ui:VisualElement class="rule" />
+            <ui:Label name="msg" text="药师伊蕾娜：把采集到的回响草交给我，可以调配补给哦。" class="shop-msg" />
+            <ui:Label text="鼠标点击或按 1 / 2 兑换    右键 / Esc 关闭" class="shop-foot" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

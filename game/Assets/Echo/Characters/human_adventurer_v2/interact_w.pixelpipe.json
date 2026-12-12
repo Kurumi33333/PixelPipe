@@ -1,0 +1,85 @@
+{
+  "pixelpipe_version": 1,
+  "character": "human_adventurer_v2",
+  "clip": "interact_w",
+  "texture": "interact_w.png",
+  "cell": [
+    44,
+    64
+  ],
+  "ppu": 32,
+  "pivot": [
+    0.5,
+    0.0
+  ],
+  "loop": false,
+  "source": "human_adventurer_v2/interact_w",
+  "scale": 1.0,
+  "offset": [
+    0,
+    0
+  ],
+  "frames": [
+    {
+      "name": "interact_w_00",
+      "rect": [
+        0,
+        0,
+        44,
+        64
+      ],
+      "duration_ms": 120
+    },
+    {
+      "name": "interact_w_01",
+      "rect": [
+        44,
+        0,
+        44,
+        64
+      ],
+      "duration_ms": 120
+    },
+    {
+      "name": "interact_w_02",
+      "rect": [
+        88,
+        0,
+        44,
+        64
+      ],
+      "duration_ms": 120
+    },
+    {
+      "name": "interact_w_03",
+      "rect": [
+        132,
+        0,
+        44,
+        64
+      ],
+      "duration_ms": 120
+    },
+    {
+      "name": "interact_w_04",
+      "rect": [
+        176,
+        0,
+        44,
+        64
+      ],
+      "duration_ms": 120
+    },
+    {
+      "name": "interact_w_05",
+      "rect": [
+        220,
+        0,
+        44,
+        64
+      ],
+      "duration_ms": 120
+    }
+  ],
+  "normal": "interact_w_n.png"
+}

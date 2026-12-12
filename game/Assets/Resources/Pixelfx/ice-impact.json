@@ -1,0 +1,403 @@
+{
+ "frames": [
+  {
+   "filename": "ice-impact 0",
+   "frame": {
+    "x": 0,
+    "y": 0,
+    "w": 136,
+    "h": 80
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 136,
+    "h": 80
+   },
+   "sourceSize": {
+    "w": 136,
+    "h": 80
+   },
+   "duration": 33
+  },
+  {
+   "filename": "ice-impact 1",
+   "frame": {
+    "x": 136,
+    "y": 0,
+    "w": 136,
+    "h": 80
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 136,
+    "h": 80
+   },
+   "sourceSize": {
+    "w": 136,
+    "h": 80
+   },
+   "duration": 33
+  },
+  {
+   "filename": "ice-impact 2",
+   "frame": {
+    "x": 272,
+    "y": 0,
+    "w": 136,
+    "h": 80
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 136,
+    "h": 80
+   },
+   "sourceSize": {
+    "w": 136,
+    "h": 80
+   },
+   "duration": 33
+  },
+  {
+   "filename": "ice-impact 3",
+   "frame": {
+    "x": 408,
+    "y": 0,
+    "w": 136,
+    "h": 80
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 136,
+    "h": 80
+   },
+   "sourceSize": {
+    "w": 136,
+    "h": 80
+   },
+   "duration": 33
+  },
+  {
+   "filename": "ice-impact 4",
+   "frame": {
+    "x": 0,
+    "y": 80,
+    "w": 136,
+    "h": 80
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 136,
+    "h": 80
+   },
+   "sourceSize": {
+    "w": 136,
+    "h": 80
+   },
+   "duration": 33
+  },
+  {
+   "filename": "ice-impact 5",
+   "frame": {
+    "x": 136,
+    "y": 80,
+    "w": 136,
+    "h": 80
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 136,
+    "h": 80
+   },
+   "sourceSize": {
+    "w": 136,
+    "h": 80
+   },
+   "duration": 33
+  },
+  {
+   "filename": "ice-impact 6",
+   "frame": {
+    "x": 272,
+    "y": 80,
+    "w": 136,
+    "h": 80
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 136,
+    "h": 80
+   },
+   "sourceSize": {
+    "w": 136,
+    "h": 80
+   },
+   "duration": 33
+  },
+  {
+   "filename": "ice-impact 7",
+   "frame": {
+    "x": 408,
+    "y": 80,
+    "w": 136,
+    "h": 80
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 136,
+    "h": 80
+   },
+   "sourceSize": {
+    "w": 136,
+    "h": 80
+   },
+   "duration": 33
+  },
+  {
+   "filename": "ice-impact 8",
+   "frame": {
+    "x": 0,
+    "y": 160,
+    "w": 136,
+    "h": 80
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 136,
+    "h": 80
+   },
+   "sourceSize": {
+    "w": 136,
+    "h": 80
+   },
+   "duration": 33
+  },
+  {
+   "filename": "ice-impact 9",
+   "frame": {
+    "x": 136,
+    "y": 160,
+    "w": 136,
+    "h": 80
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 136,
+    "h": 80
+   },
+   "sourceSize": {
+    "w": 136,
+    "h": 80
+   },
+   "duration": 33
+  },
+  {
+   "filename": "ice-impact 10",
+   "frame": {
+    "x": 272,
+    "y": 160,
+    "w": 136,
+    "h": 80
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 136,
+    "h": 80
+   },
+   "sourceSize": {
+    "w": 136,
+    "h": 80
+   },
+   "duration": 33
+  },
+  {
+   "filename": "ice-impact 11",
+   "frame": {
+    "x": 408,
+    "y": 160,
+    "w": 136,
+    "h": 80
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 136,
+    "h": 80
+   },
+   "sourceSize": {
+    "w": 136,
+    "h": 80
+   },
+   "duration": 33
+  },
+  {
+   "filename": "ice-impact 12",
+   "frame": {
+    "x": 0,
+    "y": 240,
+    "w": 136,
+    "h": 80
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 136,
+    "h": 80
+   },
+   "sourceSize": {
+    "w": 136,
+    "h": 80
+   },
+   "duration": 33
+  },
+  {
+   "filename": "ice-impact 13",
+   "frame": {
+    "x": 136,
+    "y": 240,
+    "w": 136,
+    "h": 80
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 136,
+    "h": 80
+   },
+   "sourceSize": {
+    "w": 136,
+    "h": 80
+   },
+   "duration": 33
+  },
+  {
+   "filename": "ice-impact 14",
+   "frame": {
+    "x": 272,
+    "y": 240,
+    "w": 136,
+    "h": 80
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 136,
+    "h": 80
+   },
+   "sourceSize": {
+    "w": 136,
+    "h": 80
+   },
+   "duration": 33
+  },
+  {
+   "filename": "ice-impact 15",
+   "frame": {
+    "x": 408,
+    "y": 240,
+    "w": 136,
+    "h": 80
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 136,
+    "h": 80
+   },
+   "sourceSize": {
+    "w": 136,
+    "h": 80
+   },
+   "duration": 33
+  }
+ ],
+ "meta": {
+  "app": "https://github.com/patch-gg/pixelfx",
+  "version": "1",
+  "image": "ice-impact.png",
+  "format": "RGBA8888",
+  "size": {
+   "w": 544,
+   "h": 320
+  },
+  "scale": "1",
+  "frameTags": [
+   {
+    "name": "ice-impact",
+    "from": 0,
+    "to": 15,
+    "direction": "forward"
+   }
+  ],
+  "pixelfx": {
+   "id": "impacts/hit-spark",
+   "name": "Hit spark",
+   "fps": 30,
+   "loop": false,
+   "frames": 16,
+   "frameSize": [
+    136,
+    80
+   ],
+   "pivot": [
+    44,
+    44
+   ],
+   "columns": 4,
+   "options": {
+    "palette": [
+     "#0c1430",
+     "#162c5c",
+     "#1f4f94",
+     "#2f7fcc",
+     "#58b4ec",
+     "#9bdcff",
+     "#d8f4ff",
+     "#ffffff"
+    ]
+   }
+  }
+ }
+}

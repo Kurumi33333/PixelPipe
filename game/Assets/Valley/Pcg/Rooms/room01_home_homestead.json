@@ -1,0 +1,313 @@
+{
+    "roomId": "Room01_HomeHomestead",
+    "displayName": "林间茅屋与阶梯草坡",
+    "width": 26,
+    "depth": 18,
+    "seed": 20261205,
+    "levelRows": [
+        "11100000000000000111111111",
+        "11100000000000000111111111",
+        "11100000000000000011111111",
+        "11100000000000000000011111",
+        "11100000000000000000000011",
+        "11100000000000000000000011",
+        "11110000000000000000000011",
+        "11110000000000000000111111",
+        "11111000000000000111111111",
+        "11111100001111111111111111",
+        "11111111111111111111112222",
+        "11111111111111111112222222",
+        "22222211111111111122222222",
+        "22222221111111111222222222",
+        "22222222111111111222222222",
+        "22222222111111111222222222",
+        "22222222111111111222222222",
+        "22222222111111111222222222"
+    ],
+    "surfaceRows": [
+        "GGGGGGGDDGGGGGGGGGGGGGGGGG",
+        "GGGGGGGDDGGGGGGGGGGGGGGGGG",
+        "GGGGGGGGDDGGGGGGGGGGGGGGGG",
+        "GGGGGGGGDDGGGGGGGGGGGGGGGG",
+        "GGGGGGCCDDDDDDDDDDDGGGGGGG",
+        "GGGGGCCCCDDDDDDDDDDDGGGGGG",
+        "GGGGGCCCGGGGGDDDDDDDDGGGGG",
+        "GGGGGGGGGGGGGGGGGGSSGGGGGG",
+        "GGGGGGGGGGGGGGGGGDDDGGGGGG",
+        "GGGGGGGGGGGGGGGDDDDGGGGGGG",
+        "GGGGGGGGGGGGGDDDDGGGGGGGGG",
+        "GGGGGGGGGGGGDDDGGGGGGGGGGG",
+        "GGGGGGGGGGGDDDGGGGGGGGGGGG",
+        "GGGGGGGGGGGDDGGGGGGGGGGGGG",
+        "GGGGGGGGGGGDDGGGGGGGGGGGGG",
+        "GGGGGGGGGGGDDGGGGGGGGGGGGG",
+        "GGGGGGGGGGGDDGGGGGGGGGGGGG",
+        "GGGGGGGGGGGDDGGGGGGGGGGGGG"
+    ],
+    "structures": [
+        {
+            "id": "hero_home",
+            "prefabKeyword": "01_木梁茅草小屋",
+            "gx": 5,
+            "gz": 6,
+            "gridW": 3,
+            "gridD": 2,
+            "yawDeg": 180.0,
+            "scale": 1.440000057220459,
+            "role": "hero_home",
+            "addDoorLight": true
+        }
+    ],
+    "props": [
+        {
+            "id": "well_home",
+            "prefabKeyword": "Prop_Well",
+            "gx": 3.5,
+            "gz": 4.599999904632568,
+            "yawDeg": 20.0,
+            "scale": 0.9200000166893005,
+            "layer": "mid_prop",
+            "addWarmLight": false,
+            "addEchoLight": false
+        },
+        {
+            "id": "woodpile_home",
+            "prefabKeyword": "Prop_Woodpile",
+            "gx": 4.5,
+            "gz": 5.0,
+            "yawDeg": 12.0,
+            "scale": 0.949999988079071,
+            "layer": "mid_prop",
+            "addWarmLight": false,
+            "addEchoLight": false
+        },
+        {
+            "id": "barrel_left",
+            "prefabKeyword": "Prop_Barrel",
+            "gx": 4.099999904632568,
+            "gz": 4.699999809265137,
+            "yawDeg": 0.0,
+            "scale": 0.9200000166893005,
+            "layer": "mid_prop",
+            "addWarmLight": false,
+            "addEchoLight": false
+        },
+        {
+            "id": "barrel_door",
+            "prefabKeyword": "Prop_Barrel",
+            "gx": 7.599999904632568,
+            "gz": 5.199999809265137,
+            "yawDeg": 42.0,
+            "scale": 0.8999999761581421,
+            "layer": "mid_prop",
+            "addWarmLight": false,
+            "addEchoLight": false
+        },
+        {
+            "id": "fence_s1",
+            "prefabKeyword": "Prop_Fence",
+            "gx": 8.899999618530274,
+            "gz": 6.199999809265137,
+            "yawDeg": 0.0,
+            "scale": 0.8500000238418579,
+            "layer": "mid_prop",
+            "addWarmLight": false,
+            "addEchoLight": false
+        },
+        {
+            "id": "fence_s2",
+            "prefabKeyword": "Prop_Fence",
+            "gx": 9.600000381469727,
+            "gz": 6.199999809265137,
+            "yawDeg": 0.0,
+            "scale": 0.8500000238418579,
+            "layer": "mid_prop",
+            "addWarmLight": false,
+            "addEchoLight": false
+        },
+        {
+            "id": "fence_s3",
+            "prefabKeyword": "Prop_Fence",
+            "gx": 10.300000190734864,
+            "gz": 6.199999809265137,
+            "yawDeg": 0.0,
+            "scale": 0.8500000238418579,
+            "layer": "mid_prop",
+            "addWarmLight": false,
+            "addEchoLight": false
+        },
+        {
+            "id": "fence_e1",
+            "prefabKeyword": "Prop_Fence",
+            "gx": 10.699999809265137,
+            "gz": 6.599999904632568,
+            "yawDeg": 90.0,
+            "scale": 0.8500000238418579,
+            "layer": "mid_prop",
+            "addWarmLight": false,
+            "addEchoLight": false
+        },
+        {
+            "id": "fence_n1",
+            "prefabKeyword": "Prop_Fence",
+            "gx": 9.899999618530274,
+            "gz": 7.0,
+            "yawDeg": 180.0,
+            "scale": 0.8500000238418579,
+            "layer": "mid_prop",
+            "addWarmLight": false,
+            "addEchoLight": false
+        },
+        {
+            "id": "fg_mound_moss_a",
+            "prefabKeyword": "rock_moss_set_01",
+            "gx": 18.200000762939454,
+            "gz": 2.5999999046325685,
+            "yawDeg": 35.0,
+            "scale": 0.4399999976158142,
+            "layer": "mid_prop",
+            "addWarmLight": false,
+            "addEchoLight": false
+        },
+        {
+            "id": "fg_mound_moss_b",
+            "prefabKeyword": "rock_moss_set_02",
+            "gx": 19.200000762939454,
+            "gz": 2.9000000953674318,
+            "yawDeg": 140.0,
+            "scale": 0.4000000059604645,
+            "layer": "mid_prop",
+            "addWarmLight": false,
+            "addEchoLight": false
+        },
+        {
+            "id": "fg_mound_stone",
+            "prefabKeyword": "stone_01",
+            "gx": 17.5,
+            "gz": 2.0,
+            "yawDeg": 80.0,
+            "scale": 0.8999999761581421,
+            "layer": "mid_prop",
+            "addWarmLight": false,
+            "addEchoLight": false
+        },
+        {
+            "id": "step_left_moss",
+            "prefabKeyword": "rock_moss_set_01",
+            "gx": 16.899999618530275,
+            "gz": 6.800000190734863,
+            "yawDeg": 210.0,
+            "scale": 0.36000001430511477,
+            "layer": "mid_prop",
+            "addWarmLight": false,
+            "addEchoLight": false
+        },
+        {
+            "id": "step_right_rock",
+            "prefabKeyword": "rock_09",
+            "gx": 20.600000381469728,
+            "gz": 7.099999904632568,
+            "yawDeg": 55.0,
+            "scale": 0.47999998927116396,
+            "layer": "mid_prop",
+            "addWarmLight": false,
+            "addEchoLight": false
+        },
+        {
+            "id": "step_right_moss",
+            "prefabKeyword": "rock_moss_set_02",
+            "gx": 21.299999237060548,
+            "gz": 6.400000095367432,
+            "yawDeg": 310.0,
+            "scale": 0.3799999952316284,
+            "layer": "mid_prop",
+            "addWarmLight": false,
+            "addEchoLight": false
+        },
+        {
+            "id": "shelf_foot_a",
+            "prefabKeyword": "rock_moss_set_02",
+            "gx": 11.800000190734864,
+            "gz": 7.800000190734863,
+            "yawDeg": 125.0,
+            "scale": 0.3799999952316284,
+            "layer": "mid_prop",
+            "addWarmLight": false,
+            "addEchoLight": false
+        },
+        {
+            "id": "shelf_foot_b",
+            "prefabKeyword": "rock_07",
+            "gx": 14.600000381469727,
+            "gz": 8.0,
+            "yawDeg": 270.0,
+            "scale": 0.7799999713897705,
+            "layer": "mid_prop",
+            "addWarmLight": false,
+            "addEchoLight": false
+        },
+        {
+            "id": "oak_terrace_a",
+            "prefabKeyword": "rock_moss_set_01",
+            "gx": 16.399999618530275,
+            "gz": 12.100000381469727,
+            "yawDeg": 45.0,
+            "scale": 0.41999998688697817,
+            "layer": "mid_prop",
+            "addWarmLight": false,
+            "addEchoLight": false
+        },
+        {
+            "id": "oak_terrace_b",
+            "prefabKeyword": "rock_moss_set_02",
+            "gx": 22.399999618530275,
+            "gz": 11.199999809265137,
+            "yawDeg": 175.0,
+            "scale": 0.4399999976158142,
+            "layer": "mid_prop",
+            "addWarmLight": false,
+            "addEchoLight": false
+        },
+        {
+            "id": "oak_terrace_c",
+            "prefabKeyword": "rock_09",
+            "gx": 23.299999237060548,
+            "gz": 10.100000381469727,
+            "yawDeg": 95.0,
+            "scale": 0.44999998807907107,
+            "layer": "mid_prop",
+            "addWarmLight": false,
+            "addEchoLight": false
+        },
+        {
+            "id": "well_stone",
+            "prefabKeyword": "stone_01",
+            "gx": 3.9000000953674318,
+            "gz": 4.099999904632568,
+            "yawDeg": 160.0,
+            "scale": 0.8500000238418579,
+            "layer": "mid_prop",
+            "addWarmLight": false,
+            "addEchoLight": false
+        }
+    ],
+    "overheadLines": [],
+    "portals": [
+        {
+            "id": "Portal_South_ForestPath",
+            "targetRoom": "Room00_CityOutskirts",
+            "gx": 7,
+            "gz": 0,
+            "widthCells": 2,
+            "direction": "South"
+        },
+        {
+            "id": "Portal_North_ForestGlade",
+            "targetRoom": "Room04_ForestObservatory",
+            "gx": 11,
+            "gz": 16,
+            "widthCells": 2,
+            "direction": "North"
+        }
+    ]
+}

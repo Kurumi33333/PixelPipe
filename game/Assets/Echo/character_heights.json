@@ -1,0 +1,15 @@
+[
+  {"id": "father", "height": 2.5},
+  {"id": "mother", "height": 1.8},
+  {"id": "mage_teacher", "height": 2.4},
+  {"id": "village_elder", "height": 2.0},
+  {"id": "oni_blacksmith", "height": 2.7},
+  {"id": "village_trader", "height": 1.7},
+  {"id": "luoya", "height": 1.5},
+  {"id": "nomi", "height": 1.7},
+  {"id": "human_adventurer_v2", "height": 2.3},
+  {"id": "protagonist_v2", "height": 1.5},
+  {"id": "ling_wei_tu", "height": 1.0},
+  {"id": "mist_shade", "height": 1.5},
+  {"id": "tai_rong_tuan", "height": 1.1}
+]

@@ -1,0 +1,63 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &5051357507249264053
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1227680627983501244}
+  - component: {fileID: 5057241472804630238}
+  m_Layer: 0
+  m_Name: Heal
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1227680627983501244
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5051357507249264053}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &5057241472804630238
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5051357507249264053}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8afed5da2585ea24f9db3ad0c9bd4a16, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::EchoDemo.EchoSpriteVfx
+  frames:
+  - {fileID: 21300000, guid: 3bd61b90ef398d74f99b80dff124fd0c, type: 3}
+  - {fileID: 21300000, guid: 424ba80b03e3a24459176ba21fa60e10, type: 3}
+  - {fileID: 21300000, guid: 3a72d042806134e4c8abd9d64b4988b3, type: 3}
+  - {fileID: 21300000, guid: f2e35bab4006685459bd4c3a4a5fa148, type: 3}
+  - {fileID: 21300000, guid: 089c46574ee2d624ba0f598280dc92ed, type: 3}
+  - {fileID: 21300000, guid: 52149b9c0f5514845bda9cb55ecd48ac, type: 3}
+  - {fileID: 21300000, guid: 0e9dfc470440f7442aa0d17024901958, type: 3}
+  - {fileID: 21300000, guid: 011aeff3ff8082745849d714e528e6ad, type: 3}
+  - {fileID: 21300000, guid: c3138463eb3eb494195e2d8db5fa1750, type: 3}
+  - {fileID: 21300000, guid: 0520d7a8ccec8d54da1ce143e7fb5dbd, type: 3}
+  - {fileID: 21300000, guid: 61c792ce978c12c43a8f00eb28149942, type: 3}
+  - {fileID: 21300000, guid: 2081bf01f347f744b9e2881e8be15d25, type: 3}
+  fps: 16
+  loop: 0
+  worldSize: 2.2
+  sortingOrder: 55

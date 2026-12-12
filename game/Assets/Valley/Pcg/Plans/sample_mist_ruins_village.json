@@ -1,0 +1,349 @@
+{
+    "planName": "SampleMistRuinsVillage",
+    "seed": 202611,
+    "mapSize": 160.0,
+    "maxHeight": 28.0,
+    "baseHeight": 5.199999809265137,
+    "terraces": [
+        {
+            "id": "east_meadow",
+            "biome": "meadow",
+            "centerX": 44.0,
+            "centerZ": -6.0,
+            "radiusX": 24.0,
+            "radiusZ": 44.0,
+            "rotationDeg": 0.0,
+            "elevation": 5.0,
+            "blendWidth": 7.0
+        },
+        {
+            "id": "south_entry",
+            "biome": "meadow",
+            "centerX": -4.0,
+            "centerZ": -52.0,
+            "radiusX": 18.0,
+            "radiusZ": 15.0,
+            "rotationDeg": 0.0,
+            "elevation": 6.199999809265137,
+            "blendWidth": 6.0
+        },
+        {
+            "id": "village_plateau",
+            "biome": "village",
+            "centerX": -10.0,
+            "centerZ": -8.0,
+            "radiusX": 28.0,
+            "radiusZ": 28.0,
+            "rotationDeg": 5.0,
+            "elevation": 8.399999618530274,
+            "blendWidth": 6.5
+        },
+        {
+            "id": "ruins_upper_terrace",
+            "biome": "ruins",
+            "centerX": -24.0,
+            "centerZ": 42.0,
+            "radiusX": 23.0,
+            "radiusZ": 18.0,
+            "rotationDeg": -6.0,
+            "elevation": 13.199999809265137,
+            "blendWidth": 6.5
+        },
+        {
+            "id": "watchtower_ridge",
+            "biome": "ruins",
+            "centerX": 12.0,
+            "centerZ": 44.0,
+            "radiusX": 11.0,
+            "radiusZ": 11.0,
+            "rotationDeg": 0.0,
+            "elevation": 14.0,
+            "blendWidth": 5.5
+        }
+    ],
+    "rivers": [
+        {
+            "id": "mist_creek",
+            "width": 6.5,
+            "depth": 1.600000023841858,
+            "startElevation": 5.800000190734863,
+            "minDropPerMeter": 0.012000000104308129,
+            "points": [
+                {
+                    "x": 28.0,
+                    "z": 70.0
+                },
+                {
+                    "x": 32.0,
+                    "z": 44.0
+                },
+                {
+                    "x": 26.0,
+                    "z": 18.0
+                },
+                {
+                    "x": 24.0,
+                    "z": -6.0
+                },
+                {
+                    "x": 29.0,
+                    "z": -34.0
+                },
+                {
+                    "x": 34.0,
+                    "z": -68.0
+                }
+            ]
+        }
+    ],
+    "paths": [
+        {
+            "id": "main_road",
+            "width": 4.199999809265137,
+            "isMain": true,
+            "maxWalkSlopeDeg": 13.0,
+            "points": [
+                {
+                    "x": -2.0,
+                    "z": -62.0
+                },
+                {
+                    "x": -5.0,
+                    "z": -40.0
+                },
+                {
+                    "x": -9.0,
+                    "z": -12.0
+                },
+                {
+                    "x": -13.0,
+                    "z": 16.0
+                },
+                {
+                    "x": -23.0,
+                    "z": 38.0
+                }
+            ]
+        },
+        {
+            "id": "east_bridge_road",
+            "width": 3.5999999046325685,
+            "isMain": true,
+            "maxWalkSlopeDeg": 14.0,
+            "points": [
+                {
+                    "x": -9.0,
+                    "z": -12.0
+                },
+                {
+                    "x": 8.0,
+                    "z": -9.0
+                },
+                {
+                    "x": 24.0,
+                    "z": -6.0
+                },
+                {
+                    "x": 44.0,
+                    "z": -6.0
+                }
+            ]
+        },
+        {
+            "id": "hidden_forest_trail",
+            "width": 2.5999999046325685,
+            "isMain": false,
+            "maxWalkSlopeDeg": 15.0,
+            "points": [
+                {
+                    "x": -9.0,
+                    "z": -12.0
+                },
+                {
+                    "x": -34.0,
+                    "z": 0.0
+                },
+                {
+                    "x": -42.0,
+                    "z": 22.0
+                },
+                {
+                    "x": -23.0,
+                    "z": 38.0
+                }
+            ]
+        }
+    ],
+    "landmarks": [
+        {
+            "id": "lm_entry_marker",
+            "prefabKeyword": "古道入口标石",
+            "category": "landmark",
+            "x": 3.0,
+            "z": -56.0,
+            "padRadius": 3.5,
+            "faceNearestRoad": true,
+            "useYawOverride": false,
+            "yawOverride": 0.0,
+            "scale": 1.0,
+            "clusterProfile": "roadside"
+        },
+        {
+            "id": "lm_plaza_fountain",
+            "prefabKeyword": "公共魔法水泉",
+            "category": "landmark",
+            "x": -9.0,
+            "z": -12.0,
+            "padRadius": 6.5,
+            "faceNearestRoad": false,
+            "useYawOverride": true,
+            "yawOverride": 180.0,
+            "scale": 1.0,
+            "clusterProfile": "market_plaza"
+        },
+        {
+            "id": "lm_ruins_arch",
+            "prefabKeyword": "风化古拱门",
+            "category": "landmark",
+            "x": -23.0,
+            "z": 31.0,
+            "padRadius": 4.5,
+            "faceNearestRoad": true,
+            "useYawOverride": false,
+            "yawOverride": 0.0,
+            "scale": 1.0,
+            "clusterProfile": "ruins_landmark"
+        },
+        {
+            "id": "lm_ruins_shrine",
+            "prefabKeyword": "古代石神龛",
+            "category": "landmark",
+            "x": -24.0,
+            "z": 47.0,
+            "padRadius": 5.5,
+            "faceNearestRoad": true,
+            "useYawOverride": false,
+            "yawOverride": 0.0,
+            "scale": 1.0499999523162842,
+            "clusterProfile": "ruins_landmark"
+        },
+        {
+            "id": "lm_watchtower",
+            "prefabKeyword": "村庄瞭望塔",
+            "category": "landmark",
+            "x": 12.0,
+            "z": 44.0,
+            "padRadius": 6.0,
+            "faceNearestRoad": true,
+            "useYawOverride": false,
+            "yawOverride": 0.0,
+            "scale": 1.0,
+            "clusterProfile": "ruins_landmark"
+        }
+    ],
+    "buildings": [
+        {
+            "id": "bld_thatch_cottage",
+            "prefabKeyword": "木梁茅草小屋",
+            "category": "building",
+            "x": -24.0,
+            "z": -24.0,
+            "padRadius": 6.5,
+            "faceNearestRoad": true,
+            "useYawOverride": false,
+            "yawOverride": 0.0,
+            "scale": 1.0,
+            "clusterProfile": "village_house"
+        },
+        {
+            "id": "bld_bakery",
+            "prefabKeyword": "乡村面包房",
+            "category": "building",
+            "x": -25.0,
+            "z": -4.0,
+            "padRadius": 6.5,
+            "faceNearestRoad": true,
+            "useYawOverride": false,
+            "yawOverride": 0.0,
+            "scale": 1.0,
+            "clusterProfile": "village_house"
+        },
+        {
+            "id": "bld_apothecary",
+            "prefabKeyword": "药剂师小屋",
+            "category": "building",
+            "x": 4.0,
+            "z": -23.0,
+            "padRadius": 6.5,
+            "faceNearestRoad": true,
+            "useYawOverride": false,
+            "yawOverride": 0.0,
+            "scale": 1.0,
+            "clusterProfile": "village_house"
+        },
+        {
+            "id": "bld_inn",
+            "prefabKeyword": "旅舍",
+            "category": "building",
+            "x": 7.0,
+            "z": 6.0,
+            "padRadius": 7.5,
+            "faceNearestRoad": true,
+            "useYawOverride": false,
+            "yawOverride": 0.0,
+            "scale": 1.0,
+            "clusterProfile": "village_house"
+        },
+        {
+            "id": "bld_chapel",
+            "prefabKeyword": "石砌礼拜堂",
+            "category": "building",
+            "x": -36.0,
+            "z": 44.0,
+            "padRadius": 7.0,
+            "faceNearestRoad": true,
+            "useYawOverride": false,
+            "yawOverride": 0.0,
+            "scale": 1.0,
+            "clusterProfile": "ruins_landmark"
+        }
+    ],
+    "scatterZones": [
+        {
+            "id": "forest_trees",
+            "biome": "any",
+            "category": "tree",
+            "requiredTag": "lush_tree",
+            "density": 0.9399999976158142,
+            "minSpacing": 4.199999809265137,
+            "maxSlope": 28.0,
+            "minRoadDist": 3.4000000953674318,
+            "minRiverDist": 3.799999952316284,
+            "clusterProfile": "tree_grove"
+        },
+        {
+            "id": "forest_rocks",
+            "biome": "any",
+            "category": "rock",
+            "requiredTag": "",
+            "density": 0.6200000047683716,
+            "minSpacing": 4.5,
+            "maxSlope": 36.0,
+            "minRoadDist": 3.200000047683716,
+            "minRiverDist": 2.200000047683716,
+            "clusterProfile": ""
+        },
+        {
+            "id": "meadow_foliage",
+            "biome": "any",
+            "category": "foliage",
+            "requiredTag": "",
+            "density": 0.8799999952316284,
+            "minSpacing": 1.7000000476837159,
+            "maxSlope": 32.0,
+            "minRoadDist": 2.4000000953674318,
+            "minRiverDist": 2.200000047683716,
+            "clusterProfile": ""
+        }
+    ]
+}

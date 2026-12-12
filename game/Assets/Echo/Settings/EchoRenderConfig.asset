@@ -1,0 +1,71 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f75107004afbbe74484c641a39e8698a, type: 3}
+  m_Name: EchoRenderConfig
+  m_EditorClassIdentifier: Echo.Core::EchoDemo.EchoRenderConfig
+  daySunEuler: {x: 36, y: 146, z: 0}
+  daySunColor: {r: 1, g: 0.93, b: 0.8, a: 1}
+  daySunIntensity: 2.55
+  daySunShadowStrength: 0.76
+  dayAmbSky: {r: 0.44, g: 0.5, b: 0.64, a: 1}
+  dayAmbEquator: {r: 0.36, g: 0.39, b: 0.46, a: 1}
+  dayAmbGround: {r: 0.24, g: 0.21, b: 0.2, a: 1}
+  dayAmbIntensity: 0.76
+  dayNearHaze: {r: 0.85, g: 0.79, b: 0.67, a: 1}
+  dayFarHaze: {r: 0.62, g: 0.7, b: 0.84, a: 1}
+  dayScatter: 0.65
+  dayFogDensity: 0.0028
+  battleFogDensity: 0.0068
+  dayHazeDensity: 0.0078
+  battleHazeDensity: 0.014
+  dayHazeNearStart: 20
+  battleHazeNearStart: 13
+  dayPostExposure: 0.28
+  dayContrast: 8
+  saturation: -4
+  dayShadowTone: {r: 0.44, g: 0.5, b: 0.63, a: 1}
+  dayHighlightTone: {r: 1, g: 0.93, b: 0.8, a: 1}
+  splitBalance: -2
+  dayBloomIntensity: 0.35
+  dayBloomThreshold: 1.55
+  bloomScatter: 0.58
+  bloomClamp: 8
+  vignetteIntensity: 0.3
+  vignetteSmoothness: 0.5
+  duskSunEuler: {x: 28, y: 52, z: 0}
+  duskSunColor: {r: 0.5, g: 0.64, b: 0.94, a: 1}
+  duskSunIntensity: 1.38
+  duskSunShadowStrength: 0.68
+  duskAmbSky: {r: 0.28, g: 0.38, b: 0.62, a: 1}
+  duskAmbEquator: {r: 0.22, g: 0.29, b: 0.48, a: 1}
+  duskAmbGround: {r: 0.14, g: 0.14, b: 0.22, a: 1}
+  duskAmbIntensity: 0.78
+  duskNearHaze: {r: 0.2, g: 0.27, b: 0.46, a: 1}
+  duskFarHaze: {r: 0.15, g: 0.22, b: 0.4, a: 1}
+  duskScatter: 0.35
+  duskPostExposure: 0.34
+  duskContrast: 15
+  duskShadowTone: {r: 0.26, g: 0.35, b: 0.58, a: 1}
+  duskHighlightTone: {r: 1, g: 0.84, b: 0.58, a: 1}
+  duskBloomIntensity: 1.05
+  duskBloomThreshold: 1
+  cameraPitch: 22
+  cameraDistance: 29.5
+  cameraShiftZ: 2.8
+  cameraFov: 22
+  cameraFarClip: 850
+  dofFocalLength: 215
+  dofAperture: 2.6
+  battleDofFocalLength: 135
+  battleDofAperture: 8
+  dofBladeCount: 7
+  dofBladeCurvature: 0.92

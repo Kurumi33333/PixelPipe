@@ -1,2 +1,19 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# Unity production binaries and large mesh data. Keep profiles and scenes diffable.
+game/Assets/**/*.glb filter=lfs diff=lfs merge=lfs -text
+game/Assets/**/*.fbx filter=lfs diff=lfs merge=lfs -text
+game/Assets/**/*.psd filter=lfs diff=lfs merge=lfs -text
+game/Assets/**/*.exr filter=lfs diff=lfs merge=lfs -text
+game/Assets/**/*.hdr filter=lfs diff=lfs merge=lfs -text
+game/Assets/**/*.png filter=lfs diff=lfs merge=lfs -text
+game/Assets/**/*.wav filter=lfs diff=lfs merge=lfs -text
+game/Assets/**/*.ogg filter=lfs diff=lfs merge=lfs -text
+game/Assets/**/*.ttf filter=lfs diff=lfs merge=lfs -text
+game/Assets/**/*.otf filter=lfs diff=lfs merge=lfs -text
+game/Assets/**/*.bytes filter=lfs diff=lfs merge=lfs -text
+game/Assets/**/*Mesh.asset filter=lfs diff=lfs merge=lfs -text
+game/Assets/**/ValleyTerrain*.asset filter=lfs diff=lfs merge=lfs -text
+game/Assets/**/RudyHouse_upright.asset filter=lfs diff=lfs merge=lfs -text
+game/Assets/**/HouseHome_*.asset filter=lfs diff=lfs merge=lfs -text

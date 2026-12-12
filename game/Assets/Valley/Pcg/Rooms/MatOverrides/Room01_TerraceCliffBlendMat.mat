@@ -1,0 +1,51 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: Room01_TerraceCliffBlendMat
+  m_Shader: {fileID: 4800000, guid: 0e7bc9818d3224340b4d3313cf8703aa, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _CliffBump:
+        m_Texture: {fileID: 2800000, guid: ff6bbdbbb93ee8942a49d8caa189689e, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _CliffMap:
+        m_Texture: {fileID: 2800000, guid: 8a05b5f78c167b54b940a39ed9f24657, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _GrassBump:
+        m_Texture: {fileID: 2800000, guid: d0a77e0d9cd2489f87c8c3c2370ceca9, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _GrassMap:
+        m_Texture: {fileID: 2800000, guid: 79a869c1794143f1ba4381fb041c9976, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _BlendSharpness: 0.2
+    - _BumpScale: 0.72
+    - _Smoothness: 0.18
+    m_Colors:
+    - _CliffColor: {r: 0.54, g: 0.49, b: 0.43, a: 1}
+    - _GrassColor: {r: 0.7, g: 0.78, b: 0.58, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1

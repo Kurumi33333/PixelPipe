@@ -1,0 +1,20 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
+    <Style src="../Echo.uss" />
+    <ui:VisualElement class="layer" picking-mode="Ignore">
+        <ui:VisualElement name="party" class="panel" picking-mode="Position">
+            <ui:VisualElement class="panel-head">
+                <ui:Label text="伙伴队伍" class="title-plate" />
+                <ui:Label name="party-close" text="×" class="close-btn key" />
+            </ui:VisualElement>
+            <ui:VisualElement class="party-counts">
+                <ui:Label name="potions" text="药水 x0（点此治疗）" class="chip ui-btn" />
+                <ui:Label name="traps" text="捕捉符 x0" class="chip" />
+            </ui:VisualElement>
+            <ui:VisualElement class="rule" />
+            <ui:VisualElement name="rows" />
+            <ui:Label name="empty" text="暂无已收服伙伴（战斗中用『共鸣捕捉符』捕捉）" class="party-foot" />
+            <ui:VisualElement class="rule" />
+            <ui:Label text="点击伙伴或按 1-7 出战    H / 点击药水治疗    T / 右键关闭" class="party-foot" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

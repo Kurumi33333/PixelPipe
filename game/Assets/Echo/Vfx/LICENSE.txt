@@ -1,0 +1,2 @@
+hit_yellow.png: "Hit animation frame by frame", OpenGameArt (https://opengameart.org/content/hit-animation-frame-by-frame), license CC0 (verified on the page 2026-10-29).
+4x4 sheet, 16 frames; downscaled from 4096 to 2048.

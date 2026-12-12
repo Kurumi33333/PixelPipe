@@ -1,0 +1,23 @@
+{
+    "name": "Echo.Diagnostics",
+    "rootNamespace": "EchoDemo",
+    "references": [
+        "Echo.Core",
+        "Echo.Feedback",
+        "Echo.Rendering",
+        "Echo.Gameplay",
+        "VContainer",
+        "Unity.RenderPipelines.Universal.Runtime",
+        "Unity.RenderPipelines.Core.Runtime",
+        "Unity.Cinemachine"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

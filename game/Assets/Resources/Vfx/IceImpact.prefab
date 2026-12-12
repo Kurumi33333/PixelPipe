@@ -1,0 +1,59 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &6005440717287872675
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 4226476224858873636}
+  - component: {fileID: 4432934466001763387}
+  m_Layer: 0
+  m_Name: IceImpact
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &4226476224858873636
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6005440717287872675}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &4432934466001763387
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6005440717287872675}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8afed5da2585ea24f9db3ad0c9bd4a16, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::EchoDemo.EchoSpriteVfx
+  frames:
+  - {fileID: 21300000, guid: 67fb7f56738830c4db1c95b0aaeeb841, type: 3}
+  - {fileID: 21300000, guid: 893770da513c45749af750ad815b087d, type: 3}
+  - {fileID: 21300000, guid: c45ed0400232897429e0afab8b46579e, type: 3}
+  - {fileID: 21300000, guid: 959e5d4cd77fed448ac6fc0e6725b037, type: 3}
+  - {fileID: 21300000, guid: 8295fadc1de414f4ba05265711b7b4dd, type: 3}
+  - {fileID: 21300000, guid: 38d30b0d368754f4bbdb6da4a16f8542, type: 3}
+  - {fileID: 21300000, guid: 74e5ec8ca30373d4d815993bd1045f06, type: 3}
+  - {fileID: 21300000, guid: 55cbc556eb4c9134a8cb3c6a160497c9, type: 3}
+  fps: 20
+  loop: 0
+  worldSize: 2.4
+  sortingOrder: 62

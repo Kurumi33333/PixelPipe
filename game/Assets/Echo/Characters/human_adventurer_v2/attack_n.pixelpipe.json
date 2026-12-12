@@ -1,0 +1,105 @@
+{
+  "pixelpipe_version": 1,
+  "character": "human_adventurer_v2",
+  "clip": "attack_n",
+  "texture": "attack_n.png",
+  "cell": [
+    47,
+    64
+  ],
+  "ppu": 32,
+  "pivot": [
+    0.48936170212765956,
+    0.0
+  ],
+  "loop": false,
+  "source": "human_adventurer_v2/attack_n",
+  "scale": 1.0,
+  "offset": [
+    0,
+    0
+  ],
+  "frames": [
+    {
+      "name": "attack_n_00",
+      "rect": [
+        0,
+        0,
+        47,
+        64
+      ],
+      "duration_ms": 90
+    },
+    {
+      "name": "attack_n_01",
+      "rect": [
+        47,
+        0,
+        47,
+        64
+      ],
+      "duration_ms": 90
+    },
+    {
+      "name": "attack_n_02",
+      "rect": [
+        94,
+        0,
+        47,
+        64
+      ],
+      "duration_ms": 90
+    },
+    {
+      "name": "attack_n_03",
+      "rect": [
+        141,
+        0,
+        47,
+        64
+      ],
+      "duration_ms": 90
+    },
+    {
+      "name": "attack_n_04",
+      "rect": [
+        188,
+        0,
+        47,
+        64
+      ],
+      "duration_ms": 90
+    },
+    {
+      "name": "attack_n_05",
+      "rect": [
+        235,
+        0,
+        47,
+        64
+      ],
+      "duration_ms": 90
+    },
+    {
+      "name": "attack_n_06",
+      "rect": [
+        282,
+        0,
+        47,
+        64
+      ],
+      "duration_ms": 90
+    },
+    {
+      "name": "attack_n_07",
+      "rect": [
+        329,
+        0,
+        47,
+        64
+      ],
+      "duration_ms": 90
+    }
+  ],
+  "normal": "attack_n_n.png"
+}

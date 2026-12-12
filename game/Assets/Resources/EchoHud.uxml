@@ -1,0 +1,102 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
+    <Style src="Echo.uss" />
+    <ui:VisualElement name="hud" class="layer" picking-mode="Ignore">
+
+        <!-- player card, top left -->
+        <ui:VisualElement name="card" class="card ui-btn" picking-mode="Position">
+            <ui:VisualElement class="card-portrait" picking-mode="Ignore"><ui:Image name="card-head" class="card-head" scale-mode="StretchToFill" picking-mode="Ignore" /><ui:VisualElement class="card-ring" picking-mode="Ignore" /></ui:VisualElement>
+            <ui:Label name="card-name" text="鲁迪" class="card-name" picking-mode="Ignore" /><ui:Label text="Lv.1" class="card-lv" picking-mode="Ignore" />
+            <ui:VisualElement class="bar bar-hp card-b1" picking-mode="Ignore"><ui:VisualElement name="hp-fill" class="bar-fill hp" picking-mode="Ignore" /></ui:VisualElement>
+            <ui:VisualElement class="bar bar-mp card-b2" picking-mode="Ignore"><ui:VisualElement name="mp-fill" class="bar-fill mp" picking-mode="Ignore" /></ui:VisualElement>
+            <ui:Label name="hp-text" class="hidden" /><ui:Label name="mp-text" class="hidden" />
+        </ui:VisualElement>
+
+        <ui:VisualElement name="toasts" picking-mode="Ignore" />
+
+        <!-- minimap + clock, top right -->
+        <ui:VisualElement name="mini" class="ringf ui-btn" picking-mode="Position">
+            <ui:VisualElement name="mini-img" class="mini-img" picking-mode="Ignore" />
+            <ui:VisualElement name="mini-target" class="mini-target" picking-mode="Ignore" />
+            <ui:VisualElement class="mini-me" picking-mode="Ignore" />
+            <ui:VisualElement class="icon i-compass mini-compass" picking-mode="Ignore" />
+        </ui:VisualElement>
+        <ui:VisualElement name="clock-row" picking-mode="Ignore">
+            <ui:VisualElement name="sun" class="icon i-sun" /><ui:Label name="clock" class="clock-text" />
+        </ui:VisualElement>
+
+        <!-- quest, right column: the current sentence only -->
+        <ui:VisualElement name="quest" class="ui-btn" picking-mode="Position">
+            <ui:Label text="当前目标" class="quest-head" picking-mode="Ignore" />
+            <ui:Label name="quest-title" class="hidden" /><ui:Label name="quest-toggle" class="hidden" />
+            <ui:VisualElement name="quest-rows" picking-mode="Ignore" />
+        </ui:VisualElement>
+
+        <ui:VisualElement name="banner" class="banner" picking-mode="Ignore"><ui:Label name="banner-text" class="banner-text" /></ui:VisualElement>
+
+        <!-- hints, bottom left -->
+        <ui:VisualElement name="hints" picking-mode="Ignore">
+            <ui:VisualElement name="hint-row-e" class="hint-row ui-btn" picking-mode="Position"><ui:Label text="[E]" class="key" picking-mode="Ignore" /><ui:Label name="hint-e" class="hint" picking-mode="Ignore" /></ui:VisualElement>
+            <ui:VisualElement name="hint-row-tab" class="hint-row ui-btn" picking-mode="Position"><ui:Label text="[Tab]" class="key" picking-mode="Ignore" /><ui:Label text="背包 / 地图 / 任务" class="hint" picking-mode="Ignore" /></ui:VisualElement>
+            <ui:VisualElement name="hint-row-t" class="hint-row ui-btn" picking-mode="Position"><ui:Label text="[T]" class="key" picking-mode="Ignore" /><ui:Label text="伙伴队伍" class="hint" picking-mode="Ignore" /></ui:VisualElement>
+        </ui:VisualElement>
+
+        <ui:VisualElement name="fps" picking-mode="Ignore">
+            <ui:Label name="fps-main" class="fps-main" />
+            <ui:Label name="fps-sub" class="fps-sub" />
+            <ui:VisualElement name="fps-graph" class="fps-graph" />
+        </ui:VisualElement>
+
+        <!-- hotbar, bottom centre -->
+        <ui:VisualElement name="spells" picking-mode="Ignore" />
+
+        <!-- "E" bubble over whatever can be talked to -->
+        <ui:VisualElement name="prompt" class="prompt" picking-mode="Ignore"><ui:Label text="E" class="key-in" /></ui:VisualElement>
+
+        <!-- dialogue -->
+        <ui:VisualElement name="dlg" class="panel" picking-mode="Ignore">
+            <ui:VisualElement name="dlg-tab" class="dlg-tab panel-dark"><ui:Label name="dlg-who" class="dlg-who" /></ui:VisualElement>
+            <ui:VisualElement name="dlg-portrait" class="slot dlg-portrait"><ui:Image name="dlg-head" class="dlg-head" scale-mode="StretchToFill" /></ui:VisualElement>
+            <ui:Label name="dlg-text" class="dlg-text" />
+            <ui:Label name="dlg-next" text="▼" class="dlg-next" />
+        </ui:VisualElement>
+
+        <!-- journal -->
+        <ui:VisualElement name="menu" class="panel" picking-mode="Position">
+            <ui:Label text="旅行手记" class="menu-title" picking-mode="Ignore" />
+            <ui:Label name="menu-close" text="×" class="close-btn key" picking-mode="Position" />
+            <ui:VisualElement class="menu-tabs" picking-mode="Ignore">
+                <ui:VisualElement name="tab-0" class="tab ui-btn" picking-mode="Position"><ui:VisualElement class="icon i-chest" picking-mode="Ignore" /><ui:Label text="背包" picking-mode="Ignore" /></ui:VisualElement>
+                <ui:VisualElement name="tab-1" class="tab ui-btn" picking-mode="Position"><ui:VisualElement class="icon i-map" picking-mode="Ignore" /><ui:Label text="地图" picking-mode="Ignore" /></ui:VisualElement>
+                <ui:VisualElement name="tab-2" class="tab ui-btn" picking-mode="Position"><ui:VisualElement class="icon i-scroll" picking-mode="Ignore" /><ui:Label text="任务" picking-mode="Ignore" /></ui:VisualElement>
+                <ui:VisualElement name="tab-3" class="tab ui-btn" picking-mode="Position"><ui:VisualElement class="icon i-gem" picking-mode="Ignore" /><ui:Label text="设置" picking-mode="Ignore" /></ui:VisualElement>
+            </ui:VisualElement>
+            <ui:VisualElement class="menu-body" picking-mode="Ignore">
+                <ui:VisualElement name="bag" picking-mode="Ignore">
+                    <ui:VisualElement name="bag-list" picking-mode="Ignore" />
+                    <ui:VisualElement name="bag-detail" class="slot" picking-mode="Position">
+                        <ui:VisualElement name="bag-icon" class="icon icon-2x detail-ic" picking-mode="Ignore" />
+                        <ui:Label name="bag-name" class="detail-name" picking-mode="Ignore" />
+                        <ui:Label name="bag-kind" class="detail-kind" picking-mode="Ignore" />
+                        <ui:Label name="bag-desc" class="detail-desc" picking-mode="Ignore" />
+                        <ui:VisualElement name="bag-use-btn" class="action-btn ui-btn" picking-mode="Position"><ui:Label name="bag-use-lab" text="使用物品" picking-mode="Ignore" /></ui:VisualElement>
+                    </ui:VisualElement>
+                </ui:VisualElement>
+                <ui:VisualElement name="map" picking-mode="Ignore">
+                    <ui:VisualElement class="map-frame slot" picking-mode="Ignore"><ui:VisualElement name="map-img" class="map-img" picking-mode="Position" /></ui:VisualElement>
+                    <ui:VisualElement class="legend slot" picking-mode="Position">
+                        <ui:Label text="图例" class="legend-title" picking-mode="Ignore" />
+                        <ui:VisualElement class="legend-row" picking-mode="Ignore"><ui:VisualElement class="pin-sq me" /><ui:Label text="你的位置" /></ui:VisualElement>
+                        <ui:VisualElement class="legend-row" picking-mode="Ignore"><ui:VisualElement class="pin-sq goal" /><ui:Label text="当前目标" /></ui:VisualElement>
+                        <ui:VisualElement class="legend-row" picking-mode="Ignore"><ui:VisualElement class="pin-sq herb" /><ui:Label text="回响草" /></ui:VisualElement>
+                        <ui:Label text="所在区域" class="legend-sub" picking-mode="Ignore" />
+                        <ui:Label name="map-zone" class="legend-zone" picking-mode="Ignore" />
+                        <ui:Label name="map-note" text="点击地图地标可查看说明，点击地图空白处可标记探索点" class="legend-note" picking-mode="Ignore" />
+                    </ui:VisualElement>
+                </ui:VisualElement>
+                <ui:VisualElement name="quests" picking-mode="Position" />
+                <ui:VisualElement name="settings" picking-mode="Position" />
+            </ui:VisualElement>
+            <ui:Label text="鼠标点击或 A / D 切换页面   W / S 选择   右键 / Esc 关闭" class="menu-hint" picking-mode="Ignore" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

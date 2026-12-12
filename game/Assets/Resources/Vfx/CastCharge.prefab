@@ -1,0 +1,59 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &6522334417237413499
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 3982242754563938871}
+  - component: {fileID: 9118196014150697226}
+  m_Layer: 0
+  m_Name: CastCharge
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &3982242754563938871
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6522334417237413499}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &9118196014150697226
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6522334417237413499}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8afed5da2585ea24f9db3ad0c9bd4a16, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::EchoDemo.EchoSpriteVfx
+  frames:
+  - {fileID: 21300000, guid: f56abbf0a86f12d4088f385efbdba6f7, type: 3}
+  - {fileID: 21300000, guid: 1f2999f62dc44b2408bdba5230212654, type: 3}
+  - {fileID: 21300000, guid: 3413468a52a2e7142aebeb945c368f14, type: 3}
+  - {fileID: 21300000, guid: bc8fd3825ad205c43aa299f576ca68f3, type: 3}
+  - {fileID: 21300000, guid: 7292b884a59ec1c46824b8112f70e56b, type: 3}
+  - {fileID: 21300000, guid: b135735a3c25e3647ad02200b2c63dc3, type: 3}
+  - {fileID: 21300000, guid: d11a92a664a34b3439bda67a6b442f8b, type: 3}
+  - {fileID: 21300000, guid: c08b972d041cd7841a3c834541908ae1, type: 3}
+  fps: 16
+  loop: 1
+  worldSize: 1.8
+  sortingOrder: 55

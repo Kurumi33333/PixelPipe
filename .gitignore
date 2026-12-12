@@ -1,6 +1,6 @@
 # ── What is versioned ───────────────────────────────────────────────────────────
 # Workbench source, shared configuration, tests and bundled runtime inputs.
-# Game projects, generated assets, local accounts and experiments stay on disk.
+# Unity source is versioned. Caches, local accounts and experiments stay on disk.
 
 # ── Local tool config (stays on disk, not versioned) ────────────────────────────
 .claude/
@@ -73,8 +73,16 @@ scripts/flow/*.png
 !.env.example
 frontend/.vite/
 
-# Local game project, project content, and review artifacts
-/game/
+# Unity project sources only. Keep generated outputs and machine state local.
+/game/*
+!/game/Assets/
+!/game/Packages/
+!/game/ProjectSettings/
+/game/Assets/AssetStoreTools*
+/game/Assets/StreamingAssets/aa.meta
+/game/Assets/StreamingAssets/aa/
+
+# Local project content and review artifacts
 /unity/
 /assets3d/
 /projects/*/assets/

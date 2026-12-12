@@ -1,0 +1,158 @@
+/* Echo.uss -- the vector skin of the exploration UI on a 1600x900 canvas (§585). Layout, type and colour are here; the glass frames, bars and bronze icons are
+   drawn by EchoVec (a Painter2D frame behind every element carrying one of the skin classes). Text is cream on near-black glass, gold for emphasis. */
+:root { --cream: rgb(245, 237, 217); --gold: rgb(255, 204, 97); --dim: rgba(245, 237, 217, 0.62); --shadow: rgba(0, 0, 0, 0.8); }
+Label { margin: 0; padding: 0; -unity-text-align: middle-left; color: var(--cream); text-shadow: 0 1.5px 2px var(--shadow); white-space: nowrap; }
+.hidden { display: none; }
+.layer { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+
+.icon { width: 32px; height: 32px; flex-shrink: 0; }
+.icon-2x { width: 64px; height: 64px; }
+.rule { height: 1px; background-color: rgba(255, 204, 97, 0.28); margin: 10px 0; }
+
+/* ---- bars (drawn by the frame; the fill child only carries the width) ---- */
+.bar { height: 14px; }
+.bar-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; }
+
+/* ---- player card ---- */
+#card { position: absolute; left: 28px; top: 24px; width: 372px; height: 94px; }
+.card-portrait { position: absolute; left: 14px; top: 13px; width: 68px; height: 68px; align-items: center; justify-content: center; }
+.card-ring { position: absolute; left: 0; top: 0; width: 68px; height: 68px; }
+.card-head { width: 58px; height: 58px; }
+.card-name { position: absolute; left: 98px; top: 10px; height: 30px; font-size: 24px; letter-spacing: 3px; }
+.card-lv { position: absolute; left: 98px; top: 12px; width: 258px; height: 28px; font-size: 20px; color: var(--gold); -unity-text-align: middle-right; letter-spacing: 1px; }
+.card-b1 { position: absolute; left: 98px; top: 48px; width: 258px; height: 14px; } .card-b2 { position: absolute; left: 98px; top: 68px; width: 258px; height: 11px; }
+
+/* ---- minimap, clock, quest: right column ---- */
+#mini { position: absolute; right: 28px; top: 24px; width: 200px; height: 200px; }
+.mini-img { position: absolute; left: 14px; top: 14px; width: 172px; height: 172px; border-radius: 86px; overflow: hidden; background-color: rgb(40, 62, 38); }
+.mini-target { position: absolute; width: 14px; height: 14px; border-radius: 7px; background-color: var(--gold); border-width: 2px; border-color: rgb(20, 14, 8); }
+.mini-target.far { opacity: 0.6; }
+.mini-me { position: absolute; left: 93px; top: 93px; width: 14px; height: 14px; border-radius: 7px; background-color: white; border-width: 2px; border-color: rgb(20, 14, 8); }
+.mini-compass { position: absolute; right: -6px; top: -6px; width: 40px; height: 40px; }
+#clock-row { position: absolute; right: 28px; top: 234px; width: 200px; height: 38px; flex-direction: row; align-items: center; justify-content: flex-end; }
+.clock-text { margin-left: 10px; font-size: 28px; letter-spacing: 2px; }
+#quest { position: absolute; right: 28px; top: 290px; width: 330px; padding: 0; }
+.quest-head { color: var(--gold); font-size: 20px; letter-spacing: 5px; margin-bottom: 10px; padding-bottom: 8px; border-bottom-width: 1px; border-color: rgba(255, 204, 97, 0.4); }
+.q-row { flex-direction: row; align-items: flex-start; }
+.q-row Label { white-space: normal; flex-shrink: 1; width: 292px; font-size: 22px; margin-left: 16px; }
+.q-row.done Label { color: var(--dim); }
+.mark { width: 10px; height: 10px; margin-top: 10px; rotate: 45deg; flex-shrink: 0; border-width: 1px; border-color: rgb(20, 14, 8); }
+.mark.done { background-color: rgb(120, 190, 90); } .mark.todo { background-color: rgb(120, 100, 80); } .mark.gold { background-color: var(--gold); }
+
+.banner { position: absolute; left: 0; right: 0; top: 120px; align-items: center; }
+.banner-text { -unity-text-align: middle-center; font-size: 56px; letter-spacing: 10px; padding: 18px 0; text-shadow: 0 3px 6px var(--shadow); }
+#toasts { position: absolute; left: 28px; top: 146px; }
+.toast { padding: 8px 22px 8px 20px; margin-bottom: 8px; align-self: flex-start; }
+.toast Label { font-size: 22px; }
+
+/* ---- hints, prompt, fps ---- */
+#hints { position: absolute; left: 28px; bottom: 24px; }
+.hint-row { flex-direction: row; align-items: center; height: 36px; margin-top: 6px; }
+.key { min-width: 48px; height: 32px; padding: 0 10px; -unity-text-align: middle-center; color: var(--gold); font-size: 20px; letter-spacing: 1px; }
+.hint { margin-left: 14px; font-size: 20px; color: rgba(245, 237, 217, 0.88); letter-spacing: 1px; }
+.prompt { position: absolute; width: 46px; height: 58px; translate: -23px -68px; }
+.key-in { width: 100%; height: 46px; -unity-text-align: middle-center; font-size: 26px; color: var(--gold); }
+#fps { position: absolute; left: 0; right: 0; top: 8px; flex-direction: row; justify-content: center; }
+.fps-main { height: 26px; margin-right: 12px; font-size: 20px; } .fps-sub { display: none; height: 26px; color: var(--dim); }
+.fps-graph { display: none; }
+
+/* ---- hotbar ---- */
+#spells { position: absolute; left: 0; right: 0; bottom: 24px; flex-direction: row; justify-content: center; }
+.spell { width: 90px; margin: 0 6px; align-items: center; }
+.cell { width: 80px; height: 80px; align-items: center; justify-content: center; }
+.cell .icon { width: 44px; height: 44px; }
+.spell.lock .icon { opacity: 0.3; }
+.cell-key { position: absolute; right: 9px; bottom: 5px; font-size: 18px; color: var(--gold); }
+
+/* ---- dialogue ---- */
+#dlg { position: absolute; left: 180px; right: 180px; bottom: 36px; height: 220px; padding: 34px 40px 24px 44px; }
+#dlg.with-portrait { padding-left: 240px; }
+.dlg-tab { position: absolute; left: 44px; top: -24px; padding: 0 28px; height: 46px; }
+.dlg-who { color: var(--gold); height: 46px; -unity-text-align: middle-center; font-size: 26px; letter-spacing: 4px; }
+.dlg-portrait { position: absolute; left: 40px; top: 28px; width: 164px; height: 164px; align-items: center; justify-content: center; }
+.dlg-head { width: 148px; height: 148px; }
+.dlg-text { white-space: normal; font-size: 28px; letter-spacing: 1px; }
+.dlg-next { position: absolute; right: 40px; bottom: 16px; color: var(--gold); font-size: 24px; }
+
+/* ---- journal ---- */
+#menu { position: absolute; left: 50%; top: 50%; width: 1200px; height: 720px; translate: -600px -360px; padding: 20px 36px 14px 36px; }
+.menu-title { -unity-text-align: middle-center; font-size: 44px; color: var(--gold); height: 80px; letter-spacing: 14px; }
+.menu-tabs { position: absolute; left: 40px; top: 100px; flex-direction: row; }
+.menu-tabs .tab { height: 58px; margin-right: 8px; }
+.menu-tabs .tab Label { margin-left: 10px; }
+.tab { flex-direction: row; align-items: center; padding: 0 28px; font-size: 24px; }
+.tab Label { font-size: 24px; letter-spacing: 3px; }
+.tab.on Label { color: rgb(24, 16, 6); text-shadow: none; }
+.menu-body { position: absolute; left: 36px; right: 36px; top: 184px; bottom: 66px; }
+.menu-body > VisualElement { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
+.menu-hint { position: absolute; left: 12px; right: 12px; bottom: 20px; color: var(--dim); font-size: 18px; letter-spacing: 3px; -unity-text-align: middle-center; }
+#bag-list { position: absolute; left: 0; top: 0; width: 480px; flex-direction: row; flex-wrap: wrap; }
+.item { width: 72px; height: 72px; margin: 0 6px 6px 0; align-items: center; justify-content: center; }
+.item .icon { width: 40px; height: 40px; }
+.icount { position: absolute; right: 7px; bottom: 3px; font-size: 18px; color: var(--gold); }
+#bag-detail { position: absolute; left: 516px; top: 0; right: 0; bottom: 0; padding: 28px; }
+.detail-ic { position: absolute; right: 28px; top: 28px; }
+.detail-name { color: var(--gold); height: 48px; font-size: 36px; letter-spacing: 3px; } .detail-kind { color: var(--dim); margin-bottom: 4px; height: 30px; font-size: 20px; letter-spacing: 3px; }
+.detail-desc { white-space: normal; margin-top: 24px; font-size: 24px; letter-spacing: 1px; }
+
+.map-frame { position: absolute; left: 0; top: 0; width: 760px; height: 424px; padding: 4px; }
+.map-img { width: 752px; height: 416px; background-color: rgb(34, 48, 30); overflow: hidden; }
+.legend { position: absolute; left: 790px; top: 0; right: 0; bottom: 0; padding: 26px; }
+.legend-title { color: var(--gold); height: 40px; font-size: 26px; letter-spacing: 4px; }
+.legend-row { flex-direction: row; align-items: center; height: 40px; }
+.legend-row Label { margin-left: 14px; font-size: 22px; }
+.legend-sub { color: var(--dim); margin-top: 18px; height: 30px; font-size: 18px; letter-spacing: 3px; } .legend-zone { height: 36px; font-size: 26px; }
+.pin-sq { width: 14px; height: 14px; border-radius: 7px; border-width: 2px; border-color: rgb(20, 14, 8); flex-shrink: 0; }
+.pin-sq.me { background-color: white; } .pin-sq.goal { background-color: var(--gold); } .pin-sq.herb { background-color: rgb(120, 190, 90); }
+.pin-name { position: absolute; font-size: 18px; translate: -50% -50%; letter-spacing: 2px; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95); }
+.pin-herb, .pin-goal, .pin-me { position: absolute; width: 14px; height: 14px; translate: -7px -7px; border-radius: 7px; border-width: 2px; border-color: rgb(20, 14, 8); }
+.pin-herb { background-color: rgb(120, 190, 90); } .pin-goal { background-color: var(--gold); } .pin-me { background-color: white; }
+
+#quests { padding: 0 12px; }
+.q-title { flex-direction: row; align-items: center; height: 44px; margin-top: 4px; }
+.q-title Label { margin-left: 14px; font-size: 26px; color: var(--gold); letter-spacing: 3px; }
+.qj-row { flex-direction: row; align-items: flex-start; margin-left: 24px; margin-bottom: 4px; }
+.qj-row Label { margin-left: 14px; white-space: normal; font-size: 22px; }
+.qj-row.done Label { color: var(--dim); }
+.q-gap { height: 14px; }
+
+/* ---- settings ---- */
+.set-list { position: absolute; left: 0; top: 0; width: 540px; }
+.set-title { color: var(--gold); height: 44px; margin-bottom: 8px; font-size: 26px; letter-spacing: 4px; }
+.set-note { display: none; }
+.set-row { flex-direction: row; justify-content: space-between; align-items: center; height: 54px; padding: 0 22px 0 20px; }
+.set-label { font-size: 24px; letter-spacing: 2px; } .set-state { color: var(--gold); font-size: 22px; }
+.set-stats { position: absolute; left: 590px; top: 0; right: 0; }
+.stat-row { flex-direction: row; justify-content: space-between; height: 38px; align-items: center; }
+.stat-name { color: var(--dim); font-size: 20px; letter-spacing: 2px; } .stat-val { font-size: 22px; }
+.set-verdict { display: none; white-space: normal; margin-top: 10px; }
+
+/* ---- overlay pages (shop, party, magic) ---- */
+.center-layer { position: absolute; left: 0; right: 0; top: 0; bottom: 0; align-items: center; justify-content: center; }
+.title-plate { height: 56px; padding: 0 40px; align-self: center; margin-bottom: 18px; font-size: 30px; color: var(--gold); letter-spacing: 6px; -unity-text-align: middle-center; }
+.chip { height: 42px; padding: 0 20px; margin-right: 10px; font-size: 20px; letter-spacing: 1px; }
+#shop, #party { width: 540px; padding: 28px 34px; }
+.shop-counts, .party-counts { flex-direction: row; margin-bottom: 14px; }
+.shop-line { flex-direction: row; align-items: center; height: 50px; }
+.shop-line Label { font-size: 24px; } .shop-line .key { margin-right: 16px; font-size: 22px; }
+.shop-msg { white-space: normal; margin: 4px 0 8px 0; font-size: 22px; } .shop-foot, .party-foot { color: var(--dim); white-space: normal; font-size: 18px; letter-spacing: 1px; }
+.party-row { flex-direction: row; align-items: center; height: 50px; padding: 0 14px 0 4px; }
+.party-row .key { margin-right: 14px; } .party-name { flex-grow: 1; font-size: 24px; } .party-tag { color: var(--gold); font-size: 20px; }
+.party-row.on .party-name { color: var(--gold); }
+#party { position: absolute; left: 100px; top: 90px; }
+#magic { position: absolute; left: 0; right: 0; bottom: 150px; align-items: center; }
+#charge, #mana { width: 380px; margin-bottom: 12px; }
+.magic-label { height: 32px; font-size: 20px; letter-spacing: 2px; }
+.magic-bar { height: 16px; } .magic-thin { height: 10px; margin-top: 6px; }
+
+/* ---- mouse-friendly interactive states & close/action buttons ---- */
+.ui-btn { transition-duration: 0.12s; }
+.ui-btn:hover { background-color: rgba(255, 204, 97, 0.14); }
+.panel-head { flex-direction: row; align-items: center; justify-content: center; margin-bottom: 6px; }
+.close-btn { position: absolute; right: 20px; top: 18px; width: 38px; height: 38px; min-width: 38px; font-size: 26px; -unity-text-align: middle-center; color: var(--gold); }
+.close-btn:hover { background-color: rgba(255, 204, 97, 0.22); }
+.action-btn { position: absolute; left: 28px; bottom: 26px; padding: 10px 28px; border-width: 1.5px; border-color: rgba(255, 204, 97, 0.72); background-color: rgba(158, 108, 22, 0.55); border-top-left-radius: 6px; border-bottom-right-radius: 6px; align-items: center; justify-content: center; }
+.action-btn:hover { background-color: rgba(212, 152, 40, 0.78); }
+.action-btn Label { font-size: 22px; color: var(--cream); letter-spacing: 2px; }
+.legend-note { white-space: normal; margin-top: 16px; font-size: 17px; color: var(--dim); }
+.pin-custom { position: absolute; width: 14px; height: 14px; translate: -7px -7px; rotate: 45deg; background-color: rgb(255, 130, 110); border-width: 2px; border-color: rgb(20, 14, 8); }

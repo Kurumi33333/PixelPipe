@@ -1,0 +1,16 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
+    <Style src="../Echo.uss" />
+    <ui:VisualElement class="layer" picking-mode="Ignore">
+        <ui:VisualElement name="magic" picking-mode="Ignore">
+            <ui:VisualElement name="charge" picking-mode="Ignore">
+                <ui:Label name="charge-text" text="蓄水 0%   压缩 0%" class="magic-label" />
+                <ui:VisualElement class="bar stam magic-bar"><ui:VisualElement name="water-fill" class="bar-fill" /></ui:VisualElement>
+                <ui:VisualElement class="bar low magic-thin"><ui:VisualElement name="pressure-fill" class="bar-fill" /></ui:VisualElement>
+            </ui:VisualElement>
+            <ui:VisualElement name="mana" picking-mode="Ignore">
+                <ui:Label name="mana-text" text="法力 100/100" class="magic-label" />
+                <ui:VisualElement class="bar mana magic-bar"><ui:VisualElement name="mana-fill" class="bar-fill" /></ui:VisualElement>
+            </ui:VisualElement>
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>
