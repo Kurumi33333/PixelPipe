@@ -135,7 +135,11 @@ Shader "Echo/Grass"
                 half3 albedo = t.rgb * lerp(_Root.rgb, _Tip.rgb, v.uv.y) * v.col.rgb;
                 Light sun = GetMainLight(TransformWorldToShadowCoord(v.wpos), v.wpos, half4(1, 1, 1, 1));
                 sun.shadowAttenuation = EchoSampleMainLightPCSS(v.wpos, v.pos.xy, sun.shadowAttenuation);
-                half3 lit = EchoOpeningLight(v.wpos, half3(0,1,0)) * .48h + EchoSampleAmbientGI(v.wpos, float3(0, 1, 0), v.pos) + sun.color * sun.shadowAttenuation * (0.55 + 0.45 * v.uv.y);
+                half warmth = EchoWarmSun();
+                half3 sky = EchoSkyResponse(EchoSampleAmbientGI(v.wpos, float3(0, 1, 0), v.pos),
+                    EchoOpeningLight(v.wpos, half3(0,1,0)) * .16h, sun, warmth);
+                sun.color = EchoSunSpectrum(sun.color, warmth);
+                half3 lit = sky + sun.color * sun.shadowAttenuation * (0.55 + 0.45 * v.uv.y);
                 if (_NewLook > 0.5)
                 {
                     half lt = dot(t.rgb, half3(0.299, 0.587, 0.114));
@@ -151,12 +155,12 @@ Shader "Echo/Grass"
                         albedo = lerp(rootTone, tipTone * shade, smoothstep(0.0, 0.72, v.uv.y)) * lerp(0.90, 1.06, v.col.g);
                         albedo *= 1.0 + 0.11 * sin(_Time.y * 1.1 - dot(v.wpos.xz, float2(0.16, 0.09))) * v.uv.y;
                         // grounded root AO + warm sun on tips
-                        lit = EchoSampleAmbientGI(v.wpos, float3(0, 1, 0), v.pos) * lerp(0.74, 1.0, v.uv.y) + sun.color * sun.shadowAttenuation * saturate(sun.direction.y) * (0.72 + 0.40 * v.uv.y);
+                        lit = sky * lerp(0.74, 1.0, v.uv.y) + sun.color * sun.shadowAttenuation * saturate(sun.direction.y) * (0.72 + 0.40 * v.uv.y);
                     }
                     else if (_LawnTint > 0.25)
                     {
                         albedo = t.rgb * lerp(0.92, 1.0, v.col.g);
-                        lit = EchoSampleAmbientGI(v.wpos, float3(0, 1, 0), v.pos) + sun.color * sun.shadowAttenuation * saturate(sun.direction.y) * 1.05;
+                        lit = sky + sun.color * sun.shadowAttenuation * saturate(sun.direction.y) * 1.05;
                     }
                     else
                     {
@@ -164,7 +168,7 @@ Shader "Echo/Grass"
                         half lumaW = dot(t.rgb, half3(0.299, 0.587, 0.114));
                         half3 softInk = lumaW < 0.08 ? half3(0.11, 0.10, 0.05) : t.rgb;
                         albedo = softInk * v.col.rgb * lerp(0.68, 1.0, smoothstep(0.0, 0.45, v.uv.y));
-                        lit = EchoSampleAmbientGI(v.wpos, float3(0, 1, 0), v.pos) + sun.color * sun.shadowAttenuation * saturate(sun.direction.y) * (0.86 + 0.24 * v.uv.y);
+                        lit = sky + sun.color * sun.shadowAttenuation * saturate(sun.direction.y) * (0.86 + 0.24 * v.uv.y);
                     }
                 }
                 if (useCardNormal)
@@ -183,6 +187,7 @@ Shader "Echo/Grass"
                 half bladeTip = smoothstep(0.25h, 1.0h, (half)v.uv.y);
                 half3 transGlow = EchoComputeSunTranslucency(v.wpos, sun.direction, sun.color, sun.shadowAttenuation, bladeTip, (half)_Translucency, half3(1.05h, 1.08h, 0.72h));
                 half3 tipSpec = EchoComputeSunTipSpecular(v.wpos, cardN, sun.direction, sun.color, sun.shadowAttenuation, bladeTip, (half)_TipSpec, 26.0h);
+                tipSpec = lerp(tipSpec, EchoApplySoftHdrKnee(tipSpec, .18h, .25h), saturate(_EchoFieldGain));
                 half3 c = MixFog(albedo * (lit + transGlow) + tipSpec, v.fog);
                 if (_NewLook > 0.5) c *= min(1.0h, 4.2h / max(max(c.r, c.g), max(c.b, 1e-4h)));
                 return half4(Quantise(c, _PixelLevels), _NewLook > 0.5 ? 1.0 : saturate((alpha - 0.5) / max(fwidth(alpha), 1e-4) + 0.5));

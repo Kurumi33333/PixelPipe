@@ -159,6 +159,51 @@ inline half3 EchoSampleAmbientGI(float3 posWS, float3 normalWS, float4 posCS)
 #endif
 }
 
+// Shape irradiance before it reaches the albedo. Probe specular, emission and
+// local lights keep their own energy. No second environment-reflection gain.
+inline half EchoWarmSun()
+{
+    half ratio = _MainLightColor.g / max(_MainLightColor.r, .001h);
+    return saturate(_EchoFieldGain) * smoothstep(.20h, .63h, 1.0h - ratio);
+}
+
+inline half3 EchoSunSpectrum(half3 lightColor, half warmth)
+{
+    // Restore green and blue energy in low-angle sunlight without tinting lamps.
+    half3 golden = lightColor.r * half3(.96h, .72h, .40h);
+    return lerp(lightColor, golden, warmth * .79h);
+}
+
+inline half3 EchoSkyResponse(half3 gi, half3 opening, Light sun, half warmth)
+{
+    // Shadow maps alone miss the canopy and cloud attenuation in the cookie.
+    half visibility = sun.shadowAttenuation * saturate(sun.color.r / max(.001h, _MainLightColor.r));
+    half penumbra = saturate(_EchoFieldGain) * (1.0h - smoothstep(.12h, .83h, visibility));
+    half3 fill = lerp(half3(.55h,.73h,.98h), half3(.60h,.92h,1.20h), warmth);
+    half3 sky = gi * lerp(half3(1,1,1), fill, penumbra);
+    // Broad openings remain warm. In shade, bounce follows the local sky.
+    half3 bounce = opening * lerp(half3(1.24h,1.19h,1.02h), fill, penumbra * .72h);
+    return sky + bounce + warmth * penumbra * half3(.04h,.12h,.19h);
+}
+
+inline half3 EchoSunBRDF(BRDFData brdf, Light sun, half3 normalWS, half3 viewWS, half warmth)
+{
+    half nl = saturate(dot(normalWS, sun.direction));
+    half visibility = sun.shadowAttenuation * sun.distanceAttenuation;
+    // Smooth transition into slanted light with a distinct plateau on lit faces.
+    half lit = smoothstep(.08h, .74h, nl);
+    half diffuse = lerp(nl, nl * lerp(.48h, 1.26h, lit) + .085h * lit, saturate(_EchoFieldGain));
+    half3 spec = 0;
+#ifndef _SPECULARHIGHLIGHTS_OFF
+    half peak = DirectBRDFSpecular(brdf, normalWS, sun.direction, viewWS);
+    // Broaden the shoulder on dry stone while keeping glossy materials directional.
+    half rough = smoothstep(.36h, .82h, brdf.perceptualRoughness);
+    half shoulder = peak / (1.0h + .16h * peak);
+    spec = brdf.specular * nl * lerp(peak, shoulder * .72h, rough * saturate(_EchoFieldGain));
+#endif
+    return EchoSunSpectrum(sun.color, warmth) * visibility * (brdf.diffuse * diffuse + spec);
+}
+
 // URP PBR evaluation using our contact-hardening PCSS main-light shadows while preserving
 // URP Cloud Cookies, SSAO, APV GI, Reflection Probes, and Additional Lights.
 half4 EchoFragmentPBR(InputData inputData, SurfaceData surfaceData, float2 posCS)
@@ -175,7 +220,9 @@ half4 EchoFragmentPBR(InputData inputData, SurfaceData surfaceData, float2 posCS
     mainLight.color *= aoFactor.directAmbientOcclusion;
     #endif
 
-    inputData.bakedGI += EchoOpeningLight(inputData.positionWS, inputData.normalWS);
+    half warmth = EchoWarmSun();
+    half3 opening = EchoOpeningLight(inputData.positionWS, inputData.normalWS);
+    inputData.bakedGI = EchoSkyResponse(inputData.bakedGI, opening, mainLight, warmth);
     half3 color = GlobalIllumination(
         brdfData,
         inputData.bakedGI,
@@ -184,7 +231,7 @@ half4 EchoFragmentPBR(InputData inputData, SurfaceData surfaceData, float2 posCS
         inputData.normalWS,
         inputData.viewDirectionWS);
 
-    color += LightingPhysicallyBased(brdfData, mainLight, inputData.normalWS, inputData.viewDirectionWS);
+    color += EchoSunBRDF(brdfData, mainLight, inputData.normalWS, inputData.viewDirectionWS, warmth);
 
     #if defined(_ADDITIONAL_LIGHTS)
     uint pixelLightCount = GetAdditionalLightsCount();

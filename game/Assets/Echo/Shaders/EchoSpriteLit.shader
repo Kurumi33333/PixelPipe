@@ -91,6 +91,7 @@ Shader "Echo/SpriteLit"
                 float3 mainSunDirWS = normalize(_MainLightPosition.xyz);
                 Light ml = GetMainLight(TransformWorldToShadowCoord(v.wp + mainSunDirWS * 0.75), v.wp, half4(1, 1, 1, 1));
                 ml.shadowAttenuation = EchoSampleMainLightPCSS(v.wp + mainSunDirWS * 0.75, v.pos.xy, ml.shadowAttenuation);
+                ml.color = EchoSunSpectrum(ml.color, EchoWarmSun());
                 // Fold 3/4 backlit sun onto the 2D billboard's front hemisphere for characters; trees with baked normals use world-space volumetric shading
                 float3 viewToSprite = normalize(v.wp - _WorldSpaceCameraPos);
                 float sunAlongView = dot(normalize(ml.direction), viewToSprite);
