@@ -34,6 +34,8 @@ Shader "Echo/VolumetricSun"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
             #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
 
+            #include "EchoLightingField.hlsl"
+
             float _Intensity;
             float _MaxDistance;
             float _Anisotropy;
@@ -43,8 +45,8 @@ Shader "Echo/VolumetricSun"
 
             float IgnJitter(float2 posCS)
             {
-                float2 p = posCS + float2(frac(_Time.y * 7.13) * 13.0, frac(_Time.y * 11.37) * 17.0);
-                return frac(52.9829189 * frac(dot(floor(p), float2(0.06711056, 0.00583715))));
+                // Stable without temporal accumulation.
+                return frac(52.9829189 * frac(dot(floor(posCS), float2(0.06711056, 0.00583715))));
             }
 
             float RelativeHgPhase(float cosTheta, float g)
@@ -88,6 +90,12 @@ Shader "Echo/VolumetricSun"
                 float relativeHG = RelativeHgPhase(cosTheta, _Anisotropy);
                 float phase = 0.045 + 0.82 * relativeHG / (1.0 + relativeHG);
 
+                // The cookie and field share a Y=0 reference plane. Project samples along
+                // incoming sunlight, never vertically down or toward the camera.
+                float2 sunSlope = sunDir.xz / max(sunDir.y, .05);
+                float daylight = saturate(_EchoFieldGain) * smoothstep(.05, .22, sunDir.y);
+                // Low sun travels farther through the same layer. Limit grazing glare.
+                float sunVisibility = smoothstep(.28, .63, sunDir.y);
                 half3 accum = 0;
                 for (int i = 0; i < STEPS; i++)
                 {
@@ -102,9 +110,21 @@ Shader "Echo/VolumetricSun"
                     cookieCol = SampleMainLightCookie(p);
                     #endif
 
-                    float hDens = exp(-max(0.0, p.y - _HeightBase) * _HeightFalloff) * smoothstep(16.0, 1.5, p.y);
+                    float height = max(0.0, p.y - _HeightBase);
+                    float haze = exp(-height * _HeightFalloff) * (1.0 - smoothstep(1.5, 16.0, p.y));
+                    float density = haze;
+                    if (daylight > .001)
+                    {
+                        float2 foot = p.xz - sunSlope * p.y;
+                        half aperture = EchoField(foot).b;
+                        // Retain some diffuse haze, but only direct sun makes a shaft.
+                        float direct = smoothstep(.62, 1.28, cookieCol.r);
+                        float layer = smoothstep(.18, 3.4, height) * (1.0 - smoothstep(9.0, 16.0, height));
+                        float beam = layer * direct * smoothstep(.39, .86, aperture);
+                        density = lerp(haze, .34 * haze + 2.67 * sunVisibility * beam, daylight);
+                    }
                     float distFade = smoothstep(4.0, 14.0, t) * saturate(1.0 - t / (_MaxDistance * 1.15));
-                    accum += cookieCol * (shadow * (half)(hDens * distFade * stepLen));
+                    accum += cookieCol * (shadow * (half)(density * distFade * stepLen));
                 }
 
                 // Cookie and visibility are already integrated above. Apply the light colour once.

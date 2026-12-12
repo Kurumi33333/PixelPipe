@@ -79,3 +79,8 @@ Unity CLI 隔离副本重载 Room01，固定相机和云影时间。game/local/l
 - EchoLightingCommon 在主光漫反射上重塑斜面过渡，压缩粗糙表面镜面峰值。半影结合主光阴影和 Cookie，黄昏降低红偏。保留原有探针、局部灯与自发光路径。草、花、麦共用开阔区补光，叶尖压高光，Sprite 仅同步日照色。
 - Unity CLI 隔离副本 Room01，同机位、固定云影、预热后输出 game/local/lighting-lab/p2-surface.png。左 P1 右 P2，上正午下黄昏。夜间与 Cave 预设实测场增益均为零，动态帧有差异。五个 Shader 无报错，生产场景与架构检查通过。尚未测独立包性能。
 - Room01 活跃 MeshRenderer 迁移清单（本步仅盘点）。先验证 URP/Lit 的 RoomProp_stone02、RoomProp_rooftiles05、Room01_StairBeamsMat，再验证 RoomProp_wood05、RoomProp_wood06、RoomProp_wood_detail、RoomProp_planks03、RoomProp_planks05、RoomProp_rope、LanternPost_WoodMat。RoomProp_metal02 与 LanternPost_GlassMat 单独验证金属高光和透明反射。glTF 的 _hero_home 需区分屋顶和立面材质区域，Mat_Campfire_HD2D 需保留自发光。迁移时复核正午、黄昏、夜间和洞穴，重点检查暗部发白与反射重复增益。
+
+### P4 体积日光（提前至 P3 前）· 2026-12-13 · 待视觉验收
+
+P2 已验收。P4 在原半分辨率 32 步散射中按太阳方向读取光照场 B 通道，结合主光阴影、Cookie 和场景深度。近地散射淡出，低太阳高度时减弱长光程造成的泛红。保持 Room01 探索时关闭几何光带的现有逻辑。固定抖动采样以减少静态画面闪烁。
+Unity CLI 主编辑器复拍 game/local/lighting-lab/p4-shafts.png，左旧右新，上正午下黄昏。另检查夜间和洞穴预设，生产场景与架构检查通过。待测移动镜头和 GPU 帧耗。验收后继续 P3。
