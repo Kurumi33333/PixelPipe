@@ -14,7 +14,7 @@ namespace EchoDemo
     /// Skybox, and village lantern/window lights.
     /// </summary>
     [ExecuteAlways]
-    public sealed class EchoDayNightController : MonoBehaviour
+    public sealed partial class EchoDayNightController : MonoBehaviour
     {
         public static EchoDayNightController Instance { get; private set; }
 
@@ -44,11 +44,6 @@ namespace EchoDemo
         [Header("Village Local Lights (Auto-scaled at Dusk & Night)")]
         public List<LocalLightEntry> localLights = new List<LocalLightEntry>();
 
-        // Zero is neutral for scenes without a room controller. Sky-only rooms already
-        // receive reflectionIntensity through RenderSettings, so never attenuate them twice.
-        static readonly int ProbeAttenuation = Shader.PropertyToID("_EchoProbeAttenuation");
-        private ReflectionProbe m_StaticProbe;
-
         private RoomLightingProfile m_RuntimeRoomProfile;
         private float m_LastAppliedHour = -1f;
         private bool m_Transitioning;
@@ -60,18 +55,15 @@ namespace EchoDemo
         private void OnEnable()
         {
             if (Application.isPlaying || Instance == null) Instance = this;
-            ResolveStaticProbe();
+            EnableReflections();
             ResolveReferences();
             ApplyNow();
         }
 
         private void OnDisable()
         {
-            if (Instance == this)
-            {
-                Shader.SetGlobalFloat(ProbeAttenuation, 0f);
-                Instance = null;
-            }
+            DisableReflections();
+            if (Instance == this) Instance = null;
             if (m_RuntimeRoomProfile != null)
             {
                 if (Application.isPlaying) Destroy(m_RuntimeRoomProfile);
@@ -80,19 +72,11 @@ namespace EchoDemo
             }
         }
 
-        private void ResolveStaticProbe()
-        {
-            m_StaticProbe = FindObjectsByType<ReflectionProbe>(FindObjectsSortMode.None)
-                .FirstOrDefault(p => p.gameObject.scene == gameObject.scene &&
-                    p.isActiveAndEnabled && p.mode != ReflectionProbeMode.Realtime && p.texture);
-        }
-
         private void OnValidate()
         {
             timeOfDay = Mathf.Repeat(timeOfDay, 24f);
             if (!Application.isPlaying && isActiveAndEnabled)
             {
-                ResolveStaticProbe();
                 ResolveReferences();
                 ApplyNow();
             }
@@ -190,7 +174,7 @@ namespace EchoDemo
         {
             if (!profile)
             {
-                if (Instance == this) Shader.SetGlobalFloat(ProbeAttenuation, 0f);
+                ApplyReflections(1f);
                 return;
             }
             ResolveReferences();
@@ -226,9 +210,7 @@ namespace EchoDemo
             m_RuntimeRoomProfile.fogDensity = 0f;
             m_RuntimeRoomProfile.skybox = profile.skyboxMaterial;
             m_RuntimeRoomProfile.reflectionIntensity = k.reflectionIntensity;
-            if (Instance == this)
-                Shader.SetGlobalFloat(ProbeAttenuation, m_StaticProbe && m_StaticProbe.isActiveAndEnabled
-                    ? 1f - k.reflectionIntensity : 0f);
+            ApplyReflections(k.reflectionIntensity);
             m_RuntimeRoomProfile.globalVolumeProfile = volProf;
             m_RuntimeRoomProfile.ApplyToScene(targetVol);
 

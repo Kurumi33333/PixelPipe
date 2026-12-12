@@ -158,9 +158,6 @@ inline half3 EchoSampleAmbientGI(float3 posWS, float3 normalWS, float4 posCS)
 #endif
 }
 
-// A baked cubemap retains its capture lighting through the whole day.
-float _EchoProbeAttenuation;
-
 // URP PBR evaluation using our contact-hardening PCSS main-light shadows while preserving
 // URP Cloud Cookies, SSAO, APV GI, Reflection Probes, and Additional Lights.
 half4 EchoFragmentPBR(InputData inputData, SurfaceData surfaceData, float2 posCS)
@@ -184,11 +181,6 @@ half4 EchoFragmentPBR(InputData inputData, SurfaceData surfaceData, float2 posCS
         inputData.positionWS,
         inputData.normalWS,
         inputData.viewDirectionWS);
-
-    // The non-clearcoat URP GI result contains diffuse + probe, both occluded.
-    // Preserve APV/SH diffuse and direct highlights, scaling only the probe term.
-    half3 diffuseGI = inputData.bakedGI * brdfData.diffuse * surfaceData.occlusion;
-    color = lerp(color, diffuseGI, (half)_EchoProbeAttenuation);
 
     color += LightingPhysicallyBased(brdfData, mainLight, inputData.normalWS, inputData.viewDirectionWS);
 

@@ -77,6 +77,7 @@ namespace EchoDemo.Editor.WorldPcg
             var playerTr = SpawnRealProtagonist(plan, charsGo.transform, geoGo.transform);
 
             // 6. Pool-of-light theatrical lighting, ACES PostFX & frustum-clamped character follow camera
+            Room01LightingLabEditor.EnsureRoomReflectionProbe();
             SetupCinemaLightingAndCamera(plan, lightingGo.transform, playerTr, dayNight);
             ActivateHd2dTrees(lightingGo.transform);
 

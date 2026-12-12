@@ -336,19 +336,38 @@ namespace EchoDemo.Editor.WorldPcg
             return found;
         }
 
-        private static void RebakeReflectionProbeInScene()
-        {
-            var go = GameObject.Find(ReflectionProbeGoName);
-            var probe = go ? go.GetComponent<ReflectionProbe>() : UnityEngine.Object.FindFirstObjectByType<ReflectionProbe>();
-            if (!probe) return;
+        const string ProbePath = LabFolder + "/Room01_ReflectionProbe.exr";
 
-            string probeExrPath = LabFolder + "/Room01_ReflectionProbe.exr";
+        internal static ReflectionProbe EnsureRoomReflectionProbe()
+        {
+            var go = GameObject.Find(ReflectionProbeGoName) ?? new GameObject(ReflectionProbeGoName);
+            if (go.TryGetComponent<ReflectionProbe>(out var existing)) return existing;
+            go.transform.position = new Vector3(-1f, 3.2f, -1f);
+            var probe = go.AddComponent<ReflectionProbe>();
+            probe.boxProjection = true;
+            probe.size = new Vector3(64f, 24f, 64f);
+            probe.resolution = 256;
+            probe.hdr = true;
+            probe.intensity = 1.25f;
+            probe.importance = 1;
+            probe.blendDistance = 1f;
+            probe.clearFlags = ReflectionProbeClearFlags.Skybox;
+            probe.nearClipPlane = 0.3f;
+            probe.farClipPlane = 200f;
+            probe.mode = ReflectionProbeMode.Custom;
+            probe.customBakedTexture = AssetDatabase.LoadAssetAtPath<Cubemap>(ProbePath);
+            return probe;
+        }
+
+        private static Cubemap RebakeReflectionProbeInScene()
+        {
+            var probe = EnsureRoomReflectionProbe();
             probe.mode = ReflectionProbeMode.Baked;
-            bool ok = Lightmapping.BakeReflectionProbe(probe, probeExrPath);
-            if (ok)
+            var ok = Lightmapping.BakeReflectionProbe(probe, ProbePath);
+            if (ok) AssetDatabase.ImportAsset(ProbePath, ImportAssetOptions.ForceUpdate);
+            var cubemap = ok ? AssetDatabase.LoadAssetAtPath<Cubemap>(ProbePath) : null;
+            if (cubemap)
             {
-                AssetDatabase.ImportAsset(probeExrPath, ImportAssetOptions.ForceUpdate);
-                var cubemap = AssetDatabase.LoadAssetAtPath<Texture>(probeExrPath);
                 probe.mode = ReflectionProbeMode.Custom;
                 probe.customBakedTexture = cubemap;
             }
@@ -359,6 +378,13 @@ namespace EchoDemo.Editor.WorldPcg
                 probe.RenderProbe();
             }
             EditorUtility.SetDirty(probe);
+            var ctrl = EchoDayNightController.Instance;
+            if (ctrl && ctrl.gameObject.scene == probe.gameObject.scene)
+            {
+                ctrl.RefreshReflectionProbes();
+                ctrl.ApplyNow();
+            }
+            return cubemap;
         }
 
         private static long MeasureSceneApvAssetBytes(Scene scene)

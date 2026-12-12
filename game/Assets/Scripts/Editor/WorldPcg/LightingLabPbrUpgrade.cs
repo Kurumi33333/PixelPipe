@@ -112,36 +112,9 @@ namespace EchoDemo.Editor.WorldPcg
             AssetDatabase.SaveAssets();
             DynamicGI.UpdateEnvironment();
 
-            var probeGo = GameObject.Find("[Room01_ReflectionProbe]") ?? new GameObject("[Room01_ReflectionProbe]");
-            probeGo.transform.position = new Vector3(-1f, 3.2f, -1f);
-            var probe = probeGo.GetComponent<ReflectionProbe>();
-            if (!probe) probe = probeGo.AddComponent<ReflectionProbe>();
-            probe.mode = ReflectionProbeMode.Baked;
-            probe.boxProjection = true;
-            probe.size = new Vector3(64f, 24f, 64f);
-            probe.resolution = 256;
-            probe.hdr = true;
-            probe.intensity = 1.15f;
-            probe.clearFlags = ReflectionProbeClearFlags.Skybox;
-            probe.nearClipPlane = 0.3f;
-            probe.farClipPlane = 200f;
-
+            var probe = EnsureRoomReflectionProbe();
             EnsureFolder(LabFolder);
-            string probeExrPath = LabFolder + "/Room01_ReflectionProbe.exr";
-            bool bakedOk = Lightmapping.BakeReflectionProbe(probe, probeExrPath);
-            Texture bakedCube = AssetDatabase.LoadAssetAtPath<Texture>(probeExrPath);
-            if (bakedOk && bakedCube != null)
-            {
-                probe.mode = ReflectionProbeMode.Custom;
-                probe.customBakedTexture = bakedCube;
-            }
-            else
-            {
-                probe.mode = ReflectionProbeMode.Realtime;
-                probe.refreshMode = ReflectionProbeRefreshMode.ViaScripting;
-                probe.RenderProbe();
-            }
-            EditorUtility.SetDirty(probeGo);
+            var bakedCube = RebakeReflectionProbeInScene();
             EditorSceneManager.SaveScene(activeScene);
 
             Camera mainCam = Camera.main;
@@ -241,7 +214,7 @@ namespace EchoDemo.Editor.WorldPcg
 
                 var afterReport = new UrpPbrAfterReport
                 {
-                    label = "after", reflectionProbeBaked = bakedOk && bakedCube != null,
+                    label = "after", reflectionProbeBaked = bakedCube != null,
                     reflectionProbeMode = probe.mode.ToString(),
                     reflectionProbeTexture = bakedCube != null ? AssetDatabase.GetAssetPath(bakedCube) : "realtime",
                     hdrMaxLuma = (float)Math.Round(hdrMax, 4), hdrP90Luma = (float)Math.Round(hdrP90, 4),

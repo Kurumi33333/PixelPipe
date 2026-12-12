@@ -1,0 +1,28 @@
+#pragma kernel ScaleReflection
+
+TextureCube<float4> _Source;
+SamplerState sampler_point_clamp;
+RWTexture2DArray<float4> _Output;
+float _Gain;
+int _Mip;
+int _Size;
+
+// Match Unity CubemapFace order. Each roughness mip is already prefiltered.
+[numthreads(8, 8, 1)]
+void ScaleReflection(uint3 id : SV_DispatchThreadID)
+{
+    if (any(id.xy >= (uint)_Size)) return;
+    float2 uv = (id.xy + 0.5) * (2.0 / _Size) - 1.0;
+    float3 dir;
+    switch (id.z)
+    {
+        case 0: dir = float3(1, -uv.y, -uv.x); break;
+        case 1: dir = float3(-1, -uv.y, uv.x); break;
+        case 2: dir = float3(uv.x, 1, uv.y); break;
+        case 3: dir = float3(uv.x, -1, -uv.y); break;
+        case 4: dir = float3(uv.x, -uv.y, 1); break;
+        default: dir = float3(-uv.x, -uv.y, -1); break;
+    }
+    float4 sampleValue = _Source.SampleLevel(sampler_point_clamp, dir, _Mip);
+    _Output[id] = float4(sampleValue.rgb * _Gain, sampleValue.a);
+}
