@@ -6,7 +6,7 @@ namespace EchoDemo.Editor.WorldPcg
     public static partial class GridRoomBuilder
     {
         // Stored on the map, independent of camera position, time of day and cloud animation.
-        const int SamplesPerCell = 6;
+        const int SamplesPerCell = 12;
 
         [MenuItem("Echo/Lighting/GridRoom/Rebake Room 01 Lighting Field")]
         public static void BakeRoom01LightingField()
@@ -87,12 +87,34 @@ namespace EchoDemo.Editor.WorldPcg
                 float opening = Mathf.Clamp01((pool + focus*.6f) * breakUp + focus*.14f);
                 float shade = 1f - .66f * Mathf.Clamp01(tree);
                 // R = sun access, G = diffuse sky fill, B = scattering potential, A = focal footprint.
-                pixels[j*w+i] = new Color((.16f + .17f*noise + opening)*shade,
+                float access = Mathf.Clamp01((.16f + .17f*noise + opening)*shade);
+                if (access > .12f)
+                {
+                    Vector3 world = plan.GridToWorld(x, z, 0);
+                    access = DappleSunAccess(world.x, world.z, seed, access, focus);
+                }
+                pixels[j*w+i] = new Color(access,
                     (opening*.94f + road*.055f)*shade, opening*shade, focus);
             }
             tex.SetPixels32(pixels);
             tex.Apply(false, false);
             return tex;
+        }
+
+        // Static canopy in metres. Only direct sun varies at leaf scale; keep
+        // skylight and scattering broad. Cloud motion stays in EchoCloudCookie.
+        static float DappleSunAccess(float x, float z, float seed, float access, float focus)
+        {
+            float warpX = Mathf.PerlinNoise(x*.24f + seed, z*.24f) - .5f;
+            float warpZ = Mathf.PerlinNoise(z*.24f + 17f, x*.24f + seed) - .5f;
+            float u = x + warpX * 1.25f;
+            float v = z + warpZ * 1.25f;
+            float crown = Mathf.PerlinNoise(u*.74f + seed, v*.74f);
+            float leaf = Mathf.PerlinNoise((u*.8f - v*.6f)*1.66f, (u*.6f + v*.8f)*1.66f + seed);
+            float gap = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.36f, .59f, crown*.54f + leaf*.46f));
+            float weight = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.12f, .48f, access));
+            float patch = Mathf.Clamp01(access + (gap - .53f) * 1.02f);
+            return Mathf.Lerp(access, patch, weight * (1f - .65f * focus));
         }
 
         static float Pool(float x, float z, float rx, float rz)
