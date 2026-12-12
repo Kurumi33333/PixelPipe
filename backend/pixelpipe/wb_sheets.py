@@ -30,6 +30,19 @@ from .wb_jobs import (
 )
 
 
+def _roster_description(src: dict) -> str:
+    """Combine roster visual brief (`idea`) and world excerpt (`source`) without letting lore-only source hide costume cues in idea."""
+    idea = (src.get("idea") or "").strip()
+    source = (src.get("source") or "").strip()
+    if idea and source:
+        if idea == source or source in idea:
+            return idea
+        if idea in source:
+            return source
+        return f"{idea} {source}"
+    return idea or source
+
+
 class SheetMixin:
     def _draw_project(self, ch: dict) -> Project:
         key = ch["bible"].get("chroma_key")
@@ -75,7 +88,7 @@ class SheetMixin:
         look = ch["bible"].get("look") or {}
         typed = (ch["bible"].get("sheet_prompt") or "").strip()
         src = self._roster_source(cid)
-        source = src.get("source") or src.get("idea") or ""
+        source = _roster_description(src)
         skip = self._look_skip(ch, src)
         parts = self._sheet_look(ch, src, look, skip, preview=True)
         references = self._character_reference_images(cid)
@@ -178,7 +191,7 @@ class SheetMixin:
                 reference_images = self._character_reference_images(ch["id"], rmeta.get("reference_images") or [])
                 refs = [ref["path"] for ref in reference_images]
                 labels = [ref["label"] for ref in reference_images]
-                prompt = compile_sheet_prompt(project, ch, src.get("source") or src.get("idea") or "", variation, labels)
+                prompt = compile_sheet_prompt(project, ch, _roster_description(src), variation, labels)
                 if style_anchor.path():   # §339: the target-quality lineup rides along as the last image
                     refs.append(style_anchor.path())
             meta = codex.draw("image.sheet_edit" if rmeta.get("edit_of") else "image.sheet", prompt, refs, run_dir,

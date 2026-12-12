@@ -123,11 +123,14 @@ def _pixel_grid(creature: bool = False) -> Seg:
     body = (
         "Keep the creature's species-specific anatomy, limb count and proportions. Use a clear silhouette and readable markings. "
         if creature else
-        ""   # a character's proportions and face come from the attached target lineup, not from numbers written here
+        "Match the slender, crisp Octopath Traveler 2 sprite proportions of the target lineup: compact head with restrained hair volume, "
+        "narrow shoulders, clearly defined torso and full-length legs (~32-40 pixel blocks tall per character, mature 16-bit JRPG silhouette — "
+        "NEVER oversized bobblehead, NEVER cute chibi/SD proportions, NEVER stubby limbs). "
     )
     body_zh = (
         "保持该生物的解剖结构、肢体数量和比例，剪影清楚，纹样易辨认。"
-        if creature else ""
+        if creature else
+        "对齐目标质量图里八方旅人 2 式的修长像素比例：头部紧凑克制（不画大头娃娃或蓬松巨发）、窄肩、躯干与修长双腿分明（每角色约 32–40 像素格高，成熟 16 位 JRPG 剪影，绝不画 Q 版/幼态/短粗四肢）。"
     )
     details = ""
     details_zh = ""
@@ -138,11 +141,11 @@ def _pixel_grid(creature: bool = False) -> Seg:
         f"- Pixel craft: hand-pixeled 16-bit JRPG sprite style (Octopath-like). {body}"
         "Every pixel is a clearly visible square block of identical size on one regular grid, hard nearest-neighbor edges, "
         f"no anti-aliasing, no gradients, no blur. {details}Shade every material in 3-4 hue-shifted tones: light from the upper left, "
-        "warm highlights, cool purple-blue shadows. Palette about 16 colours, saturated and vivid. Selective 1-block dark outline tinted to the local "
+        "warm highlights, cool purple-blue shadows. Rich 16-bit palette (about 20-32 colours), saturated and vivid with crisp accent colours for trim, belts and clasps. Selective 1-block dark outline tinted to the local "
         f"colour (not pure black). Every pixel purposeful: no noise, no dithering. If a target-quality image is attached, match its {anchor}",
         f"像素工艺：手点 16 位 JRPG 精灵风（八方旅人那类）。{body_zh}每个像素是同样大小的清晰方块，排在一张规则网格上，硬边，不要抗锯齿、渐变、模糊。"
         f"{details_zh}每种材质 3–4 阶偏色明暗：光从左上来，"
-        "暖高光、冷紫蓝阴影。约 16 色，饱和鲜明。选择性 1 块深色描边，描边带所在部位的色相（不是纯黑）。每个像素都有用途：不要噪点、抖动。"
+        "暖高光、冷紫蓝阴影。丰富 16 位色板（约 20–32 色），饱和鲜明，带清晰的滚边、腰带与金属扣点缀色。选择性 1 块深色描边，描边带所在部位的色相（不是纯黑）。每个像素都有用途：不要噪点、抖动。"
         f"如果附了目标质量图，{anchor_zh}", CODE)
 
 

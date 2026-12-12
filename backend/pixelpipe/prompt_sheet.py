@@ -76,6 +76,18 @@ def build_sheet(project: Project, character: dict, source: str = "", variation: 
         "保持适合该生物结构的自然姿态。地面生物按自然支撑点对齐，悬浮生物保持同一悬浮高度。保留设定里的标志纹样。"
         if creature else "站在同一条基线上、都用下面给的待机姿势，"
     )
+    costume = [] if creature else [Seg(
+        "costume", "服饰层次",
+        "- Costume design: match the Octopath Traveler 2 JRPG costume richness and silhouette readability of the target lineup — "
+        "use 2-3 clear garment layers (such as a cloak, capelet, scarf, vest or tailored coat over a collared tunic), distinct collar/cuff/hem trim, "
+        "contrasting belt, buckles or waist pouches, and structured boots. Avoid plain, featureless single-layer shirts and trousers. "
+        "Respect the character's role from the setting (heroes, adventurers and nobles wear richer layers and accents; ordinary villagers stay grounded yet still have crisp layered garments and trim). "
+        "Keep both hands empty for the neutral standing pose (any dagger, pouch or book mentioned in the setting is worn on the belt or hip, never held).",
+        "服饰层次：达到目标质量图里八方旅人 2 级别的 JRPG 服饰丰富度与剪影辨识度——采用 2–3 层清晰叠穿（披风、短披肩、领巾、马甲或剪裁外套搭立领上衣），"
+        "带明确的领口/袖口/下摆滚边、撞色腰带/金属扣/腰包与有层次的靴筒，避免单层素色平涂衬衫长裤。"
+        "同时尊重角色身份阶层（主角、冒险者与贵族更有层次与饰边；普通村民克制但不简陋）；站姿保持空手（设定里的短剑、挎包或书挂在腰间/胯部，不拿在手上）。",
+        CODE,
+    )]
     return [
         _header(),
         Seg("task", "画什么", f"Image content: a pixel-art {subject} design sheet for a 2D game.", f"画一张 2D 游戏用的像素风{subject_zh}设计稿。", CODE),
@@ -83,6 +95,7 @@ def build_sheet(project: Project, character: dict, source: str = "", variation: 
         Seg("character", f"{subject_zh}（长相只在这里描述）", f"- {subject.capitalize()}, as the world describes it: {who}{var_en}" + ("" if creature else " Draw the face as sparsely as the target lineup does: small simple eyes, no mouth or only a tiny dash, a calm neutral expression, no broad smile or exaggerated emotion."),
             f"{subject_zh}（世界观里的描述）：{who}" + (f" 这一张必须明显是：{_variation_zh(variation)}。" if variation else ""),
             ("角色档案：正向提示（用户填写）" if typed else "资产清单里这个角色的原文") + ("；外观参数（锁定的 + 每次抽卡随机的）" if variation else "")),
+        *costume,
         *references,
         *_target(creature),
         Seg("style", "画风",
@@ -93,12 +106,14 @@ def build_sheet(project: Project, character: dict, source: str = "", variation: 
         _idle(creature),
         _pixel_grid(creature),
         Seg("layout", "版式", f"- Layout: the SAME {subject} exactly three times in one row, evenly spaced, each drawn the same size {pose}"
-            "From left to right: 1) south, front view facing the viewer; 2) west, strict profile facing the LEFT edge; 3) north, back view facing away. "
+            "From left to right: 1) south, straight-on front view facing the viewer; 2) west, classic Octopath Traveler 2 three-quarter side view facing the LEFT edge "
+            "(head and torso turned mostly left with the far eye and far shoulder subtly visible, matching OT2 side-walk sprites — NOT a flat 90-degree silhouette profile); "
+            "3) north, straight-on back view facing away. "
             "Keep the three silhouettes separated by empty background; omit the east-facing view. "
-            "Strict views: the body turned exactly to the front, to the side, or to the back, never a three-quarter turn. Draw them as the game's "
+            "Keep front and back straight-on, and keep the west view at this consistent OT2 three-quarter left-facing angle. Draw them as the game's "
             "camera sees them." + cam.en,
-            f"版式：同一个{subject_zh}横向均匀排列，大小一样，{pose_zh}从左到右只画三面：正面朝南、左侧朝西、背面朝北。各面之间留空。"
-            "必须是正视角，不要四分之三侧身。按游戏镜头的视角画。" + (cam.zh if cam.en else ""), CODE + (" + project.json art.view" if cam.en else "")),
+            f"版式：同一个{subject_zh}横向均匀排列，大小一样，{pose_zh}从左到右只画三面：正面朝南（正视）、左侧朝西（八方旅人 2 式四分之三左侧视角，头身朝左微侧可见远侧眼与肩，不要纯 90 度扁平全侧）、背面朝北（正背）。各面之间留空。"
+            "按游戏镜头的视角画。" + (cam.zh if cam.en else ""), CODE + (" + project.json art.view" if cam.en else "")),
         _background(project, ", no text, no labels, no colour swatches or palette strip, no frame, no grid lines.",
                     "，不要文字、标注、色板条、边框或网格线。"),
         _aspect_seg(project),
@@ -118,9 +133,9 @@ def build_sheet_edit(project: Project, change: str, character: dict | None = Non
         Seg("task", "画什么", "Image content: the same pixel-art character design sheet, redrawn with exactly ONE change.", "把同一张设计稿重画一遍，只改一处。", CODE),
         *(_creature_stage_rule(character) if character else []),
         Seg("reference", "参考图怎么用", "- Reference: the attached image is the design sheet. Draw exactly three views in one row, in this order "
-            "(south/front, west/profile facing the LEFT edge, north/back). Omit the east-facing view. Preserve the size, pixel grid, pixel density, "
+            "(south/front, west/OT2 three-quarter side facing the LEFT edge, north/back). Omit the east-facing view. Preserve the facing angles, size, pixel grid, pixel density, "
             "palette, clothes, props and proportions. Put all three on one shared baseline.",
-            "参考图：原样画同一个角色，从左到右只保留南（正面）、西（朝左）、北（背面）。大小、像素格、配色、衣服道具和比例保持一致。", CODE),
+            "参考图：原样画同一个角色，从左到右只保留南（正面）、西（八方旅人 2 式四分之三朝左）、北（背面）。朝向角度、大小、像素格、配色、衣服道具和比例保持一致。", CODE),
         Seg("change", "要改的那一处", f"- The ONE change: {c}. Every other detail stays exactly as in the reference.", f"只改：{c}。其余一律和参考图一样。", "你在「改一处」里写的话"),
         _background(project, ", no text, no labels, no colour swatches, no frame, no grid lines.", "，不要文字、标注、色板、边框或网格线。"),
         _aspect_seg(project),
@@ -161,9 +176,10 @@ def build_views(project: Project, character: dict) -> list[Seg]:
         Seg("task", "画什么", f"Image content: three views of ONE pixel-art {subject} for a 2D game, redrawn clean from a reference.",
             f"按参考图把一个像素{subject_zh}的三个朝向干净地重画一遍。", CODE),
         Seg("reference", "参考图怎么用", f"- Reference: the attached image is this {subject}'s approved design sheet. Draw exactly the same {subject} "
-            f"({identity}) exactly three times in one row, in this order, left to right: 1) front view, exactly facing the viewer "
-            "2) side view, in profile, facing the LEFT edge of the image 3) back view, exactly facing away. Strict views, never a three-quarter turn.",
-            f"参考图：附上的是已采用的设计稿。原样画这个{subject_zh}（{identity_zh}都照参考图），一排只画三个：正面、侧面朝左、背面。必须是正视角。", CODE),
+            f"({identity}) exactly three times in one row, in this order, left to right: 1) front view, straight-on facing the viewer "
+            "2) side view, Octopath Traveler 2 three-quarter left-facing angle matching the design sheet's west view 3) back view, straight-on facing away. "
+            "Preserve the exact facing angles of the design sheet.",
+            f"参考图：附上的是已采用的设计稿。原样画这个{subject_zh}（{identity_zh}都照参考图），一排只画三个：正面、八方旅人 2 式四分之三左侧、背面，保持设计稿对应的朝向角度。", CODE),
         Seg("pose", "姿势", f"- Pose: {pose}", f"姿势：{pose_zh}", CODE),
         Seg("style", "画风", f"- Style: {style}.", f"画风：{style}", style_src),
         _negative(character),
@@ -186,7 +202,7 @@ def build_candidate_edit(project: Project, change: str, direction: str | None = 
         return [
             _header(),
             Seg("task", "画什么", f"Image content: ONE pixel-art character, a single {v} view, redrawn with exactly ONE change.", f"把一个角色的{vz}单张重画一遍，只改一处。", CODE),
-            Seg("reference", "参考图怎么用", f"- Reference: the FIRST attached image is the drawn view. Redraw it identically: same character, same strict {v} view, same pose, "
+            Seg("reference", "参考图怎么用", f"- Reference: the FIRST attached image is the drawn view. Redraw it identically: same character, same {v} view angle, same pose, "
                 "same size, same pixel grid, same palette. The SECOND attached image is the character's approved design sheet; it is the truth for any detail the change touches.",
                 f"参考图：第一张是画好的{vz}，原样重画（同一人、同一朝向、姿势、大小、像素格、配色）。第二张是已采用的设计稿，改动涉及的细节以它为准。", CODE),
             Seg("change", "要改的那一处", f"- The ONE change: {c}. Every other detail stays exactly as in the first image.", f"只改：{c}。其余一律和第一张一样。", "你在「改一处」里写的话"),

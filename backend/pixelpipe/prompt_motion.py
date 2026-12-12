@@ -178,9 +178,9 @@ def build_pose_still(project: Project, character: dict, clip: dict, direction: s
         Seg("pose", "姿势", f"- Pose: {clip_en}.", f"姿势：{clip_zh}。", clip_src),
         Seg("reference", "参考图怎么用", "- Reference: the attached image is this character's approved three-view design sheet. "
             "Copy the identity, clothing, palette, proportions, pixel grid and block size. Only change the pose and add only the weapon required by the pose. "
-            "All three views must show the same stance and consistent anatomy, grip and weapon; use strict straight-on front, left-facing profile and back views.",
+            "All three views must show the same stance and consistent anatomy, grip and weapon; match the design sheet's facing angles (straight-on front, OT2 three-quarter left-facing side, and straight-on back views).",
             "参考图是已采用的三面设计稿。保持人物、服装、配色、比例、像素格和颗粒大小；只改姿势，武器只添加姿势要求的。"
-            "三面姿势、身体结构、握法和武器一致，严格正面、朝左侧面和背面。", CODE),
+            "三面姿势、身体结构、握法和武器一致，沿用设计稿的正面、八方旅人 2 式四分之三左侧和背面角度。", CODE),
         Seg("forbidden", "不要画", f"- Never add: {forbidden}.", f"不要画：{forbidden}。",
             "角色档案：负向提示" if (character["bible"].get("sheet_negative") or "").strip() else "代码默认"),
         _avoid(avoid),

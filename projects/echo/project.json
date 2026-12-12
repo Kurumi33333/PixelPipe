@@ -4,7 +4,7 @@
   "schema_version": 1,
   "description": "Pixel-art fantasy real-time magic action RPG: a native-born hero who grows up from childhood, chantless freeform magic, AI pet companions with elemental resonance combos, seamless open world with walk-in interiors, life sim, Lovecraftian 'echo' anomalies.",
   "art": {
-    "view": "flat 2D sprite at eye level, the way character sprites stand in an HD-2D game: the camera looks straight at the character, with no top-down angle and no foreshortening; the front, side and back views are exactly straight-on",
+    "view": "HD-2D JRPG sprite camera (Octopath Traveler 2 style): slight high-angle RPG perspective; front and back views face straight forward/away, while the west side view uses a classic Octopath Traveler 2 three-quarter left-facing turn (head and torso turned mostly left with the far eye and far shoulder subtly visible, matching OT2 side-walk sprites)",
     "style_tags": "pixel art, crisp hard-edged pixels, limited palette, dark outline, no anti-aliasing",
     "tile_px": 32,
     "ppu": 32,
