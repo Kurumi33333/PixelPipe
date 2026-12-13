@@ -74,7 +74,7 @@ namespace EchoDemo.Editor.WorldPcg
             var midTr = root.transform.Find("04_MidPropsAndClusters");
             if (midTr)
             {
-                foreach (var name in new[] { "Swaying2D_GrassCards", "Swaying2D_FlowerCards" })
+                foreach (var name in new[] { "Swaying2D_GrassCards", "Swaying2D_FlowerCards", "Swaying2D_GrassCards_Dense", "Swaying2D_FlowerCards_Dense" })
                 {
                     var fGo = midTr.Find(name);
                     if (!fGo) continue;
@@ -200,6 +200,7 @@ namespace EchoDemo.Editor.WorldPcg
                 if (!tr || !tr.gameObject.activeInHierarchy) return;
                 string n = tr.name;
                 if (n == "Swaying2D_GrassCards" || n == "Swaying2D_FlowerCards"
+                    || n == "Swaying2D_GrassCards_Dense" || n == "Swaying2D_FlowerCards_Dense"
                     || n.StartsWith("RoadDecal_", StringComparison.Ordinal)
                     || n == "DistantValleyTerrain" || n == "DistantGorgeRiver" || n == "SuburbCreek_Water"
                     || n.IndexOf("悬浮", StringComparison.Ordinal) >= 0)

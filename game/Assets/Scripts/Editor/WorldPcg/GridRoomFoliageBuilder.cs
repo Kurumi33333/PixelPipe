@@ -7,7 +7,7 @@ namespace EchoDemo.Editor.WorldPcg
 {
     /// <summary>Generates merged 2D camera-facing swaying grass and flower card meshes using the project's
     /// Echo/Grass shader and Resources/GrassCards textures + OpenGL normal maps (replacing all 3D flower/grass models).</summary>
-    public static class GridRoomFoliageBuilder
+    public static partial class GridRoomFoliageBuilder
     {
         const string RoomsPcgDir = "Assets/Valley/Pcg/Rooms";
         const string GrassMatPath = "Assets/Valley/Pcg/Rooms/Room01_GrassCardsMat.mat";
@@ -24,7 +24,7 @@ namespace EchoDemo.Editor.WorldPcg
             public readonly List<int> tris = new List<int>();
         }
 
-        public static void BuildSwayingFoliage(GridRoomPlan plan, Transform parent, Transform geometryRoot = null)
+        public static void BuildSwayingFoliage(GridRoomPlan plan, Transform parent, Transform geometryRoot = null, bool cardsOnly = false)
         {
             var shader = Shader.Find("Echo/Grass");
             if (!shader)
@@ -43,11 +43,11 @@ namespace EchoDemo.Editor.WorldPcg
                 return;
             }
 
-            Shader.SetGlobalVector("_EchoLawn", new Vector4(0.10f, 0.17f, 0.08f, 1f));
+            if (!cardsOnly) Shader.SetGlobalVector("_EchoLawn", new Vector4(0.10f, 0.17f, 0.08f, 1f));
 
-            var grassMat = CreateOrUpdateCardMat(GrassMatPath, "Room01_GrassCardsMat", shader, grassTex, grassNorm, 1.0f,
+            var grassMat = cardsOnly ? AssetDatabase.LoadAssetAtPath<Material>(GrassMatPath) : CreateOrUpdateCardMat(GrassMatPath, "Room01_GrassCardsMat", shader, grassTex, grassNorm, 1.0f,
                 new Color(0.04f, 0.07f, 0.03f, 1f), new Color(0.14f, 0.22f, 0.10f, 1f));
-            var flowerMat = CreateOrUpdateCardMat(FlowerMatPath, "Room01_FlowerCardsMat", shader, flowerTex, flowerNorm, 0.25f,
+            var flowerMat = cardsOnly ? AssetDatabase.LoadAssetAtPath<Material>(FlowerMatPath) : CreateOrUpdateCardMat(FlowerMatPath, "Room01_FlowerCardsMat", shader, flowerTex, flowerNorm, 0.25f,
                 new Color(0.22f, 0.28f, 0.14f, 1f), new Color(0.76f, 0.72f, 0.58f, 1f));
 
             int grassVariants = Mathf.Max(1, grassTex.width / Mathf.Max(1, grassTex.height));
@@ -118,7 +118,7 @@ namespace EchoDemo.Editor.WorldPcg
                     float ty = SampleGroundY(plan, geometryRoot, wx, wz) - 0.03f;
                     float w = Mathf.Lerp(0.24f, 0.38f, (float)rng.NextDouble());
                     float h = Mathf.Lerp(0.18f, 0.30f, (float)rng.NextDouble());
-                    EmitCardAndShadow(grassBucket, wx, ty, wz, w, h, grassVariants, rng);
+                    EmitCardAndShadow(plan, grassBucket, wx, ty, wz, w, h, grassVariants, rng);
                 }
 
                 // Tucked low grass tufts straddling grass-to-dirt-path borders (non-Room01 grid fallback)
@@ -135,7 +135,7 @@ namespace EchoDemo.Editor.WorldPcg
                         float ty = SampleGroundY(plan, geometryRoot, wx, wz) - 0.025f;
                         float w = Mathf.Lerp(0.24f, 0.36f, (float)rng.NextDouble());
                         float h = Mathf.Lerp(0.18f, 0.28f, (float)rng.NextDouble());
-                        EmitCardAndShadow(grassBucket, wx, ty, wz, w, h, grassVariants, rng);
+                        EmitCardAndShadow(plan, grassBucket, wx, ty, wz, w, h, grassVariants, rng);
                     }
                 }
 
@@ -157,7 +157,7 @@ namespace EchoDemo.Editor.WorldPcg
                     float ty = SampleGroundY(plan, geometryRoot, wx, wz) - 0.03f;
                     float w = Mathf.Lerp(0.22f, 0.32f, (float)rng.NextDouble());
                     float h = Mathf.Lerp(0.18f, 0.28f, (float)rng.NextDouble());
-                    EmitCardAndShadow(flowerBucket, wx, ty, wz, w, h, flowerVariants, rng);
+                    EmitCardAndShadow(plan, flowerBucket, wx, ty, wz, w, h, flowerVariants, rng);
                 }
 
                 // Soft grass & flower tufts hugging outer shoulders of adjacent stair flights
@@ -176,7 +176,7 @@ namespace EchoDemo.Editor.WorldPcg
                             float ty = SampleGroundY(plan, geometryRoot, wx, wz) - 0.03f;
                             float w = Mathf.Lerp(0.32f, 0.46f, (float)rng.NextDouble());
                             float h = Mathf.Lerp(0.26f, 0.40f, (float)rng.NextDouble());
-                            EmitCardAndShadow(k == 0 ? flowerBucket : grassBucket, wx, ty, wz, w, h, k == 0 ? flowerVariants : grassVariants, rng);
+                            EmitCardAndShadow(plan, k == 0 ? flowerBucket : grassBucket, wx, ty, wz, w, h, k == 0 ? flowerVariants : grassVariants, rng);
                         }
                     }
                 }
@@ -193,7 +193,8 @@ namespace EchoDemo.Editor.WorldPcg
 
             CreateFoliageObject("Swaying2D_GrassCards", grassBucket, grassMat, GrassMeshPath, parent);
             CreateFoliageObject("Swaying2D_FlowerCards", flowerBucket, flowerMat, FlowerMeshPath, parent);
-            BuildGroundDecals(plan, parent, geometryRoot);
+            if (isRoom01) Room01VegetationDensifier.BuildDenseCards(plan, parent, grassMat, flowerMat);
+            if (!cardsOnly) BuildGroundDecals(plan, parent, geometryRoot);
         }
 
         static float SampleGroundY(GridRoomPlan plan, Transform geometryRoot, float wx, float wz)
@@ -256,7 +257,7 @@ namespace EchoDemo.Editor.WorldPcg
                         float jy = SampleGroundY(plan, geometryRoot, jx, jz) - 0.025f;
                         float w = Mathf.Lerp(0.20f, 0.34f, (float)rng.NextDouble()) * (0.80f + 0.24f * heightScale);
                         float h = Mathf.Lerp(0.16f, 0.26f, (float)rng.NextDouble()) * heightScale;
-                        EmitCardAndShadow(grassBucket, jx, jy, jz, w, h, grassVariants, rng);
+                        EmitCardAndShadow(plan, grassBucket, jx, jy, jz, w, h, grassVariants, rng);
                     }
                 }
             }
@@ -289,13 +290,20 @@ namespace EchoDemo.Editor.WorldPcg
                 float ty = SampleGroundY(plan, geometryRoot, wx, wz) - 0.03f;
                 float w = Mathf.Lerp(0.26f, 0.38f, (float)rng.NextDouble());
                 float h = Mathf.Lerp(0.22f, 0.32f, (float)rng.NextDouble());
-                EmitCardAndShadow(flowerBucket, wx, ty, wz, w, h, flowerVariants, rng);
+                EmitCardAndShadow(plan, flowerBucket, wx, ty, wz, w, h, flowerVariants, rng);
                 placed++;
             }
         }
 
-        static void EmitCardAndShadow(Bucket b, float x, float y, float z, float w, float h, int variants, System.Random rng)
+        static void EmitCardAndShadow(GridRoomPlan plan, Bucket b, float x, float y, float z, float w, float h, int variants, System.Random rng)
         {
+            if (plan.roomId == "Room01_HomeHomestead")
+            {
+                if (!CanGrow(plan, x, z, 0.84f)) return;
+                float cover = MeadowCover(plan.seed, x, z);
+                if (rng.NextDouble() > Mathf.Lerp(0.26f, 1f, cover)) return;
+                h *= Mathf.Lerp(0.72f, 1.14f, cover);
+            }
             int varIdx = rng.Next(variants);
             float u0 = varIdx / (float)variants;
             float du = 1f / variants;
@@ -414,6 +422,9 @@ namespace EchoDemo.Editor.WorldPcg
                 AssetDatabase.CreateAsset(mesh, meshPath);
             }
 
+            AssetDatabase.SaveAssetIfDirty(mesh);
+            var current = parent.Find(name);
+            if (current && current.GetComponent<MeshFilter>().sharedMesh == mesh) return;
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;

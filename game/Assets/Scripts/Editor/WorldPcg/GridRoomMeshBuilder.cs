@@ -183,6 +183,7 @@ namespace EchoDemo.Editor.WorldPcg
             mesh.SetUVs(1, uv1s);
             mesh.SetUVs(2, uv2s);
             mesh.SetUVs(3, uv3s);
+            if (useRoadSpline) GridRoomFoliageBuilder.BakeMeadowCover(plan, mesh);
             mesh.subMeshCount = 2;
             mesh.SetTriangles(terrainTris, 0);
             mesh.SetTriangles(stairTris, 1);

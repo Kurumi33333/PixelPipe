@@ -75,6 +75,7 @@ Shader "Echo/TerraceSplatLit"
             float2 uv0        : TEXCOORD0;
             float2 uv1        : TEXCOORD1; // (cobbleW, dirtW)
             float2 uv2        : TEXCOORD2; // (+soilW or -templeW, cliffW)
+            float2 meadow     : TEXCOORD4;
             float2 uv3        : TEXCOORD3; // (roadFwd.x, roadFwd.y)
         };
 
@@ -145,6 +146,7 @@ Shader "Echo/TerraceSplatLit"
                 float3 normalWS   : TEXCOORD1;
                 float4 splat      : TEXCOORD2;
                 float  fogFactor  : TEXCOORD3;
+                float2 meadow     : TEXCOORD5;
                 float4 roadUVDir  : TEXCOORD4;
             };
 
@@ -157,6 +159,7 @@ Shader "Echo/TerraceSplatLit"
                 o.normalWS   = TransformObjectToWorldNormal(v.normalOS);
                 o.splat      = float4(v.uv1.x, v.uv1.y, v.uv2.x, v.uv2.y);
                 o.fogFactor  = ComputeFogFactor(o.positionCS.z);
+                o.meadow = v.meadow;
                 o.roadUVDir  = float4(v.uv0.x, v.uv0.y, v.uv3.x, v.uv3.y);
                 return o;
             }
@@ -371,6 +374,7 @@ Shader "Echo/TerraceSplatLit"
                     float microC = saturate((cLumaP - 0.08) / 0.18);
 
                     float clumpN = smoothstep(0.24, 0.76, Fbm2(wp.xz * 0.55 + warp * 0.95));
+                    clumpN = lerp(clumpN, i.meadow.x, 0.62 * i.meadow.y);
                     float fineClump = smoothstep(0.25, 0.75, Fbm2(wp.xz * 1.90 + float2(17.3, 9.1)));
 
                     float actG = step(0.005, wG_raw);
@@ -433,6 +437,8 @@ Shader "Echo/TerraceSplatLit"
                 half3 aG_eff = lerp(aG, aG_ot2, (half)useRoadSpline);
                 half3 aC_eff = lerp(aC, aC * half3(0.86h, 0.83h, 0.76h), (half)useRoadSpline);
 
+                half3 meadowTint = lerp(half3(1.13h, 0.93h, 0.79h), half3(0.76h, 0.95h, 0.84h), (half)i.meadow.x);
+                aG_eff *= lerp(1.0h, meadowTint, (half)i.meadow.y);
                 half3 aG_blend = aG_eff;
                 half3 aD_blend = aD_eff;
                 half3 aC_blend = aC_eff;
