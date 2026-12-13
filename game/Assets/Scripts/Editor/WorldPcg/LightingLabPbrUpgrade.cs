@@ -49,23 +49,7 @@ namespace EchoDemo.Editor.WorldPcg
 
             // A. Calibrate Room 01 Materials
             GridRoomMeshBuilder.BuildStairBeamsMaterial();
-            CalibrateUrpLitMat("Assets/Valley/Materials/Props/RoomProp_stone02.mat", true, 0f, 0.36f, new Color(0.80f, 0.76f, 0.70f, 1f));
-            CalibrateUrpLitMat("Assets/Valley/Materials/Props/RoomProp_metal02.mat", true, 0.85f, 0.62f, new Color(0.78f, 0.76f, 0.74f, 1f));
-
-            string[] woodMats =
-            {
-                "Assets/Valley/Materials/Props/RoomProp_planks03.mat",
-                "Assets/Valley/Materials/Props/RoomProp_planks05.mat",
-                "Assets/Valley/Materials/Props/RoomProp_wood05.mat",
-                "Assets/Valley/Materials/Props/RoomProp_wood06.mat",
-                "Assets/Valley/Materials/Props/RoomProp_wood_detail.mat",
-                "Assets/Valley/Materials/Props/RoomProp_rooftiles05.mat"
-            };
-            foreach (var p in woodMats)
-                CalibrateUrpLitMat(p, true, 0f, 0.28f, new Color(0.82f, 0.78f, 0.72f, 1f));
-
-            CalibrateUrpLitMat("Assets/Valley/Materials/Props/RoomProp_rope.mat", true, 0f, 0.14f, new Color(0.80f, 0.76f, 0.68f, 1f));
-
+            // Prop finishes are authored assets. Never reset them on a lighting rebuild.
             var heroHomeMat = AssetDatabase.LoadAssetAtPath<Material>("Assets/Valley/Pcg/Rooms/MatOverrides/_hero_home.mat");
             if (heroHomeMat != null)
             {
@@ -236,23 +220,6 @@ namespace EchoDemo.Editor.WorldPcg
                 SetCameraRendererIndex(camData, origCamRendererIdx);
                 origEnv.Apply(); DynamicGI.UpdateEnvironment();
             }
-        }
-
-        private static void CalibrateUrpLitMat(string assetPath, bool enableSpecRefl, float metallic, float smoothness, Color baseColor)
-        {
-            var m = AssetDatabase.LoadAssetAtPath<Material>(assetPath);
-            if (m == null) return;
-            if (enableSpecRefl)
-            {
-                if (m.HasProperty("_SpecularHighlights")) m.SetFloat("_SpecularHighlights", 1f);
-                if (m.HasProperty("_EnvironmentReflections")) m.SetFloat("_EnvironmentReflections", 1f);
-                m.DisableKeyword("_SPECULARHIGHLIGHTS_OFF");
-                m.DisableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
-            }
-            if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", metallic);
-            if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", smoothness);
-            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", baseColor);
-            EditorUtility.SetDirty(m);
         }
     }
 }

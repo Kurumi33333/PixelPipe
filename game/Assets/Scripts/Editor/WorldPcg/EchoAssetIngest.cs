@@ -447,13 +447,13 @@ namespace EchoDemo.Editor.WorldPcg
             else if (key.Contains("stone"))
             {
                 diffFile = "T_stonebrick_02_BC.png";
-                normFile = "T_stonebrick_01_N.png";
+                normFile = null;
                 slotTag = "stone02";
             }
             else if (key.Contains("metal"))
             {
                 diffFile = "T_metal_02_BC.png";
-                normFile = "T_metal_01_N.png";
+                normFile = null;
                 slotTag = "metal02";
             }
             else if (key.Contains("rope"))
@@ -465,13 +465,13 @@ namespace EchoDemo.Editor.WorldPcg
             else if (key.Contains("wood_detail"))
             {
                 diffFile = "T_wood_detail_01_BC.png";
-                normFile = "T_wood_05_N.png";
+                normFile = null;
                 slotTag = "wood_detail";
             }
             else if (key.Contains("planks_03") || propName == "Prop_Barrel")
             {
                 diffFile = "T_wood_planks_03_BC.png";
-                normFile = "T_wood_05_N.png";
+                normFile = null;
                 slotTag = "planks03";
             }
             else if (key.Contains("planks_05") || key.Contains("planks"))
@@ -488,15 +488,10 @@ namespace EchoDemo.Editor.WorldPcg
             }
 
             string matPath = $"{ValleyKit.MatRoot}/Props/RoomProp_{slotTag}.mat";
-            var sh = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
             var mat = AssetDatabase.LoadAssetAtPath<Material>(matPath);
-            bool created = !mat;
-            if (created || mat.shader != sh)
-            {
-                if (mat) AssetDatabase.DeleteAsset(matPath);
-                mat = new Material(sh) { name = $"RoomProp_{slotTag}", enableInstancing = true };
-                created = true;
-            }
+            if (mat) return mat; // Keep authored maps, smoothness and GUID on reimport.
+            var sh = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            mat = new Material(sh) { name = $"RoomProp_{slotTag}", enableInstancing = true };
 
             var diff = AssetDatabase.LoadAssetAtPath<Texture2D>($"{propTexDir}/{diffFile}");
             var norm = !string.IsNullOrEmpty(normFile) ? AssetDatabase.LoadAssetAtPath<Texture2D>($"{propTexDir}/{normFile}") : null;
@@ -512,8 +507,7 @@ namespace EchoDemo.Editor.WorldPcg
             if (mat.HasProperty("_Smoothness"))
                 mat.SetFloat("_Smoothness", 0.12f);
 
-            if (created) AssetDatabase.CreateAsset(mat, matPath);
-            else EditorUtility.SetDirty(mat);
+            AssetDatabase.CreateAsset(mat, matPath);
             return mat;
         }
 
