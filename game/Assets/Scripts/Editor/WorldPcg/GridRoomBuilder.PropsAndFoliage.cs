@@ -453,6 +453,19 @@ namespace EchoDemo.Editor.WorldPcg
                     string safeName = string.Join("_", src.name.Split(Path.GetInvalidFileNameChars()));
                     string overridePath = $"{MatOverridesDir}/{safeName}_{tag}.mat";
 
+                    // An authored atlas owns its roof, facade and roughness settings.
+                    // Match the embedded texture before reusing an unnamed GLB slot.
+                    var authored = AssetDatabase.LoadAssetAtPath<Material>(overridePath);
+                    if (authored && authored.shader.name == "Echo/BuildingAtlasLit")
+                    {
+                        if (!src.HasProperty("baseColorTexture") ||
+                            src.GetTexture("baseColorTexture") != authored.GetTexture("baseColorTexture"))
+                            throw new InvalidOperationException($"Building atlas mismatch at {overridePath}");
+                        shared[i] = authored;
+                        changed = true;
+                        continue;
+                    }
+
                     var ov = new Material(src) { name = $"{safeName}_{tag}" };
                     Color factor = new Color(tint.r * mul, tint.g * mul, tint.b * mul, 1f);
                     if (ov.HasProperty("_BaseColor"))
