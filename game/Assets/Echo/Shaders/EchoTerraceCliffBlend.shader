@@ -54,7 +54,7 @@ Shader "Echo/TerraceCliffBlend"
                 float3 normalOS   : NORMAL;
                 float2 uv0        : TEXCOORD0; // Cliff rock UV (zero-shear)
                 float2 uv1        : TEXCOORD1; // Top grass UV (world XZ)
-                float4 color      : COLOR;     // r = grass blend weight (0=rock, 1=grass)
+                float4 color      : COLOR;     // r = grass blend, g = geometric recess
             };
 
             struct Varyings
@@ -64,7 +64,7 @@ Shader "Echo/TerraceCliffBlend"
                 float3 normalWS   : TEXCOORD1;
                 float2 uvCliff    : TEXCOORD2;
                 float2 uvGrass    : TEXCOORD3;
-                float  grassMask  : TEXCOORD4;
+                float2 surfaceMask : TEXCOORD4;
                 float  fogCoord   : TEXCOORD5;
             };
 
@@ -93,7 +93,7 @@ Shader "Echo/TerraceCliffBlend"
                 OUT.normalWS = NormalizeNormalPerVertex(normInputs.normalWS);
                 OUT.uvCliff = TRANSFORM_TEX(IN.uv0, _CliffMap);
                 OUT.uvGrass = TRANSFORM_TEX(IN.uv1, _GrassMap);
-                OUT.grassMask = IN.color.r;
+                OUT.surfaceMask = IN.color.rg;
                 OUT.fogCoord = ComputeFogFactor(posInputs.positionCS.z);
                 return OUT;
             }
@@ -111,7 +111,7 @@ Shader "Echo/TerraceCliffBlend"
                 half ridgeContrast = lerp(0.85h, 1.14h, saturate((rockLuma - 0.16h) * 2.4h));
                 half footShade = lerp(0.84h, 1.06h, saturate((IN.positionWS.y + 0.30h) * 0.45h));
                 cliffCol.rgb *= ridgeContrast * footShade;
-                half w = saturate((IN.grassMask - 0.5h) / max(0.05h, _BlendSharpness) + 0.5h + (0.5h - rockLuma) * 0.48h);
+                half w = saturate((IN.surfaceMask.r - 0.5h) / max(0.05h, _BlendSharpness) + 0.5h + (0.5h - rockLuma) * 0.48h);
 
                 half3 albedo = lerp(cliffCol.rgb, grassCol.rgb, w);
                 half3 nTS = normalize(lerp(cliffN, grassN, w));
@@ -139,7 +139,10 @@ Shader "Echo/TerraceCliffBlend"
                 surfaceData.metallic = 0.0h;
                 half rockSpecVar = saturate(rockLuma * 1.4h + 0.35h);
                 surfaceData.smoothness = lerp(saturate(_Smoothness * lerp(0.68h, 1.32h, rockSpecVar)), 0.10h, w);
-                surfaceData.occlusion = 1.0h;
+                // Let the shared lighting path combine rock cavities with SSAO
+                // and prop contact by minimum visibility, before applying fog.
+                half recess = smoothstep(.03h, .72h, IN.surfaceMask.g) * (1.0h - w);
+                surfaceData.occlusion = 1.0h - .82h * recess;
 
                 half4 col = EchoFragmentPBR(inputData, surfaceData, IN.positionCS.xy);
                 col.rgb = MixFog(col.rgb, IN.fogCoord);

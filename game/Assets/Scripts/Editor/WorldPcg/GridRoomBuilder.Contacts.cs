@@ -29,6 +29,8 @@ namespace EchoDemo.Editor.WorldPcg
                     field.Section(filter, y, group == "02_Structures");
                 }
             }
+            foreach (var cliff in geometry.GetComponentsInChildren<EchoTerraceCliff>())
+                field.Overhangs(cliff.GetComponent<MeshFilter>(), floor);
             field.Stairs(geometry.Find("GridStageMesh").GetComponent<MeshFilter>());
             var texture = EchoBuilder.SaveOrReplaceAsset(field.Texture(plan.roomId),
                 System.IO.Path.ChangeExtension(GridRoomPlan.Room01PlanPath, "GroundContact.asset"));
@@ -90,6 +92,36 @@ namespace EchoDemo.Editor.WorldPcg
                     var p = Vector3.Lerp(a,b,(cut-a.y)/(b.y-a.y));
                     var q = Vector3.Lerp(a,c,(cut-a.y)/(c.y-a.y));
                     Stamp(p, q, y, house ? .68f : .43f, house ? .72f : .78f);
+                }
+            }
+
+            // Project the underside onto the nearest support, including a lower
+            // ledge of the same cliff. The height channel keeps the cap untouched.
+            public void Overhangs(MeshFilter filter, Collider[] floor)
+            {
+                var mesh = filter.sharedMesh;
+                var verts = mesh.vertices;
+                var indices = mesh.triangles;
+                var world = filter.transform.localToWorldMatrix;
+                for (int i = 0; i < verts.Length; i++) verts[i] = world.MultiplyPoint3x4(verts[i]);
+                for (int i = 0; i < indices.Length; i += 3)
+                {
+                    Vector3 a = verts[indices[i]], b = verts[indices[i + 1]], c = verts[indices[i + 2]];
+                    Vector3 normal = Vector3.Cross(b - a, c - a).normalized;
+                    if (normal.y > -.52f) continue;
+                    var center = (a + b + c) / 3f;
+                    var ray = new Ray(center + Vector3.down * .015f, Vector3.down);
+                    float gap = 1.25f;
+                    Vector3 support = default;
+                    foreach (var col in floor)
+                    {
+                        if (!col.Raycast(ray, out var hit, gap)) continue;
+                        gap = hit.distance;
+                        support = hit.normal;
+                    }
+                    if (support.y < .45f) continue;
+                    float weight = .76f * -normal.y * (1f - Mathf.SmoothStep(0f, 1f, gap / 1.25f));
+                    Stamp(center, center, ray.origin.y - gap, .48f + gap * .24f, weight);
                 }
             }
 

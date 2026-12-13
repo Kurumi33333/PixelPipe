@@ -143,6 +143,7 @@ namespace EchoDemo
 
             int ringCount = ringPos.Length;
             int n = topLoop.Count;
+            var recess = BuildRecessMask(ringPos, normals2D);
             float invTexSize = 1f / Mathf.Max(0.2f, textureWorldSize);
             float seedOff = (seed % 997) * 1.73f;
 
@@ -337,10 +338,10 @@ namespace EchoDemo
                         uv1s.Add(new Vector2(c.x * uvScaleTop, c.z * uvScaleTop));
                         uv1s.Add(new Vector2(d.x * uvScaleTop, d.z * uvScaleTop));
 
-                        colors.Add(new Color(vertGw[r, k], 0f, 0f, 1f));
-                        colors.Add(new Color(vertGw[r, k + 1], 0f, 0f, 1f));
-                        colors.Add(new Color(vertGw[r + 1, k + 1], 0f, 0f, 1f));
-                        colors.Add(new Color(vertGw[r + 1, k], 0f, 0f, 1f));
+                        colors.Add(new Color(vertGw[r, k], recess[r, i0], 0f, 1f));
+                        colors.Add(new Color(vertGw[r, k + 1], recess[r, i1], 0f, 1f));
+                        colors.Add(new Color(vertGw[r + 1, k + 1], recess[r + 1, i1], 0f, 1f));
+                        colors.Add(new Color(vertGw[r + 1, k], recess[r + 1, i0], 0f, 1f));
 
                         tris.Add(idx); tris.Add(idx + 1); tris.Add(idx + 2);
                         tris.Add(idx); tris.Add(idx + 2); tris.Add(idx + 3);

@@ -125,6 +125,37 @@ namespace EchoDemo
             }
         }
 
+        // Measure the horizon above each wall vertex, plus the two neighbours
+        // facing into a vertical joint. Calculate before UV seams split vertices.
+        static float[,] BuildRecessMask(Vector3[][] rings, Vector2[] outward)
+        {
+            int count = outward.Length;
+            var mask = new float[rings.Length, count];
+            for (int r = 1; r < rings.Length; r++)
+            for (int i = 0; i < count; i++)
+            {
+                Vector3 p = rings[r][i];
+                Vector3 axis = new Vector3(outward[i].x, 0, outward[i].y);
+                float cover = 0f;
+                for (int j = r - 1; j >= 0; j--)
+                {
+                    Vector3 delta = rings[j][i] - p;
+                    if (delta.y > 1.2f) break;
+                    float reach = Vector3.Dot(delta, axis);
+                    if (reach <= 0f) continue;
+                    float angle = reach / Mathf.Sqrt(reach * reach + delta.y * delta.y + .0036f);
+                    cover = Mathf.Max(cover, angle * (1f - delta.y / 1.2f));
+                }
+
+                Vector3 left = rings[r][(i + count - 1) % count] - p;
+                Vector3 right = rings[r][(i + 1) % count] - p;
+                float fold = Vector3.Dot(left.normalized + right.normalized, axis);
+                float joint = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.12f, .92f, fold));
+                mask[r, i] = Mathf.Clamp01(cover + (1f - cover) * joint * .56f);
+            }
+            return mask;
+        }
+
         float BlockValue(float u, int count, int bed, float warp)
         {
             // Integer period keeps the last and first edges in the same joint field.
