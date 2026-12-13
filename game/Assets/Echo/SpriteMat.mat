@@ -33,16 +33,21 @@ Material:
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
+    - _ActorLighting: 1
     - _Bump: 2.2
     - _CanopyCutout: 0
     - _Cutoff: 0.5
     - _HazeEnd: 135
     - _HazeMax: 0.85
     - _HazeStart: 38
+    - _HitElem: 0
+    - _HitElemAmt: 0
     - _HitRed: 0
     - _HitWhite: 0
     - _NormalStrength: 1
+    - _PlayerSilhouette: 0
     - _Sway: 0
+    - _Translucency: 0.62
     m_Colors:
     - _Color: {r: 1, g: 1, b: 1, a: 1}
     - _HazeColor: {r: 0.85, g: 0.79, b: 0.67, a: 1}

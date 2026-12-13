@@ -66,13 +66,14 @@ namespace PixelPipe.Editor
             // The normal map travels as the "_NormalMap" secondary texture of every sprite.
             var dir = System.IO.Path.GetDirectoryName(assetPath)?.Replace('\\', '/');
             var normalPath = string.IsNullOrEmpty(m.normal) ? null : $"{dir}/{m.normal}";
-            if (normalPath != null && System.IO.File.Exists(normalPath))
+            if (normalPath != null && normalPath != assetPath)
+                context.DependsOnArtifact(normalPath); // The PNG may exist before its Texture2D is imported.
+            if (normalPath != null && normalPath != assetPath && System.IO.File.Exists(normalPath))
             {
                 ti.secondarySpriteTextures = new[]
                 {
                     new SecondarySpriteTexture { name = "_NormalMap", texture = AssetDatabase.LoadAssetAtPath<Texture2D>(normalPath) },
                 };
-                context.DependsOnSourceAsset(normalPath); // re-import the sheet once the normal map exists
             }
             else
             {

@@ -173,7 +173,7 @@ TextureImporter:
     edges: []
     weights: []
     secondaryTextures:
-    - texture: {instanceID: 0}
+    - texture: {fileID: 2800000, guid: db3ca60cead0aaa429a03f6be7ae15cc, type: 3}
       name: _NormalMap
     spriteCustomMetadata:
       entries: []

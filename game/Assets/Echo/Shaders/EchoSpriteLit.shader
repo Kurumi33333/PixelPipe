@@ -3,6 +3,7 @@ Shader "Echo/SpriteLit"
     Properties { _MainTex ("Sprite", 2D) = "white" {} _Color ("Tint", Color) = (1,1,1,1) _Cutoff ("Cutoff", Range(0,1)) = 0.5 _Sway ("Sway", Float) = 0 _Bump ("Bump", Float) = 2.2
         _HazeColor ("Haze colour", Color) = (0.74, 0.83, 0.93, 1) _HazeStart ("Haze start", Float) = 45 _HazeEnd ("Haze end", Float) = 230 _HazeMax ("Haze max", Range(0,1)) = 0.85
         _NormalMap ("Normal map (sprite secondary texture)", 2D) = "black" {} _NormalStrength ("Baked normal strength", Range(0, 2)) = 1
+        [ToggleUI] _ActorLighting ("Character lighting", Float) = 0
         [HideInInspector] _PlayerSilhouette ("Player silhouette", Float) = 0
         _CanopyCutout ("Canopy cutout", Float) = 0
         _Translucency ("Foliage Sun Translucency", Range(0, 2)) = 0.62
@@ -35,7 +36,7 @@ Shader "Echo/SpriteLit"
             #include "Assets/Echo/Shaders/EchoLightingCommon.hlsl"
             TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex);
             TEXTURE2D(_NormalMap); SAMPLER(sampler_NormalMap); float4 _EchoBounce; float4 _EchoLawn;
-            CBUFFER_START(UnityPerMaterial) float4 _MainTex_ST; float4 _MainTex_TexelSize; half4 _Color; half _Cutoff; half _Sway; half _Bump; half4 _HazeColor; float _HazeStart; float _HazeEnd; half _HazeMax; half _NormalStrength; half _CanopyCutout; half _PlayerSilhouette; half _Translucency; half _HitRed; half _HitWhite; half _HitElem; half _HitElemAmt; CBUFFER_END
+            CBUFFER_START(UnityPerMaterial) float4 _MainTex_ST; float4 _MainTex_TexelSize; half4 _Color; half _Cutoff; half _Sway; half _Bump; half4 _HazeColor; float _HazeStart; float _HazeEnd; half _HazeMax; half _NormalStrength; half _CanopyCutout; half _ActorLighting; half _PlayerSilhouette; half _Translucency; half _HitRed; half _HitWhite; half _HitElem; half _HitElemAmt; CBUFFER_END
             struct A { float4 pos : POSITION; float2 uv : TEXCOORD0; half4 col : COLOR; };
             struct V { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; half4 col : COLOR; float3 wp : TEXCOORD1; float relX : TEXCOORD2; half height01 : TEXCOORD3; };
             V vert(A a)
@@ -75,6 +76,7 @@ Shader "Echo/SpriteLit"
                 half hy = (Luma(sy1.rgb) - Luma(sy0.rgb)) * interiorMask * 0.45h;
                 float3 n = normalize(float3(-hx * uvFlipX * _Bump, -hy * _Bump + 0.28, -0.96));
                 half4 nm = SAMPLE_TEXTURE2D(_NormalMap, sampler_NormalMap, v.uv);
+                bool actor = _ActorLighting > .5h;
                 float3 nb = float3(0, 0, -1); half baked = 0;
                 float3 nTreeWS = float3(0, 1, 0);
                 if (nm.a > 0.01 && dot(nm.rgb, nm.rgb) > 0.02)
@@ -82,16 +84,41 @@ Shader "Echo/SpriteLit"
                     float2 bxy = (nm.xy * 2.0 - 1.0) * (0.80 * _NormalStrength * interiorMask);
                     bxy.x *= uvFlipX;
                     nb = normalize(float3(bxy.x, bxy.y, -0.68));
-                    baked = interiorMask;
+                    baked = actor ? 0.0h : interiorMask;
                     n = normalize(float3(nb.x, nb.y + 0.22, nb.z));
                     nTreeWS = normalize(TransformObjectToWorldDir(float3(nb.x, nb.y + 0.14, nb.z)));
+                }
+                // Keep the billboard tilt out of light sampling. Use a vertical body
+                // above the feet so the head does not sample the ground behind it.
+                float3 lightPos = v.wp;
+                half body = saturate(v.uv.y);
+                half groundSun = 1.0h;
+                if (actor)
+                {
+                    float3 root = TransformObjectToWorld(float3(0,0,0));
+                    float3 right = normalize(TransformObjectToWorldDir(float3(1,0,0)));
+                    float3 front = normalize(cross(half3(0,1,0), right));
+                    lightPos = root + right * dot(v.wp - root, right);
+                    lightPos.y = v.wp.y;
+#ifdef _LIGHT_COOKIES
+                    // The room cookie includes moving canopy gaps. Sample at the
+                    // pivot as a broad lighting cue, retaining per-pixel shadows.
+                    groundSun = SampleMainLightCookie(root).r;
+#endif
+                    // A broad form still reads on single-colour pixels. Fine normal
+                    // detail stays inside the ink contour, away from alpha transitions.
+                    float side = v.relX * .93 + n.x * .44;
+                    float lift = lerp(-.16, .50, body) + n.y * .34;
+                    n = normalize(front + right * side + float3(0,lift,0));
                 }
                 // 3D scenery casts sun shadows; the upright sprite samples them per pixel (no effect when the sun has no shadows)
                 // §595: step toward the sun past the sprite's own depth so only 3D scenery shadows it.
                 float3 mainSunDirWS = normalize(_MainLightPosition.xyz);
-                Light ml = GetMainLight(TransformWorldToShadowCoord(v.wp + mainSunDirWS * 0.75), v.wp, half4(1, 1, 1, 1));
-                ml.shadowAttenuation = EchoSampleMainLightPCSS(v.wp + mainSunDirWS * 0.75, v.pos.xy, ml.shadowAttenuation);
-                ml.color = EchoSunSpectrum(ml.color, EchoWarmSun());
+                Light ml = GetMainLight(TransformWorldToShadowCoord(lightPos + mainSunDirWS * 0.75), lightPos, half4(1, 1, 1, 1));
+                ml.shadowAttenuation = EchoSampleMainLightPCSS(lightPos + mainSunDirWS * 0.75, v.pos.xy, ml.shadowAttenuation);
+                half warmth = EchoWarmSun();
+                Light skySun = ml;
+                ml.color = EchoSunSpectrum(ml.color, warmth);
                 // Fold 3/4 backlit sun onto the 2D billboard's front hemisphere for characters; trees with baked normals use world-space volumetric shading
                 float3 viewToSprite = normalize(v.wp - _WorldSpaceCameraPos);
                 float sunAlongView = dot(normalize(ml.direction), viewToSprite);
@@ -99,9 +126,22 @@ Shader "Echo/SpriteLit"
                 half spriteSun = saturate(dot(n, spriteSunDir) * 0.45 + 0.50);
                 half treeSun = smoothstep(-0.35h, 0.85h, (half)dot(nTreeWS, ml.direction));
                 half3 lit = ml.color * lerp(spriteSun * 0.38h, lerp(0.20h, 1.04h, treeSun) * 0.80h, baked) * lerp(0.26h, 1.0h, ml.shadowAttenuation);
+                if (actor)
+                {
+                    half wrap = smoothstep(-.52h, .87h, dot(n, ml.direction));
+                    half amount = lerp(.018h, .43h, wrap) * lerp(.50h, 1.02h, body);
+                    lit = ml.color * amount * ml.shadowAttenuation;
+                }
                 // §502: ambient + subtle ground bounce
-                half3 ambSample = lerp(EchoSampleAmbientGI(v.wp, half3(0, 1, 0), v.pos), EchoSampleAmbientGI(v.wp, baked > 0.1h ? nTreeWS : normalize(half3(n.x, n.y, n.z)), v.pos), 0.65);
-                half3 amb = ambSample + EchoOpeningLight(v.wp, half3(0,1,0)) * lerp(.23h, .10h, baked);
+                half3 ambSample = lerp(EchoSampleAmbientGI(lightPos, half3(0, 1, 0), v.pos), EchoSampleAmbientGI(lightPos, baked > 0.1h ? nTreeWS : normalize(half3(n.x, n.y, n.z)), v.pos), 0.65);
+                half3 opening = EchoOpeningLight(lightPos, half3(0,1,0));
+                half3 amb = actor ? EchoSkyResponse(ambSample, opening * .22h, skySun, warmth)
+                                  : ambSample + opening * lerp(.23h, .10h, baked);
+                if (actor)
+                {
+                    half shade = saturate(_EchoFieldGain) * (1.0h - smoothstep(.32h, 1.32h, groundSun * ml.shadowAttenuation));
+                    amb *= lerp(half3(.90h,.91h,.94h), half3(.54h,.68h,.86h), shade);
+                }
                 amb += _EchoBounce.rgb * saturate(0.50 - 0.50 * (baked > 0.1h ? nTreeWS.y : n.y)) * lerp(0.85, 0.35, v.uv.y);
                 #ifdef _SCREEN_SPACE_OCCLUSION
                 AmbientOcclusionFactor ao = GetScreenSpaceAmbientOcclusion(GetNormalizedScreenSpaceUV(v.pos));
@@ -114,8 +154,11 @@ Shader "Echo/SpriteLit"
                 uint cnt = GetAdditionalLightsCount();
                 for (uint i = 0u; i < cnt; i++)
                 {
-                    Light l = GetAdditionalLight(i, v.wp, half4(1, 1, 1, 1)); l.distanceAttenuation *= l.shadowAttenuation;
-                    lit += l.color * l.distanceAttenuation * saturate(dot(n, l.direction) * 0.55 + 0.45) * 1.45;
+                    Light l = GetAdditionalLight(i, lightPos, half4(1, 1, 1, 1)); l.distanceAttenuation *= l.shadowAttenuation;
+                    half nl = dot(n, l.direction);
+                    half response = actor ? .10h + .92h * smoothstep(-.45h, .94h, nl)
+                                          : saturate(nl * .55h + .45h) * 1.45h;
+                    lit += l.color * l.distanceAttenuation * response;
                 }
                 #endif
                 half up = smoothstep(0.0, 0.6, v.uv.y);
@@ -129,7 +172,15 @@ Shader "Echo/SpriteLit"
                 }
                 // Compress bright sprite lighting together so moonlight and fire keep their hue.
                 half3 illumination = amb + lit + canopyTrans;
-                if (baked <= 0.05h)
+                if (actor)
+                {
+                    // Keep warm and cool ratios through the shoulder instead of
+                    // saturating channels separately in direct sun or near a fire.
+                    illumination = EchoApplySoftHdrKnee(illumination, .64h, .23h);
+                    illumination = EchoApplySoftHdrKnee(illumination, 1.65h, .08h);
+                    litCap = 65504.0h;
+                }
+                else if (baked <= 0.05h)
                     illumination = EchoApplySoftHdrKnee(illumination, 0.85h, 0.32h);
                 half3 rgb = c.rgb * min(illumination, litCap) * lerp(0.88, 1.02, up);
                 half hazeAmt = saturate((distance(v.wp, _WorldSpaceCameraPos) - _HazeStart) / (_HazeEnd - _HazeStart)) * _HazeMax;
@@ -141,7 +192,7 @@ Shader "Echo/SpriteLit"
                 float3 formN = normalize(float3(v.relX * 0.42, lerp(-0.22, 0.20, v.uv.y), -0.90));
                 half procForm = lerp(0.90h, 1.00h, smoothstep(-0.25h, 0.65h, (half)dot(formN, sunFormDir)));
                 half bakedForm = lerp(0.76h, 1.04h, smoothstep(-0.25h, 0.72h, (half)dot(nb, sunFormDir)));
-                rgb *= lerp(procForm, bakedForm, baked * saturate(_NormalStrength));
+                if (!actor) rgb *= lerp(procForm, bakedForm, baked * saturate(_NormalStrength));
                 // Tree/shrub root grounding: soft contact AO + subtle lawn-tint blend at the trunk base so roots sink into the soil/grass
                 if (baked > 0.05h)
                 {
@@ -200,7 +251,7 @@ Shader "Echo/SpriteLit"
             #pragma vertex silhouetteVert
             #pragma fragment silhouetteFrag
             TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex);
-            CBUFFER_START(UnityPerMaterial) float4 _MainTex_ST; float4 _MainTex_TexelSize; half4 _Color; half _Cutoff; half _Sway; half _Bump; half4 _HazeColor; float _HazeStart; float _HazeEnd; half _HazeMax; half _NormalStrength; half _CanopyCutout; half _PlayerSilhouette; half _Translucency; half _HitRed; half _HitWhite; half _HitElem; half _HitElemAmt; CBUFFER_END
+            CBUFFER_START(UnityPerMaterial) float4 _MainTex_ST; float4 _MainTex_TexelSize; half4 _Color; half _Cutoff; half _Sway; half _Bump; half4 _HazeColor; float _HazeStart; float _HazeEnd; half _HazeMax; half _NormalStrength; half _CanopyCutout; half _ActorLighting; half _PlayerSilhouette; half _Translucency; half _HitRed; half _HitWhite; half _HitElem; half _HitElemAmt; CBUFFER_END
             struct SilhouetteAttributes { float4 pos : POSITION; float2 uv : TEXCOORD0; half4 col : COLOR; };
             struct SilhouetteVaryings { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; half4 col : COLOR; };
             SilhouetteVaryings silhouetteVert(SilhouetteAttributes a)
@@ -239,7 +290,7 @@ Shader "Echo/SpriteLit"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Assets/Echo/Shaders/EchoLightingCommon.hlsl"
             TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex);
-            CBUFFER_START(UnityPerMaterial) float4 _MainTex_ST; float4 _MainTex_TexelSize; half4 _Color; half _Cutoff; half _Sway; half _Bump; half4 _HazeColor; float _HazeStart; float _HazeEnd; half _HazeMax; half _NormalStrength; half _CanopyCutout; half _PlayerSilhouette; half _Translucency; half _HitRed; half _HitWhite; half _HitElem; half _HitElemAmt; CBUFFER_END
+            CBUFFER_START(UnityPerMaterial) float4 _MainTex_ST; float4 _MainTex_TexelSize; half4 _Color; half _Cutoff; half _Sway; half _Bump; half4 _HazeColor; float _HazeStart; float _HazeEnd; half _HazeMax; half _NormalStrength; half _CanopyCutout; half _ActorLighting; half _PlayerSilhouette; half _Translucency; half _HitRed; half _HitWhite; half _HitElem; half _HitElemAmt; CBUFFER_END
             float3 _LightDirection;
             struct A { float4 pos : POSITION; float2 uv : TEXCOORD0; };
             struct V { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; float2 localXY : TEXCOORD1; };
@@ -306,7 +357,7 @@ Shader "Echo/SpriteLit"
             #pragma multi_compile_fragment _ _GBUFFER_NORMALS_OCT
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex);
-            CBUFFER_START(UnityPerMaterial) float4 _MainTex_ST; float4 _MainTex_TexelSize; half4 _Color; half _Cutoff; half _Sway; half _Bump; half4 _HazeColor; float _HazeStart; float _HazeEnd; half _HazeMax; half _NormalStrength; half _CanopyCutout; half _PlayerSilhouette; half _Translucency; half _HitRed; half _HitWhite; half _HitElem; half _HitElemAmt; CBUFFER_END
+            CBUFFER_START(UnityPerMaterial) float4 _MainTex_ST; float4 _MainTex_TexelSize; half4 _Color; half _Cutoff; half _Sway; half _Bump; half4 _HazeColor; float _HazeStart; float _HazeEnd; half _HazeMax; half _NormalStrength; half _CanopyCutout; half _ActorLighting; half _PlayerSilhouette; half _Translucency; half _HitRed; half _HitWhite; half _HitElem; half _HitElemAmt; CBUFFER_END
             struct A { float4 pos : POSITION; float2 uv : TEXCOORD0; };
             struct V { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; };
             V vert(A a)
@@ -337,7 +388,7 @@ Shader "Echo/SpriteLit"
             #pragma fragment frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex);
-            CBUFFER_START(UnityPerMaterial) float4 _MainTex_ST; float4 _MainTex_TexelSize; half4 _Color; half _Cutoff; half _Sway; half _Bump; half4 _HazeColor; float _HazeStart; float _HazeEnd; half _HazeMax; half _NormalStrength; half _CanopyCutout; half _PlayerSilhouette; half _Translucency; half _HitRed; half _HitWhite; half _HitElem; half _HitElemAmt; CBUFFER_END
+            CBUFFER_START(UnityPerMaterial) float4 _MainTex_ST; float4 _MainTex_TexelSize; half4 _Color; half _Cutoff; half _Sway; half _Bump; half4 _HazeColor; float _HazeStart; float _HazeEnd; half _HazeMax; half _NormalStrength; half _CanopyCutout; half _ActorLighting; half _PlayerSilhouette; half _Translucency; half _HitRed; half _HitWhite; half _HitElem; half _HitElemAmt; CBUFFER_END
             struct A { float4 pos : POSITION; float2 uv : TEXCOORD0; };
             struct V { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; };
             V vert(A a)
