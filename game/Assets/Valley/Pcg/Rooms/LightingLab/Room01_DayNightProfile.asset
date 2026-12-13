@@ -79,32 +79,32 @@ MonoBehaviour:
   - label: Dusk
     hour: 18
     sunEuler: {x: 32, y: -38, z: 0}
-    sunColor: {r: 1, g: 0.64, b: 0.32, a: 1}
-    sunIntensity: 8.2
+    sunColor: {r: 1, g: 0.769, b: 0.532, a: 1}
+    sunIntensity: 7.35
     shadowStrength: 0.96
     ambientIntensity: 0.18
-    ambientSky: {r: 0.034, g: 0.038, b: 0.082, a: 1}
-    ambientEquator: {r: 0.048, g: 0.028, b: 0.022, a: 1}
-    ambientGround: {r: 0.015, g: 0.01, b: 0.009, a: 1}
+    ambientSky: {r: 0.062, g: 0.119, b: 0.239, a: 1}
+    ambientEquator: {r: 0.042, g: 0.078, b: 0.154, a: 1}
+    ambientGround: {r: 0.021, g: 0.031, b: 0.06, a: 1}
     reflectionIntensity: 0.52
     apvIntensity: 0.44
     apvSkyOcc: 0.9
     postExposure: 0.28
     contrast: 11
-    saturation: 8
-    colorFilter: {r: 1, g: 0.96, b: 0.91, a: 1}
+    saturation: 2
+    colorFilter: {r: 1, g: 1, b: 1, a: 1}
     bloomThreshold: 0.76
     bloomIntensity: 0.48
     bloomScatter: 0.86
-    bloomTint: {r: 1, g: 0.84, b: 0.6, a: 1}
+    bloomTint: {r: 1, g: 0.927, b: 0.79, a: 1}
     cloudCoverage: 0.44
     cloudStrength: 0.67
     scatterIntensity: 0.2
     aerialStart: 32
     aerialDensity: 0.06
     aerialMaxMix: 0.54
-    aerialCool: {r: 0.09, g: 0.1, b: 0.19, a: 1}
-    aerialWarm: {r: 0.36, g: 0.17, b: 0.08, a: 1}
+    aerialCool: {r: 0.095, g: 0.167, b: 0.305, a: 1}
+    aerialWarm: {r: 0.318, g: 0.264, b: 0.215, a: 1}
     localLightMultiplier: 2.25
     skyTodBlend: 0.65
   - label: Night
