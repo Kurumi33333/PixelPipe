@@ -214,6 +214,33 @@ namespace EchoDemo.Editor.WorldPcg
                 },
                 rimWeights: new List<float> { 1f, 1f, 1f, 0.50f, 0.15f, 0.15f },
                 mat: blendMat);
+
+            BuildStairLedges(plan, container.transform, blendMat);
+        }
+
+        // The high caps sit back from the lower path. The low spur leaves the
+        // stair landing open when viewed from either walking level.
+        internal static void BuildStairLedges(GridRoomPlan plan, Transform parent, Material mat)
+        {
+            void Ledge(string id, float x, float z, float bottom, float top, float w, float d, int seed)
+            {
+                SpawnTerrace(parent, "Terrace_" + id, new Vector3(x, bottom, z), top,
+                    EchoCliffProfileMode.Composite, .53f, .18f, .15f, .16f, .36f, plan.seed + seed,
+                    new List<Vector2>
+                    {
+                        new(-w, -.34f*d), new(-.63f*w, -d), new(.1f*w, -.81f*d),
+                        new(.72f*w, -.95f*d), new(w, -.26f*d), new(.86f*w, .73f*d),
+                        new(.24f*w, d), new(-.74f*w, .84f*d), new(-.97f*w, .38f*d)
+                    }, null, mat, contourSamples: 36);
+            }
+
+            Ledge("Garden", -1.36f, 16.98f, -.38f, 2.06f, 3.02f, 1.37f, 801);
+            Ledge("Crown", -2.14f, 17.15f, 1.79f, 3.05f, 1.78f, .95f, 802);
+            Ledge("Foot", -.37f, 15.73f, -.30f, .78f, 1.33f, .8f, 803);
+            Ledge("Bend", 3.68f, 16.78f, -.32f, 1.92f, 1.87f, 1.08f, 804);
+            Ledge("Spur", 6.52f, 15.5f, -.3f, 1.07f, 1.62f, 1.13f, 805);
+            Ledge("East", 16.84f, 16.95f, .55f, 2.43f, 2.65f, 1.81f, 806);
+            Ledge("EastCap", 18.15f, 17.64f, 2.14f, 3.72f, 1.53f, 1.44f, 807);
         }
 
         static EchoTerraceCliff SpawnTerrace(

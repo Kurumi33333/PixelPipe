@@ -348,6 +348,7 @@ namespace EchoDemo.Editor.WorldPcg
                 (18.6f,  5.6f, 0.50f),  (14.5f,  3.2f, 0.48f),  (-11.2f, 7.8f, 0.46f),
                 (-2.2f, 22.8f, 0.52f),  (-9.5f, 22.4f, 0.54f),  ( 7.6f, 23.6f, 0.54f),
                 (-14.2f, 8.6f, 0.46f),  (-6.2f, 12.9f, 0.45f),  (-4.8f, 13.0f, 0.45f),
+                (-2.76f, 17.36f, .61f), (.73f, 16.69f, .54f), (15.88f, 16.58f, .64f),
             };
             foreach (var sh in shrubs)
                 AddTree("shrub", sh.x, sh.z, sh.s, midParent, mirror: (seq & 1) == 0);
