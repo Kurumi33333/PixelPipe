@@ -54,7 +54,7 @@ Shader "Echo/TerraceCliffBlend"
                 float3 normalOS   : NORMAL;
                 float2 uv0        : TEXCOORD0; // Cliff rock UV (zero-shear)
                 float2 uv1        : TEXCOORD1; // Top grass UV (world XZ)
-                float4 color      : COLOR;     // r = grass blend, g = geometric recess
+                float4 color      : COLOR;     // r = grass blend, g = geometric recess, b = turf
             };
 
             struct Varyings
@@ -64,7 +64,7 @@ Shader "Echo/TerraceCliffBlend"
                 float3 normalWS   : TEXCOORD1;
                 float2 uvCliff    : TEXCOORD2;
                 float2 uvGrass    : TEXCOORD3;
-                float2 surfaceMask : TEXCOORD4;
+                float3 surfaceMask : TEXCOORD4;
                 float  fogCoord   : TEXCOORD5;
             };
 
@@ -93,7 +93,7 @@ Shader "Echo/TerraceCliffBlend"
                 OUT.normalWS = NormalizeNormalPerVertex(normInputs.normalWS);
                 OUT.uvCliff = TRANSFORM_TEX(IN.uv0, _CliffMap);
                 OUT.uvGrass = TRANSFORM_TEX(IN.uv1, _GrassMap);
-                OUT.surfaceMask = IN.color.rg;
+                OUT.surfaceMask = IN.color.rgb;
                 OUT.fogCoord = ComputeFogFactor(posInputs.positionCS.z);
                 return OUT;
             }
@@ -113,11 +113,24 @@ Shader "Echo/TerraceCliffBlend"
                 cliffCol.rgb *= ridgeContrast * footShade;
                 half w = saturate((IN.surfaceMask.r - 0.5h) / max(0.05h, _BlendSharpness) + 0.5h + (0.5h - rockLuma) * 0.48h);
 
+                // Break up the lower edge using the existing grass texture and
+                // rock relief. Keep the dark underside and sparse gaps exposed.
+                half blade = saturate(grassCol.g * 6.0h + grassN.x * .55h);
+                float2 cell = floor(IN.positionWS.xz * 14.0);
+                half strand = frac(52.982 * frac(dot(cell, float2(.06711, .00584))));
+                half edge = IN.surfaceMask.b + .37h * (blade - .5h) - .16h * cliffN.y
+                    + .42h * (strand - .5h);
+                half turf = smoothstep(.39h, .59h, edge) * smoothstep(-.48h, -.08h, IN.normalWS.y)
+                    * saturate(IN.surfaceMask.b * 4.0h);
+                w = max(w, turf);
+                half fringe = turf * (1.0h - saturate(IN.normalWS.y));
+                grassCol.rgb *= lerp(1.0h, .85h + .43h * blade, fringe);
                 half3 albedo = lerp(cliffCol.rgb, grassCol.rgb, w);
                 half3 nTS = normalize(lerp(cliffN, grassN, w));
 
                 // Construct world normal perturbation from surface normal
-                half3 nWS = normalize(IN.normalWS);
+                // Fine blades lean up even when rooted on the vertical lip.
+                half3 nWS = normalize(lerp(IN.normalWS, half3(0, 1, 0), .57h * fringe));
                 half3 upRef = abs(nWS.y) > 0.99h ? half3(0, 0, 1) : half3(0, 1, 0);
                 half3 tangent = normalize(cross(upRef, nWS));
                 half3 bitangent = cross(nWS, tangent);

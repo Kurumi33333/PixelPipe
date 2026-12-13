@@ -156,6 +156,38 @@ namespace EchoDemo
             return mask;
         }
 
+        // Vertex B carries the turf edge across UV islands. The first two
+        // side rings form the top shelf and its front; the return stays rock.
+        float[,] BuildTurfMask(Vector3[][] rings, List<float> weights)
+        {
+            var turf = new float[3, weights.Count];
+            float offset = (seed % 997) * .41f;
+            for (int i = 0; i < weights.Count; i++)
+            {
+                Vector3 p = rings[0][i];
+                float broad = Mathf.PerlinNoise(p.x * .51f + offset, p.z * .51f);
+                float tuft = Mathf.PerlinNoise(p.x * 1.76f, p.z * 1.76f + offset);
+                float cover = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.24f, .56f, broad * .72f + tuft * .28f));
+                float edge = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.83f, .99f, weights[i]));
+                float depth = rings[1][i].y - rings[2][i].y;
+                float drop = Mathf.Lerp(.045f, .28f, tuft) * cover;
+                turf[0, i] = edge * Mathf.Min(1f, cover + .23f);
+                turf[1, i] = edge * cover;
+                turf[2, i] = edge * Mathf.Clamp01(.5f + (drop - depth) * 3.8f) * cover;
+            }
+            return turf;
+        }
+
+        Vector2 GrassUV(Vector3[][] rings, Vector2[] outward, int r, int i)
+        {
+            var v = rings[r][i];
+            if (r != 2) return new Vector2(v.x, v.z) * uvScaleTop;
+            // Unroll the near-vertical lip from the crest. A flat XZ projection
+            // would smear a single texture row down the full height of the sod.
+            var crest = rings[1][i];
+            return (new Vector2(crest.x, crest.z) + outward[i] * Vector3.Distance(crest, v)) * uvScaleTop;
+        }
+
         float BlockValue(float u, int count, int bed, float warp)
         {
             // Integer period keeps the last and first edges in the same joint field.

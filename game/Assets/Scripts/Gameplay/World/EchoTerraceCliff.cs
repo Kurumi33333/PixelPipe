@@ -144,6 +144,8 @@ namespace EchoDemo
             int ringCount = ringPos.Length;
             int n = topLoop.Count;
             var recess = BuildRecessMask(ringPos, normals2D);
+            var turf = BuildTurfMask(ringPos, rimWeights);
+            Color Surface(int r, int i, float grass) => new Color(grass, recess[r, i], r < 3 ? turf[r, i] : 0f, 1f);
             float invTexSize = 1f / Mathf.Max(0.2f, textureWorldSize);
             float seedOff = (seed % 997) * 1.73f;
 
@@ -222,7 +224,7 @@ namespace EchoDemo
                         uRing[r, k] -= halfU;
                 }
 
-                // Top Rim Band: connects innerLoop (grass=1) to ringPos[0] (rock=0.12) seamlessly
+                // Join the cap to the same turf mask used by the wall.
                 for (int k = 0; k < island.count; k++)
                 {
                     int i0 = (island.start + k) % n;
@@ -253,8 +255,8 @@ namespace EchoDemo
                     float rw1 = (rimWeights != null && i1 < rimWeights.Count) ? rimWeights[i1] : 1f;
                     colors.Add(new Color(1f, 0f, 0f, 1f));
                     colors.Add(new Color(1f, 0f, 0f, 1f));
-                    colors.Add(new Color(1f - rw1, 0f, 0f, 1f));
-                    colors.Add(new Color(1f - rw0, 0f, 0f, 1f));
+                    colors.Add(Surface(0, i1, 1f - rw1));
+                    colors.Add(Surface(0, i0, 1f - rw0));
 
                     tris.Add(idx); tris.Add(idx + 1); tris.Add(idx + 2);
                     tris.Add(idx); tris.Add(idx + 2); tris.Add(idx + 3);
@@ -333,15 +335,15 @@ namespace EchoDemo
                         uv0s.Add(new Vector2(uRing[r + 1, k + 1], vCol[r + 1, i1]));
                         uv0s.Add(new Vector2(uRing[r + 1, k], vCol[r + 1, i0]));
 
-                        uv1s.Add(new Vector2(a.x * uvScaleTop, a.z * uvScaleTop));
-                        uv1s.Add(new Vector2(b.x * uvScaleTop, b.z * uvScaleTop));
-                        uv1s.Add(new Vector2(c.x * uvScaleTop, c.z * uvScaleTop));
-                        uv1s.Add(new Vector2(d.x * uvScaleTop, d.z * uvScaleTop));
+                        uv1s.Add(GrassUV(ringPos, normals2D, r, i0));
+                        uv1s.Add(GrassUV(ringPos, normals2D, r, i1));
+                        uv1s.Add(GrassUV(ringPos, normals2D, r + 1, i1));
+                        uv1s.Add(GrassUV(ringPos, normals2D, r + 1, i0));
 
-                        colors.Add(new Color(vertGw[r, k], recess[r, i0], 0f, 1f));
-                        colors.Add(new Color(vertGw[r, k + 1], recess[r, i1], 0f, 1f));
-                        colors.Add(new Color(vertGw[r + 1, k + 1], recess[r + 1, i1], 0f, 1f));
-                        colors.Add(new Color(vertGw[r + 1, k], recess[r + 1, i0], 0f, 1f));
+                        colors.Add(Surface(r, i0, vertGw[r, k]));
+                        colors.Add(Surface(r, i1, vertGw[r, k + 1]));
+                        colors.Add(Surface(r + 1, i1, vertGw[r + 1, k + 1]));
+                        colors.Add(Surface(r + 1, i0, vertGw[r + 1, k]));
 
                         tris.Add(idx); tris.Add(idx + 1); tris.Add(idx + 2);
                         tris.Add(idx); tris.Add(idx + 2); tris.Add(idx + 3);
