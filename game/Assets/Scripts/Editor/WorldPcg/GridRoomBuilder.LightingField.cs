@@ -83,6 +83,17 @@ namespace EchoDemo.Editor.WorldPcg
                 wrapMode = TextureWrapMode.Clamp
             };
             var pixels = new Color32[w * h];
+            // Canopy breaks on the approach, fork, bend, stairs and upper path.
+            // Distances follow the road spline. The cottage branch keeps its door lighting.
+            var gaps = new (Vector2 center, float rx, float rz, float strength)[]
+            {
+                (GridRoomMeshBuilder.Room01TrailPoint(-5.2f), 2.25f, 1.20f, .88f),
+                (GridRoomMeshBuilder.Room01TrailPoint(.55f), 2.65f, 1.55f, 1.12f),
+                (GridRoomMeshBuilder.Room01TrailPoint(10.2f), 1.96f, 1.21f, .92f),
+                (GridRoomMeshBuilder.Room01TrailPoint(17.3f), 2.05f, 2.55f, 1.2f),
+                (GridRoomMeshBuilder.Room01TrailPoint(24.6f), 2.62f, 1.45f, .95f),
+                (GridRoomMeshBuilder.Room01TrailPoint(32f), 2.1f, 1.42f, 1.02f)
+            };
             var anchors = System.Array.ConvertAll(foreground, t => new Vector2(
                 t.position.x / GridRoomPlan.CellSize + plan.width * .5f - .5f,
                 t.position.z / GridRoomPlan.CellSize - .5f));
@@ -126,16 +137,33 @@ namespace EchoDemo.Editor.WorldPcg
                 float breakUp = Mathf.SmoothStep(.015f, 1f, .45f + .64f*sweep + (noise-.5f)*.9f);
                 float pool = Mathf.Clamp01(road*.46f + fringe*.81f);
                 float opening = Mathf.Clamp01((pool + focus*.6f) * breakUp + focus*.14f);
+                var world = plan.GridToWorld(x, z, 0);
+                float dx = (noise - .5f) * 1.6f;
+                float dz = (Mathf.PerlinNoise(z*.42f, seed + x*.48f) - .5f) * 1.4f;
+                float sun = 0f, influence = 0f;
+                foreach (var gap in gaps)
+                {
+                    float u = world.x - gap.center.x;
+                    float v = world.z - gap.center.y;
+                    float patch = Pool(u + dx, v + dz + u*.32f, gap.rx, gap.rz);
+                    sun = Mathf.Max(sun, patch * gap.strength);
+                    influence = Mathf.Max(influence, Pool(u, v, 4.6f, 3.8f));
+                }
+                // Retain shade between destinations, with a broad transition into the forest.
+                float blend = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.09f, .49f, influence));
+                // Keep broad atmospheric shafts over the path even between sunlit patches.
+                float scatter = Mathf.Lerp(opening, Mathf.Clamp01(sun), blend * .32f);
+                opening = Mathf.Lerp(opening, Mathf.Clamp01(sun + road*.055f), blend);
+                focus = Mathf.Max(focus, Mathf.Min(.85f, sun*.78f));
                 float shade = 1f - .66f * Mathf.Clamp01(tree);
                 // R = sun access, G = diffuse sky fill, B = scattering potential, A = focal footprint.
                 float access = Mathf.Clamp01((.16f + .17f*noise + opening)*shade);
                 if (access > .12f)
                 {
-                    Vector3 world = plan.GridToWorld(x, z, 0);
                     access = DappleSunAccess(world.x, world.z, seed, access, focus);
                 }
                 pixels[j*w+i] = new Color(access,
-                    (opening*.94f + road*.055f)*shade, opening*shade, focus);
+                    (opening*.94f + road*.055f)*shade, scatter*shade, focus);
             }
             tex.SetPixels32(pixels);
             tex.Apply(false, false);

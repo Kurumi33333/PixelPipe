@@ -51,6 +51,20 @@ namespace EchoDemo.Editor.WorldPcg
         static readonly float YardOffset = Trail.Find(p => p.pos == new Vector2(Junction.x, Junction.y)).arcLen
             - Yard[Yard.Count - 1].arcLen;
 
+        // Signed metres along the main trail from the shared fork.
+        internal static Vector2 Room01TrailPoint(float fromFork)
+        {
+            float arc = YardOffset + Yard[Yard.Count - 1].arcLen + fromFork;
+            for (int i = 1; i < Trail.Count; i++)
+            {
+                var a = Trail[i-1];
+                var b = Trail[i];
+                if (arc <= b.arcLen)
+                    return Vector2.Lerp(a.pos, b.pos, Mathf.InverseLerp(a.arcLen, b.arcLen, arc));
+            }
+            return Trail[Trail.Count - 1].pos;
+        }
+
         static float VistaRoadArc(float start, float z) => start + (z - 36f) * 1.04f;
 
         public static bool TrySampleRoom01RoadSpline(Vector2 wpXZ, out float signedDist, out float arcLen, out float effHalfW)
@@ -122,6 +136,7 @@ namespace EchoDemo.Editor.WorldPcg
             AssetDatabase.SaveAssetIfDirty(vista);
             Physics.SyncTransforms();
             GridRoomFoliageBuilder.BuildSwayingFoliage(plan, root.transform.Find("04_MidPropsAndClusters"), geometry, true);
+            GridRoomBuilder.BakeRoom01LightingField();
         }
 
         static List<RoadSample> BuildRoadPolyline(Vector3[] ctrl)
