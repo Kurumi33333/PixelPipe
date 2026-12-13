@@ -71,6 +71,10 @@ Material:
         m_Texture: {fileID: 2800000, guid: a0fb779f8041cee4a9eb6f928df58945, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
+    - _GroundContact:
+        m_Texture: {fileID: 2800000, guid: d51575c464ef1ec488dbeba201b2a153, type: 2}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - _SoilBump:
         m_Texture: {fileID: 2800000, guid: 1ecace16c7b2498297fb8b130caf9516, type: 3}
         m_Scale: {x: 1, y: 1}

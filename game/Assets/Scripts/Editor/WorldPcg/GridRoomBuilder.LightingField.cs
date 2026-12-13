@@ -29,6 +29,7 @@ namespace EchoDemo.Editor.WorldPcg
             cookie.lightingField = EchoBuilder.SaveOrReplaceAsset(field, path);
             cookie.fieldWorldSize = new Vector2(plan.width, plan.depth) * GridRoomPlan.CellSize;
             var geometry = cookie.transform.root.Find("00_GridGeometry");
+            BakeGroundContacts(plan, geometry);
             var mist = BakeGroundMist(plan, geometry, cookie.lightingField);
             cookie.groundMist = EchoBuilder.SaveOrReplaceAsset(mist,
                 System.IO.Path.ChangeExtension(GridRoomPlan.Room01PlanPath, "GroundMist.asset"));

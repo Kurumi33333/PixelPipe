@@ -8,15 +8,33 @@
 
 // The room camera follows the actor's floor pivot. Keep the occlusion
 // on the supporting surface only, including when climbing a step.
+#ifdef ECHO_GROUND_RECEIVER
+TEXTURE2D(_GroundContact);
+SAMPLER(sampler_GroundContact);
+#endif
 float4 _EchoFootContact;
 half EchoGroundContact(float3 posWS, half up)
 {
     float3 delta = posWS - _EchoFootContact.xyz;
-    float2 axis = delta.xz * float2(2.2, 3.1);
-    float r2 = dot(axis, axis);
-    half footprint = saturate(1.0 - r2);
-    half support = smoothstep(.38h, .84h, up) * (1.0 - smoothstep(.035, .17, abs(delta.y)));
-    return 1.0h - .64h * _EchoFootContact.w * support * footprint * footprint;
+    float2 axis = delta.xz * float2(1.62, 2.42);
+    half footprint = saturate(1.0 - dot(axis, axis));
+    half core = saturate(1.0 - dot(axis, axis) * 3.1);
+    half support = smoothstep(.38h, .84h, up);
+    half actor = support * _EchoFootContact.w * (.55h * footprint * footprint + .33h * core)
+        * (1.0 - smoothstep(.035, .17, abs(delta.y)));
+#ifdef ECHO_GROUND_RECEIVER
+    float2 uv = posWS.xz * _EchoFieldMap.xy + _EchoFieldMap.zw;
+    float2 baked = SAMPLE_TEXTURE2D(_GroundContact, sampler_GroundContact, uv).rg;
+    // Unpremultiply after filtering so the elevation stays fixed at soft edges.
+    float height = abs(posWS.y - baked.g / max(.0001, baked.r));
+    half local = baked.r * support * (1.0 - smoothstep(.05, .21, height));
+#ifdef ECHO_STAIR_RECEIVER
+    // Wrap the foot of the riser without reaching the bright bevel above.
+    local = max(local, baked.r * (1.0 - smoothstep(.02, .24, height)));
+#endif
+    actor = max(actor, local);
+#endif
+    return 1.0h - actor;
 }
 
 static const float2 ECHO_POISSON_16[16] =
@@ -222,6 +240,9 @@ half4 EchoFragmentPBR(InputData inputData, SurfaceData surfaceData, float2 posCS
     Light mainLight = GetMainLight(inputData.shadowCoord, inputData.positionWS, inputData.shadowMask);
     mainLight.shadowAttenuation = EchoSampleMainLightPCSS(inputData.positionWS, posCS, mainLight.shadowAttenuation);
 
+    half ground = EchoGroundContact(inputData.positionWS, inputData.normalWS.y);
+    surfaceData.occlusion = min(surfaceData.occlusion, ground);
+    half direct = ground;
     #if defined(_SCREEN_SPACE_OCCLUSION)
     AmbientOcclusionFactor aoFactor = GetScreenSpaceAmbientOcclusion(inputData.normalizedScreenSpaceUV);
     // Keep the stronger occlusion instead of multiplying screen contacts
@@ -229,12 +250,13 @@ half4 EchoFragmentPBR(InputData inputData, SurfaceData surfaceData, float2 posCS
     half contact = max(.36h, aoFactor.indirectAmbientOcclusion);
     surfaceData.occlusion = min(surfaceData.occlusion, contact);
     aoFactor.directAmbientOcclusion = lerp(1.0h, aoFactor.directAmbientOcclusion, mainLight.shadowAttenuation);
-    mainLight.color *= aoFactor.directAmbientOcclusion;
+    direct = min(direct, aoFactor.directAmbientOcclusion);
     #endif
 
     half warmth = EchoWarmSun();
     half3 opening = EchoOpeningLight(inputData.positionWS, inputData.normalWS);
     inputData.bakedGI = EchoSkyResponse(inputData.bakedGI, opening, mainLight, warmth);
+    mainLight.color *= direct;
     half3 color = GlobalIllumination(
         brdfData,
         inputData.bakedGI,
@@ -249,14 +271,11 @@ half4 EchoFragmentPBR(InputData inputData, SurfaceData surfaceData, float2 posCS
     uint pixelLightCount = GetAdditionalLightsCount();
     LIGHT_LOOP_BEGIN(pixelLightCount)
         Light light = GetAdditionalLight(lightIndex, inputData.positionWS, inputData.shadowMask);
-        #if defined(_SCREEN_SPACE_OCCLUSION)
-        light.color *= aoFactor.directAmbientOcclusion;
-        #endif
+        light.color *= direct;
         color += LightingPhysicallyBased(brdfData, light, inputData.normalWS, inputData.viewDirectionWS);
     LIGHT_LOOP_END
     #endif
 
-    color *= EchoGroundContact(inputData.positionWS, inputData.normalWS.y);
     color += surfaceData.emission;
     return half4(color, surfaceData.alpha);
 }

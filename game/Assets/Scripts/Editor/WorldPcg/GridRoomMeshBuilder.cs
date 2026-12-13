@@ -471,6 +471,8 @@ namespace EchoDemo.Editor.WorldPcg
         }
 
         /// <summary>Emits 4 solid, overlapping, staggered & beveled Octopath-style flagstone steps with organic flare and bow.</summary>
+        internal const float StairEmbed = .14f;
+
         static void EmitContinuousStairFlight(
             List<Vector3> verts, List<Vector3> norms, List<Vector2> uv0s, List<Vector2> uv1s, List<Vector2> uv2s, List<int> tris,
             int gxStart, int gz, float x0, float x1, float z0, float z1, float yLow, float yHigh)
@@ -497,7 +499,7 @@ namespace EchoDemo.Editor.WorldPcg
                 float rowSpan = xRow1 - xRow0;
 
                 float yTopBase = yLow + (i + 1) * stepRise;
-                float yBot = yLow + i * stepRise - 0.14f;
+                float yBot = yLow + i * stepRise - StairEmbed;
                 float zFrontBase = zRunStart + i * stepRun;
                 float zBack = (i == steps - 1) ? zRunEnd + 0.12f : zRunStart + (i + 1) * stepRun + 0.16f;
 

@@ -2,6 +2,7 @@ Shader "Echo/TerraceSplatLit"
 {
     Properties
     {
+        [NoScaleOffset] _GroundContact ("Baked Ground Contact", 2D) = "black" {}
         _GrassMap ("Grass Diffuse", 2D) = "white" {}
         _GrassBump ("Grass Normal", 2D) = "bump" {}
         _CobbleMap ("Cobble Diffuse", 2D) = "white" {}
@@ -137,6 +138,7 @@ Shader "Echo/TerraceSplatLit"
             #pragma multi_compile_fragment _ _REFLECTION_PROBE_BOX_PROJECTION
             #pragma multi_compile _ PROBE_VOLUMES_L1 PROBE_VOLUMES_L2
             #pragma multi_compile_fog
+            #define ECHO_GROUND_RECEIVER
             #include "Assets/Echo/Shaders/EchoLightingCommon.hlsl"
 
             struct Varyings

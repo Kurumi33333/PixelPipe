@@ -2,6 +2,7 @@ Shader "Echo/TerraceCliffBlend"
 {
     Properties
     {
+        [NoScaleOffset] _GroundContact ("Baked Ground Contact", 2D) = "black" {}
         [Header(Top Grass)]
         _GrassMap ("Grass Albedo", 2D) = "white" {}
         _GrassBump ("Grass Normal", 2D) = "bump" {}
@@ -44,6 +45,7 @@ Shader "Echo/TerraceCliffBlend"
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #define ECHO_GROUND_RECEIVER
             #include "Assets/Echo/Shaders/EchoLightingCommon.hlsl"
 
             struct Attributes

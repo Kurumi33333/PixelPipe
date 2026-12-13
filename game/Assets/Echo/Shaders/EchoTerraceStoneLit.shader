@@ -2,6 +2,7 @@ Shader "Echo/TerraceStoneLit"
 {
     Properties
     {
+        [NoScaleOffset] _GroundContact ("Baked Ground Contact", 2D) = "black" {}
         _MainTex ("Stone Albedo", 2D) = "white" {}
         _BumpMap ("Stone Normal", 2D) = "bump" {}
         _Color ("Tint", Color) = (0.94, 0.92, 0.89, 1)
@@ -20,6 +21,8 @@ Shader "Echo/TerraceStoneLit"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
         #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Color.hlsl"
+        #define ECHO_GROUND_RECEIVER
+        #define ECHO_STAIR_RECEIVER
         #include "EchoLightingCommon.hlsl"
 
         TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex);
