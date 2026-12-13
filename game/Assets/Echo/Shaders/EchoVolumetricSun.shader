@@ -60,6 +60,24 @@ Shader "Echo/VolumetricSun"
                 return (1.0 - g2) / pow(denom, 1.5);
             }
 
+            // Smooth metre-scale air pockets. Hash four corners of a layer at once.
+            float AirLayer(float cell, float2 blend)
+            {
+                float4 h = frac((cell + float4(0, 1, 57, 58)) * .1031);
+                h *= h + 33.33;
+                h = frac(h * (h + h));
+                float2 row = lerp(h.xz, h.yw, blend.x);
+                return lerp(row.x, row.y, blend.y);
+            }
+
+            float SunlitAir(float3 grid)
+            {
+                float3 f = frac(grid);
+                f = f * f * (3.0 - 2.0 * f);
+                float cell = dot(floor(grid), float3(1, 57, 241));
+                return lerp(AirLayer(cell, f.xy), AirLayer(cell + 241, f.xy), f.z);
+            }
+
             half4 FragRaymarch(Varyings input) : SV_Target
             {
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
@@ -102,6 +120,13 @@ Shader "Echo/VolumetricSun"
                 float sunVisibility = smoothstep(.20, .64, sunDir.y);
                 half3 sunlight = EchoSunSpectrum(_MainLightColor.rgb, EchoWarmSun());
                 half3 airTint = lerp(_Tint.rgb, 1.0h.xxx, .55h * daylight);
+                // Project into sun space once per ray. A long axis along the
+                // incident light keeps neighbouring slices of each shaft coherent.
+                float3 across = float3(sunDir.z, 0, -sunDir.x);
+                across = dot(across, across) > .0001 ? normalize(across) : float3(1,0,0);
+                float3x3 basis = float3x3(across * 1.12, cross(sunDir, across) * .54, sunDir * .16);
+                float3 gridEye = mul(basis, _WorldSpaceCameraPos);
+                float3 gridRay = mul(basis, viewDir);
                 half3 accum = 0;
                 for (int i = 0; i < STEPS; i++)
                 {
@@ -122,11 +147,14 @@ Shader "Echo/VolumetricSun"
                     if (daylight > .001)
                     {
                         float2 foot = p.xz - sunSlope * p.y;
-                        half aperture = EchoField(foot).b;
-                        // The cookie already attenuates the light. A second cut-off creates
-                        // a visible band. Give the opening a wide, continuous shoulder.
+                        half4 field = EchoField(foot);
+                        // R follows the same leaf gaps as the surface. B gives the
+                        // broad envelope, so shadows keep a feathered shoulder.
                         float layer = smoothstep(.35, 5.2, height) * (1.0 - smoothstep(6.5, 13.0, height));
-                        float beam = layer * aperture * aperture;
+                        float opening = field.b * lerp(field.b, field.r * field.r, .75);
+                        float variation = SunlitAir(gridEye + gridRay * t);
+                        float air = .56 + 4.15 * smoothstep(.34, .94, variation);
+                        float beam = layer * opening * air;
                         density = lerp(haze, .32 * haze + 1.83 * sunVisibility * beam, daylight);
                     }
                     float distFade = smoothstep(4.0, 14.0, t) * saturate(1.0 - t / (_MaxDistance * 1.15));
