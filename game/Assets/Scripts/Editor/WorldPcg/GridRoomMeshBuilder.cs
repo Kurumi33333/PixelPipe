@@ -7,7 +7,7 @@ namespace EchoDemo.Editor.WorldPcg
     /// <summary>Synthesizes a continuous vertex-blended HD-2D Box-Garden terrain mesh (Echo/TerraceSplatLit)
     /// with organic road/grass/moss splatting, smooth triplanar rocky terrace slopes, embedded timber/stone
     /// stair beams, closed diorama edge skirts, Echo/River water ribbon, and overhead cords.</summary>
-    public static class GridRoomMeshBuilder
+    public static partial class GridRoomMeshBuilder
     {
         const string RoomsPcgDir = "Assets/Valley/Pcg/Rooms";
         const string GridMeshPath = "Assets/Valley/Pcg/Rooms/Room01_GridMesh.asset";
@@ -45,7 +45,6 @@ namespace EchoDemo.Editor.WorldPcg
             var stairTris = new List<int>(512);
 
             bool useRoadSpline = plan.roomId == "Room01_HomeHomestead";
-            List<RoadSample> roadPoly = useRoadSpline ? BuildRoom01RoadPolyline() : null;
 
             bool[,] buildingMask = BuildBuildingMask(plan);
             float[,] gridHeights = new float[vxCount, vzCount];
@@ -84,13 +83,8 @@ namespace EchoDemo.Editor.WorldPcg
                 verts.Add(gridWorld[vx, vz]);
                 if (useRoadSpline)
                 {
-                    SampleRoadPolyline(roadPoly, new Vector2(wx, wz), out float sDist, out float arcLen, out Vector2 fwd, out float halfW);
-                    float effHalfW = ComputeEffectiveRoadHalfWidth(halfW, arcLen);
-                    float distJitter = Mathf.Sin(wx * 0.48f + wz * 0.37f) * 0.38f + Mathf.Cos(wx * 0.92f - wz * 0.71f) * 0.24f;
-                    float splineDirt = 1f - SmoothStep01(effHalfW * 0.20f, effHalfW * 1.92f, Mathf.Abs(sDist + distJitter));
-                    float stairMask = Mathf.Clamp01(Mathf.Max(0f, -u2.x) * 1.25f);
-                    u1.y = splineDirt * (1f - u1.x * 0.72f) * (1f - stairMask * 0.85f);
-                    uv0s.Add(new Vector2(sDist, arcLen));
+                    SampleRoom01Road(new Vector2(wx, wz), ref u1, u2, out var roadUV, out var fwd);
+                    uv0s.Add(roadUV);
                     uv3s.Add(fwd);
                 }
                 else
@@ -874,8 +868,7 @@ namespace EchoDemo.Editor.WorldPcg
             float vistaArcBase = 0f;
             if (useRoadSpline)
             {
-                var roomPoly = BuildRoom01RoadPolyline();
-                SampleRoadPolyline(roomPoly, new Vector2(-2.0f, 36.0f), out _, out vistaArcBase, out _, out _);
+                TrySampleRoom01RoadSpline(new Vector2(-2f, 36f), out _, out vistaArcBase, out _);
             }
 
             for (int iz = 0; iz < nz; iz++)
@@ -892,7 +885,7 @@ namespace EchoDemo.Editor.WorldPcg
                     Vector2 fwd = new Vector2(dRoadX, 1f).normalized;
                     Vector2 right = new Vector2(fwd.y, -fwd.x);
                     float signedDist = Vector2.Dot(new Vector2(wx - roadX, 0f), right);
-                    float arcLen = vistaArcBase + (wz - 36f) * 1.04f;
+                    float arcLen = VistaRoadArc(vistaArcBase, wz);
                     uv0s.Add(new Vector2(signedDist, arcLen));
                     uv3s.Add(fwd);
                 }
@@ -1074,133 +1067,6 @@ namespace EchoDemo.Editor.WorldPcg
             c.Add(col); c.Add(col); c.Add(col); c.Add(col);
             t.Add(i); t.Add(i + 2); t.Add(i + 1);
             t.Add(i); t.Add(i + 3); t.Add(i + 2);
-        }
-
-        struct RoadSample
-        {
-            public Vector2 pos;
-            public Vector2 fwd;
-            public float arcLen;
-            public float halfWidth;
-        }
-
-        static List<RoadSample> cachedRoom01RoadPoly;
-
-        public static bool TrySampleRoom01RoadSpline(Vector2 wpXZ, out float signedDist, out float arcLen, out float effHalfW)
-        {
-            if (cachedRoom01RoadPoly == null || cachedRoom01RoadPoly.Count < 2)
-                cachedRoom01RoadPoly = BuildRoom01RoadPolyline();
-            SampleRoadPolyline(cachedRoom01RoadPoly, wpXZ, out signedDist, out arcLen, out _, out float halfW);
-            effHalfW = ComputeEffectiveRoadHalfWidth(halfW, arcLen);
-            return true;
-        }
-
-        static float ComputeEffectiveRoadHalfWidth(float baseHalfW, float arcLen)
-        {
-            float patioFlare = 0.42f * Mathf.Exp(-Mathf.Pow((arcLen - 11.8f) / 3.0f, 2f));
-            float stepFlare = 0.32f * Mathf.Exp(-Mathf.Pow((arcLen - 31.0f) / 2.6f, 2f));
-            float edgeWobble = Mathf.Sin(arcLen * 0.65f + 0.4f) * 0.24f + Mathf.Cos(arcLen * 1.45f - 0.9f) * 0.14f;
-            return Mathf.Max(0.72f, baseHalfW + patioFlare + stepFlare + edgeWobble);
-        }
-
-        static List<RoadSample> BuildRoom01RoadPolyline()
-        {
-            // Smooth Catmull-Rom centerline following south dirt entry -> homestead yard -> right stone steps -> north glade
-            Vector3[] ctrl =
-            {
-                new Vector3(-10.2f, -2.0f, 1.25f),
-                new Vector3(-10.0f,  1.5f, 1.25f),
-                new Vector3( -9.0f,  5.5f, 1.32f),
-                new Vector3( -7.8f,  8.8f, 1.48f),
-                new Vector3( -3.5f,  9.8f, 1.48f),
-                new Vector3(  2.5f,  9.9f, 1.45f),
-                new Vector3(  8.5f, 10.7f, 1.42f),
-                new Vector3( 11.8f, 12.6f, 1.38f),
-                new Vector3( 12.0f, 15.2f, 1.35f),
-                new Vector3(  9.4f, 17.6f, 1.26f),
-                new Vector3(  4.8f, 19.6f, 1.22f),
-                new Vector3(  0.6f, 22.6f, 1.20f),
-                new Vector3( -1.4f, 26.8f, 1.18f),
-                new Vector3( -2.0f, 32.0f, 1.18f),
-                new Vector3( -2.0f, 38.0f, 1.18f),
-            };
-
-            const int subSteps = 12;
-            var pts = new List<Vector2>(ctrl.Length * subSteps);
-            var hws = new List<float>(ctrl.Length * subSteps);
-
-            for (int seg = 0; seg < ctrl.Length - 1; seg++)
-            {
-                Vector3 p0 = ctrl[Mathf.Max(0, seg - 1)];
-                Vector3 p1 = ctrl[seg];
-                Vector3 p2 = ctrl[seg + 1];
-                Vector3 p3 = ctrl[Mathf.Min(ctrl.Length - 1, seg + 2)];
-
-                int startS = seg == 0 ? 0 : 1;
-                for (int s = startS; s <= subSteps; s++)
-                {
-                    float t = s / (float)subSteps;
-                    float t2 = t * t;
-                    float t3 = t2 * t;
-                    Vector3 q = 0.5f * (
-                        (2f * p1) +
-                        (-p0 + p2) * t +
-                        (2f * p0 - 5f * p1 + 4f * p2 - p3) * t2 +
-                        (-p0 + 3f * p1 - 3f * p2 + p3) * t3
-                    );
-                    pts.Add(new Vector2(q.x, q.y));
-                    hws.Add(q.z);
-                }
-            }
-
-            var poly = new List<RoadSample>(pts.Count);
-            float acc = 0f;
-            for (int i = 0; i < pts.Count; i++)
-            {
-                if (i > 0) acc += Vector2.Distance(pts[i - 1], pts[i]);
-                Vector2 dir = i == 0
-                    ? (pts[1] - pts[0])
-                    : (i == pts.Count - 1 ? (pts[i] - pts[i - 1]) : (pts[i + 1] - pts[i - 1]));
-                if (dir.sqrMagnitude < 1e-6f) dir = Vector2.up;
-                dir.Normalize();
-                poly.Add(new RoadSample { pos = pts[i], fwd = dir, arcLen = acc, halfWidth = hws[i] });
-            }
-            return poly;
-        }
-
-        static void SampleRoadPolyline(List<RoadSample> poly, Vector2 wpXZ, out float signedDist, out float arcLen, out Vector2 fwd, out float halfWidth)
-        {
-            float bestDistSq = float.MaxValue;
-            signedDist = 0f;
-            arcLen = 0f;
-            fwd = Vector2.up;
-            halfWidth = 1.3f;
-
-            for (int i = 0; i < poly.Count - 1; i++)
-            {
-                RoadSample a = poly[i];
-                RoadSample b = poly[i + 1];
-                Vector2 ab = b.pos - a.pos;
-                float abLenSq = Vector2.Dot(ab, ab);
-                if (abLenSq < 1e-6f) continue;
-
-                float t = Mathf.Clamp01(Vector2.Dot(wpXZ - a.pos, ab) / abLenSq);
-                Vector2 proj = a.pos + ab * t;
-                Vector2 delta = wpXZ - proj;
-                float dSq = Vector2.Dot(delta, delta);
-                if (dSq < bestDistSq)
-                {
-                    bestDistSq = dSq;
-                    Vector2 tan = Vector2.Lerp(a.fwd, b.fwd, t);
-                    if (tan.sqrMagnitude < 1e-6f) tan = ab;
-                    tan.Normalize();
-                    Vector2 right = new Vector2(tan.y, -tan.x);
-                    signedDist = Vector2.Dot(delta, right);
-                    arcLen = Mathf.Lerp(a.arcLen, b.arcLen, t);
-                    fwd = tan;
-                    halfWidth = Mathf.Lerp(a.halfWidth, b.halfWidth, t);
-                }
-            }
         }
 
         static void EnsureDir()

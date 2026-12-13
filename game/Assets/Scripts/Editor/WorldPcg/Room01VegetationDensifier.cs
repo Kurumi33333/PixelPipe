@@ -1,4 +1,5 @@
 using System;
+using Bucket = EchoDemo.Editor.WorldPcg.GridRoomFoliageBuilder.Bucket;
 using System.Collections.Generic;
 using System.Reflection;
 using UnityEditor;
@@ -20,15 +21,6 @@ namespace EchoDemo.Editor.WorldPcg
         private const string FlowerMatPath = "Assets/Valley/Pcg/Rooms/Room01_FlowerCardsMat.mat";
         private const string DenseGrassMeshPath = "Assets/Valley/Pcg/Rooms/LightingLab/Room01_GrassCardsDenseMesh.asset";
         private const string DenseFlowerMeshPath = "Assets/Valley/Pcg/Rooms/LightingLab/Room01_FlowerCardsDenseMesh.asset";
-
-        private sealed class Bucket
-        {
-            public readonly List<Vector3> verts = new List<Vector3>();
-            public readonly List<Vector3> norms = new List<Vector3>();
-            public readonly List<Vector2> uvs = new List<Vector2>();
-            public readonly List<Color32> colors = new List<Color32>();
-            public readonly List<int> tris = new List<int>();
-        }
 
         [MenuItem("Echo/Lighting/Environment/Densify Room 01 Vegetation & Far Pines")]
         public static void DensifyRoom01Vegetation()
@@ -212,19 +204,7 @@ namespace EchoDemo.Editor.WorldPcg
 
         private static void CreateOrUpdateMergedObject(string name, Bucket b, Material mat, string meshPath, Transform parent)
         {
-            var mesh = new Mesh { name = name, indexFormat = b.verts.Count > 65535 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
-            mesh.SetVertices(b.verts);
-            mesh.SetNormals(b.norms);
-            mesh.SetUVs(0, b.uvs);
-            mesh.SetColors(b.colors);
-            mesh.SetTriangles(b.tris, 0);
-            mesh.RecalculateBounds();
-
-            var existing = AssetDatabase.LoadAssetAtPath<Mesh>(meshPath);
-            if (existing) { EditorUtility.CopySerialized(mesh, existing); EditorUtility.SetDirty(existing); mesh = existing; }
-            else { AssetDatabase.CreateAsset(mesh, meshPath); }
-
-            AssetDatabase.SaveAssetIfDirty(mesh);
+            var mesh = GridRoomFoliageBuilder.SaveCardMesh(name, b, meshPath, false);
             var old = parent.Find(name);
             if (old && old.GetComponent<MeshFilter>().sharedMesh == mesh) return;
             var go = old ? old.gameObject : new GameObject(name);

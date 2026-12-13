@@ -15,7 +15,7 @@ namespace EchoDemo.Editor.WorldPcg
         const string GrassMeshPath = "Assets/Valley/Pcg/Rooms/Room01_GrassCardsMesh.asset";
         const string FlowerMeshPath = "Assets/Valley/Pcg/Rooms/Room01_FlowerCardsMesh.asset";
 
-        sealed class Bucket
+        internal sealed class Bucket
         {
             public readonly List<Vector3> verts = new List<Vector3>();
             public readonly List<Vector3> norms = new List<Vector3>();
@@ -391,38 +391,36 @@ namespace EchoDemo.Editor.WorldPcg
             return mat;
         }
 
-        static void CreateFoliageObject(string name, Bucket b, Material mat, string meshPath, Transform parent)
+        internal static Mesh SaveCardMesh(string name, Bucket b, string meshPath, bool expandBounds)
         {
-            if (b.verts.Count == 0) return;
-
-            var mesh = new Mesh
-            {
-                name = name,
-                indexFormat = b.verts.Count > 65535 ? IndexFormat.UInt32 : IndexFormat.UInt16,
-            };
+            // Update the bound mesh directly so the editor refreshes its GPU buffers too.
+            var mesh = AssetDatabase.LoadAssetAtPath<Mesh>(meshPath);
+            bool create = !mesh;
+            if (create) mesh = new Mesh { name = name };
+            else mesh.Clear(false);
+            mesh.indexFormat = b.verts.Count > 65535 ? IndexFormat.UInt32 : IndexFormat.UInt16;
             mesh.SetVertices(b.verts);
             mesh.SetNormals(b.norms);
             mesh.SetUVs(0, b.uvs);
             mesh.SetColors(b.colors);
             mesh.SetTriangles(b.tris, 0);
-            mesh.RecalculateBounds();
-            var bounds = mesh.bounds;
-            bounds.Expand(new Vector3(1.2f, 0.5f, 1.2f));
-            mesh.bounds = bounds;
-
-            var existing = AssetDatabase.LoadAssetAtPath<Mesh>(meshPath);
-            if (existing)
+            if (expandBounds)
             {
-                EditorUtility.CopySerialized(mesh, existing);
-                EditorUtility.SetDirty(existing);
-                mesh = existing;
+                var bounds = mesh.bounds;
+                bounds.Expand(new Vector3(1.2f, 0.5f, 1.2f));
+                mesh.bounds = bounds;
             }
-            else
-            {
-                AssetDatabase.CreateAsset(mesh, meshPath);
-            }
-
+            if (create) AssetDatabase.CreateAsset(mesh, meshPath);
+            else EditorUtility.SetDirty(mesh);
             AssetDatabase.SaveAssetIfDirty(mesh);
+            return mesh;
+        }
+
+        static void CreateFoliageObject(string name, Bucket b, Material mat, string meshPath, Transform parent)
+        {
+            if (b.verts.Count == 0) return;
+
+            var mesh = SaveCardMesh(name, b, meshPath, true);
             var current = parent.Find(name);
             if (current && current.GetComponent<MeshFilter>().sharedMesh == mesh) return;
             var go = new GameObject(name);
