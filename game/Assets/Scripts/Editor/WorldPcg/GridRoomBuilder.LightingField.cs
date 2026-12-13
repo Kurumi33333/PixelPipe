@@ -28,8 +28,48 @@ namespace EchoDemo.Editor.WorldPcg
             string path = System.IO.Path.ChangeExtension(GridRoomPlan.Room01PlanPath, "LightingField.asset");
             cookie.lightingField = EchoBuilder.SaveOrReplaceAsset(field, path);
             cookie.fieldWorldSize = new Vector2(plan.width, plan.depth) * GridRoomPlan.CellSize;
+            var geometry = cookie.transform.root.Find("00_GridGeometry");
+            var mist = BakeGroundMist(plan, geometry, cookie.lightingField);
+            cookie.groundMist = EchoBuilder.SaveOrReplaceAsset(mist,
+                System.IO.Path.ChangeExtension(GridRoomPlan.Room01PlanPath, "GroundMist.asset"));
+            AssetDatabase.SaveAssetIfDirty(cookie.groundMist);
             EditorUtility.SetDirty(cookie);
             AssetDatabase.SaveAssetIfDirty(cookie.lightingField);
+        }
+
+        // R = ground elevation in metres, G = local mist weight. Cache the same
+        // support colliders used for placement, excluding buildings and props.
+        static Texture2D BakeGroundMist(GridRoomPlan plan, Transform geometry, Texture2D field)
+        {
+            Physics.SyncTransforms();
+            var colliders = geometry.GetComponentsInChildren<Collider>(false);
+            const int samples = 4;
+            int w = plan.width * samples, h = plan.depth * samples;
+            var tex = new Texture2D(w, h, TextureFormat.RGHalf, false, true)
+            {
+                name = plan.roomId + "_GroundMist", wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear
+            };
+            var pixels = new Color[w*h];
+            float seed = (plan.seed & 1023) * .13f;
+            for (int j = 0; j < h; j++)
+            for (int i = 0; i < w; i++)
+            {
+                float u = (i + .5f) / w, v = (j + .5f) / h;
+                var pos = plan.GridToWorld(u * plan.width - .5f, v * plan.depth - .5f, 0);
+                if (!GridRoomTerraceBuilder.TrySampleGeometryGroundY(colliders, pos.x, pos.z, out float y))
+                    continue;
+                var light = field.GetPixelBilinear(u, v);
+                float drift = Mathf.PerlinNoise(pos.x * .115f + seed, pos.z * .16f);
+                float pocket = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.26f, .69f, drift));
+                float low = 1f - Mathf.InverseLerp(0, 3f * GridRoomPlan.TierHeight, y);
+                float clearance = 1f - Mathf.Clamp01(light.a + light.g * .93f);
+                float edge = Mathf.Clamp01(Mathf.Min(Mathf.Min(u, 1-u), Mathf.Min(v, 1-v)) * 12f);
+                pixels[j*w+i] = new Color(y, pocket * clearance * edge * (.35f + .65f * low), 0, 1);
+            }
+            tex.SetPixels(pixels);
+            tex.Apply(false, false);
+            return tex;
         }
 
         static Texture2D BakeLightingField(GridRoomPlan plan, Transform[] foreground)

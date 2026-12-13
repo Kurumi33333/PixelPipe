@@ -43,6 +43,12 @@ Shader "Echo/VolumetricSun"
             float _Intensity;
             float _MaxDistance;
             float _Anisotropy;
+            TEXTURE2D(_EchoGroundMist);
+            float _AerialDensity;
+            float _AerialStart;
+            float _AerialMaxMix;
+            half4 _AerialCoolColor;
+            half4 _AerialWarmColor;
             float _HeightBase;
             float _HeightFalloff;
             half4 _Tint;
@@ -127,11 +133,25 @@ Shader "Echo/VolumetricSun"
                 float3x3 basis = float3x3(across * 1.12, cross(sunDir, across) * .54, sunDir * .16);
                 float3 gridEye = mul(basis, _WorldSpaceCameraPos);
                 float3 gridRay = mul(basis, viewDir);
+                // The ground layer follows terrain, independent of the sun projection.
+                // Integrate up to scene depth, including areas in direct shadow.
+                float mistPath = 0;
+                float mistStart = max(.1, _AerialStart);
+                float mistGain = daylight * _AerialDensity;
                 half3 accum = 0;
                 for (int i = 0; i < STEPS; i++)
                 {
                     float t = startDist + ((float)i + jitter) * stepLen;
                     float3 p = _WorldSpaceCameraPos + viewDir * t;
+
+                    if (mistGain > 0 && t > mistStart * .74)
+                    {
+                        float2 uvGround = p.xz * _EchoFieldMap.xy + _EchoFieldMap.zw;
+                        float2 ground = SAMPLE_TEXTURE2D_LOD(_EchoGroundMist, sampler_LinearClamp, uvGround, 0).rg;
+                        float above = p.y - ground.x;
+                        float layerWeight = smoothstep(-.18, .12, above) * (1.0 - smoothstep(.2, 2.55, above));
+                        mistPath += ground.y * layerWeight * stepLen * smoothstep(.74, 1.08, t / mistStart);
+                    }
 
                     half shadow = MainLightRealtimeShadow(TransformWorldToShadowCoord(p));
                     if (shadow <= 0.001h) continue;
@@ -166,7 +186,10 @@ Shader "Echo/VolumetricSun"
                 // Store optical depth so the composite attenuates the background
                 // and adds in-scattering from the same column of air.
                 half tau = (half)(daylight * phase * .038) * Luminance(accum);
-                return half4(scatter, tau);
+                float mistTau = min(mistPath * mistGain * 12.0, _AerialMaxMix * 2.35 * daylight);
+                half3 mistColor = lerp(_AerialCoolColor.rgb, _AerialWarmColor.rgb, .24h + .38h * (half)phase);
+                mistColor = lerp(mistColor, sqrt(max(0.0h, mistColor)), .46h);
+                return half4(scatter + mistColor * mistTau, tau + mistTau);
             }
             ENDHLSL
         }

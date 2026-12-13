@@ -18,7 +18,12 @@ namespace EchoDemo.Editor.WorldPcg
         {
             hitY = 0f;
             if (!geometryRoot) return false;
-            var colliders = geometryRoot.GetComponentsInChildren<Collider>(false);
+            return TrySampleGeometryGroundY(geometryRoot.GetComponentsInChildren<Collider>(false), wx, wz, out hitY);
+        }
+
+        internal static bool TrySampleGeometryGroundY(Collider[] colliders, float wx, float wz, out float hitY)
+        {
+            hitY = 0f;
             var ray = new Ray(new Vector3(wx, 40f, wz), Vector3.down);
             bool any = false;
             float bestY = float.MinValue;

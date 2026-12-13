@@ -13,6 +13,8 @@ namespace EchoDemo
     {
         public Texture2D canopyMask;
         public Texture2D lightingField;
+        public Texture2D groundMist;
+        static readonly int Mist = Shader.PropertyToID("_EchoGroundMist");
         public Vector2 fieldWorldSize;
         [Range(0f, 1f)] public float fieldStrength = 1f;
         static readonly int Field = Shader.PropertyToID("_EchoLightingField");
@@ -118,6 +120,7 @@ namespace EchoDemo
             mat.SetFloat(FieldGain, gain);
             owner = this;
             Shader.SetGlobalTexture(Field, lightingField);
+            Shader.SetGlobalTexture(Mist, valid && groundMist ? groundMist : Texture2D.blackTexture);
             Shader.SetGlobalVector(FieldMap, map);
             Shader.SetGlobalFloat(FieldGain, gain);
             Graphics.Blit(null, rt, mat);
@@ -132,6 +135,7 @@ namespace EchoDemo
                 owner = null;
                 Shader.SetGlobalFloat(FieldGain, 0f);
                 Shader.SetGlobalTexture(Field, null);
+                Shader.SetGlobalTexture(Mist, Texture2D.blackTexture);
             }
             if (sun && sun.cookie == rt)
                 sun.cookie = canopyMask;
