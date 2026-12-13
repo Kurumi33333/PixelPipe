@@ -1,0 +1,107 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace EchoDemo
+{
+    public sealed partial class EchoTerraceCliff
+    {
+        // Keep the authored cap. Between them each bed has a broad face
+        // and a short transition, with joints staggered along the closed perimeter.
+        Vector3[][] BuildRings(List<Vector2> loop, List<float> weights, Vector2[] outward)
+        {
+            int n = loop.Count;
+            var rings = new Vector3[verticalRings + 1][];
+            for (int r = 0; r <= verticalRings; r++) rings[r] = new Vector3[n];
+            var arc = new float[n + 1];
+            for (int i = 0; i < n; i++)
+                arc[i + 1] = arc[i] + Vector2.Distance(loop[i], loop[(i + 1) % n]);
+
+            float seedOff = (seed % 997) * 1.73f;
+            int beds = Mathf.Clamp(Mathf.RoundToInt(totalHeight * strataFrequency / 2.7f), 2, verticalRings / 3);
+            float height = totalHeight / beds;
+            int blocks = Mathf.Max(3, Mathf.RoundToInt(arc[n] / Mathf.Clamp(height * 2.4f, 1.1f, 2.4f)));
+            float ringStep = totalHeight / verticalRings;
+            for (int i = 0; i < n; i++)
+            {
+                Vector2 p = loop[i];
+                float rim = weights[i];
+                float scale = Mathf.Lerp(.18f, 1f, rim);
+                float u = arc[i] / Mathf.Max(.001f, arc[n]);
+                float warp = Mathf.PerlinNoise(p.x * .39f + seedOff, p.y * .39f) - .5f;
+                float exposure = profileMode == EchoCliffProfileMode.GentleSlope ? 0f : rim;
+                float skirt = Mathf.InverseLerp(.4f, .85f, baseFlareWidth / totalHeight) * exposure;
+                for (int r = 0; r <= verticalRings; r++)
+                {
+                    float t = r / (float)verticalRings;
+                    float radial = EvaluateContinuousProfile(p, t, seedOff);
+                    // Wide talus feet should spread near the ground, not halfway up a stair.
+                    float taper = 1f - skirt * (1f - t * t) * .86f;
+                    float y = totalHeight * (1f - t);
+                    if (r == 0) y -= (1f - rim) * .04f;
+                    else if (r < verticalRings)
+                    {
+                        float band = t * beds;
+                        int bed = Mathf.FloorToInt(band);
+                        float phase = band - bed;
+                        float edge = Mathf.Min(phase, 1f - phase);
+                        float shoulder = Mathf.Clamp01(edge * verticalRings / beds);
+                        float envelope = Mathf.Min(1f, Mathf.Min(r, verticalRings - r) * .8f);
+                        float block = BlockValue(u, blocks, bed, warp);
+                        float large = BlockValue(u, Mathf.Max(2, blocks / 2), 0, warp);
+                        float ridge = strataRidgeAmp * (shoulder - .48f + .56f * large);
+                        float cut = erosionNotchAmp * (.72f * block + .18f * warp);
+                        float step = (bed + .5f) / beds;
+                        float face = EvaluateContinuousProfile(p, step, seedOff);
+                        float blend = Mathf.Clamp01(strataRidgeAmp / height * 2f) * shoulder;
+                        float offset = Mathf.Lerp(radial, face, blend) - radial + ridge + cut;
+                        radial += exposure * envelope * Mathf.Clamp(offset, -.53f * height, .53f * height);
+                        y += ringStep * exposure * (.44f * warp + .13f * large);
+                    }
+                    var q = p + outward[i] * (Mathf.Max(0f, radial) * scale * taper);
+                    rings[r][i] = new Vector3(q.x, y, q.y);
+                }
+            }
+            // Adjacent outward normals can converge at a concave corner. Retain
+            // edge order even on the widest ring so a wall cannot fold back there.
+            for (int r = 1; r <= verticalRings; r++) PreserveEdgeOrder(loop, rings[r]);
+            return rings;
+        }
+
+        static void PreserveEdgeOrder(List<Vector2> loop, Vector3[] ring)
+        {
+            for (int pass = 0; pass < 4; pass++)
+            {
+                bool changed = false;
+                for (int i = 0; i < ring.Length; i++)
+                {
+                    int j = (i + 1) % ring.Length;
+                    var edge = loop[j] - loop[i];
+                    float length = edge.magnitude;
+                    if (length < .0001f) continue;
+                    var axis = new Vector3(edge.x, 0, edge.y) / length;
+                    float deficit = length * .52f - Vector3.Dot(ring[j] - ring[i], axis);
+                    var cross = new Vector3(-axis.z, 0, axis.x);
+                    float shear = Vector3.Dot(ring[j] - ring[i], cross);
+                    float limit = length * .62f;
+                    var correction = axis * Mathf.Max(0, deficit)
+                        + cross * (Mathf.Clamp(shear, -limit, limit) - shear);
+                    if (correction.sqrMagnitude < 1e-8f) continue;
+                    ring[i] -= correction * .5f;
+                    ring[j] += correction * .5f;
+                    changed = true;
+                }
+                if (!changed) break;
+            }
+        }
+
+        float BlockValue(float u, int count, int bed, float warp)
+        {
+            // Integer period keeps the last and first edges in the same joint field.
+            int cell = Mathf.FloorToInt(Mathf.Repeat(u * count + bed * .47f + warp * .52f, count));
+            uint key = unchecked((uint)(cell * 73856093 ^ bed * 19349663 ^ seed * 83492791));
+            key = unchecked((key ^ (key >> 16)) * 0x7feb352du);
+            key = unchecked((key ^ (key >> 15)) * 0x846ca68bu);
+            return ((key ^ (key >> 16)) & 65535u) / 32767.5f - 1f;
+        }
+    }
+}

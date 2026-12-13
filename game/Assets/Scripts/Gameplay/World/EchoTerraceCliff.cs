@@ -25,7 +25,7 @@ namespace EchoDemo
     [RequireComponent(typeof(MeshFilter))]
     [RequireComponent(typeof(MeshRenderer))]
     [RequireComponent(typeof(MeshCollider))]
-    public sealed class EchoTerraceCliff : MonoBehaviour
+    public sealed partial class EchoTerraceCliff : MonoBehaviour
     {
         [Header("1. Base Contour (Spline or Polygon)")]
         public bool preferSplineContainer = true;
@@ -88,48 +88,8 @@ namespace EchoDemo
             ApplyMacroNoise(baseLoop, rimWeights);
             SubdivideHighCurvatureCorners(baseLoop, rimWeights);
 
-            int n = baseLoop.Count;
             Vector2[] normals2D = ComputeOutwardNormals2D(baseLoop);
-
-            // Build continuous rings from top (t=0, y=totalHeight) to foot (t=1, y=0)
-            int ringCount = verticalRings + 1;
-            var ringPos = new Vector3[ringCount][];
-            float seedOff = (seed % 997) * 1.73f;
-
-            for (int r = 0; r < ringCount; r++)
-            {
-                float t = r / (float)verticalRings;
-                float y = totalHeight * (1f - t);
-                ringPos[r] = new Vector3[n];
-
-                for (int i = 0; i < n; i++)
-                {
-                    Vector2 p = baseLoop[i];
-                    float rw = (rimWeights != null && i < rimWeights.Count) ? rimWeights[i] : 1f;
-                    float radialScale = Mathf.Lerp(0.18f, 1f, rw);
-                    float radialOut = EvaluateContinuousProfile(p, t, seedOff);
-
-                    float strataWave = Mathf.Sin(t * Mathf.PI * strataFrequency + Mathf.PerlinNoise(p.x * 0.2f + seedOff, p.y * 0.2f) * 2.2f);
-                    float strataDetail = strataWave * strataRidgeAmp * Mathf.Sin(t * Mathf.PI);
-
-                    float erosion = (Mathf.PerlinNoise(p.x * 0.38f + seedOff, t * 3.1f + p.y * 0.38f) * 2f - 1f)
-                                    * erosionNotchAmp * Mathf.Sin(t * Mathf.PI);
-
-                    float finalOut = Mathf.Max(0f, (radialOut + strataDetail + erosion) * radialScale);
-                    Vector2 displaced = p + normals2D[i] * finalOut;
-
-                    float yJitter = (t > 0.05f && t < 0.95f)
-                        ? (Mathf.PerlinNoise(p.x * 0.3f + seedOff, t * 2.5f) - 0.5f) * 0.14f
-                        : 0f;
-
-                    float targetY = r == 0
-                        ? totalHeight - (1f - rw) * 0.04f
-                        : Mathf.Clamp(y + yJitter, 0f, totalHeight);
-
-                    ringPos[r][i] = new Vector3(displaced.x, targetY, displaced.y);
-                }
-            }
-
+            var ringPos = BuildRings(baseLoop, rimWeights, normals2D);
             Mesh mesh = AssembleContinuousMesh(baseLoop, rimWeights, normals2D, ringPos);
 
             var mf = GetComponent<MeshFilter>();
