@@ -5,7 +5,7 @@ namespace EchoDemo
 {
     public sealed partial class EchoTerraceCliff
     {
-        // Keep the authored cap. Between them each bed has a broad face
+        // Keep the authored cap. Each bed has a broad face
         // and a short transition, with joints staggered along the closed perimeter.
         Vector3[][] BuildRings(List<Vector2> loop, List<float> weights, Vector2[] outward)
         {
@@ -30,6 +30,17 @@ namespace EchoDemo
                 float warp = Mathf.PerlinNoise(p.x * .39f + seedOff, p.y * .39f) - .5f;
                 float exposure = profileMode == EchoCliffProfileMode.GentleSlope ? 0f : rim;
                 float skirt = Mathf.InverseLerp(.4f, .85f, baseFlareWidth / totalHeight) * exposure;
+                float large = BlockValue(u, Mathf.Max(2, blocks / 2), 0, warp);
+                // Low rim weights mark junctions with walkable ground. Fade the
+                // whole cross-section there, including the underside and tread.
+                float reveal = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.84f, .99f, exposure))
+                    * Mathf.Clamp01(strataRidgeAmp / (.15f * height));
+                float joint = BlockValue(u, blocks, 0, warp);
+                float lip = Mathf.Min(.54f, height * .86f, strataRidgeAmp * 3f)
+                    * Mathf.Clamp(.84f + .36f * joint + .24f * large + .3f * warp, .32f, 1.28f)
+                    * (1f - .52f * skirt);
+                float shelf = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.25f, .76f,
+                    Mathf.PerlinNoise(p.x * .45f, p.y * .45f + seedOff)));
                 for (int r = 0; r <= verticalRings; r++)
                 {
                     float t = r / (float)verticalRings;
@@ -47,7 +58,6 @@ namespace EchoDemo
                         float shoulder = Mathf.Clamp01(edge * verticalRings / beds);
                         float envelope = Mathf.Min(1f, Mathf.Min(r, verticalRings - r) * .8f);
                         float block = BlockValue(u, blocks, bed, warp);
-                        float large = BlockValue(u, Mathf.Max(2, blocks / 2), 0, warp);
                         float ridge = strataRidgeAmp * (shoulder - .48f + .56f * large);
                         float cut = erosionNotchAmp * (.72f * block + .18f * warp);
                         float step = (bed + .5f) / beds;
@@ -57,7 +67,28 @@ namespace EchoDemo
                         radial += exposure * envelope * Mathf.Clamp(offset, -.53f * height, .53f * height);
                         y += ringStep * exposure * (.44f * warp + .13f * large);
                     }
-                    var q = p + outward[i] * (Mathf.Max(0f, radial) * scale * taper);
+                    float distance = Mathf.Max(0f, radial) * scale * taper;
+                    if (reveal > 0 && r > 0 && r < verticalRings)
+                    {
+                        float target = distance;
+                        if (r == 1)
+                        {
+                            y = Mathf.Lerp(y, rings[0][i].y - ringStep * .22f, reveal);
+                            target = lip;
+                        }
+                        else if (r == 2) target = lip * .94f;
+                        else if (r == 3) target = -.34f * lip;
+                        else if (r == 4) target = -.21f * lip;
+                        else if (verticalRings >= 12)
+                        {
+                            // A second, interrupted bench with independently offset joints.
+                            int row = r - Mathf.RoundToInt(verticalRings * .48f);
+                            float reach = row switch { -1 => .22f, 0 => .70f, 1 => .63f, 2 => -.12f, _ => 0f };
+                            target += lip * shelf * reach;
+                        }
+                        distance = Mathf.Lerp(distance, target, reveal);
+                    }
+                    var q = p + outward[i] * distance;
                     rings[r][i] = new Vector3(q.x, y, q.y);
                 }
             }
