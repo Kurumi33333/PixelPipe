@@ -30,6 +30,8 @@ namespace EchoDemo
         public Vector2 cookieWorldSize = new Vector2(62f, 50f);
         public static float OverrideTime = -1f;
 
+        public static float WindTime => owner ? owner.windTime : (Application.isPlaying ? Time.time : 0f);
+        float windTime;
         RenderTexture rt;
         Material mat;
         Light sun;
@@ -119,6 +121,8 @@ namespace EchoDemo
             mat.SetVector(FieldMap, map);
             mat.SetFloat(FieldGain, gain);
             owner = this;
+            windTime = t;
+            EchoWind.Publish(t);
             Shader.SetGlobalTexture(Field, lightingField);
             Shader.SetGlobalTexture(Mist, valid && groundMist ? groundMist : Texture2D.blackTexture);
             Shader.SetGlobalVector(FieldMap, map);
@@ -133,6 +137,7 @@ namespace EchoDemo
             if (owner == this)
             {
                 owner = null;
+                EchoWind.Clear();
                 Shader.SetGlobalFloat(FieldGain, 0f);
                 Shader.SetGlobalTexture(Field, null);
                 Shader.SetGlobalTexture(Mist, Texture2D.blackTexture);

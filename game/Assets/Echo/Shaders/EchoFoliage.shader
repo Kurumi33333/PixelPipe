@@ -25,11 +25,13 @@ Shader "Echo/Foliage"
         CBUFFER_START(UnityPerMaterial) half4 _Tint; float _Wind, _PixelLevels, _Soft, _Dither; CBUFFER_END
         half4 LeafTex(float2 uv) { return _Soft > 0.5 ? SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, uv) : SAMPLE_TEXTURE2D(_MainTex, sampler_PointClamp, uv); }
         struct A { float4 pos : POSITION; float3 nrm : NORMAL; float2 uv : TEXCOORD0; half4 col : COLOR; };
+        #include "EchoWind.hlsl"
         float3 Sway(float3 w, float3 objPos, half phase)
         {
             float k = saturate(objPos.y * 0.1);   // the crown moves, the foot does not
-            float s = sin(_Time.y * 1.1 + w.x * 0.21 + w.z * 0.17 + phase * 6.28) + 0.5 * sin(_Time.y * 2.3 + phase * 12.0 + w.x * 0.6);
-            return w + float3(0.8, 0.15 * s, 0.4) * s * _Wind * k;
+            float s = EchoBend(w.xz, phase);
+            float2 dir = EchoWindDir();
+            return w + float3(dir.x, -.08 * s, dir.y) * s * _Wind * k;
         }
         ENDHLSL
         Pass

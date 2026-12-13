@@ -1,5 +1,6 @@
 #ifndef ECHO_LIGHTING_FIELD
 #define ECHO_LIGHTING_FIELD
+#include "EchoWind.hlsl"
 TEXTURE2D(_EchoLightingField);
 SAMPLER(sampler_EchoLightingField);
 float4 _EchoFieldMap;
@@ -10,6 +11,13 @@ inline half4 EchoField(float2 worldXZ)
     float2 uv = worldXZ * _EchoFieldMap.xy + _EchoFieldMap.zw;
     float2 edge = saturate(min(uv, 1.0 - uv) * 12.0);
     return SAMPLE_TEXTURE2D_LOD(_EchoLightingField, sampler_EchoLightingField, uv, 0) * edge.x * edge.y;
+}
+
+// Only wind-driven direct light moves. Keep baked ambient occlusion fixed.
+inline half4 EchoWindField(float2 xz)
+{
+    float offset = .24 * EchoGust(xz, 1.8);
+    return EchoField(xz - EchoWindDir() * offset);
 }
 
 // Broad skylight through openings, independent of the moving direct shadow.

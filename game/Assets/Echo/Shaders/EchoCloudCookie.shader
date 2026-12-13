@@ -134,7 +134,7 @@ Shader "Hidden/Echo/CloudCookie"
                 {
                     float3 coord = float3(v.uv - .5, 1);
                     float2 xz = float2(dot(coord, _FieldX.xyz), dot(coord, _FieldZ.xyz));
-                    half4 f = EchoField(xz);
+                    half4 f = EchoWindField(xz);
                     half open = saturate(f.r);
                     half3 shade = c * half3(.46h, .54h, .65h);
                     half3 clear = lerp(c, clearSun, .58h) * half3(1.95h, 1.70h, 1.30h);

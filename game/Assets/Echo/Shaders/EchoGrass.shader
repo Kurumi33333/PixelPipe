@@ -48,15 +48,10 @@ Shader "Echo/Grass"
             CBUFFER_START(UnityPerMaterial) half4 _Root, _Tip; float _Cutoff, _Wind, _PixelLevels, _NewLook, _LawnTint, _NormalStrength, _Translucency, _TipSpec; CBUFFER_END
             struct A { float4 pos : POSITION; float2 uv : TEXCOORD0; float3 nrm : NORMAL; half4 col : COLOR; };
             struct V { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; float3 wpos : TEXCOORD1; half4 col : COLOR; float fog : TEXCOORD2; float3 nrm : TEXCOORD3; };
-            // Wind sway in the vertex shader (cheap: a few sines per vertex, no extra passes). Runs every rendered frame, smooth, not stepped:
-            // a travelling gust across the field, a per-tuft phase (vertex alpha) and a faster flutter, bending the card from the root up (uv.y^2).
+            #include "EchoWind.hlsl"
             float2 GrassSway(float3 w, float phase, float h)
             {
-                float t = _Time.y;
-                float gust = sin(t * 1.1 - dot(w.xz, float2(0.16, 0.09))) * 0.6 + 0.4;
-                float flutter = sin(t * 3.1 + w.x * 0.9 + phase * 6.28) * 0.35;
-                float sway = sin(t * 1.7 + w.x * 0.33 + w.z * 0.21 + phase * 6.28) * 0.5 + gust + flutter;
-                return float2(0.8, 0.35) * sway * _Wind * h * h;
+                return EchoWindDir() * EchoBend(w.xz, phase) * _Wind * h * h;
             }
             V vert(A a)
             {
@@ -153,7 +148,7 @@ Shader "Echo/Grass"
                         half3 rootTone = lerp(_EchoLawn.rgb * 0.52, _Root.rgb, tintBlend);
                         half3 tipTone  = lerp(_EchoLawn.rgb * 1.18, _Tip.rgb, tintBlend) * lerp(half3(0.96, 0.98, 0.92), half3(1.08, 1.05, 0.82), v.uv.y * v.col.r);
                         albedo = lerp(rootTone, tipTone * shade, smoothstep(0.0, 0.72, v.uv.y)) * lerp(0.90, 1.06, v.col.g);
-                        albedo *= 1.0 + 0.11 * sin(_Time.y * 1.1 - dot(v.wpos.xz, float2(0.16, 0.09))) * v.uv.y;
+                        albedo *= 1.0 + 0.11 * EchoBend(v.wpos.xz, v.col.a) * v.uv.y;
                         // grounded root AO + warm sun on tips
                         lit = sky * lerp(0.74, 1.0, v.uv.y) + sun.color * sun.shadowAttenuation * saturate(sun.direction.y) * (0.72 + 0.40 * v.uv.y);
                     }
@@ -205,15 +200,10 @@ Shader "Echo/Grass"
             CBUFFER_START(UnityPerMaterial) half4 _Root, _Tip; float _Cutoff, _Wind, _PixelLevels, _NewLook, _LawnTint, _NormalStrength, _Translucency, _TipSpec; CBUFFER_END
             struct A { float4 pos : POSITION; float2 uv : TEXCOORD0; half4 col : COLOR; };
             struct V { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; };
-            // Wind sway in the vertex shader (cheap: a few sines per vertex, no extra passes). Runs every rendered frame, smooth, not stepped:
-            // a travelling gust across the field, a per-tuft phase (vertex alpha) and a faster flutter, bending the card from the root up (uv.y^2).
+            #include "EchoWind.hlsl"
             float2 GrassSway(float3 w, float phase, float h)
             {
-                float t = _Time.y;
-                float gust = sin(t * 1.1 - dot(w.xz, float2(0.16, 0.09))) * 0.6 + 0.4;
-                float flutter = sin(t * 3.1 + w.x * 0.9 + phase * 6.28) * 0.35;
-                float sway = sin(t * 1.7 + w.x * 0.33 + w.z * 0.21 + phase * 6.28) * 0.5 + gust + flutter;
-                return float2(0.8, 0.35) * sway * _Wind * h * h;
+                return EchoWindDir() * EchoBend(w.xz, phase) * _Wind * h * h;
             }
             V vert(A a)
             {

@@ -32,9 +32,6 @@ namespace EchoDemo
 
         const float PixelsPerUnit = 32f;
         const float PoseHz = 10f;
-        const float TLoop = 7.70f;
-        const float WavePeriod = 1.54f;
-        const float WaveLength = 112f;
         const int PhaseBuckets = 4;
         const int MaxParticles = 128;
         const float NearbyRadius = 45f;
@@ -54,20 +51,6 @@ namespace EchoDemo
             ("oak", 54.5f, -18.5f),
             ("pine", 60.5f, -15.5f),
             ("maple", 66.5f, -18.8f),
-        };
-
-        struct GustSpec
-        {
-            public float t0;
-            public float speed;
-            public float length;
-            public float strength;
-        }
-
-        static readonly GustSpec[] WorldGusts =
-        {
-            new GustSpec { t0 = 1.20f, speed = 185.0f, length = 52.0f, strength = 1.25f },
-            new GustSpec { t0 = 2.50f, speed = 185.0f, length = 34.0f, strength = 0.72f },
         };
 
         struct PixelSpan
@@ -400,7 +383,7 @@ namespace EchoDemo
                     }
 
                     bool isShrub = id == "shrub";
-                    float path = 185.0f * TLoop;
+                    float path = EchoWind.Path * PixelsPerUnit;
                     for (int pb = 0; pb < PhaseBuckets; pb++)
                     {
                         var colorTex = new Texture2D(a.cw, a.ch, TextureFormat.RGBA32, false, false)
@@ -434,7 +417,9 @@ namespace EchoDemo
                         mat.SetFloat(CutoffId, 0.5f);
                         mat.SetFloat(CanopyCutoutId, isShrub ? 0f : 1f);
 
-                        float bucketOx = pb * (path * (1f / PhaseBuckets)) + ch * 177f;
+                        // Align each shared pose to its nearest world-space gust phase.
+                        float bucketOx = pb * (path / PhaseBuckets) - a.footCx;
+                        float bucketOy = -a.y1;
                         var bk = new PoseBucket
                         {
                             flatIndex = bi,
@@ -452,11 +437,13 @@ namespace EchoDemo
                             prevClumpDy = new int[a.clumps.Length],
                             movedClumps = new int[a.clumps.Length],
                             bucketOx = bucketOx,
-                            bucketOy = ch * 29f,
+                            bucketOy = bucketOy,
                             footWx = bucketOx + a.footCx,
-                            footWy = ch * 29f + a.y1,
+                            footWy = bucketOy + a.y1,
                         };
-                        UpdatePoseBucket(bk, 0f, forceUpload: true);
+                        float initialTime = EchoRoomCloudCookie.WindTime;
+                        bk.lean = a.push * WindGust(bk.footWx, bk.footWy, initialTime);
+                        UpdatePoseBucket(bk, initialTime, forceUpload: true);
                         buckets[bi] = bk;
                         nearbyByBucket[bi] = new List<TreePlacement>(8);
                         bi++;
@@ -904,9 +891,9 @@ namespace EchoDemo
         PoseBucket GetBucket(int speciesIndex, int chiral, float x, float z)
         {
             if (buckets == null) return null;
-            float path = 185.0f * TLoop;
-            float along = x * PixelsPerUnit + 0.25f * (z * 8f);
-            int pb = Mathf.FloorToInt(PosMod(along / path, 1.0f) * PhaseBuckets) % PhaseBuckets;
+            float path = EchoWind.Path * PixelsPerUnit;
+            float along = EchoWind.Along(x, z) * PixelsPerUnit;
+            int pb = Mathf.RoundToInt(Mathf.Repeat(along / path, 1f) * PhaseBuckets) % PhaseBuckets;
             int idx = (speciesIndex * 2 + chiral) * PhaseBuckets + pb;
             return (uint)idx < (uint)buckets.Length ? buckets[idx] : null;
         }
@@ -994,12 +981,30 @@ namespace EchoDemo
             }
         }
 
+        // Preview a fixed wind time without integrating the spring or spawning leaves.
+        public void SyncWindPreview()
+        {
+            if (Application.isPlaying || buckets == null) return;
+            float time = EchoRoomCloudCookie.WindTime;
+            int tick = Mathf.FloorToInt(time * PoseHz);
+            if (lastPoseTick == tick) return;
+            lastPoseTick = tick;
+            for (int i = 0; i < ActiveBucketCount; i++)
+            {
+                var bk = buckets[i];
+                if (bk == null) continue;
+                bk.lean = bk.asset.push * WindGust(bk.footWx, bk.footWy, time);
+                UpdatePoseBucket(bk, time);
+            }
+        }
+
         void Update()
         {
             if (buckets == null || ActiveBucketCount == 0) return;
 
             if (!Application.isPlaying)
             {
+                SyncWindPreview();
                 SyncMovedSourcesInEditMode();
                 SyncBillboardPitchImmediate();
                 return;
@@ -1019,7 +1024,7 @@ namespace EchoDemo
             if (!Enabled) return;
 
             float dt = Mathf.Min(Time.deltaTime, 0.05f);
-            float tNow = Time.time;
+            float tNow = EchoRoomCloudCookie.WindTime;
 
             // 1. Align sprite billboard pitch only when camera pitch actually changes (0 ms normally)
             var cam = Camera.main;
@@ -1035,16 +1040,16 @@ namespace EchoDemo
                             placements[i].artTr.rotation = rot;
                 }
 
-                if (tNow >= nextNearbyScan)
+                if (Time.time >= nextNearbyScan)
                 {
-                    nextNearbyScan = tNow + 0.5f;
+                    nextNearbyScan = Time.time + 0.5f;
                     RefreshNearbyLists(cam.transform.position);
                 }
             }
 
-            if (tNow >= nextVisibilitySync)
+            if (Time.time >= nextVisibilitySync)
             {
-                nextVisibilitySync = tNow + 1.0f;
+                nextVisibilitySync = Time.time + 1.0f;
                 int active = 0;
                 for (int i = 0; i < placements.Count; i++)
                 {
@@ -1613,8 +1618,8 @@ namespace EchoDemo
                     continue;
                 }
 
-                float wx = (p.pos.x - 50f) * PixelsPerUnit;
-                float wy = (p.pos.z + 20f) * 8f;
+                float wx = p.pos.x * PixelsPerUnit;
+                float wy = p.pos.z * PixelsPerUnit;
                 float g = WindGust(wx, wy, tNow);
                 float b = WindBreeze(wx, wy, tNow);
 
@@ -1693,32 +1698,12 @@ namespace EchoDemo
             return s - Mathf.Floor(s);
         }
 
-        static float PosMod(float a, float m)
-        {
-            float r = a % m;
-            return r < 0f ? r + m : r;
-        }
-
-        static float Along(float x, float y) => x + 0.25f * y;
-
-        static float WindFieldSample(float x, float y, float timeS, float spread)
-        {
-            float al = Along(x, y);
-            float total = 0f;
-            for (int i = 0; i < WorldGusts.Length; i++)
-            {
-                var g = WorldGusts[i];
-                float path = g.speed * TLoop;
-                float d = PosMod(al - g.speed * (timeS - g.t0) + 0.5f * path, path) - 0.5f * path;
-                float u = d / (g.length * spread);
-                total += g.strength * Mathf.Exp(-u * u);
-            }
-            return total;
-        }
-
-        static float WindGust(float x, float y, float timeS) => WindFieldSample(x, y, timeS, 1.0f);
-        static float WindBreeze(float x, float y, float timeS) => Mathf.Min(1.0f, 1.6f * WindFieldSample(x, y, timeS, 2.2f));
-        static float WindWavePhase(float x, float y, float timeS) => 2f * Mathf.PI * (timeS / WavePeriod - Along(x, y) / WaveLength);
+        static float WindGust(float x, float y, float t) =>
+            EchoWind.Sample(x / PixelsPerUnit, y / PixelsPerUnit, t);
+        static float WindBreeze(float x, float y, float t) =>
+            Mathf.Min(1f, 1.6f * EchoWind.Sample(x / PixelsPerUnit, y / PixelsPerUnit, t, 2.2f));
+        static float WindWavePhase(float x, float y, float t) =>
+            2f * Mathf.PI * (t / 1.54f - EchoWind.Along(x, y) / 112f);
 
         static ushort ReadU16(byte[] b, ref int p)
         {

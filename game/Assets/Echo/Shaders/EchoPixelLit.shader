@@ -38,15 +38,17 @@ Shader "Echo/PixelLit"
         CBUFFER_END
         // wind: the object (a tree) bends with height above its origin; a slow gust per tree plus a quicker flutter per card.
         // The offset is snapped to the 1/32-unit pixel grid so foliage moves in pixel steps, like hand-animated sprites.
+        #include "EchoWind.hlsl"
         float3 SwayWS(float3 posOS)
         {
             float3 wp = TransformObjectToWorld(posOS);
             if (_Sway <= 0) return wp;
-            float3 root = TransformObjectToWorld(float3(0, 0, 0)); float t = _Time.y;
+            float3 root = TransformObjectToWorld(float3(0, 0, 0));
             float h = saturate(posOS.y / _SwayHeight); h *= h;
-            float o = (sin(t * 1.1 + root.x * 0.5 + root.z * 0.3) * 0.65 + sin(t * 2.7 + wp.x * 1.7 + wp.y * 1.3) * 0.25) * _Sway * h;
+            float o = EchoBend(root.xz, wp.y * .16) * _Sway * h;
             o = round(o * 32) / 32;
-            return wp + float3(o, 0, o * 0.4);
+            wp.xz += EchoWindDir() * o;
+            return wp;
         }
         float2 TexelUV(float2 uv, out float2 uvT, out float2 cell)
         {

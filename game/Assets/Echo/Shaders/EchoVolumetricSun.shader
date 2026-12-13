@@ -150,7 +150,9 @@ Shader "Echo/VolumetricSun"
                         float2 ground = SAMPLE_TEXTURE2D_LOD(_EchoGroundMist, sampler_LinearClamp, uvGround, 0).rg;
                         float above = p.y - ground.x;
                         float layerWeight = smoothstep(-.18, .12, above) * (1.0 - smoothstep(.2, 2.55, above));
-                        mistPath += ground.y * layerWeight * stepLen * smoothstep(.74, 1.08, t / mistStart);
+                        // Modulate density only. Never displace the terrain height.
+                        float drift = EchoGust(p.xz + EchoWindDir() * 1.5, 3.4);
+                        mistPath += ground.y * (1.0 + .19 * drift) * layerWeight * stepLen * smoothstep(.74, 1.08, t / mistStart);
                     }
 
                     half shadow = MainLightRealtimeShadow(TransformWorldToShadowCoord(p));
@@ -167,7 +169,7 @@ Shader "Echo/VolumetricSun"
                     if (daylight > .001)
                     {
                         float2 foot = p.xz - sunSlope * p.y;
-                        half4 field = EchoField(foot);
+                        half4 field = EchoWindField(foot);
                         // R follows the same leaf gaps as the surface. B gives the
                         // broad envelope, so shadows keep a feathered shoulder.
                         float layer = smoothstep(.35, 5.2, height) * (1.0 - smoothstep(6.5, 13.0, height));
