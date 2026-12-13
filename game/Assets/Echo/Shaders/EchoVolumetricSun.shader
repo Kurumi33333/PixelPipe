@@ -325,6 +325,7 @@ Shader "Echo/VolumetricSun"
             TEXTURE2D_X(_EchoMidGlow);
             TEXTURE2D_X(_EchoWideGlow);
             half4 _EchoOpticalTint;
+            half _EchoFieldGain;
             half4 OpticalComposite(Varyings input) : SV_Target
             {
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
@@ -339,8 +340,19 @@ Shader "Echo/VolumetricSun"
                 // Redistribute less light into the dark texels of a broad bright patch.
                 half surround = Luminance(nearGlow);
                 half local = .28h + .72h * saturate(y / (.10h + 1.55h * surround));
-                half3 rgb = src.rgb + halo * _EchoOpticalTint.rgb * (_EchoOptics.y * local * 2.1h);
-                // A shared RGB scale preserves hue before the existing ACES transform.
+                // Sustained energy at both scales identifies a broad sunlit face.
+                // A lone spark can be bright at quarter resolution but fades at 1/16.
+                half broad = min(Luminance(midGlow), Luminance(wideGlow));
+                // Protect saturated emissive cores (fire, lanterns) irrespective of size.
+                half neutral = min(src.r, min(src.g, src.b)) / max(.001h, max(src.r, max(src.g, src.b)));
+                half patch = saturate(_EchoFieldGain) * smoothstep(.05h, .36h, broad)
+                    * smoothstep(.025h, .23h, neutral);
+                half weight = patch * y / (.24h + y);
+                half3 rgb = src.rgb + halo * _EchoOpticalTint.rgb * (_EchoOptics.y * local * 2.1h)
+                    * (1.0h - .44h * patch);
+                // Scale neighbourhood exposure before the shoulder so individual
+                // straw and timber texels retain contrast. Keep a shared RGB ratio.
+                rgb /= 1.0h + weight * min(1.1h, 3.1h * broad);
                 float peak = max(rgb.r, max(rgb.g, rgb.b));
                 float excess = max(0.0, peak - .84);
                 float shoulder = excess / (1.0 + .68 * excess);
