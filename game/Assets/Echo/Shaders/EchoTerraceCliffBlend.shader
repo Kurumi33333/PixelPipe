@@ -6,11 +6,13 @@ Shader "Echo/TerraceCliffBlend"
         [Header(Top Grass)]
         _GrassMap ("Grass Albedo", 2D) = "white" {}
         _GrassBump ("Grass Normal", 2D) = "bump" {}
+        [ToggleUI] _FlipGrassRed ("Invert Grass Normal X (EchoGround)", Float) = 1
         _GrassColor ("Grass Tint", Color) = (0.86, 0.90, 0.80, 1)
 
         [Header(Cliff Rock)]
         _CliffMap ("Cliff Albedo", 2D) = "white" {}
         _CliffBump ("Cliff Normal", 2D) = "bump" {}
+        [ToggleUI] _FlipCliffGreen ("Invert Cliff Normal Y (EchoGround)", Float) = 1
         _CliffColor ("Cliff Tint", Color) = (0.68, 0.72, 0.76, 1)
 
         [Header(Blend and Lighting)]
@@ -73,11 +75,15 @@ Shader "Echo/TerraceCliffBlend"
             TEXTURE2D(_CliffMap);  SAMPLER(sampler_CliffMap);
             TEXTURE2D(_CliffBump); SAMPLER(sampler_CliffBump);
 
+            float4 _CliffMap_TexelSize;
+
             CBUFFER_START(UnityPerMaterial)
                 float4 _GrassMap_ST;
                 float4 _CliffMap_ST;
                 half4 _GrassColor;
                 half4 _CliffColor;
+                half _FlipGrassRed;
+                half _FlipCliffGreen;
                 half _BumpScale;
                 half _BlendSharpness;
                 half _Smoothness;
@@ -101,14 +107,24 @@ Shader "Echo/TerraceCliffBlend"
             half4 frag(Varyings IN) : SV_Target
             {
                 half4 grassCol = SAMPLE_TEXTURE2D(_GrassMap, sampler_GrassMap, IN.uvGrass) * _GrassColor;
-                half4 cliffCol = SAMPLE_TEXTURE2D(_CliffMap, sampler_CliffMap, IN.uvCliff) * _CliffColor;
+                // Narrow the bilinear blend on magnified texels. Keep the original
+                // gradients for both textures so distant walls retain their mips.
+                float2 dx = ddx(IN.uvCliff), dy = ddy(IN.uvCliff);
+                float2 pixel = IN.uvCliff * _CliffMap_TexelSize.zw;
+                float2 span = clamp((abs(dx) + abs(dy)) * _CliffMap_TexelSize.zw, .38, 1.0);
+                float2 sub = frac(pixel);
+                float2 uv = IN.uvCliff + (saturate((sub - .5) / span + .5) - sub) * _CliffMap_TexelSize.xy;
+                half4 stone = SAMPLE_TEXTURE2D_GRAD(_CliffMap, sampler_CliffMap, uv, dx, dy);
+                half4 cliffCol = stone * _CliffColor;
 
                 half3 grassN = UnpackNormalScale(SAMPLE_TEXTURE2D(_GrassBump, sampler_GrassBump, IN.uvGrass), _BumpScale);
-                half3 cliffN = UnpackNormalScale(SAMPLE_TEXTURE2D(_CliffBump, sampler_CliffBump, IN.uvCliff), _BumpScale);
+                half3 cliffN = UnpackNormalScale(SAMPLE_TEXTURE2D_GRAD(_CliffBump, sampler_CliffBump, uv, dx, dy), _BumpScale);
 
                 // Height-modulated organic blend so grass hugs crevices and rock pokes through ridges
                 half rockLuma = dot(cliffCol.rgb, half3(0.3, 0.59, 0.11));
-                half ridgeContrast = lerp(0.85h, 1.14h, saturate((rockLuma - 0.16h) * 2.4h));
+                // Measure the rock before tinting so dark palettes keep their bevels.
+                half ridge = smoothstep(.018h, .135h, dot(stone.rgb, half3(.30h,.59h,.11h)));
+                half ridgeContrast = lerp(.82h, 1.18h, ridge);
                 half footShade = lerp(0.84h, 1.06h, saturate((IN.positionWS.y + 0.30h) * 0.45h));
                 cliffCol.rgb *= ridgeContrast * footShade;
                 half w = saturate((IN.surfaceMask.r - 0.5h) / max(0.05h, _BlendSharpness) + 0.5h + (0.5h - rockLuma) * 0.48h);
@@ -126,15 +142,14 @@ Shader "Echo/TerraceCliffBlend"
                 half fringe = turf * (1.0h - saturate(IN.normalWS.y));
                 grassCol.rgb *= lerp(1.0h, .85h + .43h * blade, fringe);
                 half3 albedo = lerp(cliffCol.rgb, grassCol.rgb, w);
-                half3 nTS = normalize(lerp(cliffN, grassN, w));
-
-                // Construct world normal perturbation from surface normal
-                // Fine blades lean up even when rooted on the vertical lip.
-                half3 nWS = normalize(lerp(IN.normalWS, half3(0, 1, 0), .57h * fringe));
-                half3 upRef = abs(nWS.y) > 0.99h ? half3(0, 0, 1) : half3(0, 1, 0);
-                half3 tangent = normalize(cross(upRef, nWS));
-                half3 bitangent = cross(nWS, tangent);
-                half3 finalNormal = normalize(tangent * nTS.x + bitangent * nTS.y + nWS * nTS.z);
+                // Unwrap each normal in its own texture frame, then blend in world space.
+                half3 face = normalize(IN.normalWS);
+                grassN.x *= 1.0h - 2.0h * _FlipGrassRed;
+                cliffN.y *= 1.0h - 2.0h * _FlipCliffGreen;
+                half3 rockWS = SafeNormalize(mul(cliffN, EchoCotangentFrame(face, IN.positionWS, IN.uvCliff, true)));
+                half3 grassWS = SafeNormalize(mul(grassN, EchoCotangentFrame(face, IN.positionWS, IN.uvGrass, true)));
+                grassWS = SafeNormalize(lerp(grassWS, half3(0, 1, 0), .57h * fringe));
+                half3 finalNormal = SafeNormalize(lerp(rockWS, grassWS, w));
 
                 InputData inputData = (InputData)0;
                 inputData.positionWS = IN.positionWS;
@@ -150,7 +165,7 @@ Shader "Echo/TerraceCliffBlend"
                 surfaceData.albedo = albedo;
                 surfaceData.alpha = 1.0h;
                 surfaceData.metallic = 0.0h;
-                half rockSpecVar = saturate(rockLuma * 1.4h + 0.35h);
+                half rockSpecVar = ridge * (1.0h - IN.surfaceMask.g);
                 surfaceData.smoothness = lerp(saturate(_Smoothness * lerp(0.68h, 1.32h, rockSpecVar)), 0.10h, w);
                 // Let the shared lighting path combine rock cavities with SSAO
                 // and prop contact by minimum visibility, before applying fog.

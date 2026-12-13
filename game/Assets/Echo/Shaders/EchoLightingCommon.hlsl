@@ -49,6 +49,27 @@ static const float2 ECHO_POISSON_16[16] =
     float2( 0.19984126,  0.78641367), float2( 0.14383161, -0.14100790)
 };
 
+// Analytical cotangent frame fallback when mesh has zero/degenerate tangents
+float3x3 EchoCotangentFrame(float3 N, float3 p, float2 uv, bool orientToFace)
+{
+    float3 dp1  = ddx(p);
+    float3 dp2  = ddy(p);
+    float2 duv1 = ddx(uv);
+    float2 duv2 = ddy(uv);
+    float3 dp2perp = cross(dp2, N);
+    float3 dp1perp = cross(N, dp1);
+    float3 T = dp2perp * duv1.x + dp1perp * duv2.x;
+    float3 B = dp2perp * duv1.y + dp1perp * duv2.y;
+    // Screen-space derivatives may run opposite the outward face.
+    if (orientToFace && dot(cross(dp1, dp2), N) < 0.0)
+    {
+        T = -T;
+        B = -B;
+    }
+    float invmax = rsqrt(max(dot(T, T), dot(B, B)) + 1e-8);
+    return float3x3(T * invmax, B * invmax, N);
+}
+
 // Contact-hardening Percentage-Closer Soft Shadows (PCSS) for the URP directional main light.
 // Near contact points (hero feet, trunk base) penumbra stays tight; tall treetops feather smoothly.
 half EchoSampleMainLightPCSS(float3 posWS, float2 posCS, half fallbackShadow)
