@@ -18,6 +18,35 @@ namespace EchoDemo.Editor.WorldPcg
             ("pine", 13.4f, 2.4f, .94f), ("cedar", 16.2f, 3.8f, 1.02f), ("pine", 19.2f, 5.8f, 1.06f)
         };
 
+        // Short foreground vegetation sits below the walking sightline. Keep it
+        // separate from the tall canopy anchors that drive the lighting field.
+        static readonly (string species, float x, float z, float scale)[] NearSeeds =
+        {
+            ("cedar", 4.5f, .35f, -.53f), ("pine", 6.25f, .7f, .46f),
+            ("shrub", -6.75f, 5.92f, .76f), ("shrub", 4.05f, 5.3f, -.86f),
+            ("shrub", -8.55f, 6.1f, -.9f), ("shrub", 5.85f, 4.45f, 1.15f)
+        };
+
+        static void PlaceNearFrame(GridRoomPlan plan, Transform parent, Transform geometry)
+        {
+            for (int i = 0; i < NearSeeds.Length; i++)
+            {
+                var (species, x, z, scale) = NearSeeds[i];
+                GridRoomMeshBuilder.TrySampleRoom01RoadSpline(new Vector2(x, z), out float offset, out _, out float width);
+                if (Mathf.Abs(offset) < width + .5f)
+                    throw new InvalidOperationException($"Foreground {species} at ({x}, {z}) enters the path.");
+                string name = $"RoomTree_{species}_Near_{i}";
+                var anchor = parent.Find(name);
+                if (!anchor)
+                {
+                    anchor = new GameObject(name).transform;
+                    anchor.SetParent(parent, false);
+                }
+                anchor.position = new Vector3(x, SampleRoomGroundY(plan, geometry, x, z), z);
+                anchor.localScale = new Vector3(scale, Mathf.Abs(scale), Mathf.Abs(scale));
+            }
+        }
+
         static Transform[] FrameTrees(Transform root) => root.Find("03_ForegroundFrame")
             .Cast<Transform>().Where(t => t.name.StartsWith("RoomTree_", StringComparison.Ordinal) &&
                 t.name.Contains("_FgBokeh_")).OrderBy(t => int.Parse(t.name.Substring(t.name.LastIndexOf('_') + 1))).ToArray();
@@ -114,6 +143,8 @@ namespace EchoDemo.Editor.WorldPcg
                     if (!placed) throw new InvalidOperationException("No clear foreground slot for " + trees[i].name);
                 }
             }
+            if (plan.roomId == "Room01_HomeHomestead")
+                PlaceNearFrame(plan, root.Find("03_ForegroundFrame"), geo);
             for (int i = 0; i < trees.Length; ++i) trees[i].position = solved[i];
             return $"views={views.Count}, overlaps={blocked}->0, moved={moved}/{trees.Length}";
         }
