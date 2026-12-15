@@ -3,7 +3,7 @@
 > 通用的 AI 像素资产生产工作台，支持多个项目互相隔离。第一个项目：《异界回响》（[projects/echo](../projects/echo/PROJECT.md)）
 >
 > 状态：**规划 / 验证阶段**（Spike 1–1e'、2、3 已完成；端到端链路"生图 → 转换 → Gate → 挑选 → Unity"已经打通）
-> 版本：v0.1025 · 最后更新：2026-12-15
+> 版本：v0.1028 · 最后更新：2026-12-16
 
 本手册是项目的**唯一事实来源**。每次讨论有了新结论，就同步更新对应章节，并在[附录 C 变更记录](#附录-c变更记录)追加一条。最终目标是形成一份可以直接交付开发的完整手册。
 
@@ -6574,6 +6574,9 @@ v0.483 提亮后用户反馈“发灰”。原因是饱和度只有 +2、对比 
 
 | 日期 | 版本 | 内容 |
 |---|---|---|
+| 2026-12-16 | v0.1028 | §805 落地 Room01（`Room01_HomeHomestead`）10 分钟纯回合制试玩闭环：双手剑主力 + 弱魔法附魔/Buff + `EchoRunes` 词条连锁、分支选项与像素头像对话、`[R]` 剑术与词条面板、`EchoTerrain` GridRoom 地面采样与 `EchoTeam` 动态随行伙伴。 |
+| 2026-12-15 | v0.1027 | §804 取消全部大世界即时战斗操控与动作输入（`EchoCast`/`EchoFreeMagic`/`EchoMagic`/`EchoSkill`、`Space` 闪避、`Q/R` 宠物扑击、实时法术热键栏与怪物实时挥爪），统一为纯回合制 JRPG 交互并重新构建 `Build/Echo.exe`。 |
+| 2026-12-15 | v0.1026 | §803 游戏中移除旧角色 `human_adventurer_v2`，导出并接入新版 `protagonist`、`melia`、`renard`、`luka`、`aivina`（44 动作片段 + 法线 + 5 控制器），修复 `GridRoomBuilder` 排除 `_n.png` 与 JSON 数组解析，架构检查与 `Build/Echo.exe` 独立包构建通过。 |
 | 2026-12-15 | v0.1025 | §802 接入 Flow 生图原生 `1K / 2K` 分辨率开关（`FlowImageOptions.resolution`，默认 `1K` 无损 PNG 下载，保持 `thinking=高`）。 |
 | 2026-12-15 | v0.1022 | §799 工作台 U9 关卡编辑器分区，补齐重做、草稿保护和 Unity 扩展字段保留。 |
 | 2026-12-15 | v0.1024 | §801 工作台 U10 统一审核与滚动交互，CLI 导入设计稿保留原定稿，待人工确认后单独采纳。 |
@@ -12788,3 +12791,21 @@ U1 将「导出资产包」「回收站」移到左上项目菜单。导出仍�
 - **控制链路**：[flow_image_options.py](file:///d:/Code_project/PixelPipe/backend/pixelpipe/flow_image_options.py) 为 `FlowImageOptions` 新增 `resolution: Literal["1K", "2K"] = "1K"`（保持 `thinking: "高"` 默认不变）。
 - **浏览器自动化与下载**：[image.py](file:///d:/Code_project/PixelPipe/scripts/flow/flowpy/image.py) 的 `_prepare_image_choices()` 检测设置弹窗中的 `1K` / `2K` 单选控件并按选项点选，仍通过 `=s0-rp` 取回无损 PNG 原图以避免 JPEG 压缩噪点。
 - **CLI 与前端**：[cli.py](file:///d:/Code_project/PixelPipe/backend/pixelpipe/cli.py) 新增 `--resolution 1K|2K`；[draw-controls.tsx](file:///d:/Code_project/PixelPipe/frontend/src/components/draw-controls.tsx) 在 Flow 生图设置菜单中提供分辨率切换。
+
+## 803. 游戏内替换新版角色资产并构建 Echo.exe（v0.1026）
+
+- **资产导出与导入**：将 `protagonist`、`melia`、`renard`、`luka`、`aivina` 设为试玩通过后经 `backend/scripts/export_game_assets.py` 导出至 `game/Assets/Echo/Characters/`（共 44 个动作片段、132 个文件），由 `PixelPipePostprocessor` 自动生成 Sprite 切片、`_NormalMap` 绑定、`.anim` 与 5 份 `.controller`。
+- **场景与代码切换**：[EchoLife.cs](file:///d:/Code_project/PixelPipe/game/Assets/Scripts/Gameplay/Characters/EchoLife.cs) 与 [EchoWorldState.cs](file:///d:/Code_project/PixelPipe/game/Assets/Scripts/Core/EchoWorldState.cs) 将主角 ID 切为 `protagonist`；[GridRoomBuilder.PropsAndFoliage.cs](file:///d:/Code_project/PixelPipe/game/Assets/Scripts/Editor/WorldPcg/GridRoomBuilder.PropsAndFoliage.cs) 排除 `_n.png` 法线图；[GridRoomBuilder.cs](file:///d:/Code_project/PixelPipe/game/Assets/Scripts/Editor/WorldPcg/GridRoomBuilder.cs) 修复顶层 JSON 数组解析；[character_heights.json](file:///d:/Code_project/PixelPipe/game/Assets/Echo/character_heights.json) 更新 5 位新角色身高；`Room01_HomeHomestead.unity` 原位切换为新版 `protagonist`。
+- **安全清理与构建**：经 `EchoArchitectureGuard.ReferencedBy` 核验无外部引用后通过 `AssetDatabase.DeleteAsset` 删除 `Assets/Echo/Characters/human_adventurer_v2`；`ValidateProductionScenes()` 与 `ValidateAll()` 均 `PASS (0 violations)`，并完成 `EchoBuilder.BuildPlayer()` 独立包构建。
+
+## 804. 取消即时战斗操控，切换为纯回合制交互（v0.1027）
+
+- **移除大世界即时动作与施法**：[EchoSubsystemBootstrap.cs](file:///d:/Code_project/PixelPipe/game/Assets/Scripts/Gameplay/Bootstrap/EchoSubsystemBootstrap.cs) 与 [EchoAttach.cs](file:///d:/Code_project/PixelPipe/game/Assets/Scripts/Gameplay/Characters/EchoAttach.cs) 不再挂载 `EchoCast` / `EchoFreeMagic`；`EchoCast` / `EchoFreeMagic` / `EchoMagic` / `EchoSkill` 的 `Update()` 全部短路停用；[EchoPlayer.cs](file:///d:/Code_project/PixelPipe/game/Assets/Scripts/Gameplay/Characters/EchoPlayer.cs) 移除 `Space` 闪避冲刺与 `CombatUntil` 站姿切换；[EchoPet.cs](file:///d:/Code_project/PixelPipe/game/Assets/Scripts/Gameplay/Characters/EchoPet.cs) 移除 `Q/R` 与自动大世界扑击；[EchoEnemy.cs](file:///d:/Code_project/PixelPipe/game/Assets/Scripts/Gameplay/Combat/EchoEnemy.cs) 移除实时挥爪伤害。
+- **纯回合制 HUD 与剧情引导**：[EchoHud.cs](file:///d:/Code_project/PixelPipe/game/Assets/Scripts/Gameplay/UI/EchoHud.cs) 隐藏底部实时法术热键栏，顶部法力条改为显示回合制 `EchoBattle.Mp`，花苗支持直接按 `E` 浇水；[EchoStory.cs](file:///d:/Code_project/PixelPipe/game/Assets/Scripts/Core/EchoStory.cs) 将任务与 NPC 对话文案改为纯回合制探索/破盾/捕捉引导。
+- **验证与构建**：`ValidateProductionScenes()` 与 `ValidateAll()` 均 `PASS (0 violations)`，并重新构建 `game/Build/Echo.exe`。
+
+## 805. Room 01 纯回合制试玩闭环、双手剑附魔词条与分支对话系统（v0.1028）
+
+- **GridRoom 基建与随行伙伴**：[EchoTerrain.cs](file:///d:/Code_project/PixelPipe/game/Assets/Scripts/Core/EchoTerrain.cs) 为无 Terrain 的 GridRoom 补充 `GridStageMesh` / `Terrace` 物理地面高度采样与碰撞检测；[EchoTeam.cs](file:///d:/Code_project/PixelPipe/game/Assets/Scripts/Gameplay/Characters/EchoTeam.cs) 在缺失 `Resources/Pets` 预制体时动态构建 `critter-*` 随行 `EchoPet`；[EchoMob.cs](file:///d:/Code_project/PixelPipe/game/Assets/Scripts/Gameplay/Combat/EchoMob.cs) 增加同层高度差判定并调高新手怪血量。
+- **双手剑 + 弱魔法附魔 + Noita 词条**：[EchoRunes.cs](file:///d:/Code_project/PixelPipe/game/Assets/Scripts/Core/EchoRunes.cs) 与 [EchoBattle.Runes.cs](file:///d:/Code_project/PixelPipe/game/Assets/Scripts/Gameplay/Combat/EchoBattle.Runes.cs) 将主角初始战斗定位改为「双手剑重斩主力 + 初期弱魔法仅作武器附魔与挂 Buff」，支持 `water_spread`（水润扩散）等词条石联动；[EchoBattleHud.Buffs.cs](file:///d:/Code_project/PixelPipe/game/Assets/Scripts/Gameplay/Combat/EchoBattleHud.Buffs.cs) 增加首战教学提示条与 Buff/潮湿标签；[EchoRunePanel.cs](file:///d:/Code_project/PixelPipe/game/Assets/Scripts/Gameplay/UI/EchoRunePanel.cs)（`R` 键）提供剑术词条装卸面板。
+- **分支对话与 Room01 实景布点**：[EchoHud.Dialogue.cs](file:///d:/Code_project/PixelPipe/game/Assets/Scripts/Gameplay/UI/EchoHud.Dialogue.cs) 为羊皮纸气泡新增分支选项与 5 位新角色像素头像；[EchoRoom01Director.cs](file:///d:/Code_project/PixelPipe/game/Assets/Scripts/Gameplay/World/EchoRoom01Director.cs) 与 [Room01PopulatorEditor.cs](file:///d:/Code_project/PixelPipe/game/Assets/Scripts/Editor/WorldPcg/Room01PopulatorEditor.cs) 在 [Room01_HomeHomestead.unity](file:///d:/Code_project/PixelPipe/game/Assets/Valley/Rooms/Room01_HomeHomestead.unity) 摆好梅莉娅、雷纳德、艾薇娜、卢卡、营火/古石井/枯藤宝箱/南北路标与 `Room01_Hud`，通过 `ValidateProductionScenes()` 与 `ValidateAll()`（`0 violations`）及 Play Mode 验证。

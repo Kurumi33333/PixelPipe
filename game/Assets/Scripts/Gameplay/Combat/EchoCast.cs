@@ -97,9 +97,8 @@ namespace EchoDemo
         }
         public static float Cost(float m, float c) => 5f + 25f * m + 14f * c;
 
-        // ------------------------------------------------------------------ input
-        void Update()
-        {
+        void Update() { }
+        void UnusedLegacyUpdate() {
             if (!oldOff) DisableLegacy();
             if (!Pouring) Mana = Mathf.Min(MaxMana, Mana + Regen * Time.deltaTime);
             bool can = !EchoPlayer.Locked && !EchoHud.MenuOpen && !EchoHud.InDialogue && !pl.Dashing && !EchoWorldState.UiBlocked;

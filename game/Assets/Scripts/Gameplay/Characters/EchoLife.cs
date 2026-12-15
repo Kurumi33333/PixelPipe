@@ -8,7 +8,7 @@ namespace EchoDemo
     /// Test switches: `-hour H` `-clockspeed N` `-lifetest` (scripted combat + resonance + a fast day, logged as [Life]/[Combat]/[Resonance]).</summary>
     public class EchoLife : MonoBehaviour
     {
-        public const string CharacterId = "human_adventurer_v2";
+        public const string CharacterId = "protagonist";
         static readonly string[] Args = System.Environment.GetCommandLineArgs();
         static float Arg(string k, float def) { int i = System.Array.IndexOf(Args, k); return i >= 0 && i + 1 < Args.Length && float.TryParse(Args[i + 1], out var v) ? v : def; }
         static bool Has(string k) => System.Array.IndexOf(Args, k) >= 0;

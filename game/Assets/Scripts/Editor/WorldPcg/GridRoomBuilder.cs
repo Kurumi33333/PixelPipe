@@ -181,7 +181,9 @@ namespace EchoDemo.Editor.WorldPcg
             if (!File.Exists(path)) return fallback;
             try
             {
-                var list = JsonUtility.FromJson<CharHeightList>(File.ReadAllText(path));
+                string raw = File.ReadAllText(path).Trim();
+                if (raw.StartsWith("[")) raw = "{\"items\":" + raw + "}";
+                var list = JsonUtility.FromJson<CharHeightList>(raw);
                 if (list.items != null)
                 {
                     foreach (var row in list.items)

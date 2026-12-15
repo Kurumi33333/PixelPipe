@@ -1,0 +1,55 @@
+{
+  "pixelpipe_version": 1,
+  "character": "luka",
+  "clip": "idle_w",
+  "texture": "idle_w.png",
+  "cell": [
+    48,
+    80
+  ],
+  "ppu": 32,
+  "pivot": [
+    0.5,
+    0.0
+  ],
+  "loop": true,
+  "source": "luka/idle_w",
+  "scale": 1.0,
+  "offset": [
+    0,
+    0
+  ],
+  "frames": [
+    {
+      "name": "idle_w_00",
+      "rect": [
+        0,
+        0,
+        48,
+        80
+      ],
+      "duration_ms": 160
+    },
+    {
+      "name": "idle_w_01",
+      "rect": [
+        48,
+        0,
+        48,
+        80
+      ],
+      "duration_ms": 160
+    },
+    {
+      "name": "idle_w_02",
+      "rect": [
+        96,
+        0,
+        48,
+        80
+      ],
+      "duration_ms": 160
+    }
+  ],
+  "normal": "idle_w_n.png"
+}

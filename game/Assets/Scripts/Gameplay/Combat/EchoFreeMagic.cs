@@ -44,6 +44,11 @@ namespace EchoDemo
 
         void Update()
         {
+            return;
+        }
+
+        void UnusedLegacyUpdate()
+        {
             Mana = Mathf.Min(MaxMana, Mana + ManaRegenPerSecond * Time.deltaTime);
             bool canInput = player && (!player.Busy || Charging) && EchoMagic.Form < 3 && !EchoPlayer.Locked && !EchoHud.MenuOpen && !EchoHud.InDialogue;
             if (!Charging)
@@ -274,6 +279,11 @@ namespace EchoDemo
         }
 
         void Update()
+        {
+            return;
+        }
+
+        void UnusedLegacyUpdate()
         {
             float step = speed * Time.deltaTime;
             Vector3 next = transform.position + direction * step;

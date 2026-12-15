@@ -242,7 +242,9 @@ namespace EchoDemo.Editor.WorldPcg
             }
 
             float targetHeight = LoadCharacterHeight(id, 1.75f);
-            var pngFiles = Directory.GetFiles(fullDir, "*.png");
+            var pngFiles = Directory.GetFiles(fullDir, "*.png")
+                .Where(p => !p.EndsWith("_n.png", StringComparison.OrdinalIgnoreCase))
+                .ToArray();
             var kh = holder.AddComponent<EchoKeepHeight>();
             kh.target = targetHeight;
             kh.clips = pngFiles.Select(p => AssetDatabase.LoadAssetAtPath<Texture2D>(dir + "/" + Path.GetFileName(p))).ToArray();

@@ -19,14 +19,12 @@ namespace EchoDemo
             EchoPlayer p = null;
             while (!(p = FindFirstObjectByType<EchoPlayer>()) || !EchoTerrain.Active) yield return new WaitForSeconds(0.25f);
             yield return null;
-            if (!p.GetComponent<EchoCast>()) p.gameObject.AddComponent<EchoCast>();
-            if (!p.GetComponent<EchoFreeMagic>()) p.gameObject.AddComponent<EchoFreeMagic>();
             foreach (var n in new[] { "米娅", "商人" })
             {
                 var g = GameObject.Find(n); if (!g) continue;
                 var q = g.transform.position; q.y = EchoTerrain.Height(q.x, q.z); g.transform.position = q;
             }
-            Debug.Log("[Attach] combat components attached to the player");
+            Debug.Log("[Attach] turn-based scene setup complete");
             Destroy(gameObject);
         }
     }

@@ -92,7 +92,7 @@ namespace EchoDemo
             m.pl = FindFirstObjectByType<EchoPlayer>();
             if (kind != Kind.Critter)
             {
-                int hp = kind == Kind.Slime ? 22 : kind == Kind.Beetle ? 70 : kind == Kind.Ghost ? 18 : kind == Kind.Snake ? 30 : kind == Kind.Bat ? 12 : 42;
+                int hp = kind == Kind.Slime ? 46 : kind == Kind.Beetle ? 70 : kind == Kind.Ghost ? 26 : kind == Kind.Snake ? 52 : kind == Kind.Bat ? 38 : 48;
                 m.dmg = kind == Kind.Slime ? 6 : kind == Kind.Beetle ? 14 : kind == Kind.Ghost ? 8 : kind == Kind.Snake ? 9 : kind == Kind.Bat ? 6 : 10;
                 var t = root.AddComponent<EchoTarget>(); t.respawn = 45f; t.Bind(vis.transform); t.Configure(hp, true, size + 0.5f); m.tg = t;
                 // §531: a struck creature answers in its own voice (slime squelch, shade wail, beetle chitter, beast grunt) over the blow
@@ -217,8 +217,9 @@ namespace EchoDemo
             if (body && body.Flying) { Pose(0.12f, 0.85f); if (state == 1) { state = 0; sr.color = tint; } return; }   // thrown: a hit cancels the wind-up
             var to = ToPlayer(out float d); float away = Vector3.Distance(transform.position, home);
             float sight = kind == Kind.Mushroom ? 11f : kind == Kind.Bat ? 9f : kind == Kind.Snake ? 5.5f : 7f;
+            bool sameTier = Mathf.Abs(pl.transform.position.y - transform.position.y) < 0.95f;
             bool was = Engaged;
-            Engaged = (d < sight || Time.time < provoked) && away < 22f && d < 26f;
+            Engaged = sameTier && (d < sight || Time.time < provoked) && away < 22f && d < 26f;
             if (Engaged && !was) EchoAlert.Show(transform, size + 0.9f, 6f, true);   // locked on
             switch (kind) { case Kind.Slime: if (fx) SlimeHop(to, d); else Slime(to, d); break; case Kind.Snake: Snake(to, d); break; case Kind.Bat: Bat(to, d); break; case Kind.Beetle: Beetle(to, d); break; case Kind.Ghost: Ghost(to, d); break; default: Mushroom(to, d); break; }
         }

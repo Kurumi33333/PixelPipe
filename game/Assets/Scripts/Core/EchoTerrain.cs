@@ -20,7 +20,52 @@ namespace EchoDemo
             }
         }
         public static bool Active => T;
-        public static void RefreshActiveTerrain() { t = Terrain.activeTerrain; }
+        public static void RefreshActiveTerrain() { t = Terrain.activeTerrain; cachedGridGround = null; }
+
+        static Collider cachedGridGround;
+        static readonly Collider[] overlapHits = new Collider[16];
+        static Collider GridGround
+        {
+            get
+            {
+                if (!cachedGridGround || !cachedGridGround.gameObject.scene.IsValid())
+                {
+                    var go = GameObject.Find("GridStageMesh");
+                    cachedGridGround = go ? go.GetComponent<Collider>() : null;
+                }
+                return cachedGridGround;
+            }
+        }
+
+        static bool IsGroundOrActorCollider(Collider c)
+        {
+            if (!c || c.isTrigger) return true;
+            if (c == GridGround || c.gameObject.layer == WalkLayer) return true;
+            string n = c.gameObject.name;
+            if (n.Contains("GridStageMesh") || n.Contains("Terrace")) return true;
+            var root = c.transform.root;
+            if (root && (n.Contains("protagonist") || n.Contains("EchoPet"))) return true;
+            return false;
+        }
+
+        static float SampleGridHeight(float x, float z)
+        {
+            var g = GridGround;
+            if (g && g.Raycast(new Ray(new Vector3(x, 24f, z), Vector3.down), out var gh, 32f))
+                return gh.point.y;
+            float best = 0f;
+            bool found = false;
+            var hits = Physics.RaycastAll(new Vector3(x, 24f, z), Vector3.down, 32f, ~0, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < hits.Length; i++)
+            {
+                var h = hits[i];
+                if (!h.collider || h.normal.y <= 0.55f || h.point.y >= 6f) continue;
+                string n = h.collider.gameObject.name;
+                if (!n.Contains("GridStageMesh") && !n.Contains("Terrace")) continue;
+                if (!found || h.point.y > best) { best = h.point.y; found = true; }
+            }
+            return found ? best : 0f;
+        }
 
         /// <summary>Terrain height only.</summary>
         public static float Ground(float x, float z)
@@ -48,6 +93,7 @@ namespace EchoDemo
                     return bhit.point.y;
                 return BattleStageY;
             }
+            if (!Active) return SampleGridHeight(x, z);
             float h = Ground(x, z);
             if (Physics.Raycast(new Vector3(x, h + 22f, z), Vector3.down, out var hit, 26f, 1 << WalkLayer, QueryTriggerInteraction.Ignore))
                 h = Mathf.Max(h, hit.point.y);
@@ -59,7 +105,15 @@ namespace EchoDemo
         {
             if (InStage(b.x)) return !Physics.CheckSphere(new Vector3(b.x, StageY + 1.2f, b.z), 0.6f, ~(1 << WalkLayer), QueryTriggerInteraction.Ignore);
             if (InBattleStage(b.x)) return Mathf.Abs(b.x - BattleStageCenter.x) < 14f && b.z > BattleStageCenter.z - 8f && b.z < BattleStageCenter.z + 6.5f;
-            if (!Active) return true;
+            if (!Active)
+            {
+                float gha = Height(a.x, a.z), ghb = Height(b.x, b.z);
+                if (Mathf.Abs(ghb - gha) > 1.15f) return false;
+                int n = Physics.OverlapSphereNonAlloc(new Vector3(b.x, ghb + 0.9f, b.z), 0.42f, overlapHits, ~0, QueryTriggerInteraction.Ignore);
+                for (int i = 0; i < n; i++)
+                    if (!IsGroundOrActorCollider(overlapHits[i])) return false;
+                return true;
+            }
             float ha = Height(a.x, a.z), hb = Height(b.x, b.z), run = new Vector2(b.x - a.x, b.z - a.z).magnitude;
             if (Mathf.Abs(hb - ha) > 0.3f + run * 1.2f) return false;   // a ledge taller than a curb (0.3 m) between two neighbouring samples
             if (hb < WaterY + 0.1f) return false;

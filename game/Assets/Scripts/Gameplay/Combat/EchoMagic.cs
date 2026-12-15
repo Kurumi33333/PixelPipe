@@ -39,6 +39,11 @@ namespace EchoDemo
 
         void Update()
         {
+            return;
+        }
+
+        void UnusedLegacyUpdate()
+        {
             bool can = !EchoPlayer.Locked && !EchoHud.MenuOpen && !EchoHud.InDialogue;
             if (!Charging)
             {

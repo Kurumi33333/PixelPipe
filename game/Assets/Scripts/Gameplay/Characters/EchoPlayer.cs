@@ -41,7 +41,6 @@ namespace EchoDemo
         void Update()
         {
             if (Dashing) return;
-            if (!Busy && !Locked && !EchoHud.MenuOpen && !EchoHud.InDialogue && Time.time >= dashReady && Input.GetKeyDown(KeyCode.Space)) { StartCoroutine(Dash()); return; }
             if (Busy && !SlowMove) { Moving = Running = false; return; }
             bool shuffle = Busy;
             Vector2 d = Locked ? Vector2.zero : drive != null ? drive() : autoWalk ? AutoPath() : new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical"));
@@ -54,7 +53,7 @@ namespace EchoDemo
                 TryStepTo(p, d);
             }
             Moving = d.sqrMagnitude > 0.01f; Running = Moving && run;
-            if (!shuffle) Play((d.sqrMagnitude > 0.01f ? (run ? "run_" : "walk_") : Time.time < CombatUntil ? "battle_idle_" : "idle_") + facing);
+            if (!shuffle) Play((d.sqrMagnitude > 0.01f ? (run ? "run_" : "walk_") : "idle_") + facing);
         }
 
         void TryStepTo(Vector3 p, Vector2 dir)

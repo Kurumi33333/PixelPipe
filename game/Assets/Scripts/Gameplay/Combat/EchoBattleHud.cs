@@ -331,8 +331,7 @@ namespace EchoDemo
             subPointer = new Gfx(); subPointer.draw = DrawLeftPointer; menuLayer.Add(subPointer);
 
             cursor = new Gfx(); cursor.draw = (p, w, h) => { Poly(p, new List<Vector2> { new Vector2(3, 3), new Vector2(w - 3, 3), new Vector2(w * .5f, h - 3) }, Color.white, A(Ink, .9f), 2.2f); }; menuLayer.Add(cursor);
-            hudRoot.style.display = DisplayStyle.None;
-            hud.style.display = DisplayStyle.None;
+            HudBuildBuffs(); hudRoot.style.display = DisplayStyle.None; hud.style.display = DisplayStyle.None;
         }
 
         static void DrawShutter(Painter2D p, float W, float H, float k)
@@ -910,7 +909,7 @@ namespace EchoDemo
                 cmdIcon[i].style.unityBackgroundImageTintColor = on ? Color.white : new Color(.88f, .84f, .74f, .86f);
                 float rowAlpha = subOpen ? (on ? 1f : .44f) : 1f;
                 cmdBg[i].style.opacity = rowAlpha; cmdIcon[i].style.opacity = rowAlpha; cmdLab[i].style.opacity = rowAlpha;
-                Txt_(cmdLab[i], CmdName[i]); Place(cmdLab[i], mr.x + 16f, mr.y, 148f, mr.height);
+                Txt_(cmdLab[i], HeroCmdName(cur, i)); Place(cmdLab[i], mr.x + 16f, mr.y, 148f, mr.height);
                 Place(cmdIcon[i], mr.x + mr.width - 34f, mr.y + (mr.height - 20f) * 0.5f, 20f, 20f);
             }
 
@@ -1058,6 +1057,7 @@ namespace EchoDemo
                 var g = Marker(mk++); markerCol[mk - 1] = Gld; Show(g, true); g.At(sp.x / s - 11, (Screen.height - sp.y) / s - 28, 22, 18); g.MarkDirtyRepaint();
             }
             for (int i = mk; i < markers.Count; i++) Show(markers[i], false);
+            HudUpdateBuffs(W, H, cam, s);
         }
 
         void HidePlate(PlateUi p)

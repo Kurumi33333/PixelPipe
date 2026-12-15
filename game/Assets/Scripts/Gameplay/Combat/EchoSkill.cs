@@ -19,8 +19,7 @@ namespace EchoDemo
 
         void Update()
         {
-            var water = GetComponent<EchoFreeMagic>();
-            if (!Casting && !(water && water.Charging) && !EchoPlayer.Locked && !EchoHud.MenuOpen && !EchoHud.InDialogue && Input.GetKeyDown(KeyCode.F)) Cast();
+            return;
         }
 
         public void Cast() { if (!Casting) StartCoroutine(Punch()); }

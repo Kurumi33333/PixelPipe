@@ -26,14 +26,7 @@ namespace EchoDemo
         {
             if (!pl) return;
             cd -= Time.deltaTime;
-            bool can = !EchoPlayer.Locked && !EchoHud.MenuOpen && !EchoHud.InDialogue;
-            if (!busy)
-            {
-                if (can && Input.GetKeyDown(KeyCode.Q)) PounceAt(Nearest(false));
-                else if (can && Input.GetKeyDown(KeyCode.R)) { Passive = !Passive; EchoSfx.Play("toggle", 0.5f, Passive ? 0.85f : 1.15f); Debug.Log("[Pet] " + (Passive ? "passive" : "assist")); }
-                else if (cd <= 0 && !Passive) { var e = Nearest(true); if (e) PounceAt(e); }
-                Follow();
-            }
+            if (!busy) Follow();
         }
 
         string ActiveSpecies

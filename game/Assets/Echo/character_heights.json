@@ -7,8 +7,11 @@
   {"id": "village_trader", "height": 1.7},
   {"id": "luoya", "height": 1.5},
   {"id": "nomi", "height": 1.7},
-  {"id": "human_adventurer_v2", "height": 2.3},
-  {"id": "protagonist_v2", "height": 1.5},
+  {"id": "protagonist", "height": 1.75},
+  {"id": "melia", "height": 1.70},
+  {"id": "renard", "height": 1.82},
+  {"id": "luka", "height": 1.72},
+  {"id": "aivina", "height": 1.55},
   {"id": "ling_wei_tu", "height": 1.0},
   {"id": "mist_shade", "height": 1.5},
   {"id": "tai_rong_tuan", "height": 1.1}

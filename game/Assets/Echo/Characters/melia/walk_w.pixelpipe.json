@@ -1,0 +1,85 @@
+{
+  "pixelpipe_version": 1,
+  "character": "melia",
+  "clip": "walk_w",
+  "texture": "walk_w.png",
+  "cell": [
+    48,
+    80
+  ],
+  "ppu": 32,
+  "pivot": [
+    0.5,
+    0.0
+  ],
+  "loop": true,
+  "source": "melia/walk_w",
+  "scale": 1.0,
+  "offset": [
+    0,
+    0
+  ],
+  "frames": [
+    {
+      "name": "walk_w_00",
+      "rect": [
+        0,
+        0,
+        48,
+        80
+      ],
+      "duration_ms": 120
+    },
+    {
+      "name": "walk_w_01",
+      "rect": [
+        48,
+        0,
+        48,
+        80
+      ],
+      "duration_ms": 120
+    },
+    {
+      "name": "walk_w_02",
+      "rect": [
+        96,
+        0,
+        48,
+        80
+      ],
+      "duration_ms": 120
+    },
+    {
+      "name": "walk_w_03",
+      "rect": [
+        144,
+        0,
+        48,
+        80
+      ],
+      "duration_ms": 120
+    },
+    {
+      "name": "walk_w_04",
+      "rect": [
+        192,
+        0,
+        48,
+        80
+      ],
+      "duration_ms": 120
+    },
+    {
+      "name": "walk_w_05",
+      "rect": [
+        240,
+        0,
+        48,
+        80
+      ],
+      "duration_ms": 120
+    }
+  ],
+  "normal": "walk_w_n.png"
+}

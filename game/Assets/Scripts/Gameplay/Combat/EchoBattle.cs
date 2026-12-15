@@ -58,7 +58,7 @@ namespace EchoDemo
             new AllyDef { id = "光灵", sheet = "critter-wisp", px = 0.025f, size = 1.45f, hp = 60, mp = 24, atk = 8, speed = 13, skills = new[] { new Skill("火球", Fire, 6, 20), new Skill("风刃", Wind, 6, 20) } },
             new AllyDef { id = "青蛙", sheet = "critter-frog", px = 0.018f, size = 1.75f, hp = 72, mp = 20, atk = 10, speed = 8, skills = new[] { new Skill("水弹", Water, 6, 18), new Skill("治疗", -1, 8, 30, true) } },
         };
-        static readonly Skill[] HeroSkills = { new Skill("水弹", Water, 8, 22), new Skill("火球", Fire, 8, 22), new Skill("风刃", Wind, 8, 22) };
+        static readonly Skill[] HeroSkills = BuildHeroSkills();
         static Skill[] ItemSkills() => new[]
         {
             new Skill("治疗药水", -1, Items.Count("potion"), 50, true, true, "potion"),
@@ -164,7 +164,7 @@ namespace EchoDemo
             if (Time.time < cooldown || EchoPlayer.Locked || EchoHud.MenuOpen || EchoHud.InDialogue || EchoCamera.RoomActive || pl.Dashing || (vit && vit.Hp <= 0)) return;
             foreach (var m in EchoMob.All)
             {
-                if (!m || m.kind == EchoMob.Kind.Critter || !m.Alive || !m.Engaged) continue;
+                if (!m || m.kind == EchoMob.Kind.Critter || !m.Alive || !m.Engaged || Mathf.Abs(m.transform.position.y - pl.transform.position.y) >= 0.95f) continue;
                 var to = m.transform.position - pl.transform.position; to.y = 0;
                 if (to.magnitude < Reach(m.kind)) { Begin(m, false); return; }
             }
@@ -177,7 +177,7 @@ namespace EchoDemo
         {
             if (!pl) pl = FindFirstObjectByType<EchoPlayer>(); if (!pl) return;
             Active = true; EchoHud.Visible = false; EchoPlayer.Locked = true; pl.Busy = false; pl.SlowMove = false; vit = pl.GetComponent<EchoVitals>() ?? pl.gameObject.AddComponent<EchoVitals>();
-            foes.Clear(); party.Clear(); roundQueue.Clear(); queueCursor = 0; round = 0; Bp = 1; boostLvl = 0; stageSet = false; cur = null; acting = null; yawCur = yawVel = turnYaw = 0f; introK = introPush = flash = bars = shutter = 0f; menuAnchorSet = false; menuAnchorFrame = -1;
+            foes.Clear(); party.Clear(); roundQueue.Clear(); queueCursor = 0; round = 0; Bp = 1; boostLvl = 0; stageSet = false; cur = null; acting = null; yawCur = yawVel = turnYaw = 0f; introK = introPush = flash = bars = shutter = 0f; menuAnchorSet = false; menuAnchorFrame = -1; ResetBattleBuffs();
             ResetCinematicVfx();
             var all = new List<EchoMob> { lead };
             foreach (var m in EchoMob.All) if (m && m != lead && m.kind != EchoMob.Kind.Critter && m.Alive && Vector3.Distance(m.transform.position, lead.transform.position) < 9f && all.Count < 3) all.Add(m);
@@ -185,18 +185,7 @@ namespace EchoDemo
             StartCoroutine(Run(ambush));
         }
 
-        static void Stats(EchoMob.Kind k, out int weak, out int shield)
-        {
-            switch (k)
-            {
-                case EchoMob.Kind.Slime: weak = 1 << Fire | 1 << Phys; shield = 2; break;
-                case EchoMob.Kind.Beetle: weak = 1 << Wind | 1 << Water; shield = 4; break;
-                case EchoMob.Kind.Ghost: weak = 1 << Fire | 1 << Wind; shield = 2; break;
-                case EchoMob.Kind.Mushroom: weak = 1 << Fire | 1 << Phys; shield = 3; break;
-                case EchoMob.Kind.Snake: weak = 1 << Water | 1 << Wind; shield = 3; break;
-                default: weak = 1 << Phys | 1 << Fire; shield = 2; break;   // bat
-            }
-        }
+        static void Stats(EchoMob.Kind k, out int weak, out int shield) => StatsOverride(k, out weak, out shield);
 
         static int FoeSpeed(EchoMob.Kind k) => k == EchoMob.Kind.Bat || k == EchoMob.Kind.Ghost ? 14 : k == EchoMob.Kind.Snake ? 11 : k == EchoMob.Kind.Slime ? 9 : k == EchoMob.Kind.Mushroom ? 7 : 6;
         Foe MakeFoe(EchoMob m)
@@ -414,7 +403,7 @@ namespace EchoDemo
 
             // the party: protagonist (custom PlayerName) + actually captured EchoTeam companions (test flag -battleallies falls back to Allies)
             pendingAutoDeployIndex = -1;
-            var hm = new Member { hero = true, tr = hero, sr = hero.GetComponentInChildren<SpriteRenderer>(), name = EchoStory.PlayerName, atk = 14, speed = 11, skills = HeroSkills }; party.Add(hm);
+            var hm = new Member { hero = true, tr = hero, sr = hero.GetComponentInChildren<SpriteRenderer>(), name = EchoStory.PlayerName, atk = EchoStory.Has("talk_father") ? 18 : 12, speed = 11, skills = HeroSkills }; party.Add(hm);
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-noallies") < 0)
             {
                 var recs = EchoTeam.Records;
@@ -492,7 +481,7 @@ namespace EchoDemo
                     if (actor == null || !actor.Alive || HeroDown() || AllDown()) continue;
                     if (actor is Member m)
                     {
-                        cur = m; m.defend = false; boostLvl = 0; choice = -1; phase = Phase.Busy;
+                        cur = m; m.defend = false; boostLvl = 0; choice = -1; phase = Phase.Busy; TickMemberTurnStart(m);
                         yield return TurnIn(m);
                         phase = Phase.Menu; menu = 0; magicSel = 0; subIsItem = false;
                         while (choice < 0) yield return null;
@@ -533,7 +522,7 @@ namespace EchoDemo
                             u.broken = false; u.recover = false; u.shield = u.shieldMax; u.mob.Tint(Color.white);
                             EchoDamageNumber.Show(u.tr.position + Vector3.up * 1.6f, "恢复", EchoDamageNumber.Style.Info); yield return new WaitForSeconds(0.35f);
                         }
-                        yield return FoeAct(u);
+                        yield return FoeAct(u); TickFoeTurnEnd(u);
                         Cam(null, 0f);
                         if (HeroDown()) break;
                     }
@@ -670,6 +659,10 @@ namespace EchoDemo
                     yield return new WaitForSeconds(0.45f);
                 }
             }
+            else if (IsSelfBuffSkill(sk))
+            {
+                yield return ExecuteSelfBuff(m, sk);
+            }
             else if (sk != null && sk.heal)
             {
                 var tm = (Member)target; m.Mana -= sk.cost; Pose(m, "cast_", tp);
@@ -695,7 +688,7 @@ namespace EchoDemo
             }
             else
             {
-                var foe = (Foe)target; int elem = sk != null ? sk.elem : Phys; bool magic = sk != null;
+                var foe = (Foe)target; int elem = sk != null ? sk.elem : Phys; bool magic = sk != null && !IsMeleeSwordSkill(sk);
                 var dir = tp - start; dir.y = 0; var fwd = dir.sqrMagnitude > 0.001f ? dir.normalized : Vector3.right;
                 var baseScale = tr.localScale;
                 if (magic)
@@ -754,7 +747,8 @@ namespace EchoDemo
                             yield return new WaitForSeconds(0.14f);
                         }
                         yield return Fly(launchPos + Vector3.up * 1.0f + fwd * 0.35f, foe.tr.position + Vector3.up * 0.85f, elem, h, hits, boostLvl);
-                        yield return Hurt(m, foe, elem, sk.power);
+                        yield return Hurt(m, foe, elem, HeroDamageScale(m, sk));
+                        yield return ApplyPostHitEffects(m, foe, elem, sk);
                     }
                     fxZoomTarget = 0f; fxRollTarget = 0f;
                     SetStageDim(0f, 0.28f);
@@ -805,7 +799,8 @@ namespace EchoDemo
                         var lunge = stop + fwd * 0.28f; lunge.y = EchoTerrain.Height(lunge.x, lunge.z);
                         for (float t = 0; t < 0.04f; t += Time.deltaTime) { Step(tr, Vector3.Lerp(stop, lunge, OutQuart(t / 0.04f))); yield return null; }
                         Step(tr, lunge);
-                        yield return Hurt(m, foe, Phys, m.atk);
+                        yield return Hurt(m, foe, Phys, HeroDamageScale(m, sk));
+                        yield return ApplyPostHitEffects(m, foe, Phys, sk);
                         for (float t = 0; t < 0.05f; t += Time.deltaTime) { Step(tr, Vector3.Lerp(lunge, stop, OutCubic(t / 0.05f))); yield return null; }
                         Step(tr, stop);
                     }
@@ -913,7 +908,7 @@ namespace EchoDemo
                 if (u.shield > 0 && !u.broken) { u.shield--; if (u.shield == 0) { u.broken = true; u.recover = false; justBroke = true; } }
                 EchoDamageNumber.Show(at + Vector3.up * 0.8f, "弱点", EchoDamageNumber.Style.Combo, ElemCol[elem]);
             }
-            float mult = (weak ? 1.3f : 1f) * (u.broken && !justBroke ? 1.5f : 1f) * Random.Range(0.92f, 1.08f);
+            float mult = (weak ? 1.3f : 1f) * (u.broken && !justBroke ? 1.5f : 1f) * ((by.hero && (weak || u.broken) && EchoRunes.IsEquipped("heavy_break")) ? 1.3f : 1f) * Random.Range(0.92f, 1.08f);
             int dmg = Mathf.Max(1, Mathf.RoundToInt(baseDmg * mult)); var dir = u.tr.position - by.tr.position; dir.y = 0;
             EchoBattleVfx.PlayImpact(at, dir, elem, weak, justBroke, boostLvl);
             Allow = true; u.tg.Hit(dmg, dir.normalized, elem == Water, weak ? 2 : 1, justBroke); Allow = false;
@@ -921,6 +916,7 @@ namespace EchoDemo
             if (foeSpr) EchoFeedbackHub.Hurt(foeSpr, dir, elem, weak || justBroke || boostLvl >= 2);
             if (justBroke)
             {
+                if (by.hero && EchoRunes.IsEquipped("heavy_break")) Bp = Mathf.Min(3, Bp + 1);
                 EchoDamageNumber.Show(at + Vector3.up * 1.55f, "击破！", EchoDamageNumber.Style.Combo, new Color(1f, 0.88f, 0.32f));
                 EchoSfx.Play("break", 0.94f, 1.0f);
                 EchoSfx.Play("hit", 0.88f, 0.68f);
@@ -1236,7 +1232,9 @@ namespace EchoDemo
             {
                 if (cur.Mana < sk.cost) { EchoSfx.Play("error", 0.45f); return; }
                 EchoSfx.PlayUiActive(0.45f);
-                pendingSkill = sk; StartTarget(sk.heal);
+                pendingSkill = sk;
+                if (IsSelfBuffSkill(sk)) { cands.Clear(); cands.Add(cur); Confirm(0); }
+                else StartTarget(sk.heal);
             }
         }
         void StartTarget(bool allies)

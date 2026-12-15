@@ -65,7 +65,7 @@ namespace EchoDemo
                 HeroTransform = HeroFinder();
                 if (HeroTransform) return HeroTransform;
             }
-            var go = GameObject.Find("human_adventurer_v2");
+            var go = GameObject.Find("protagonist");
             if (go) HeroTransform = go.transform;
             return HeroTransform;
         }

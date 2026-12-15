@@ -38,6 +38,7 @@
             <ui:VisualElement name="hint-row-e" class="hint-row ui-btn" picking-mode="Position"><ui:Label text="[E]" class="key" picking-mode="Ignore" /><ui:Label name="hint-e" class="hint" picking-mode="Ignore" /></ui:VisualElement>
             <ui:VisualElement name="hint-row-tab" class="hint-row ui-btn" picking-mode="Position"><ui:Label text="[Tab]" class="key" picking-mode="Ignore" /><ui:Label text="背包 / 地图 / 任务" class="hint" picking-mode="Ignore" /></ui:VisualElement>
             <ui:VisualElement name="hint-row-t" class="hint-row ui-btn" picking-mode="Position"><ui:Label text="[T]" class="key" picking-mode="Ignore" /><ui:Label text="伙伴队伍" class="hint" picking-mode="Ignore" /></ui:VisualElement>
+            <ui:VisualElement name="hint-row-r" class="hint-row ui-btn" picking-mode="Position"><ui:Label text="[R]" class="key" picking-mode="Ignore" /><ui:Label text="剑术与词条" class="hint" picking-mode="Ignore" /></ui:VisualElement>
         </ui:VisualElement>
 
         <ui:VisualElement name="fps" picking-mode="Ignore">

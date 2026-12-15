@@ -77,6 +77,7 @@ namespace EchoDemo
                 EchoWaterSim.Boot();
                 EchoBattle.Boot();
                 EchoCapture.Bootstrap();
+                EchoRunePanel.Bootstrap();
                 EchoTitle.Boot();
             }
 
@@ -117,8 +118,6 @@ namespace EchoDemo
                 EchoContactShadow.Boot();
                 EchoNearFade.Install();
                 EchoAmbientBed.Boot();
-                EchoCast.Boot();
-                EchoFreeMagic.Bootstrap();
                 EchoAttach.Boot();
                 EchoLightGlow.EnsureOnAllLocalLightsInScene();
                 return;
@@ -171,8 +170,6 @@ namespace EchoDemo
             EchoForestEdge.Install();
             EchoRuins.Install();
             EchoMobSpawner.Boot();
-            EchoCast.Boot();
-            EchoFreeMagic.Bootstrap();
             EchoAttach.Boot();
         }
     }

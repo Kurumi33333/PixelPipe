@@ -163,3 +163,4 @@ cookies.json
 # Private local browser automation and debugging output
 .playwright-mcp/
 .impeccable/live/
+/.workbuddy

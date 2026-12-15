@@ -33,7 +33,7 @@ namespace EchoDemo
         public static bool InDialogue => I && I.talking;
         static int hudHoverCount;
         public static bool AnyUiBlockingWorldCast =>
-            MenuOpen || InDialogue || EchoCapture.IsOpen || EchoShopkeeper.IsOpen || hudHoverCount > 0;
+            MenuOpen || InDialogue || EchoCapture.IsOpen || EchoShopkeeper.IsOpen || EchoRunePanel.IsOpen || hudHoverCount > 0;
         static void TrackHover(VisualElement e)
         {
             if (e == null) return;
@@ -73,7 +73,7 @@ namespace EchoDemo
             if (!main) main = Camera.main;
             var a = System.Environment.GetCommandLineArgs(); if (System.Array.IndexOf(a, "-nohud") >= 0) Visible = false;
             BindView();
-            if (EchoTerrain.Active) MakeMini();
+            MakeMini();
             EchoStory.Fired += OnFlag;
             if (timeOfDay) { lastDusk = timeOfDay.Dusk; clock = lastDusk ? 18 * 60 + 40 : 9 * 60 + 20; }
         }
@@ -118,6 +118,7 @@ namespace EchoDemo
             if (talking)
             {
                 if (typing) { typed += Time.deltaTime * 38f; if (typed >= EchoStory.Format(lines[li]).Length) { typed = EchoStory.Format(lines[li]).Length; typing = false; } }
+                if (UpdateDialogueChoices()) return;
                 if (Input.GetKeyDown(KeyCode.E) || Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.Space) || Input.GetMouseButtonDown(0)) Advance();
                 return;
             }
@@ -131,8 +132,16 @@ namespace EchoDemo
 
         void Begin(EchoInteractable who)
         {
+            if (who.id == "home_flower" && !EchoStory.Has("garden_watered"))
+            {
+                var pl0 = player.GetComponent<EchoPlayer>();
+                if (pl0) { pl0.Face(who.transform.position); pl0.Gesture("interact_", 0.45f); }
+                EchoWorld.WaterEnvironment(who.transform.position, 0.8f, 0f, Vector3.forward);
+                return;
+            }
             entry = EchoStory.Pick(who.id); if (entry == null) return;
             talking = who; lines = entry.lines; li = 0; typed = 0; typing = true; EchoPlayer.Locked = true;
+            ResetDialogueExtras();
             who.Hold(true, player.position);
             var pl = player.GetComponent<EchoPlayer>(); if (pl) { pl.Face(who.transform.position); pl.Gesture("interact_", 0.5f); }   // the exported interact clip opens a conversation
         }
@@ -144,9 +153,7 @@ namespace EchoDemo
             string body = bar > 0 ? formatted.Substring(bar + 1) : formatted;
             if (typing) { typed = body.Length; typing = false; return; }
             if (++li < lines.Length) { typed = 0; typing = true; EchoSfx.PlayUiHover(0.24f, 0.92f); return; }
-            var who = talking; talking = null; EchoPlayer.Locked = false; who.Hold(false, player.position);
-            EchoStory.Fire(entry.fire); entry = null;
-            EchoSfx.PlayUiClose(0.32f);
+            FinishDialogue();
         }
 
         bool Target(string t, out Vector3 pos)
@@ -192,6 +199,7 @@ namespace EchoDemo
             promptEl = hud.Q("prompt");
             dlgEl = hud.Q("dlg"); dlgTab = hud.Q("dlg-tab"); dlgWho = hud.Q<Label>("dlg-who"); dlgPortrait = hud.Q("dlg-portrait"); dlgText = hud.Q<Label>("dlg-text"); dlgNext = hud.Q("dlg-next");
             BuildSpeechBubble();
+            BindDialogueExtras();
             if (portrait) SetHead(hud.Q<Image>("card-head"), portrait);
             hpBar = hud.Q(null, "bar-hp"); hpFill = hud.Q("hp-fill"); hpText = hud.Q<Label>("hp-text"); mpFill = hud.Q("mp-fill"); mpText = hud.Q<Label>("mp-text"); BuildSpells(hud.Q("spells"));
             BindHudMouse();
@@ -257,6 +265,7 @@ namespace EchoDemo
                 EchoVec.Poly(p, EchoVec.Dia(cx, cy, 2.9f), ink, default, 0f);
             };
             bubbleWrap.Add(bubbleNextGfx);
+            BuildDialogueExtras();
             Show(bubbleWrap, false);
         }
 
@@ -267,26 +276,8 @@ namespace EchoDemo
 
         void BuildSpells(VisualElement host)
         {
-            spellsEl = host; if (host == null) return;
-            for (int i = 0; i < EchoMagic.FormNames.Length; i++)
-            {
-                int formIdx = i;
-                var cell = E("spell", host); var box = E("slot-dark cell ui-btn", cell);
-                int key = System.Array.IndexOf(EchoCast.Slots, i);   // §507: one water spell; the old forms 1 and 2 have no slot
-                if (key < 0) cell.style.display = DisplayStyle.None;
-                else
-                {
-                    box.pickingMode = PickingMode.Position;
-                    TrackHover(box);
-                    box.RegisterCallback<ClickEvent>(_ =>
-                    {
-                        if (talking || menuOpen || EchoBattle.Active) return;
-                        if (EchoMagic.Unlocked(formIdx)) { EchoMagic.Form = formIdx; EchoSfx.PlayUiActive(0.44f, 1.08f); }
-                    });
-                }
-                E("icon " + SpellIcons[i], box); L((key + 1).ToString(), "cell-key", box);
-                spellCells[i] = cell; spellBoxes[i] = box;
-            }
+            spellsEl = host;
+            if (host != null) Show(host, false);
         }
 
         void DrawSpells()
@@ -296,12 +287,6 @@ namespace EchoDemo
                 string pn = EchoStory.PlayerName;
                 if (cardNameEl.text != pn) cardNameEl.text = pn;
             }
-            for (int i = 0; i < spellCells.Length; i++)
-            {
-                bool un = EchoMagic.Unlocked(i), on = un && i == EchoMagic.Form;
-                spellBoxes[i].EnableInClassList("on", on);   // skin .slot.on: 2 px gold rim
-                spellCells[i].EnableInClassList("lock", !un);
-            }
             var v = EchoVitals.Instance;
             if (v)
             {
@@ -310,11 +295,11 @@ namespace EchoDemo
                 if (hpBar != null) hpBar.EnableInClassList("low", k <= 0.35f);   // the fill art swaps to the crimson frame, no tinting of the pixel art
                 hpText.text = $"{v.Hp} / {v.Max}";
             }
-            if (mpFill != null && player)
+            if (mpFill != null)
             {
-                var fm = player.GetComponent<EchoFreeMagic>(); var ec = EchoCast.Instance;
-                if (ec) { mpFill.style.width = Length.Percent(100f * ec.Mana / EchoCast.MaxMana); mpText.text = $"{Mathf.CeilToInt(ec.Mana)} / {(int)EchoCast.MaxMana}"; }
-                else if (fm) { mpFill.style.width = Length.Percent(100f * fm.Mana / EchoFreeMagic.MaxMana); mpText.text = $"{Mathf.CeilToInt(fm.Mana)} / {(int)EchoFreeMagic.MaxMana}"; }
+                float mk = EchoBattle.MpMax > 0 ? Mathf.Clamp01(EchoBattle.Mp / (float)EchoBattle.MpMax) : 0f;
+                mpFill.style.width = Length.Percent(100f * mk);
+                if (mpText != null) mpText.text = $"{EchoBattle.Mp} / {EchoBattle.MpMax}";
             }
         }
 
@@ -337,7 +322,7 @@ namespace EchoDemo
             bool hudOn = !menuOpen;
             if (!hudOn) hudHoverCount = 0;
             Show(miniEl, hudOn); Show(clockRow, hudOn); Show(bannerEl, hudOn); Show(toastsEl, hudOn); if (!hudOn) Show(questEl, false);
-            Show(cardEl, hudOn && !talking); Show(spellsEl, hudOn && !talking); Show(hintsEl, hudOn && !talking);
+            Show(cardEl, hudOn && !talking); Show(spellsEl, false); Show(hintsEl, hudOn && !talking);
             if (dlgEl != null) Show(dlgEl, false);
             if (bubbleWrap != null) Show(bubbleWrap, hudOn && talking);
             Show(promptEl, hudOn && !talking && near && main);
@@ -581,12 +566,13 @@ namespace EchoDemo
             bubbleText.style.width = bw - 52f;
             bubbleText.style.height = hasHeader ? (bh - 56f) : (bh - 40f);
 
-            Show(bubbleNextGfx, !typing);
-            if (!typing)
+            Show(bubbleNextGfx, !typing && !HasPendingChoices);
+            if (!typing && !HasPendingChoices)
             {
                 float bob = -Mathf.Abs(Mathf.Sin(Time.unscaledTime * 3.6f)) * 3.5f;
                 bubbleNextGfx.At(bx + bw - 34f, by + bh - 26f + bob, 22f, 22f);
             }
+            DrawDialogueExtras(bx, by, bw, bh, hasHeader);
         }
     }
 }

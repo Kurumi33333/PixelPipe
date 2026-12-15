@@ -128,7 +128,7 @@ namespace EchoDemo
                 }
                 EchoUi.Show(party, false);
             }
-            if (showTeam) EchoStory.Fire("open_party");
+            if (showTeam) { EchoStory.Fire("open_party"); EchoRunePanel.ClosePanel(); }
             EchoUi.Show(party, showTeam);
             if (showTeam) Draw();
             if (playSfx) EchoSfx.Play(showTeam ? "ui_open" : "ui_close", 0.45f);

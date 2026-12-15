@@ -1,0 +1,85 @@
+{
+  "pixelpipe_version": 1,
+  "character": "protagonist",
+  "clip": "run_n",
+  "texture": "run_n.png",
+  "cell": [
+    48,
+    72
+  ],
+  "ppu": 32,
+  "pivot": [
+    0.5,
+    0.0
+  ],
+  "loop": true,
+  "source": "protagonist/run_n",
+  "scale": 1.0,
+  "offset": [
+    0,
+    0
+  ],
+  "frames": [
+    {
+      "name": "run_n_00",
+      "rect": [
+        0,
+        0,
+        48,
+        72
+      ],
+      "duration_ms": 80
+    },
+    {
+      "name": "run_n_01",
+      "rect": [
+        48,
+        0,
+        48,
+        72
+      ],
+      "duration_ms": 80
+    },
+    {
+      "name": "run_n_02",
+      "rect": [
+        96,
+        0,
+        48,
+        72
+      ],
+      "duration_ms": 80
+    },
+    {
+      "name": "run_n_03",
+      "rect": [
+        144,
+        0,
+        48,
+        72
+      ],
+      "duration_ms": 80
+    },
+    {
+      "name": "run_n_04",
+      "rect": [
+        192,
+        0,
+        48,
+        72
+      ],
+      "duration_ms": 80
+    },
+    {
+      "name": "run_n_05",
+      "rect": [
+        240,
+        0,
+        48,
+        72
+      ],
+      "duration_ms": 80
+    }
+  ],
+  "normal": "run_n_n.png"
+}

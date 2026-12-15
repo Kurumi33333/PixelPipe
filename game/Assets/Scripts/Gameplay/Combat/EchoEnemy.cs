@@ -60,16 +60,13 @@ namespace EchoDemo
             cd -= Time.deltaTime;
             if (wind > 0)
             {
-                wind -= Time.deltaTime; float k = 1f - wind / 0.45f;
-                if (sr) sr.color = Color.Lerp(baseColor, new Color(1f, 0.35f, 0.35f), k);
-                if (wind <= 0) { if (sr) sr.color = baseColor; if (d < 1.9f) EchoVitals.Instance?.TakeHit(damage, transform.position, "claw-swipe"); cd = 1.6f; }
-                return;
+                wind = 0f;
+                if (sr) sr.color = baseColor;
             }
             Alert = d < sight && away < leash; Play(Alert ? "walk_e" : "idle_e");
             if (Alert)
             {
                 if (d > 1.3f) { var dir = to.normalized; if (!Move(dir, speed) && !Move(new Vector3(dir.x, 0, 0).normalized, speed)) Move(new Vector3(0, 0, dir.z).normalized, speed); }
-                else if (cd <= 0) { wind = 0.45f; EchoSfx.Play("alert", 0.55f); EchoAlert.Show(transform, 2.8f, 0.5f); }
                 if (vis && Mathf.Abs(to.x) > 0.05f) sr.flipX = to.x < 0;
                 return;
             }

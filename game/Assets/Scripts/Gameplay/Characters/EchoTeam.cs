@@ -79,21 +79,29 @@ namespace EchoDemo
                 deployedId = -1;
             }
             var template = Prefab(record.species);
-            if (!template) return false;
-            Recall();
             Vector3 side = player.Facing == "e" ? Vector3.back : player.Facing == "w" ? Vector3.forward : player.Facing == "n" ? Vector3.left : Vector3.right;
             Vector3 behind = player.Facing == "e" ? Vector3.left : player.Facing == "w" ? Vector3.right : player.Facing == "n" ? Vector3.back : Vector3.forward;
             Vector3 position = player.transform.position + behind * 1.7f + side * 0.9f;
             position.y = EchoTerrain.Height(position.x, position.z);
-            spawnedPet = Object.Instantiate(template, position, template.transform.rotation);
-            spawnedPet.name = $"EchoPet_{record.species}_Lv{record.level}";
-            var pet = spawnedPet.GetComponent<EchoPet>();
-            if (!pet)
+            Recall();
+            EchoPet pet;
+            if (template)
             {
-                Object.Destroy(spawnedPet);
-                spawnedPet = null;
-                Debug.LogError($"[TEAM] deploy failed: template for species='{record.species}' has no EchoPet component");
-                return false;
+                spawnedPet = Object.Instantiate(template, position, template.transform.rotation);
+                spawnedPet.name = $"EchoPet_{record.species}_Lv{record.level}";
+                pet = spawnedPet.GetComponent<EchoPet>();
+                if (!pet)
+                {
+                    Object.Destroy(spawnedPet);
+                    spawnedPet = null;
+                    Debug.LogError($"[TEAM] deploy failed: template for species='{record.species}' has no EchoPet component");
+                    return false;
+                }
+            }
+            else
+            {
+                spawnedPet = CreatePixelfxFollower(record.species, record.level, position, out pet);
+                if (!spawnedPet || !pet) return false;
             }
             pet.species = record.species;
             var stats = EchoPets.For(record.species);
@@ -108,6 +116,43 @@ namespace EchoDemo
             EchoStory.State.DeployedId = index;
             Debug.Log($"[TEAM] deployed index={index} species={record.species} level={record.level}");
             return true;
+        }
+
+        static GameObject CreatePixelfxFollower(string species, int level, Vector3 pos, out EchoPet pet)
+        {
+            string skin = species.Contains("苔绒团") || species.Contains("史莱姆") ? "critter-slime"
+                : species.Contains("晶鸣鸟") || species.Contains("蝙蝠") ? "critter-bat"
+                : species.Contains("星痕狐") || species.Contains("蛇") ? "critter-snake"
+                : species.Contains("雾影") || species.Contains("游魂") ? "critter-ghost"
+                : "critter-wisp";
+            float targetH = skin == "critter-ghost" ? 1.0f : skin == "critter-bat" ? 0.65f : 0.72f;
+            var root = new GameObject($"EchoPet_{species}_Lv{level}");
+            root.transform.position = pos;
+            var vis = new GameObject("vis");
+            vis.transform.SetParent(root.transform, false);
+            var sr = vis.AddComponent<SpriteRenderer>();
+            var pf = EchoPixelFx.Attach(vis, skin, 1f, true, false, 0f, false, 20);
+            if (!pf)
+            {
+                Object.Destroy(root);
+                pet = null;
+                return null;
+            }
+            pf.SetHeight(targetH);
+            pf.Occlude(0.1f);
+            var sd = new GameObject("shadow");
+            sd.transform.SetParent(root.transform, false);
+            sd.transform.localPosition = Vector3.up * 0.03f;
+            sd.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+            sd.transform.localScale = new Vector3(0.75f, 0.45f, 1f);
+            var ss = sd.AddComponent<SpriteRenderer>();
+            ss.sprite = EchoFx.Disc;
+            ss.sharedMaterial = EchoFx.Glow;
+            ss.color = new Color(0f, 0f, 0f, 0.36f);
+            ss.sortingOrder = 18;
+            pet = root.AddComponent<EchoPet>();
+            pet.vis = vis.transform;
+            return root;
         }
 
         static void CacheSceneTemplate()
