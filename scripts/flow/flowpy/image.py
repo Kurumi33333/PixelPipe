@@ -4,13 +4,15 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import io
 import re
 import time
 from pathlib import Path
 
 from patchright.async_api import Error as BrowserError
 from patchright.async_api import Page
-from pixelpipe.flow_image_options import DEFAULT_IMAGE_MODEL
+from PIL import Image
+from pixelpipe.flow_image_options import CATALOG_PATH, load_catalog, save_catalog
 
 from .human import Human
 from .session import FlowError
@@ -47,6 +49,49 @@ async def _open_image_settings(page: Page, human: Human) -> None:
     await _choose(page, "图片", human)
 
 
+def _clean_model_name(label: str) -> str:
+    return " ".join(re.sub(r"🍌|arrow_drop_down", "", label).split())
+
+
+async def _read_visible_thinking(page: Page) -> bool:
+    high_radio = page.get_by_role("radio").filter(has=page.get_by_text("高", exact=True)).first
+    try:
+        return bool(await high_radio.count() and await high_radio.is_visible())
+    except BrowserError:
+        return False
+
+
+async def _read_visible_resolution(page: Page) -> bool:
+    res_radio = page.get_by_role("radio").filter(has=page.get_by_text("1K", exact=True)).first
+    try:
+        return bool(await res_radio.count() and await res_radio.is_visible())
+    except BrowserError:
+        return False
+
+
+async def _choose_aspect(page: Page, aspect: str, human: Human) -> None:
+    aspect_btn = page.get_by_role("button", name=re.compile(r"^宽高比"))
+    if await aspect_btn.count() and await aspect_btn.first.is_visible():
+        btn = aspect_btn.first
+        aria = await btn.get_attribute("aria-label") or ""
+        text = await btn.inner_text(timeout=SETTINGS_TIMEOUT)
+        pattern = re.compile(rf"(?<!\d){re.escape(aspect)}(?!\d)")
+        if pattern.search(f"{aria} {text}"):
+            return
+        await human.click(btn, timeout=SETTINGS_TIMEOUT, force=True)
+        option = page.get_by_role("menuitemradio").filter(has=page.get_by_text(aspect, exact=True)).first
+        if not await option.count():
+            option = page.get_by_role("menuitemradio", name=re.compile(rf"^{re.escape(aspect)}(?:\s|$)")).first
+        await option.click(timeout=SETTINGS_TIMEOUT)
+        await _open_image_settings(page, human)
+        aria = await btn.get_attribute("aria-label") or ""
+        text = await btn.inner_text(timeout=SETTINGS_TIMEOUT)
+        if not pattern.search(f"{aria} {text}"):
+            raise ValueError(f"实际比例是 {_clean_model_name(text) or aria}")
+        return
+    await _choose(page, aspect, human)
+
+
 async def prepare_image(page: Page, settings: dict, human: Human) -> dict:
     model = page.get_by_role("button", name="选择模型系列")
     target = settings["model"]
@@ -56,14 +101,23 @@ async def prepare_image(page: Page, settings: dict, human: Human) -> dict:
 
         async def shown() -> str:
             label = await model.inner_text(timeout=SETTINGS_TIMEOUT)
-            return " ".join(re.sub(r"🍌|arrow_drop_down", "", label).split())
+            return _clean_model_name(label)
 
         step = "读取当前图片模型"
         current = await shown()
         log(f"image model: current={current}, requested={target}")
+        live_models: list[str] = []
         if current != target:
             step = f"切换图片模型到 {target}"
             await human.click(model, timeout=SETTINGS_TIMEOUT, force=True)
+            await page.get_by_role("menuitem").first.wait_for(timeout=SETTINGS_TIMEOUT)
+            live_models = [_clean_model_name(t) for t in await page.get_by_role("menuitem").all_inner_texts()]
+            live_models = [m for m in live_models if m]
+            if target not in live_models:
+                if live_models:
+                    save_catalog(live_models)
+                await page.keyboard.press("Escape")
+                raise ValueError(f"未找到模型 {target}，当前 Flow 可用：{', '.join(live_models)}")
             option = re.compile(rf"^(?:🍌\s*)?{re.escape(target)}$")
             await page.get_by_role("menuitem", name=option).click(timeout=SETTINGS_TIMEOUT)
             # Flow can close the settings popover after applying a model.
@@ -72,7 +126,19 @@ async def prepare_image(page: Page, settings: dict, human: Human) -> dict:
             if current != target:
                 raise ValueError(f"实际模型是 {current}")
         step = "设置图片比例、思考等级和数量"
-        await _prepare_image_choices(page, settings, human)
+        has_thinking = await _prepare_image_choices(page, settings, human)
+        if live_models:
+            save_catalog(
+                [{"name": m, "thinking": has_thinking if m == current else None} for m in live_models],
+                current_model=current,
+            )
+        else:
+            existing = load_catalog()
+            if not CATALOG_PATH.is_file() or current not in [m.name for m in existing.models]:
+                merged = [m.model_dump() for m in existing.models]
+                if all(m["name"] != current for m in merged):
+                    merged.append({"name": current, "thinking": has_thinking})
+                save_catalog(merged, current_model=current)
         try:
             cost_text = await page.get_by_text(re.compile("生成将消耗")).first.inner_text(timeout=3000)
         except BrowserError:
@@ -85,13 +151,62 @@ async def prepare_image(page: Page, settings: dict, human: Human) -> dict:
         return {"ok": False, "code": "SETTINGS", "error": f"{step}：{str(e).splitlines()[0]}"}
 
 
-async def _prepare_image_choices(page: Page, settings: dict, human: Human) -> None:
-    if settings["model"] == DEFAULT_IMAGE_MODEL:
+async def _prepare_image_choices(page: Page, settings: dict, human: Human) -> bool:
+    if settings.get("resolution") and await _read_visible_resolution(page):
+        await _choose(page, settings["resolution"], human)
+    has_thinking = await _read_visible_thinking(page)
+    if has_thinking and settings.get("thinking"):
         if await page.get_by_text("付费方案专属", exact=True).is_visible():
             raise ValueError("当前 Flow 账号不支持设置思考等级")
         await _choose(page, settings["thinking"], human)
-    await _choose(page, settings["aspect"], human)
+    await _choose_aspect(page, settings["aspect"], human)
     await _choose(page, f"x{settings['count']}", human)
+    return has_thinking
+
+
+async def sync_image_models(page: Page, human: Human) -> dict:
+    await _open_image_settings(page, human)
+    model_btn = page.get_by_role("button", name="选择模型系列")
+
+    async def shown() -> str:
+        return _clean_model_name(await model_btn.inner_text(timeout=SETTINGS_TIMEOUT))
+
+    original = await shown()
+    await human.click(model_btn, timeout=SETTINGS_TIMEOUT, force=True)
+    await page.get_by_role("menuitem").first.wait_for(timeout=SETTINGS_TIMEOUT)
+    raw_items = await page.get_by_role("menuitem").all_inner_texts()
+    live_models: list[str] = []
+    for raw in raw_items:
+        cleaned = _clean_model_name(raw)
+        if cleaned and cleaned not in live_models:
+            live_models.append(cleaned)
+    await page.keyboard.press("Escape")
+    if not live_models:
+        raise FlowError("SETTINGS", "未读取到任何 Flow 图片模型")
+
+    probed: list[dict] = []
+    try:
+        await _open_image_settings(page, human)
+        for name in live_models:
+            if await shown() != name:
+                await human.click(model_btn, timeout=SETTINGS_TIMEOUT, force=True)
+                option = re.compile(rf"^(?:🍌\s*)?{re.escape(name)}$")
+                await page.get_by_role("menuitem", name=option).click(timeout=SETTINGS_TIMEOUT)
+                await _open_image_settings(page, human)
+            probed.append({"name": name, "thinking": await _read_visible_thinking(page)})
+    finally:
+        try:
+            await _open_image_settings(page, human)
+            if original and original in live_models and await shown() != original:
+                await human.click(model_btn, timeout=SETTINGS_TIMEOUT, force=True)
+                option = re.compile(rf"^(?:🍌\s*)?{re.escape(original)}$")
+                await page.get_by_role("menuitem", name=option).click(timeout=SETTINGS_TIMEOUT)
+            await page.keyboard.press("Escape")
+        except Exception:
+            pass
+
+    catalog = save_catalog(probed, current_model=original)
+    return {"ok": True, "catalog": catalog.model_dump()}
 
 
 async def prepare_agent_image(page: Page, settings: dict, human: Human) -> dict:
@@ -143,11 +258,10 @@ async def wait_for_images(page: Page, count: int, submit, baseline, timeout_ms: 
         tiles = await read_tiles(page)
         top = tiles[0] if tiles else None
         ids = [t["id"] for t in tiles if t.get("id")]
-        if agent:
-            first_old = next((i for i, image_id in enumerate(ids) if image_id in before_ids), len(ids))
-            ids = ids[:first_old]
-        if top and top.get("id") and top.get("id") != before_top and len(ids) >= count:
-            return {"ok": True, "ids": ids[:count], "failed": 0}
+        first_old = next((i for i, image_id in enumerate(ids) if image_id in before_ids), len(ids))
+        new_ids = ids[:first_old]
+        if top and top.get("id") and top.get("id") != before_top and len(new_ids) >= count:
+            return {"ok": True, "ids": new_ids[:count], "failed": 0}
         errors = []
         for tile in tiles:
             if not tile.get("id") and re.search(r"失败|无法生成|failed|error|异常活动", tile.get("text", ""), re.I) \
@@ -269,6 +383,15 @@ def _image_output(out: str, index: int) -> str:
     return out if index == 1 else f"{re.sub(r'_1$', '', stem)}_{index}{ext}"
 
 
+def _full_res_image_candidates(src: str) -> list[str]:
+    """Return Flow ASB URL candidates in preference order: 2K lossless PNG (=s0-rp), full-res (=s0), then raw src."""
+    if not re.search(r"=[^/?]+(?=$|\?)", src):
+        return [src]
+    png_2k = re.sub(r"=[^/?]+(?=$|\?)", "=s0-rp", src, count=1)
+    full_raw = re.sub(r"=[^/?]+(?=$|\?)", "=s0", src, count=1)
+    return list(dict.fromkeys([png_2k, full_raw, src]))
+
+
 async def download_image(page: Page, image_id: str, out: str) -> str:
     if image_id.startswith("http"):
         src = image_id
@@ -279,18 +402,31 @@ async def download_image(page: Page, image_id: str, out: str) -> str:
         }""", image_id)
     if not src:
         raise FlowError("DOWNLOAD", "result image is no longer in the grid")
-    resp = await page.request.get(src, timeout=30000)
-    if not resp.ok:
+    body: bytes | None = None
+    ext: str | None = None
+    last_ctype = ""
+    for candidate in _full_res_image_candidates(src):
+        resp = await page.request.get(candidate, timeout=60000)
+        if not resp.ok:
+            continue
+        ctype = (resp.headers.get("content-type", "") or "").split(";")[0]
+        cand_ext = {"image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp"}.get(ctype)
+        if not cand_ext:
+            last_ctype = ctype
+            continue
+        body = await resp.body()
+        ext = cand_ext
+        break
+    if body is None or ext is None:
+        if last_ctype:
+            raise FlowError("DOWNLOAD", f"unexpected Flow image format: {last_ctype}")
         raise FlowError("DOWNLOAD", "Flow did not return the image")
-    body = await resp.body()
-    ctype = (resp.headers.get("content-type", "") or "").split(";")[0]
-    ext = {"image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp"}.get(ctype)
-    if not ext:
-        raise FlowError("DOWNLOAD", f"unexpected Flow image format: {ctype}")
+    with Image.open(io.BytesIO(body)) as im:
+        w, h = im.size
     out = str(Path(out).with_suffix(ext))
     Path(out).parent.mkdir(parents=True, exist_ok=True)
     Path(out).write_bytes(body)
-    log(f"saved {out} ({len(body)} bytes)")
+    log(f"saved {out} ({w}x{h}, {len(body)} bytes)")
     return out
 
 

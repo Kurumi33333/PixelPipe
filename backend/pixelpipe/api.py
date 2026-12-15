@@ -23,6 +23,9 @@ from . import (
     api_projects,
     api_roster,
     api_sheets,
+    api_gridroom,
+    api_tools,
+    api_texture_generation,
     api_trash,
     api_world,
     effects,
@@ -65,3 +68,6 @@ app.include_router(api_sheets.router)
 app.include_router(api_draws.router)
 app.include_router(api_candidates.router)
 app.include_router(api_library.router)
+app.include_router(api_tools.router)
+app.include_router(api_texture_generation.router)
+app.include_router(api_gridroom.router)

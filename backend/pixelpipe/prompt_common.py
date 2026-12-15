@@ -123,19 +123,21 @@ def _pixel_grid(creature: bool = False) -> Seg:
     body = (
         "Keep the creature's species-specific anatomy, limb count and proportions. Use a clear silhouette and readable markings. "
         if creature else
-        "Match the slender, crisp Octopath Traveler 2 sprite proportions of the target lineup: compact head with restrained hair volume, "
-        "narrow shoulders, clearly defined torso and full-length legs (~32-40 pixel blocks tall per character, mature 16-bit JRPG silhouette — "
-        "NEVER oversized bobblehead, NEVER cute chibi/SD proportions, NEVER stubby limbs). "
+        "Match the compact, grounded Octopath Traveler 2 / CotC sprite proportions of the target anchor: "
+        "2.5-2.7 heads tall (head with sculpted hair taking ~38-42% of total height), sturdy layered shoulders and torso (overall width-to-height ~0.54-0.60), "
+        "short arms ending at hip level, and short crisp legs (~24-28% of total height; ~32-38 pixel blocks tall per character). "
+        "Keep the sprite mature and heroic through restrained 1x2 pixel dark eyes, crisp hair contours and realistic grounded 16-bit shading — "
+        "NEVER stretched, tall, lanky, skinny or long-legged, and NEVER cute balloon-headed candy-colored baby chibi. "
     )
     body_zh = (
         "保持该生物的解剖结构、肢体数量和比例，剪影清楚，纹样易辨认。"
         if creature else
-        "对齐目标质量图里八方旅人 2 式的修长像素比例：头部紧凑克制（不画大头娃娃或蓬松巨发）、窄肩、躯干与修长双腿分明（每角色约 32–40 像素格高，成熟 16 位 JRPG 剪影，绝不画 Q 版/幼态/短粗四肢）。"
+        "对齐目标锚点图里八方旅人 2 / CotC 的经典紧凑像素比例：约 2.5–2.7 头身（含发型头部占总高约 38%–42%）、扎实有层次的肩部与躯干（整体宽/高约 0.54–0.60）、短手臂自然收至腰胯、双腿短促利落（仅占总高约 24%–28%，每角色约 32–38 像素格高）。通过克制的 1×2 深色小眼、干练发型块面和写实冷暖明暗保持成熟帅气——绝不拉成瘦高长腿竹竿，也不画糖果色萌系大眼幼态。"
     )
     details = ""
     details_zh = ""
-    anchor = "craft and shading only, keeping the creature's own anatomy." if creature else "craft, shading, proportions and expressiveness, but copy none of its characters, faces or costumes."
-    anchor_zh = "只学工艺和明暗，保持生物自己的解剖结构。" if creature else "学它的工艺、明暗、比例和神态，但不抄它的人物、脸或服装。"
+    anchor = "craft and shading only, keeping the creature's own anatomy." if creature else "craft, shading, proportions, facing angles and tight closed-leg standing stance, but copy none of its characters, faces or costumes."
+    anchor_zh = "只学工艺和明暗，保持生物自己的解剖结构。" if creature else "学它的工艺、明暗、比例、朝向角度和零缝隙并腿站姿，但不抄它的人物、脸或服装。"
     return Seg(
         "pixel_grid", "像素工艺",
         f"- Pixel craft: hand-pixeled 16-bit JRPG sprite style (Octopath-like). {body}"
@@ -161,10 +163,19 @@ def _idle(creature: bool = False) -> Seg:
             "不加鞍具、装备或道具。按生物自己的尺度画，各朝向一样大，不要缩放成人形大小。", CODE)
     return Seg(
         "idle", "待机姿态",
-        "- Pose: a relaxed neutral standing pose. Both feet stay planted; both arms hang naturally down at the sides, elbows loose, hands relaxed. "
-        "No raised arms, deliberate hand gestures or crossed arms. Keep this exact pose in all views; do not copy a pose or gesture from the target lineup.",
-        "姿势：自然放松的待机站姿，双脚平稳落地，双臂自然垂在身体两侧，手肘放松，双手自然放松。"
-        "不抬手、不做刻意手势、不交叉手臂。各朝向都保持这个姿势，不照搬目标质量图里的姿势或手势。", CODE)
+        "- Pose: match the exact tight, closed-leg standing pose of the three-view target anchor in ALL THREE views (even for male characters in trousers). "
+        "CRITICAL LEG RULE PER VIEW: "
+        "1) Front (south) AND Back (north): both trousers, calves, ankles and boots pressed completely flush together on the centerline with ZERO magenta background gap anywhere between the legs or boots (only a single 1-pixel dark vertical center seam). "
+        "CRITICAL STRAIGHT-FEET RULE: both boots must point STRAIGHT FORWARD parallel to each other (| |), shaped as narrow vertical rectangles whose outer edges drop straight down from the shins/ankles — NEVER flaring wider at the toes, NEVER duck-footed, NEVER outward-pointing toes, NEVER V-shaped feet, NEVER parted in either front or back view. "
+        "2) Side (west 3/4 left): both legs and boots tucked tightly together directly under the body with ZERO magenta gap between the legs (standing still, NOT mid-stride and NOT stepping apart). "
+        "Both short arms rest naturally close to the waist and hips, hands relaxed at hip level (never long dangling arms down to the thighs); no raised arms or gestures. "
+        "Keep garment lengths (especially cloaks, capes and belts) consistent across front, west and back views.",
+        "姿势：三个朝向都严格对齐目标锚点图的紧凑并腿站姿（穿裤装的男性角色也不例外）。"
+        "分朝向腿部硬规定："
+        "1）正面（南）与背面（北）：双腿裤管、小腿、脚踝与两靴紧贴中线并拢，双腿与两靴之间绝不能露出任何洋红背景缝隙（中间只隔 1 像素深色中缝线）；"
+        "脚部直向硬规定：双靴必须笔直朝正前方平行摆放（| |），靴子外沿从脚踝笔直垂直落下，鞋尖绝不向左右外撇变宽——严禁外八字、八字脚、鞋尖外张或双腿分开；"
+        "2）侧面（OT2 四分之三朝左）：双腿与两靴在身体正下方紧密收拢靠在一起，腿间不露洋红缝隙（原地静立，不要迈步张开）。"
+        "两条短手臂自然贴近腰胯下垂放松，手掌停在胯部高度（不要画成垂到大腿的长手臂），不抬手不做手势；披风/斗篷与腰带的长度和位置在正、侧、背三面保持一致。", CODE)
 
 
 def _camera(project: Project, inline: bool = False) -> Seg:

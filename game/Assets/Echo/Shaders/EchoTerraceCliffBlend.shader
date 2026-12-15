@@ -136,7 +136,9 @@ Shader "Echo/TerraceCliffBlend"
                 half strand = frac(52.982 * frac(dot(cell, float2(.06711, .00584))));
                 half edge = IN.surfaceMask.b + .37h * (blade - .5h) - .16h * cliffN.y
                     + .42h * (strand - .5h);
-                half turf = smoothstep(.39h, .59h, edge) * smoothstep(-.48h, -.08h, IN.normalWS.y)
+                // Let dense sod wrap over a bevel while leaving the underside bare.
+                half wrap = smoothstep(.44h, .8h, IN.surfaceMask.b);
+                half turf = smoothstep(.39h, .59h, edge) * smoothstep(-.48h - .4h * wrap, -.08h - .46h * wrap, IN.normalWS.y)
                     * saturate(IN.surfaceMask.b * 4.0h);
                 w = max(w, turf);
                 half fringe = turf * (1.0h - saturate(IN.normalWS.y));

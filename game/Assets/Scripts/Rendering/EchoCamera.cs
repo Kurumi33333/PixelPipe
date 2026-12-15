@@ -121,8 +121,41 @@ namespace EchoDemo
         void Start()
         {
             cam = GetComponent<Camera>(); inst = this; if (!baseRotSet) { baseRot = transform.rotation; baseRotSet = true; }
+            BindFocus();
+        }
+
+        void BindFocus(Volume roomVolume = null)
+        {
+            dof = null;
+            if (useRoomBounds)
+            {
+                // Local zones also override DoF. Follow the room owner, independent of search order.
+                var cycle = EchoDayNightController.Instance;
+                if (!roomVolume && cycle && cycle.gameObject.scene == gameObject.scene && cycle.lightingAuthority)
+                    roomVolume = cycle.lightingAuthority.globalVolume;
+                TryBindFocus(roomVolume);
+                return;
+            }
             foreach (var v in FindObjectsByType<Volume>(FindObjectsSortMode.None))
-                if (!v.GetComponent<EchoDof>() && v.sharedProfile && v.sharedProfile.TryGet(out DepthOfField d) && d.focusDistance.overrideState) { dof = d; baseFocus = d.focusDistance.value; break; }
+                if (!v.GetComponent<EchoDof>() && TryBindFocus(v)) break;
+        }
+
+        bool TryBindFocus(Volume volume)
+        {
+            if (!volume || !volume.sharedProfile || !volume.sharedProfile.TryGet(out DepthOfField d)
+                || !d.focusDistance.overrideState) return false;
+            dof = d;
+            baseFocus = d.focusDistance.value;
+            return true;
+        }
+
+        // Bokeh uses view-space depth. Lateral displacement at a room edge must not shift focus.
+        float TargetDepth() => Mathf.Max(.1f, Vector3.Dot(target.position + Vector3.up * .9f
+            - transform.position, transform.forward) + dofFocusBias);
+
+        void OnDisable()
+        {
+            if (useRoomBounds && dof && baseFocus > 0f) dof.focusDistance.value = baseFocus;
         }
 
         void LateUpdate()
@@ -178,9 +211,9 @@ namespace EchoDemo
             if (btlBlend > 0f) transform.rotation = Quaternion.Slerp(baseRot, br, be); else if (wasBtl && baseRotSet) transform.rotation = baseRot;
             if (shake > 0.002f) { float n = Time.unscaledTime * 38f; transform.position += new Vector3(Mathf.PerlinNoise(n, 0.3f) - 0.5f, Mathf.PerlinNoise(0.7f, n) - 0.5f, 0) * 2f * shake; }   // fallback shake for callers that do not use the impulse bridge
             transform.position += EchoWorldState.SampleImpulseOffset(target.position) + kick;
-            if (dof != null)
+            if (dof)
                 dof.focusDistance.value = (useRoomBounds && target && !roomOn && btlBlend < 0.01f)
-                    ? Vector3.Distance(transform.position, target.position + Vector3.up * 0.9f) + dofFocusBias
+                    ? TargetDepth()
                     : baseFocus * dofScale;
             if (cam)
             {
@@ -227,7 +260,7 @@ namespace EchoDemo
         }
 
         /// <summary>Snaps the camera to its clamped follow pose in Editor and syncs DoF focus distance to the target.</summary>
-        public void SnapToTargetInEditor()
+        public void SnapToTargetInEditor(Volume roomVolume = null)
         {
             if (!target) return;
             if (!cam) cam = GetComponent<Camera>();
@@ -239,17 +272,8 @@ namespace EchoDemo
             transform.position = desired;
             basePos = desired;
             hasBase = true;
-            foreach (var v in FindObjectsByType<Volume>(FindObjectsSortMode.None))
-            {
-                if (v.sharedProfile && v.sharedProfile.TryGet(out DepthOfField d) && d.focusDistance.overrideState)
-                {
-                    float fd = Vector3.Distance(transform.position, target.position + Vector3.up * 0.9f) + dofFocusBias;
-                    d.focusDistance.Override(fd);
-                    dof = d;
-                    baseFocus = fd;
-                    break;
-                }
-            }
+            BindFocus(roomVolume);
+            if (dof) dof.focusDistance.Override(TargetDepth());
         }
     }
 }

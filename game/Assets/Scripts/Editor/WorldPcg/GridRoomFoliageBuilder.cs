@@ -10,8 +10,8 @@ namespace EchoDemo.Editor.WorldPcg
     public static partial class GridRoomFoliageBuilder
     {
         const string RoomsPcgDir = "Assets/Valley/Pcg/Rooms";
-        const string GrassMatPath = "Assets/Valley/Pcg/Rooms/Room01_GrassCardsMat.mat";
-        const string FlowerMatPath = "Assets/Valley/Pcg/Rooms/Room01_FlowerCardsMat.mat";
+        internal const string GrassMatPath = "Assets/Valley/Pcg/Rooms/Room01_GrassCardsMat.mat";
+        internal const string FlowerMatPath = "Assets/Valley/Pcg/Rooms/Room01_FlowerCardsMat.mat";
         const string GrassMeshPath = "Assets/Valley/Pcg/Rooms/Room01_GrassCardsMesh.asset";
         const string FlowerMeshPath = "Assets/Valley/Pcg/Rooms/Room01_FlowerCardsMesh.asset";
 
@@ -45,9 +45,9 @@ namespace EchoDemo.Editor.WorldPcg
 
             if (!cardsOnly) Shader.SetGlobalVector("_EchoLawn", new Vector4(0.10f, 0.17f, 0.08f, 1f));
 
-            var grassMat = cardsOnly ? AssetDatabase.LoadAssetAtPath<Material>(GrassMatPath) : CreateOrUpdateCardMat(GrassMatPath, "Room01_GrassCardsMat", shader, grassTex, grassNorm, 1.0f,
+            var grassMat = cardsOnly ? AssetDatabase.LoadAssetAtPath<Material>(plan.Output(GrassMatPath)) : CreateOrUpdateCardMat(plan.Output(GrassMatPath), "Room01_GrassCardsMat", shader, grassTex, grassNorm, 1.0f,
                 new Color(0.04f, 0.07f, 0.03f, 1f), new Color(0.14f, 0.22f, 0.10f, 1f));
-            var flowerMat = cardsOnly ? AssetDatabase.LoadAssetAtPath<Material>(FlowerMatPath) : CreateOrUpdateCardMat(FlowerMatPath, "Room01_FlowerCardsMat", shader, flowerTex, flowerNorm, 0.25f,
+            var flowerMat = cardsOnly ? AssetDatabase.LoadAssetAtPath<Material>(plan.Output(FlowerMatPath)) : CreateOrUpdateCardMat(plan.Output(FlowerMatPath), "Room01_FlowerCardsMat", shader, flowerTex, flowerNorm, 0.25f,
                 new Color(0.22f, 0.28f, 0.14f, 1f), new Color(0.76f, 0.72f, 0.58f, 1f));
 
             int grassVariants = Mathf.Max(1, grassTex.width / Mathf.Max(1, grassTex.height));
@@ -78,7 +78,7 @@ namespace EchoDemo.Editor.WorldPcg
                 }
             }
 
-            bool isRoom01 = plan.roomId == "Room01_HomeHomestead";
+            bool hasRoad = plan.Roads.Enabled;
 
             // Scatter swaying 2D grass & flowers strictly inside room bounds (never overflowing the map!)
             for (int gz = 0; gz < plan.depth; gz++)
@@ -86,7 +86,7 @@ namespace EchoDemo.Editor.WorldPcg
             {
                 if (blocked[gx, gz]) continue;
                 char cellSurf = plan.GetSurface(gx, gz);
-                if (cellSurf != 'G' && !(isRoom01 && cellSurf == 'D')) continue;
+                if (cellSurf != 'G' && !(hasRoad && cellSurf == 'D')) continue;
                 int lvl = plan.GetLevel(gx, gz);
                 float baseY = lvl * th - 0.02f;
                 float x0 = -halfX + gx * cs;
@@ -96,9 +96,9 @@ namespace EchoDemo.Editor.WorldPcg
                 bool nearRoad = IsAdjacentToSurface(plan, gx, gz, 'C') || IsAdjacentToSurface(plan, gx, gz, 'D');
                 bool nearStair = IsAdjacentToSurface(plan, gx, gz, 'S');
                 bool nearLedge = IsNearLevelChange(plan, gx, gz);
-                bool inClearingMeadow = gx >= 9 && gx <= 19 && gz >= 1 && gz <= 8;
-                bool inFgRightMound = gx >= 17 && gx <= 24 && gz >= 1 && gz <= 3;
-                bool inUpperTerraceLawn = (gx >= 11 && gx <= 23 && gz >= 9 && gz <= 14) || (gx >= 2 && gx <= 9 && gz >= 10 && gz <= 14);
+                bool inClearingMeadow = !plan.IsHome || gx >= 9 && gx <= 19 && gz >= 1 && gz <= 8;
+                bool inFgRightMound = plan.IsHome && gx >= 17 && gx <= 24 && gz >= 1 && gz <= 3;
+                bool inUpperTerraceLawn = plan.IsHome && ((gx >= 11 && gx <= 23 && gz >= 9 && gz <= 14) || (gx >= 2 && gx <= 9 && gz >= 10 && gz <= 14));
 
                 // Grass tufts across clearing, terrace shoulders, and stair flanks (never inside dirt path or outside room bounds)
                 int grassCount = (inClearingMeadow || inFgRightMound) ? 3
@@ -107,8 +107,8 @@ namespace EchoDemo.Editor.WorldPcg
                 {
                     float wx = Mathf.Clamp(x0 + (float)rng.NextDouble() * cs, minX, maxX);
                     float wz = Mathf.Clamp(z0 + (float)rng.NextDouble() * cs, minZ, maxZ);
-                    bool onRoad = isRoom01
-                        ? (GridRoomMeshBuilder.TrySampleRoom01RoadSpline(new Vector2(wx, wz), out float sDist, out _, out float effHalfW) && Mathf.Abs(sDist) < effHalfW * 0.95f)
+                    bool onRoad = hasRoad
+                        ? (plan.Roads.TrySample(new Vector2(wx, wz), out float sDist, out _, out float effHalfW) && Mathf.Abs(sDist) < effHalfW * 0.95f)
                         : TouchesSurface(plan, wx, wz, halfX, cs, 'D', 0.30f);
                     if (TouchesWater(plan, wx, wz, halfX, cs, 0.45f)
                         || onRoad
@@ -122,7 +122,7 @@ namespace EchoDemo.Editor.WorldPcg
                 }
 
                 // Tucked low grass tufts straddling grass-to-dirt-path borders (non-Room01 grid fallback)
-                if (!isRoom01 && nearRoad && gz >= 1 && !nearWater)
+                if (!hasRoad && nearRoad && gz >= 1 && !nearWater)
                 {
                     int borderTufts = rng.NextDouble() < 0.72 ? 2 : 1;
                     for (int i = 0; i < borderTufts; i++)
@@ -146,8 +146,8 @@ namespace EchoDemo.Editor.WorldPcg
                 {
                     float wx = Mathf.Clamp(x0 + (float)rng.NextDouble() * cs, minX, maxX);
                     float wz = Mathf.Clamp(z0 + (float)rng.NextDouble() * cs, minZ, maxZ);
-                    bool onRoad = isRoom01
-                        ? (GridRoomMeshBuilder.TrySampleRoom01RoadSpline(new Vector2(wx, wz), out float sDist, out _, out float effHalfW) && Mathf.Abs(sDist) < effHalfW * 1.06f)
+                    bool onRoad = hasRoad
+                        ? (plan.Roads.TrySample(new Vector2(wx, wz), out float sDist, out _, out float effHalfW) && Mathf.Abs(sDist) < effHalfW * 1.06f)
                         : TouchesSurface(plan, wx, wz, halfX, cs, 'D', 0.35f);
                     if (TouchesWater(plan, wx, wz, halfX, cs, 0.42f)
                         || onRoad
@@ -183,7 +183,7 @@ namespace EchoDemo.Editor.WorldPcg
             }
 
             // Curated OT2-style hero wildflower clusters + border-straddling low grass tufts
-            if (isRoom01)
+            if (plan.IsHome)
             {
                 EmitCuratedFlowerCluster(plan, geometryRoot, blocked, flowerBucket, flowerVariants, -4.2f, 13.8f, 1.25f, 10, minX, maxX, minZ, maxZ, halfX, cs, rng);
                 EmitCuratedFlowerCluster(plan, geometryRoot, blocked, flowerBucket, flowerVariants,  6.6f, 14.3f, 1.15f,  7, minX, maxX, minZ, maxZ, halfX, cs, rng);
@@ -191,10 +191,9 @@ namespace EchoDemo.Editor.WorldPcg
                 EmitBorderStraddleGrass(plan, geometryRoot, blocked, grassBucket, grassVariants, minX, maxX, minZ, maxZ, halfX, cs, rng);
             }
 
-            CreateFoliageObject("Swaying2D_GrassCards", grassBucket, grassMat, GrassMeshPath, parent);
-            CreateFoliageObject("Swaying2D_FlowerCards", flowerBucket, flowerMat, FlowerMeshPath, parent);
-            if (isRoom01) Room01VegetationDensifier.BuildDenseCards(plan, parent, grassMat, flowerMat);
-            if (!cardsOnly) BuildGroundDecals(plan, parent, geometryRoot);
+            CreateFoliageObject("Swaying2D_GrassCards", grassBucket, grassMat, plan.Output(GrassMeshPath), parent);
+            CreateFoliageObject("Swaying2D_FlowerCards", flowerBucket, flowerMat, plan.Output(FlowerMeshPath), parent);
+            if (!cardsOnly && plan.IsHome) BuildGroundDecals(plan, parent, geometryRoot);
         }
 
         static float SampleGroundY(GridRoomPlan plan, Transform geometryRoot, float wx, float wz)
@@ -236,7 +235,7 @@ namespace EchoDemo.Editor.WorldPcg
                         && !TouchesSurface(plan, wx, wz, halfX, cs, 'C', 0.04f);
 
                     float roadT = -1f;
-                    if (GridRoomMeshBuilder.TrySampleRoom01RoadSpline(new Vector2(wx, wz), out float sDist, out _, out float effHalfW))
+                    if (plan.Roads.TrySample(new Vector2(wx, wz), out float sDist, out _, out float effHalfW))
                     {
                         float ratio = Mathf.Abs(sDist) / Mathf.Max(0.4f, effHalfW);
                         if (ratio >= 0.60f && ratio <= 1.45f && curSurf != 'C')
@@ -279,7 +278,7 @@ namespace EchoDemo.Editor.WorldPcg
                 int igz = Mathf.Clamp(Mathf.FloorToInt(wz / cs), 0, plan.depth - 1);
                 if (blocked[igx, igz]) continue;
 
-                bool onRoad = GridRoomMeshBuilder.TrySampleRoom01RoadSpline(new Vector2(wx, wz), out float sDist, out _, out float effHalfW)
+                bool onRoad = plan.Roads.TrySample(new Vector2(wx, wz), out float sDist, out _, out float effHalfW)
                            && Mathf.Abs(sDist) < effHalfW * 1.05f;
                 if (onRoad
                     || TouchesWater(plan, wx, wz, halfX, cs, 0.45f)
@@ -297,7 +296,8 @@ namespace EchoDemo.Editor.WorldPcg
 
         static void EmitCardAndShadow(GridRoomPlan plan, Bucket b, float x, float y, float z, float w, float h, int variants, System.Random rng)
         {
-            if (plan.roomId == "Room01_HomeHomestead")
+            if (!plan.IsHome && plan.Layout.IsClearing(x, z)) return;
+            if (plan.Roads.Enabled)
             {
                 if (!CanGrow(plan, x, z, 0.84f)) return;
                 float cover = MeadowCover(plan.seed, x, z);
@@ -404,7 +404,7 @@ namespace EchoDemo.Editor.WorldPcg
             mesh.SetUVs(0, b.uvs);
             mesh.SetColors(b.colors);
             mesh.SetTriangles(b.tris, 0);
-            if (expandBounds)
+            if (expandBounds && b.verts.Count > 0)
             {
                 var bounds = mesh.bounds;
                 bounds.Expand(new Vector3(1.2f, 0.5f, 1.2f));
@@ -418,15 +418,13 @@ namespace EchoDemo.Editor.WorldPcg
 
         static void CreateFoliageObject(string name, Bucket b, Material mat, string meshPath, Transform parent)
         {
-            if (b.verts.Count == 0) return;
-
-            var mesh = SaveCardMesh(name, b, meshPath, true);
             var current = parent.Find(name);
-            if (current && current.GetComponent<MeshFilter>().sharedMesh == mesh) return;
-            var go = new GameObject(name);
-            go.transform.SetParent(parent, false);
-            go.AddComponent<MeshFilter>().sharedMesh = mesh;
-            var mr = go.AddComponent<MeshRenderer>();
+            if (b.verts.Count == 0 && !current) return;
+            var mesh = SaveCardMesh(name, b, meshPath, true);
+            var go = current ? current.gameObject : new GameObject(name, typeof(MeshFilter), typeof(MeshRenderer));
+            if (!current) go.transform.SetParent(parent, false);
+            go.GetComponent<MeshFilter>().sharedMesh = mesh;
+            var mr = go.GetComponent<MeshRenderer>();
             mr.sharedMaterial = mat;
             mr.shadowCastingMode = ShadowCastingMode.Off;
             mr.receiveShadows = true;

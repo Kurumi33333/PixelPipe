@@ -105,8 +105,7 @@ namespace EchoDemo.Editor.WorldPcg
             echoCam.roomFloorY = 0f;
             echoCam.roomNorthLookMargin = 8.0f;
             echoCam.roomHorizontalSafety = 1.02f;
-            echoCam.dofFocusBias = 3.8f;
-            echoCam.SnapToTargetInEditor();
+            echoCam.SnapToTargetInEditor(vol);
             Debug.Log("[GridRoom] " + FitForeground(plan, parent.parent, echoCam));
             BindLightingField(plan, cloudCookie);
             cloudCookie.ForceRender();

@@ -7,7 +7,7 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from . import config, fakegen, flow_video_account, generation, schemas
+from . import config, fakegen, flow_image_options, flow_video_account, generation, schemas
 from .api_support import _job_call, wb
 from .workbench import REJECT_TAGS, WORKERS, queue_size, running_size
 
@@ -24,8 +24,9 @@ def status():
     account = flow_video_account.get() if videojob.REAL else None
 
     return {"queue": queue_size(), "running": running_size(), "workers": WORKERS, "quota": generation.quota_snapshot(), "reject_tags": REJECT_TAGS, "generation": gen,
-            "weekly_limit_pct": generation.weekly_limit_pct(), "nanobanana": codex.engine_usage(),
-            "flow": flowpoints.snapshot(flow_video_account.balance_key(account)), "flow_video_account": account}
+            "weekly_limit_pct": generation.weekly_limit_pct(),
+            "flow": flowpoints.snapshot(flow_video_account.balance_key(account)), "flow_video_account": account,
+            "flow_image_catalog": flow_image_options.load_catalog().model_dump()}
 
 
 @router.post("/api/flow/refresh")
@@ -38,6 +39,22 @@ def flow_refresh():
     except (RuntimeError, OSError) as e:
         raise HTTPException(502, str(e)) from e
     return flowpoints.snapshot()
+
+
+@router.post("/api/flow/image-models/sync", response_model=flow_image_options.FlowImageCatalog)
+def sync_flow_image_models():
+    """Sync available Flow image models and thinking support from the live Flow page."""
+    from . import videojob
+
+    if not videojob.REAL:
+        raise HTTPException(409, "模型自动同步适用于 Patchright 模式。")
+    try:
+        catalog = videojob.sync_flow_image_models()
+    except videojob.FlowFailed as e:
+        raise HTTPException(409, str(e)) from e
+    except OSError as e:
+        raise HTTPException(502, str(e)) from e
+    return flow_image_options.FlowImageCatalog(**catalog)
 
 
 class FlowVideoAccount(BaseModel):

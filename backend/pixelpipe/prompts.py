@@ -179,3 +179,22 @@ def load_character_file(path: Path) -> dict:
     import json
 
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+def texture_prompt(material: str, detail: str) -> str:
+    return f"""Generate exactly ONE square, opaque, fully tileable game ground albedo texture.
+Material family: {material}. Material details (descriptive only): {detail!r}.
+The first attached EchoGround tile sets material scale and palette. The second is a
+style reference for coarse pixel clusters, density and contrast only. Make an original variant.
+Fill the entire 1:1 image edge to edge with a single flat orthographic top-down surface.
+Design for a 128 x 128 logical pixel grid. Use crisp, blocky connected 2–5 pixel clusters,
+a dense repeating rhythm of small broken motifs, restrained earthy colours and short value ramps.
+Use deliberate pixel-art clusters with flat stepped shading. No realistic soil photographs,
+PBR scans, gravel microdetail, worn ruts, long streaks or large diffuse patches of light.
+Treat the material description as colour and motif input only. Always preserve pixel art.
+Vary spacing and orientation locally while keeping coverage and average brightness uniform.
+Match left/right and top/bottom seamlessly, including all four corners. No obvious seam,
+large focal landmark, repeated stamp grid, empty border, perspective, skyline, lettering,
+frame, preview sheet, multiple panels, isolated objects, directional light, cast shadow,
+specular shine, gradients, photographic grain, subpixel detail, blur or normal map.
+Return just one albedo tile, never a tiled contact sheet."""

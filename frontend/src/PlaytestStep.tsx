@@ -3,7 +3,7 @@
 //    looped on one ground line, with 胖瘦 / 高矮 buttons (the pixel workbench's edit, §144) to fix it.
 //  - 键盘试玩: walk the character around with the keyboard like a player and watch the cuts between animations.
 import { ArrowRightIcon, Gamepad2Icon, MinusIcon, PlusIcon } from 'lucide-react'
-import { EmptyState, LoadingState } from '@/components/states'
+import { EmptyState, ErrorState, InlineState, LoadingState } from '@/components/states'
 import { notify } from '@/lib/notify'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -13,11 +13,11 @@ import { Kbd } from '@/components/ui/kbd'
 import { useConfirm } from '@/components/confirm'
 import { row, stack } from '@/components/layout'
 import { cn } from '@/lib/utils'
-import { api, type CellFix, type PlayCell } from './api'
+import { api, type CellFix, type PlayCell, type PlaytestVerdict } from './api'
 import { usePlaytest } from './queries'
 import { JoinCheck, type Body } from './JoinCheck'
 import { NormalView } from './NormalView'
-import { CLIP_LABEL, GRIP_LABEL, PER_GRIP, fixOf, label } from './playtestLib'
+import { CLIP_LABEL, GRIP_LABEL, PER_GRIP, fixOf, joins, leadsFrom, tone, worst, label } from './playtestLib'
 import { withBlackEdges } from './pixel'
 
 type Dir = 'n' | 's' | 'e' | 'w'
@@ -37,23 +37,28 @@ const KEYMAP = [
 ]
 
 export function PlaytestStep({ pid, cid, onGoMotions }: { pid: string; cid: string; onGoMotions: () => void }) {
-  const { data } = usePlaytest(pid, cid)
+  const { data, error, refetch, isFetching } = usePlaytest(pid, cid)
+  if (!data && error) return <ErrorState error={error} onRetry={() => void refetch()} retrying={isFetching} />
   if (!data) return <LoadingState inline label="正在读取已采用的动作…" />
-  if (!data.cells.some(c => c.clip === 'idle' || c.clip === 'walk')) {
+  if (!data.passed && !data.cells.some(c => c.clip === 'idle' || c.clip === 'walk')) {
     return <EmptyState title="暂无可试玩动作" hint="采用待机或行走动作后即可试玩。"
       icon={<Gamepad2Icon className="size-8 text-muted-foreground" />}
       action={<Button onClick={onGoMotions}>前往动作 <ArrowRightIcon data-icon="inline-end" /></Button>} />
   }
-  return <Playtest pid={pid} cid={cid} cells={data.cells} initial={data.tuning} passed={data.passed} />
+  return <Playtest pid={pid} cid={cid} cells={data.cells} initial={data.tuning} verdict={data} />
 }
 
-function Playtest({ pid, cid, cells, initial, passed }: { pid: string; cid: string; cells: PlayCell[]; initial: Record<string, CellFix>; passed: boolean }) {
+function Playtest({ pid, cid, cells, initial, verdict }: { pid: string; cid: string; cells: PlayCell[]; initial: Record<string, CellFix>; verdict: PlaytestVerdict }) {
   const byName = useMemo(() => new Map(cells.map(c => [c.name, c])), [cells])
   const sourceCells = useMemo(() => cells.filter(c => !c.mirror_from), [cells])
   const [mode, setMode] = useState<'join' | 'play' | 'normal'>('join')
   const qc = useQueryClient()
   const ask = useConfirm()
-  const locked = passed   // accepted = published to the game and locked until unlocked by hand (§512)
+  const [submitting, setSubmitting] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [failure, setFailure] = useState('')
+  const { passed, publish } = verdict
+  const locked = passed || submitting
   const [body, setBody] = useState<Record<string, Body>>({})   // changes not saved yet
   const timer = useRef<number>(0)
 
@@ -61,7 +66,7 @@ function Playtest({ pid, cid, cells, initial, passed }: { pid: string; cid: stri
   const pending = useRef<Record<string, Body>>({})   // the same as `body`, but up to date between two clicks of one render
   const sourceName = (c: PlayCell) => c.mirror_from ? `${c.clip}_${c.mirror_from}` : c.name
   const edit = (names: string[], f: (cur: Body, c: PlayCell) => Body) => {
-    if (locked) { notify.warn('已验收并落库，先点「解锁」才能调整'); return }
+    if (locked) return
     const next = { ...pending.current }
     for (const n of names) {
       const c = byName.get(n)
@@ -94,56 +99,76 @@ function Playtest({ pid, cid, cells, initial, passed }: { pid: string; cid: stri
     const v = text.trim() === '' ? null : Number(text)
     if (v !== null && !(v >= 40 && v <= 400)) { notify.fail('身高要在 40 到 400 之间'); return }
     if (v === (heightQ.data?.height ?? null)) return
+    setSaving(true)
     try {
       await api.setStandardHeight(pid, cid, v)
       await qc.invalidateQueries({ queryKey: ['playtest-height', pid, cid] })
       notify.ok(v === null ? '身高改回自动（取四面图）' : `标准身高 ${v}，点「统一身高」生效`)
-    } catch (e) { notify.fail('没存上', e) }
+    } catch (e) { notify.fail('没存上', e) } finally { setSaving(false) }
   }
   const normalize = async (undo: boolean) => {
+    setSaving(true)
     try {
       const done = undo ? await api.undoNormalize(pid, cid) : await api.normalizeHeights(pid, cid)
       await qc.invalidateQueries({ queryKey: ['playtest', pid, cid] })
       await qc.invalidateQueries({ queryKey: ['project', pid] })
       notify.ok(done.length ? `${undo ? '已撤销' : '已统一'} ${done.length} 个格子` : '没有需要改的格子')
-    } catch (e) { notify.fail('没成功', e) }
+    } catch (e) { notify.fail('没成功', e) } finally { setSaving(false) }
   }
   const tuning = initial
+  const checks = sourceCells.map(c => joins(c, leadsFrom(c, byName), tuning)).filter(js => js.length)
+  const flagged = checks.filter(js => tone(worst(js)) === 'fail').length
+  const check = !checks.length ? '暂无可检查的衔接' : flagged ? `${flagged} 个动作衔接需复核` : '衔接检查通过'
+  const result = !passed ? '待人工验收' : !publish ? '无历史写入记录'
+    : publish.note || (publish.written ? `上次写入 ${publish.written} 个文件` : '文件一致，无需更新')
+  const pendingChanges = saving || Object.keys(body).length > 0
+
+  const confirmVerdict = async () => {
+    const confirmed = await ask(passed
+      ? { title: '解锁这个角色？', description: '解锁后可以调整动作。游戏里已有的文件会保留。', confirmLabel: '解锁' }
+      : { title: '确认验收当前已采用的动作？', description: `${check}。确认后将锁定此变体，并更新游戏中的同名角色文件。尚未首次导入的角色只会锁定，需要另行导入。`, confirmLabel: '验收并锁定' })
+    if (!confirmed) return
+    setSubmitting(true)
+    setFailure('')
+    try {
+      const r = await api.setPlaytestPassed(pid, cid, !passed)
+      if (r.publish?.note) notify.warn(r.publish.note)
+      else notify.ok(r.passed ? '已验收并锁定' : '已解锁')
+    } catch (e) {
+      const message = passed ? '解锁失败' : '验收未完成，请检查写入结果后重试'
+      setFailure(message)
+      notify.fail(message, e)
+    } finally {
+      await Promise.all([qc.invalidateQueries({ queryKey: ['playtest', pid, cid] }), qc.invalidateQueries({ queryKey: ['project', pid] })])
+      setSubmitting(false)
+    }
+  }
 
   return (
     <div className={cn(stack('sm'), 'min-h-0 w-full flex-1')}>
-      <div className={row('xs', { align: 'center' })}>
+      <div className={row('xs', { align: 'center', wrap: true })}>
         <Button size="sm" variant={mode === 'join' ? 'default' : 'outline'} onClick={() => setMode('join')}>衔接检查</Button>
         <Button size="sm" variant={mode === 'play' ? 'default' : 'outline'} onClick={() => setMode('play')}>键盘试玩</Button>
         <Button size="sm" variant={mode === 'normal' ? 'default' : 'outline'} onClick={() => setMode('normal')}>法线</Button>
         <span className="ml-auto" />
         <label className={cn(row('xs', { align: 'center' }), 'text-sm')} title="这个角色站立时的身高（像素）。留空 = 自动取四面图的身高，这是全部动作唯一的标准。大人高、小孩矮就在这里分别设。">
           标准身高
-          <Input disabled={locked} key={heightQ.data?.height ?? 'auto'} className="h-8 w-20" type="number" min={40} max={400} placeholder="自动" defaultValue={heightQ.data?.height ?? ''} onBlur={e => saveHeight(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }} />
+          <Input disabled={locked || saving} key={heightQ.data?.height ?? 'auto'} className="h-8 w-20" type="number" min={40} max={400} placeholder="自动" defaultValue={heightQ.data?.height ?? ''} onBlur={e => saveHeight(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }} />
         </label>
-        <Button size="sm" variant="secondary" disabled={locked} title="直立动作（待机、走、跑、互动）统一到标准身高，标准默认取四面图；蹲姿、战斗类只在同一动作的各方向间对齐，其余靠手调（相差 2% 内的不动）" onClick={() => normalize(false)}>统一身高</Button>
-        <Button size="sm" variant="ghost" disabled={locked} title="回到统一之前" onClick={() => normalize(true)}>撤销统一</Button>
-        <Button size="sm" variant={passed ? 'default' : 'outline'} title={passed ? '已验收：动作已落库到游戏并锁定。点击解锁后才能再调整（解锁不会撤回游戏里的文件，再次验收时重新落库）' : '红线只是提示（蹲姿、受击本来就矮）：你认为试玩过了就验收。验收 = 把全部动作导出到游戏（落库）并锁定，之后必须手动解锁才能再调整'}
-          onClick={async () => {
-            try {
-              if (passed) {
-                if (!(await ask({ title: '解锁这个角色？', description: '解锁后可以再调整动作；游戏里已有的文件不变，重新验收时会再落库一次。' }))) return
-                await api.setPlaytestPassed(pid, cid, false)
-                notify.ok('已解锁')
-              } else {
-                const r = await api.setPlaytestPassed(pid, cid, true)
-                notify.ok(r.publish?.note || `已验收：${r.publish?.clips ?? 0} 个动作落库（写入 ${r.publish?.written ?? 0} 个文件），已锁定`)
-              }
-              await qc.invalidateQueries({ queryKey: ['playtest', pid, cid] })
-              await qc.invalidateQueries({ queryKey: ['project', pid] })
-            } catch (e) { notify.fail('没成功', e) }
-          }}>
-          {passed ? '已落库 · 已锁定（点此解锁）' : '验收通过并落库'}
+        <Button size="sm" variant="secondary" disabled={locked || saving} title="直立动作（待机、走、跑、互动）统一到标准身高，标准默认取四面图；蹲姿、战斗类只在同一动作的各方向间对齐，其余靠手调（相差 2% 内的不动）" onClick={() => normalize(false)}>统一身高</Button>
+        <Button size="sm" variant="ghost" disabled={locked || saving} title="回到统一之前" onClick={() => normalize(true)}>撤销统一</Button>
+      </div>
+      <div className={row('sm', { align: 'center', wrap: true })}>
+        <InlineState>{pendingChanges ? '调整尚未保存' : check}</InlineState>
+        <InlineState>{passed && '已验收 · 已锁定 · '}{result}</InlineState>
+        {failure && <span role="alert" className="text-sm text-destructive">{failure}</span>}
+        <Button className="ml-auto" size="sm" variant={passed ? 'outline' : 'default'} disabled={submitting || pendingChanges} onClick={confirmVerdict}>
+          {submitting ? '处理中…' : passed ? '解锁' : '确认验收'}
         </Button>
       </div>
-      {mode === 'join' && <JoinCheck pid={pid} cid={cid} cells={sourceCells} byName={byName} body={body} edit={edit} />}
+      {mode === 'join' && <JoinCheck locked={locked} pid={pid} cid={cid} cells={sourceCells} byName={byName} body={body} edit={edit} />}
       {mode === 'play' && <KeyPlay pid={pid} cid={cid} cells={cells} byName={byName} tuning={tuning} />}
-      {mode === 'normal' && <NormalView pid={pid} cid={cid} cells={sourceCells} />}
+      {mode === 'normal' && <NormalView locked={locked} pid={pid} cid={cid} cells={sourceCells} />}
     </div>
   )
 }
@@ -166,9 +191,10 @@ function KeyPlay({ pid, cid, cells, byName, tuning }: { pid: string; cid: string
   // --- keys ---------------------------------------------------------------------------------
   useEffect(() => {
     const MOVE: Record<string, Dir> = { w: 'n', arrowup: 'n', s: 's', arrowdown: 's', a: 'w', arrowleft: 'w', d: 'e', arrowright: 'e' }
-    const typing = (t: EventTarget | null) => t instanceof HTMLElement && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)
     const down = (e: KeyboardEvent) => {
-      if (typing(e.target) || e.ctrlKey || e.metaKey || e.altKey) return
+      if (e.defaultPrevented || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return
+      if (e.target instanceof Element && (e.target.closest('input, textarea, select, [contenteditable="true"], [role="dialog"], [role="menu"], [role="listbox"], [role="combobox"], [role="slider"]') ||
+        (e.key === ' ' && e.target.closest('button, a, [role="tab"]')))) return
       const k = e.key.toLowerCase()
       const g = game.current
       if (MOVE[k] || k === ' ') e.preventDefault()

@@ -111,9 +111,15 @@ def _binary_alpha(rgba: np.ndarray) -> np.ndarray:
     return out
 
 
-def finish_frames(frames: list[np.ndarray], max_colors: int = 14, palette: np.ndarray | None = None) -> list[np.ndarray]:
-    """Finish RGBA uint8 frames: one shared palette (<= `max_colors`, or the locked `palette`), no specks,
-    a single shared outline colour, hard alpha. The input frames are never modified."""
+def finish_frames(
+    frames: list[np.ndarray],
+    max_colors: int = 14,
+    palette: np.ndarray | None = None,
+    *,
+    despeckle: bool = False,
+) -> list[np.ndarray]:
+    """Finish RGBA uint8 frames: one shared palette (<= `max_colors`, or the locked `palette`),
+    optional speck removal, a single shared outline colour, hard alpha. The input frames are never modified."""
     if not frames:
         return []
     work = [np.array(f, dtype=np.uint8, copy=True) for f in frames]
@@ -133,7 +139,8 @@ def finish_frames(frames: list[np.ndarray], max_colors: int = 14, palette: np.nd
             used = build_palette(pix, target).astype(np.uint8)
     if len(used):
         work = _snap(work, used)                       # (a)
-    work = [_despeckle(f) for f in work]               # (b)
+    if despeckle:
+        work = [_despeckle(f) for f in work]           # (b)
     colour = _darkest(used)
     work = [_outline(f, colour) for f in work]         # (c)
     return [_binary_alpha(f) for f in work]            # (d)

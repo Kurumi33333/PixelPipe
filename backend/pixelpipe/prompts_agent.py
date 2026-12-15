@@ -20,7 +20,7 @@ Write the character bible used in every image prompt for this character:
 - description: one English sentence, fuzzy style guidance (e.g. "a cheerful young ranger"), no pixel numbers.
 - key_features: 3-6 short visual traits that must be identical in every animation frame; name the side for one-sided items (e.g. "short sword on the left hip").
 - forbidden: things the model tends to add but must not (extra weapons, hats, shields, extra characters...).
-- proportions: ALWAYS write "3.5 heads tall, slightly oversized head, short limbs" (the project's single body standard; do not vary the head ratio per character), plus hands/feet if useful.
+- proportions: ALWAYS write "2.5-2.7 heads tall (Octopath Traveler 2 compact sprite proportions: head ~40% of height, sturdy compact torso, short arms and short legs)" (the project's single body standard; do not vary the head ratio per character), plus hands/feet if useful.
 - outfit: each garment with cut, material and a hex colour. accessories: held items / ornaments with colour and side.
 - palette: 6-10 named colours with hex covering skin, hair, every garment and accessory; avoid reserved colours unless the idea needs them.
 This is the character design sheet spec: it is pasted into every image prompt so all drawings converge on one design.
@@ -189,3 +189,18 @@ VERBATIM = ("Call your built-in image generation tool exactly ONCE, then reply \
             "between the markers below, character for character: do not translate, shorten, reorder or add anything (attach the reference "
             "images the way the tool allows). The generated image may not be shown back to you; that is expected. Do NOT call the tool again, "
             "do NOT retry. Do NOT run any shell commands, do NOT read, write, copy or move any files.\n<<<PROMPT\n{body}\nPROMPT>>>")
+
+TEXTURE_CLASSIFY = """Inspect the attached 2D game texture image and classify it for a pixel-art / HD-2D RPG project.
+
+Naming rules for `name_en` (strictly lowercase snake_case ASCII, max 36 chars, NO file extension, NO `_d` or `_n` suffix):
+- Roads / paving: `road_*` (e.g. `road_flagstone`, `road_brick_moss`, `road_gravel`)
+- Natural ground / turf / soil: `grass_*`, `soil_*`, `dirt_*`, `moss_*`, `sand_*`, `snow_*`
+- Cliffs / rocks / boulders: `cliff_*`, `boulder_*`, `rock_*`
+- Walls / masonry / steps: `wall_*`, `steps_*`
+- Wood / roof / props: `wood_*`, `roof_*`, `prop_*`
+
+Return JSON only matching the schema:
+- `category_en`: short English category (`road`, `ground`, `cliff`, `wall`, `steps`, `wood`, `roof`, `other`)
+- `category_zh`: concise Chinese category label (e.g. `道路铺装`, `自然草地`, `岩壁石块`, `砌石墙面`)
+- `candidates`: 3 to 4 distinct naming options, each with `name_en` (strict snake_case English) and `label_zh` (natural Chinese description for the user to pick from).
+"""

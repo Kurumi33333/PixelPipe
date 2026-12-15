@@ -81,8 +81,7 @@ class PlaytestPassed(BaseModel):
 @router.put("/api/projects/{pid}/characters/{cid}/playtest-passed")
 def set_playtest_passed(pid: str, cid: str, body: PlaytestPassed):
     w = wb(pid)
-    passed = _call(w.set_playtest_passed, cid, body.passed)
-    return {"passed": passed, "publish": w.last_publish if passed else None}
+    return _call(w.set_playtest_passed, cid, body.passed)
 
 
 class CellBody(BaseModel):

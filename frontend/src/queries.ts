@@ -1,13 +1,16 @@
 // Server state via TanStack Query. Query keys are always scoped by project id.
 import { notify } from '@/lib/notify'
-import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, GATE_LABEL, type AnimationPayload, type Candidate, type CharacterDetail, type FlowImageOptions, type PurgeScope, type QuickFields, type RosterEntry, type RosterProposal, type SheetPromptPreview, type Status, type VideoResolution } from './api'
-import { setUndo } from './undo'
+import { undoable } from './undo'
 import { useConfirm } from '@/components/confirm'
 import { useFlowSubmission } from '@/components/flow-cooldown'
 
 export const qk = {
   status: ['status'] as const,
+  review: (pid: string) => ['review', pid] as const,
+  textures: (pid: string) => ['project', pid, 'tools', 'textures'] as const,
+  textureDrafts: (pid: string) => ['project', pid, 'tools', 'texture-drafts'] as const,
   projects: ['projects'] as const,
   project: (pid: string) => ['project', pid] as const,
   characters: (pid: string) => ['project', pid, 'characters'] as const,
@@ -41,21 +44,6 @@ export const useTemplates = (pid: string) => useQuery({ queryKey: ['project', pi
 
 /** The sizes the pipeline fixes for every character, quoted by the format page (§435). */
 
-/** How many clips each character puts in the export pack: one request per character, all through one hook call. The four views
- *  are the references the motions are drawn from, never clips in the pack, so they do not count. */
-export function usePackClips(pid: string, ids: string[]) {
-  return useQueries({
-    queries: ids.map(cid => ({
-      queryKey: ['project', pid, 'character', cid, 'pack-clips'],
-      queryFn: async () => (await api.character(pid, cid)).cells.filter(c => c.status === 'approved' && c.clip !== 'view').length,
-    })),
-    combine: results => ({
-      ready: results.every(r => r.data != null),
-      counts: Object.fromEntries(ids.map((cid, i) => [cid, results[i]?.data ?? 0])) as Record<string, number>,
-    }),
-  })
-}
-
 /** The height in metres the game's table holds for this character, and the rows it is drawn in (§436 E). */
 export const useCharacterHeight = (pid: string, cid: string) =>
   useQuery({ queryKey: ['project', pid, 'character', cid, 'height'], queryFn: () => api.characterHeight(pid, cid), enabled: !!cid })
@@ -70,8 +58,8 @@ export const useCharacter = (pid: string, cid: string) =>
   })
 
 /** The approved motion cells with their measured figures, for the playtest review (§176). Read once per visit: the page edits its own copy. */
-export const usePlaytest = (pid: string, cid: string, enabled = true) =>
-  useQuery({ queryKey: ['playtest', pid, cid], queryFn: () => api.playtest(pid, cid), enabled, staleTime: Infinity, gcTime: 0, refetchOnWindowFocus: false })   // outside ['project', pid]: other saves invalidate that, and a refetch restarted the page's loop
+export const usePlaytest = (pid: string, cid: string) =>
+  useQuery({ queryKey: ['playtest', pid, cid], queryFn: () => api.playtest(pid, cid), staleTime: Infinity, gcTime: 0, refetchOnWindowFocus: false })   // outside ['project', pid]: other saves invalidate that, and a refetch restarted the page's loop
 
 /** The drawn four-view rows of a character; polled while a row is being drawn or cut. */
 export const useViewSets = (pid: string, cid: string, drawing: boolean) =>
@@ -100,11 +88,15 @@ export function useCharacterMutations(pid: string, cid: string) {
   const drawVariants = useMutation({ mutationFn: (v: { sid: number; n: number; referenceIndices: number[] }) => api.drawSheetVariants(pid, cid, v.sid, v.n, undefined, v.referenceIndices), onSuccess: r => queued(r, '变体'), onError })
   const drawEdits = useMutation({ mutationFn: (v: { sid: number; change: string; n: number }) => api.drawSheetEdits(pid, cid, v.sid, v.change, v.n), onSuccess: r => queued(r, '修改稿'), onError })
   const approveSheet = useMutation({
+    mutationKey: qk.review(pid),
     mutationFn: (sid: number) => api.approveSheet(pid, cid, sid),
-    onSuccess: () => { refresh(); notify.ok('设计稿已采用', '接下来画四面，再以四面为参考画动作') },
+    onSuccess: async () => { await refresh(); notify.ok('设计稿已采用', '接下来画四面，再以四面为参考画动作') },
     onError,
   })
-  const rejectSheet = useMutation({ mutationFn: (sid: number) => api.rejectSheet(pid, cid, sid), onSuccess: refresh, onError })
+  const rejectSheet = useMutation({
+    mutationKey: qk.review(pid),
+    mutationFn: (sid: number) => api.rejectSheet(pid, cid, sid), onSuccess: refresh, onError,
+  })
   const approveSet = useMutation({
     mutationFn: (candidate: number) => api.approveSet(pid, candidate),
     onSuccess: () => { refresh(); notify.ok('四面已采用', '各方向的动作现在可以抽了') },
@@ -228,7 +220,7 @@ export function useRosterMutations(pid: string) {
   }
 }
 
-export const useSpecs = (pid: string) => useQuery({ queryKey: qk.specs(pid), queryFn: () => api.specs(pid) })
+export const useSpecs = (pid: string, enabled = true) => useQuery({ queryKey: qk.specs(pid), queryFn: () => api.specs(pid), enabled })
 export const useSpec = (pid: string, sid: number) => useQuery({ queryKey: qk.spec(pid, sid), queryFn: () => api.spec(pid, sid) })
 
 /** Generations, polled only while some are still queued or running. */
@@ -278,7 +270,7 @@ export function useProjectMutations(pid: string) {
   return { syncCharacters, createSpec, clearLibrary }
 }
 
-export function useSpecMutations(pid: string, sid: number, opts: { onAdopted?: () => void } = {}) {
+export function useSpecMutations(pid: string, sid: number, opts: { onAdopted?: () => void; reviewScope?: symbol } = {}) {
   const qc = useQueryClient()
   const ask = useConfirm()
   // Candidates, specs, matrices and progress all live under ['project', pid].
@@ -308,19 +300,19 @@ export function useSpecMutations(pid: string, sid: number, opts: { onAdopted?: (
     onSuccess: (_r, v) => { refresh(); notify.ok(`已加入队列：重画第 ${v.row + 1} 排`, '其余几排保留，完成后是一张新候选') },
     onError,
   })
-  const unreject = useMutation({ mutationFn: (cid: number) => api.unreject(pid, cid), onSettled: refresh, onError })
+  const unreject = useMutation({ mutationKey: qk.review(pid), mutationFn: (cid: number) => api.unreject(pid, cid), onSettled: refresh, onError })
   const unapprove = useMutation({
+    mutationKey: qk.review(pid),
     mutationFn: (v: { cid: number; restore?: number }) => api.unapprove(pid, v.cid, v.restore),
     onSuccess: () => { refresh(); notify.ok('已撤销采用') },
     onError,
   })
-  const withUndo = (title: string, undo: () => void, description?: string) => {
-    setUndo(undo)
-    notify.ok(title, description, { actionProps: { children: '撤销 (U)', onClick: () => { setUndo(null); undo() } } })
-  }
+  const withUndo = (title: string, undo: () => void, description?: string) =>
+    undoable(title, undo, description, opts.reviewScope)
   const reject = useMutation({
+    mutationKey: qk.review(pid),
     mutationFn: (v: { cid: number; reasons: string[]; quiet?: boolean }) => api.reject(pid, v.cid, v.reasons),
-    onMutate: v => patch(v.cid, c => ({ ...c, status: 'rejected', reject_reasons: v.reasons })),
+    onMutate: v => opts.reviewScope ? undefined : patch(v.cid, c => ({ ...c, status: 'rejected', reject_reasons: v.reasons })),
     onSuccess: (_d, v) => { if (!v.quiet) withUndo(`已淘汰 #${v.cid}`, () => unreject.mutate(v.cid)) },
     onSettled: refresh,
     onError,
@@ -328,10 +320,11 @@ export function useSpecMutations(pid: string, sid: number, opts: { onAdopted?: (
   // A failed blocking gate (background / layout / gait) refuses the adoption; the person is the judge, so a confirmation dialog (not a toast)
   // names what failed and lets them adopt anyway.
   const approve = useMutation({
+    mutationKey: qk.review(pid),
     mutationFn: (v: number | { cid: number; force: boolean }) => typeof v === 'number' ? api.approve(pid, v) : api.approve(pid, v.cid, v.force),
-    onSuccess: (r, v) => {
+    onSuccess: async (r, v) => {
       const cid = typeof v === 'number' ? v : v.cid
-      refresh()
+      await refresh()
       withUndo('已采用并晋升', () => unapprove.mutate({ cid, restore: r.replaced[0] }), r.path)
       opts.onAdopted?.()
     },
@@ -405,9 +398,10 @@ export function useBulkDraw(pid: string) {
     },
     onSuccess: v => {
       if (!v.queued) return
-      qc.invalidateQueries({ queryKey: ['project', pid] })
       notify.ok(v.engine === 'flow_image' ? '已加入 Flow 生图队列' : `已加入队列：${v.queued} 格 × ${v.n} 张`)
     },
+    // A later request can fail after earlier cells have already entered the queue.
+    onSettled: () => qc.invalidateQueries({ queryKey: ['project', pid] }),
     onError,
   })
 }

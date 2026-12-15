@@ -68,3 +68,51 @@ def test_green_screen_preserves_bright_magenta_on_the_sprite():
     frame = convert_sheet(sheet, green, 1, single=True, fit_height=24, scale_to=24).frames[0]
     assert np.any((frame == (*accent, 255)).all(axis=-1))
     assert not np.any((frame == (*green, 255)).all(axis=-1))
+
+
+def test_square_x_grid_preserves_eye_symmetry_and_aspect_ratio():
+    """Rectangular pseudo-pixels (20x18) sampled with square_x=True stay symmetric and preserve raw W/H."""
+    bx, by = 20, 18
+    w_blocks, h_blocks = 26, 68
+    arr = np.full((h_blocks * by, w_blocks * bx, 3), KEY, np.uint8)
+    # Give every block column/row crisp pixel edges (checkerboard shading on torso)
+    for y in range(4 * by, 64 * by, by):
+        for x in range(4 * bx, 22 * bx, bx):
+            arr[y:y + by, x:x + bx] = (70, 95, 130) if ((x // bx + y // by) % 2 == 0) else (62, 86, 120)
+    arr[6 * by:20 * by, 7 * bx:19 * bx] = (235, 195, 165)
+    arr[11 * by:14 * by, 9 * bx:11 * bx] = (28, 28, 36)
+    arr[11 * by:14 * by, 15 * bx:17 * bx] = (28, 28, 36)
+    sheet = Image.fromarray(arr)
+
+    conv = convert_sheet(sheet, KEY, 1, single=True, min_native_height=48, square_x=True)
+    assert abs(conv.block_px[0] - conv.block_px[1]) < 1e-6
+    assert abs(conv.block_px[0] - bx) < 0.25
+
+    frame = conv.frames[0]
+    ys, xs = np.nonzero(frame[..., 3] > 0)
+    sprite = frame[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+    dark_rows = np.where((sprite[:, :, :3] == np.array([28, 28, 36])).all(axis=-1).any(axis=1))[0]
+    assert len(dark_rows) >= 2
+    eye_row = sprite[dark_rows[0], 3:-3, :3]
+    assert np.array_equal(eye_row, eye_row[::-1])
+
+    raw_ratio = (18 * bx) / (60 * by)
+    out_ratio = sprite.shape[1] / sprite.shape[0]
+    assert abs(out_ratio - raw_ratio) / raw_ratio < 0.03
+
+
+def test_square_x_motion_skips_regrid_within_four_percent_dead_zone():
+    bx, by = 16, 16
+    w_blocks, h_blocks = 18, 50
+    cell_w, cell_h = w_blocks * bx + 40, h_blocks * by + 40
+    sheet = Image.new("RGB", (cell_w * 3, cell_h), KEY)
+    for i in range(3):
+        arr = np.full((h_blocks * by, w_blocks * bx, 3), KEY, np.uint8)
+        for y in range(0, h_blocks * by, by):
+            for x in range(0, w_blocks * bx, bx):
+                arr[y:y + by, x:x + bx] = (90, 120, 160) if ((x // bx + y // by) % 2 == 0) else (80, 110, 150)
+        arr[4 * by:14 * by, 4 * bx:14 * bx] = (235, 195, 165)
+        sheet.paste(Image.fromarray(arr), (i * cell_w + 20, 20))
+
+    conv = convert_sheet(sheet, KEY, 3, scale_to=51.5, min_native_height=36, square_x=True)
+    assert not any(note.startswith("resampled to") for note in conv.notes)

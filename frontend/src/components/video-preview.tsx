@@ -10,7 +10,7 @@ export function VideoChip({ pid, gid, title, label = '视频' }: { pid: string; 
   return (
     <>
       <Press onClick={() => setOpen(true)} aria-label={label === '视频' ? '播放源视频' : label} title={label === '视频' ? '播放这一张的源视频' : label} data-testid="engine-badge"
-        className="mr-1 inline-flex h-5 items-center whitespace-nowrap rounded-full border border-white/40 px-1.5 text-[10px] text-white hover:button-surface hover:bg-white/15">
+        className="inline-flex h-6 items-center whitespace-nowrap rounded-md px-1.5 text-xs hover:bg-accent hover:text-foreground">
         <PlayIcon className="mr-0.5 size-2.5" />{label}
       </Press>
       <Dialog open={open} onOpenChange={setOpen}>

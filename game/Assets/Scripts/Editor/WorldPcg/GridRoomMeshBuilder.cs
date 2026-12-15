@@ -26,7 +26,31 @@ namespace EchoDemo.Editor.WorldPcg
         public static void BuildRoomGeometry(GridRoomPlan plan, Transform geometryParent, Transform waterParent, Transform overheadParent)
         {
             EnsureDir();
+            plan.RefreshRoutes();
 
+            BuildStage(plan, geometryParent);
+            BuildWaterMesh(plan, waterParent);
+            BuildOverheadLines(plan, overheadParent);
+        }
+
+        internal static void BuildStage(GridRoomPlan plan, Transform geometryParent)
+        {
+            var mesh = EchoBuilder.SaveOrReplaceAsset(CreateStageMesh(plan), plan.Output(GridMeshPath));
+            var stage = geometryParent.Find("GridStageMesh");
+            if (!stage)
+            {
+                stage = new GameObject("GridStageMesh", typeof(MeshFilter), typeof(MeshRenderer), typeof(MeshCollider)).transform;
+                stage.SetParent(geometryParent, false);
+            }
+            stage.GetComponent<MeshFilter>().sharedMesh = mesh;
+            stage.GetComponent<MeshRenderer>().sharedMaterials = new[]
+                { BuildTerrainSplatMaterial(plan), BuildStairBeamsMaterial(plan) };
+            stage.GetComponent<MeshCollider>().sharedMesh = mesh;
+            AssetDatabase.SaveAssetIfDirty(mesh);
+        }
+
+        internal static Mesh CreateStageMesh(GridRoomPlan plan)
+        {
             float cs = GridRoomPlan.CellSize;
             float th = GridRoomPlan.TierHeight;
             float halfX = plan.width * cs * 0.5f;
@@ -44,7 +68,7 @@ namespace EchoDemo.Editor.WorldPcg
             var terrainTris = new List<int>(plan.width * plan.depth * Subdiv * Subdiv * 6 + 512);
             var stairTris = new List<int>(512);
 
-            bool useRoadSpline = plan.roomId == "Room01_HomeHomestead";
+            bool useRoadSpline = plan.Roads.Enabled;
 
             bool[,] buildingMask = BuildBuildingMask(plan);
             float[,] gridHeights = new float[vxCount, vzCount];
@@ -83,7 +107,7 @@ namespace EchoDemo.Editor.WorldPcg
                 verts.Add(gridWorld[vx, vz]);
                 if (useRoadSpline)
                 {
-                    SampleRoom01Road(new Vector2(wx, wz), ref u1, u2, out var roadUV, out var fwd);
+                    plan.Roads.Paint(new Vector2(wx, wz), ref u1, u2, out var roadUV, out var fwd);
                     uv0s.Add(roadUV);
                     uv3s.Add(fwd);
                 }
@@ -183,19 +207,7 @@ namespace EchoDemo.Editor.WorldPcg
             mesh.SetTriangles(stairTris, 1);
             mesh.RecalculateBounds();
             mesh.RecalculateTangents();
-            mesh = EchoBuilder.SaveOrReplaceAsset(mesh, GridMeshPath);
-
-            var mats = new[] { BuildTerrainSplatMaterial(), BuildStairBeamsMaterial() };
-            var meshGo = new GameObject("GridStageMesh");
-            meshGo.transform.SetParent(geometryParent, false);
-            meshGo.AddComponent<MeshFilter>().sharedMesh = mesh;
-            var mr = meshGo.AddComponent<MeshRenderer>();
-            mr.sharedMaterials = mats;
-            var mc = meshGo.AddComponent<MeshCollider>();
-            mc.sharedMesh = mesh;
-
-            BuildWaterMesh(plan, waterParent);
-            BuildOverheadLines(plan, overheadParent);
+            return mesh;
         }
 
         /// <summary>Matches the continuous subdivided terrain height at any world (wx, wz) for flush prop placement.</summary>
@@ -253,7 +265,7 @@ namespace EchoDemo.Editor.WorldPcg
         public static bool TryGetTerraceRecessedHeight(GridRoomPlan plan, int gx, int gz, float th, out float recessedY)
         {
             recessedY = 0f;
-            if (plan == null || plan.roomId != "Room01_HomeHomestead") return false;
+            if (plan == null || !plan.IsHome) return false;
 
             int lvl = plan.GetLevel(gx, gz);
 
@@ -640,14 +652,14 @@ namespace EchoDemo.Editor.WorldPcg
             tris.Add(idx); tris.Add(idx + 3); tris.Add(idx + 2);
         }
 
-        static Material BuildTerrainSplatMaterial()
+        static Material BuildTerrainSplatMaterial(GridRoomPlan plan)
         {
             var splatSh = Shader.Find("Echo/TerraceSplatLit") ?? Shader.Find("Universal Render Pipeline/Lit");
-            var mat = AssetDatabase.LoadAssetAtPath<Material>(TerrainMatPath);
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(plan.Output(TerrainMatPath));
             if (!mat || mat.shader != splatSh)
             {
                 mat = new Material(splatSh) { name = "Room01_TerraceSplatMat" };
-                mat = EchoBuilder.SaveOrReplaceAsset(mat, TerrainMatPath);
+                mat = EchoBuilder.SaveOrReplaceAsset(mat, plan.Output(TerrainMatPath));
             }
 
             if (splatSh != null && splatSh.name == "Echo/TerraceSplatLit")
@@ -684,14 +696,14 @@ namespace EchoDemo.Editor.WorldPcg
             return mat;
         }
 
-        internal static Material BuildStairBeamsMaterial()
+        internal static Material BuildStairBeamsMaterial(GridRoomPlan plan = null)
         {
             var sh = Shader.Find("Echo/TerraceStoneLit") ?? throw new System.InvalidOperationException("Missing Echo/TerraceStoneLit");
-            var mat = AssetDatabase.LoadAssetAtPath<Material>(StairMatPath);
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(plan == null ? StairMatPath : plan.Output(StairMatPath));
             if (!mat || mat.shader != sh)
             {
                 mat = new Material(sh) { name = "Room01_StairBeamsMat" };
-                mat = EchoBuilder.SaveOrReplaceAsset(mat, StairMatPath);
+                mat = EchoBuilder.SaveOrReplaceAsset(mat, plan == null ? StairMatPath : plan.Output(StairMatPath));
             }
 
             var diff = AssetDatabase.LoadAssetAtPath<Texture2D>($"{GridRoomHeroBuildingBuilder.HeroTexDir}/hero_stair_stone_d.png")
@@ -805,15 +817,15 @@ namespace EchoDemo.Editor.WorldPcg
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
             mesh.RecalculateTangents();
-            mesh = EchoBuilder.SaveOrReplaceAsset(mesh, WaterMeshPath);
+            mesh = EchoBuilder.SaveOrReplaceAsset(mesh, plan.Output(WaterMeshPath));
 
             var echoRiver = Shader.Find("Echo/River");
             var shader = echoRiver != null ? echoRiver : (Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"));
-            var mat = AssetDatabase.LoadAssetAtPath<Material>(WaterMatPath);
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(plan.Output(WaterMatPath));
             if (!mat || mat.shader != shader)
             {
                 mat = new Material(shader) { name = "Room01_WaterMat" };
-                mat = EchoBuilder.SaveOrReplaceAsset(mat, WaterMatPath);
+                mat = EchoBuilder.SaveOrReplaceAsset(mat, plan.Output(WaterMatPath));
             }
 
             if (echoRiver != null && mat.shader == echoRiver)
@@ -864,11 +876,11 @@ namespace EchoDemo.Editor.WorldPcg
             var uv3s = new List<Vector2>(nx * nz);
             var tris = new List<int>((nx - 1) * (nz - 1) * 6);
 
-            bool useRoadSpline = plan.roomId == "Room01_HomeHomestead";
+            bool useRoadSpline = plan.Roads.Enabled;
             float vistaArcBase = 0f;
             if (useRoadSpline)
             {
-                TrySampleRoom01RoadSpline(new Vector2(-2f, 36f), out _, out vistaArcBase, out _);
+                plan.Roads.TrySample(new Vector2(-2f, 36f), out _, out vistaArcBase, out _);
             }
 
             for (int iz = 0; iz < nz; iz++)
@@ -927,9 +939,9 @@ namespace EchoDemo.Editor.WorldPcg
             vistaMesh.RecalculateNormals();
             vistaMesh.RecalculateBounds();
             vistaMesh.RecalculateTangents();
-            vistaMesh = EchoBuilder.SaveOrReplaceAsset(vistaMesh, VistaMeshPath);
+            vistaMesh = EchoBuilder.SaveOrReplaceAsset(vistaMesh, plan.Output(VistaMeshPath));
 
-            var vistaMat = AssetDatabase.LoadAssetAtPath<Material>(TerrainMatPath) ?? BuildTerrainSplatMaterial();
+            var vistaMat = AssetDatabase.LoadAssetAtPath<Material>(plan.Output(TerrainMatPath)) ?? BuildTerrainSplatMaterial(plan);
             var vistaGo = new GameObject("DistantValleyTerrain");
             vistaGo.transform.SetParent(vistaParent, false);
             vistaGo.AddComponent<MeshFilter>().sharedMesh = vistaMesh;

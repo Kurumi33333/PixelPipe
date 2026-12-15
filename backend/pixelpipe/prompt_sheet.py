@@ -47,8 +47,8 @@ def _target(creature: bool = False) -> list[Seg]:
             "- Target quality: use the LAST attached image for pixel craft and shading only. The creature's anatomy, proportions and markings come from its own setting.",
             "目标质量图：附的最后一张图只用于参考像素工艺和明暗，生物的结构、比例和纹样以它自己的设定为准。", "style_anchor/target_lineup.png")]
     return [Seg("target", "目标质量图",
-        "- Target quality: the LAST attached image is a lineup of hand-pixeled characters showing the exact craft, shading, proportions and expressiveness required. Copy its craft only, not its poses or hand gestures, characters, faces or costumes.",
-        "目标质量图：附的最后一张图是一排手点像素角色，展示要达到的工艺、明暗、比例和神态。只学画法，不照搬其中的姿势、手势、人物、脸或服装。", "style_anchor/target_lineup.png")]
+        "- Target quality & stance anchor: the LAST attached image is a three-view hand-pixeled sprite anchor (front, OT2 three-quarter left, back) showing the exact craft, proportions, facing angles, three-view layout and tight closed-leg standing stance required. Match its pixel craft, compact Octopath Traveler 2 sprite proportions (~2.5-2.7 heads tall, grounded silhouette, short arms and short legs), facing angles, closed-leg stance (legs and boots touching with zero background gap) and straight parallel forward-pointing boots (never outward-splayed toes), with no accessories, while designing a completely original character with its own face, hair, colours and layered costume from the description above (do NOT copy its character, face or outfit).",
+        "目标质量与站姿锚点图：附的最后一张图是三面手点像素参考（正面、OT2 四分之三朝左、背面），展示了要达到的像素工艺、八方旅人 2 式紧凑比例（约 2.5–2.7 头身、扎实剪影、短臂短腿）、三面视角、零缝隙并腿站姿和双脚笔直朝前平行（绝不外八）、无多余配饰。对齐它的画法、八方旅人 2 式紧凑比例（约 2.5–2.7 头身、扎实剪影、短臂短腿）、朝向角度、并腿与直脚站姿，同时严格按上方文字设定原创角色自己的脸、发型、配色和分层服饰（不抄图里的角色、脸或服装）。", "style_anchor/target_lineup.png")]
 
 
 def build_sheet(project: Project, character: dict, source: str = "", variation: str = "", reference_labels: list[str] | None = None) -> list[Seg]:
@@ -78,14 +78,15 @@ def build_sheet(project: Project, character: dict, source: str = "", variation: 
     )
     costume = [] if creature else [Seg(
         "costume", "服饰层次",
-        "- Costume design: match the Octopath Traveler 2 JRPG costume richness and silhouette readability of the target lineup — "
-        "use 2-3 clear garment layers (such as a cloak, capelet, scarf, vest or tailored coat over a collared tunic), distinct collar/cuff/hem trim, "
-        "contrasting belt, buckles or waist pouches, and structured boots. Avoid plain, featureless single-layer shirts and trousers. "
-        "Respect the character's role from the setting (heroes, adventurers and nobles wear richer layers and accents; ordinary villagers stay grounded yet still have crisp layered garments and trim). "
-        "Keep both hands empty for the neutral standing pose (any dagger, pouch or book mentioned in the setting is worn on the belt or hip, never held).",
-        "服饰层次：达到目标质量图里八方旅人 2 级别的 JRPG 服饰丰富度与剪影辨识度——采用 2–3 层清晰叠穿（披风、短披肩、领巾、马甲或剪裁外套搭立领上衣），"
-        "带明确的领口/袖口/下摆滚边、撞色腰带/金属扣/腰包与有层次的靴筒，避免单层素色平涂衬衫长裤。"
-        "同时尊重角色身份阶层（主角、冒险者与贵族更有层次与饰边；普通村民克制但不简陋）；站姿保持空手（设定里的短剑、挎包或书挂在腰间/胯部，不拿在手上）。",
+        "- Costume design: match the Octopath Traveler 2 JRPG garment layering and silhouette readability of the target anchor — "
+        "use 2-3 clean garment layers (such as a cloak, capelet, vest or tailored coat over a collared tunic), crisp collar/cuff/hem trim, "
+        "a simple plain belt, dark trousers/skirt and structured boots. Avoid plain, featureless single-layer shirts and trousers. "
+        "HARD NO-ACCESSORIES RULE: keep the character silhouette completely clean with NO accessories or hanging gear — NO weapons, daggers or swords, "
+        "NO waist pouches, satchels, bags or backpacks, NO jewelry, earrings, necklaces, brooches, scarves or glasses, and NO held or hip-mounted props. "
+        "Keep both hands completely empty.",
+        "服饰层次：达到目标锚点图里八方旅人 2 级别的服装叠穿与剪影辨识度——采用 2–3 层利落叠穿（斗篷、短披肩、马甲或剪裁外套搭立领上衣），"
+        "带清晰的领口/袖口/下摆滚边、简洁素面腰带与有层次的短靴，避免单层素色平涂衬衫长裤。"
+        "无配饰硬规定：整体保持干净利落，绝不添加任何配饰或挂件——不画武器/短剑/长剑、不画腰包/挎包/背包、不画耳环/项链/胸针/眼镜/首饰/围巾等杂项挂饰，双手完全空着。",
         CODE,
     )]
     return [

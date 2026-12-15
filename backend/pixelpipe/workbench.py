@@ -96,7 +96,6 @@ class Workbench(
     MIN_ROWS = MIN_ROWS
     ROWS_PER_M = ROWS_PER_M
 
-    last_publish: dict | None = None   # what the latest acceptance wrote to the game (§512)
     def __init__(self, project: Project):
         self.p = project
         self.db = Store(project)

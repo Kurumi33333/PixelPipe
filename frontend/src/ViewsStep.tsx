@@ -6,14 +6,15 @@ import { EmptyState, ErrorState } from '@/components/states'
 import { motion } from 'motion/react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Branchable, EditBranches, GLIDE, branchFrom, useBranching } from '@/components/branching'
-import { EditPanel, EditToggle } from '@/components/edit-change'
+import { EditPanel } from '@/components/edit-change'
 import { DrawControls, useDrawCount } from '@/components/draw-controls'
 import { InFlight } from '@/components/draw-progress'
 import { Links } from '@/components/links'
 import { OriginButton } from '@/components/origin-button'
 import { Press } from '@/components/press'
 import { Muted, row, stack } from '@/components/layout'
-import { CHIP, Ring } from '@/components/tile'
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
+import { AdjustMenu, CandidateBar, CHIP, Ring, STAGE_TILE } from '@/components/tile'
 import { DeleteOne, PurgeRejected } from '@/components/delete-rejected'
 import { Workspace } from '@/components/workspace'
 import { Badge } from '@/components/ui/badge'
@@ -36,7 +37,7 @@ const DRAW_ERRORS: Partial<Record<string, string>> = {
   skipped: '生成任务未执行',
 }
 
-export function ViewsStep({ pid, ch, onAdopted, onGoSheet }: { pid: string; ch: CharacterDetail; onAdopted: () => void; onGoSheet: () => void }) {
+export function ViewsStep({ pid, ch, focusTarget, onAdopted, onGoSheet }: { pid: string; ch: CharacterDetail; focusTarget?: string; onAdopted: () => void; onGoSheet: () => void }) {
   const views = VIEW_ORDER.map(d => ch.cells.find(c => c.clip === 'view' && c.direction === d)).filter((c): c is Cell => !!c)
   const ready = views.some(c => c.ready)
   // what is being drawn: whole rows (hung on the first view) and one-picture edits (each knows the cut it was drawn from)
@@ -64,7 +65,8 @@ export function ViewsStep({ pid, ch, onAdopted, onGoSheet }: { pid: string; ch: 
   const br = useBranching()   // which cut's branch panel is open
   const del = useDeleteRejected(pid, ch.id)
   const rejectedCount = (sets ?? []).reduce((n, s) => n + Object.values(s.views).filter(c => c.status === 'rejected').length, 0)
-  const [focus, setFocus] = useState<string | null>(null)   // the direction picked in the rail: it is marked in every drawn set
+  const [focus, setFocus] = useState<string | null>(focusTarget ?? null)   // the direction picked in the rail: it is marked in every drawn set
+  useEffect(() => { if (focusTarget != null) setFocus(focusTarget) }, [focusTarget])
 
   const rejectSet = async (cuts: Candidate[]) => {
     const ids = cuts.filter(c => c.status === 'pending').map(c => c.id)
@@ -74,7 +76,7 @@ export function ViewsStep({ pid, ch, onAdopted, onGoSheet }: { pid: string; ch: 
 
   const controls = (
     <DrawControls n={n} step={step} unit="组" busy={m.draw.isPending}
-      hint={`Codex · 队列 ${status?.queue ?? 0}`} onDraw={() => m.draw.mutate({ n })} />
+      reference={ch.sheet_id && <Muted size="sm">设计稿 #{ch.sheet_id}</Muted>} hint={status?.queue ? `队列 ${status.queue}` : null} onDraw={() => m.draw.mutate({ n })} />
   )
 
   const rail = (
@@ -92,7 +94,7 @@ export function ViewsStep({ pid, ch, onAdopted, onGoSheet }: { pid: string; ch: 
 
   const tile = (c: Candidate, d: string) => (
     <CutTile key={d} pid={pid} cand={c} dir={d} focus={focus} settled={done.has(d)} onApprove={() => m.approve.mutate(c.id)} busy={m.drawEdits.isPending} onDelete={() => del.one.mutate(c.id)} deleting={del.one.isPending}
-      editing={br.isOpen(c.id)} onToggleEdit={() => br.toggle(c.id)} onEdit={change => m.drawEdits.mutate({ cid: c.id, change, n: 2 })} />
+      editing={br.isOpen(c.id)} onToggleEdit={() => br.toggle(c.id)} onCloseEdit={() => br.close(c.id)} onEdit={change => m.drawEdits.mutateAsync({ cid: c.id, change, n: 2 })} />
   )
   // what was made from one picture of a set hangs under that set (shared with the other steps: components/branching.tsx)
   const branch = (s: ViewSet): ReactNode => {
@@ -157,15 +159,15 @@ export function ViewsStep({ pid, ch, onAdopted, onGoSheet }: { pid: string; ch: 
                       <div className={cn(row('sm', { align: 'center', wrap: true }), 'justify-between')}>
                         <div className={row('sm', { align: 'center' })}>
                           <span className="text-sm font-medium">第 {top.length - i} 组</span>
-                          {s.engine === 'nanobanana' && <Badge variant="outline" className="text-[10px] font-normal">Nano Banana</Badge>}
+                          {s.engine === 'flow' && <Badge variant="outline" className="text-[10px] font-normal">Flow 生图</Badge>}
                           {all && <Badge variant="secondary" className="bg-pass/20 text-pass">已采用</Badge>}
                         </div>
                         <div className={row('xs')}>
                           <Button size="sm" disabled={all || dead || cm.approveSet.isPending} onClick={() => cm.approveSet.mutate(cuts[0].id, { onSuccess: onAdopted })}>
                             <CheckIcon data-icon="inline-start" />采用这组
                           </Button>
-                          <Button size="sm" variant="ghost" disabled={m.draw.isPending} onClick={() => m.draw.mutate({ n: 1 })} title="整组按设计稿重新抽一组">
-                            <RotateCwIcon data-icon="inline-start" />重抽这组
+                          <Button size="sm" variant="ghost" disabled={m.draw.isPending} onClick={() => m.draw.mutate({ n: 1 })} title="按设计稿重新生成一组，消耗生成额度">
+                            <RotateCwIcon data-icon="inline-start" />AI 重画一组
                           </Button>
                           <Button size="sm" variant="ghost" className="text-fail" disabled={!cuts.some(c => c.status === 'pending')} onClick={() => rejectSet(cuts)}>
                             <XIcon data-icon="inline-start" />淘汰这组
@@ -187,15 +189,17 @@ export function ViewsStep({ pid, ch, onAdopted, onGoSheet }: { pid: string; ch: 
   )
 }
 
-const STAGE_TILE = 'relative grid aspect-square w-full place-items-center overflow-hidden rounded-lg bg-stage'
-
 /** Hand pixel retouch (the pencil; the wand beside it is the AI "change one thing"). Costs no draws. */
-function PixelEditLink({ pid, cand, className }: { pid: string; cand: number; className?: string }) {
+function PixelEditLink({ pid, cand, editing, onToggleEdit }: { pid: string; cand: number; editing?: boolean; onToggleEdit?: () => void }) {
   const [open, setOpen] = useState(false)
   return (
     <>
-      <Tip label="像素精修（手工，不花次数）" side="right"><Press onClick={() => setOpen(true)} aria-label="像素精修" data-testid="pixel-edit-link"
-        className={cn('inline-flex size-7 items-center justify-center rounded-md outline-none hover:bg-white/15 focus-visible:ring-2 focus-visible:ring-white [&_svg]:size-4', className)}><PencilIcon /></Press></Tip>
+      {onToggleEdit ? (
+        <AdjustMenu compact editing={!!editing} onToggleEdit={onToggleEdit}>
+          <DropdownMenuItem data-testid="pixel-edit-link" onClick={() => setOpen(true)}><PencilIcon />像素精修</DropdownMenuItem>
+        </AdjustMenu>
+      ) : <Tip label="像素精修（手工，不花次数）" side="right"><Press onClick={() => setOpen(true)} aria-label="像素精修" data-testid="pixel-edit-link"
+        className="inline-flex size-7 items-center justify-center rounded-md outline-none hover:bg-white/15 focus-visible:ring-2 focus-visible:ring-white [&_svg]:size-4"><PencilIcon /></Press></Tip>}
       <PixelEditDialog pid={pid} candId={cand} open={open} onClose={() => setOpen(false)} />
     </>
   )
@@ -220,42 +224,40 @@ function AdoptedTile({ pid, cell, active, onPick }: { pid: string; cell: Cell; a
   )
 }
 
-function CutTile({ pid, cand, dir, focus, settled, busy, onDelete, deleting, editing, onToggleEdit, onApprove, onEdit }: {
-  pid: string; cand: Candidate; dir: string; focus: string | null; settled: boolean; busy: boolean; onDelete: () => void; deleting: boolean; editing: boolean; onToggleEdit: () => void
-  onApprove: () => void; onEdit: (change: string) => void
+export function CutTile({ onReject, deciding, pid, cand, dir, focus, settled, busy, onDelete, deleting, editing, onToggleEdit, onCloseEdit, onApprove, onEdit }: {
+  pid: string; cand: Candidate; dir: string; focus: string | null; settled: boolean; busy: boolean; onDelete?: () => void; deleting?: boolean; editing: boolean; onToggleEdit: () => void
+  onReject?: () => void; deciding?: boolean
+  onCloseEdit: () => void; onApprove: () => void; onEdit: (change: string) => Promise<unknown>
 }) {
   const frames = useFramesById(pid, cand.report ? cand.id : null, 1, frameBust(cand))
   const v = cand.report?.overall
   const approved = cand.status === 'approved'
   return (
     <Branchable open={editing} className={cn('transition-opacity', settled && !approved && 'opacity-45 grayscale hover:opacity-100 hover:grayscale-0')}
-      panel={<EditPanel title={`在${DIR_SHORT[dir]} #${cand.id} 上继续`} placeholder="想改哪一处？如：背包上补上卷轴" hint="全新会话：只以这一面（和设计稿）为参考。" busy={busy} onSubmit={onEdit} onClose={onToggleEdit} />}>
-    <div {...branchFrom(cand.id)} className={cn(STAGE_TILE, cand.status === 'rejected' && 'opacity-40', focus && focus !== dir && 'opacity-40')}>
-      {!cand.report ? <Spinner className="text-white/70" />
-        : cand.status === 'error' ? <span className="px-2 text-center text-xs text-white/60">转换失败</span>
-          : <PixelPlayer frames={frames} order={[1]} ms={1000} zoom={4} crop className="absolute inset-0 size-full object-contain p-1.5" />}
-      {(approved || editing || focus === dir) && <Ring className={approved ? 'ring-pass' : 'ring-white'} />}
-      <div className={cn(CHIP, 'left-2 top-2')}>
-        <span className="px-2 text-xs">{DIR_SHORT[dir]}</span>
-        {cand.edits && <span className="pr-2 text-xs text-pass" title="手工精修过">已精修</span>}
-        <OriginButton origin={cand.origin} title={`${DIR_SHORT[dir]} · 候选 #${cand.id}`} />
-      </div>
-      {cand.report && cand.status !== 'error' && (
-        <div className={cn(CHIP, 'bottom-2 left-2 flex-col', editing && 'bg-white [&_button]:text-black [&_button:hover]:bg-black/10')}>
-          <PixelEditLink pid={pid} cand={cand.id} />
-          <EditToggle active={editing} onClick={onToggleEdit} />
+      panel={<EditPanel title={`在${DIR_SHORT[dir]} #${cand.id} 上继续`} placeholder="想改哪一处？如：背包上补上卷轴" hint="全新会话：只参考这一面和设计稿，重画会消耗生成额度。" busy={busy} onSubmit={onEdit} onClose={onCloseEdit} />}>
+      <CandidateBar>
+        <div className={row('xs', { align: 'center' })}>
+          <span className="text-xs font-medium">{DIR_SHORT[dir]}</span>
+          <OriginButton origin={cand.origin} title={`${DIR_SHORT[dir]} · 候选 #${cand.id}`} />
         </div>
-      )}
-      {v && !approved && <span className="absolute right-2 top-2 z-10"><VerdictBadge v={v}>{VERDICT_TEXT[v]}</VerdictBadge></span>}
-      <div className={cn(CHIP, 'bottom-2 right-2')}>
-        {approved
-          ? <span className="px-2 text-xs text-pass">已采用</span>
-          : cand.status === 'rejected' ? <DeleteOne label={`${DIR_SHORT[dir]} #${cand.id}`} busy={deleting} onConfirm={onDelete} />
-          : cand.status === 'pending' && <Button size="sm" variant="ghost" onClick={onApprove} aria-label={`只采用${DIR_SHORT[dir]}`}><CheckIcon data-icon="inline-start" />只用这面</Button>}
+        {v && !approved && <VerdictBadge v={v}>{VERDICT_TEXT[v]}</VerdictBadge>}
+      </CandidateBar>
+      <div {...branchFrom(cand.id)} className={cn(STAGE_TILE, cand.status === 'rejected' && 'opacity-40', focus && focus !== dir && 'opacity-40')}>
+        {!cand.report ? <Spinner className="text-white/70" />
+          : cand.status === 'error' ? <span className="px-2 text-center text-xs text-white/60">转换失败</span>
+            : <PixelPlayer frames={frames} order={[1]} ms={1000} zoom={4} crop className="absolute inset-0 size-full object-contain p-1.5" />}
+        {(approved || editing || focus === dir) && <Ring className={approved ? 'ring-pass' : 'ring-white'} />}
       </div>
-    </div>
-    {/* why it did not pass, in words: one line per gate */}
-    <GateIssues report={cand.report} />
+      <CandidateBar>
+        {cand.report && cand.status !== 'error' && <PixelEditLink pid={pid} cand={cand.id} editing={editing} onToggleEdit={onToggleEdit} />}
+        {cand.edits && <span className="text-xs text-pass" title="手工精修过">已精修</span>}
+        {onReject && <Button data-review-action="reject" disabled={deciding} size="sm" variant="ghost" onClick={onReject}>淘汰</Button>}
+        {approved
+          ? <span className="text-xs text-pass">已采用</span>
+          : cand.status === 'rejected' ? onDelete && <DeleteOne label={`${DIR_SHORT[dir]} #${cand.id}`} busy={!!deleting} onConfirm={onDelete} />
+          : cand.status === 'pending' && <Button size="sm" data-review-action="approve" disabled={deciding} variant={onReject ? 'default' : 'secondary'} onClick={onApprove} aria-label={`只采用${DIR_SHORT[dir]}`}>只用这面</Button>}
+      </CandidateBar>
+      <GateIssues report={cand.report} />
     </Branchable>
   )
 }

@@ -25,7 +25,8 @@ export function AppShell({ pid, children }: { pid: string; children?: ReactNode 
   const [cmdOpen, setCmdOpen] = useState(false)
   const [newProject, setNewProject] = useState(false)
   // Pages that lay themselves out to exactly one screen (and scroll inside their own panels) vs pages that scroll as a whole.
-  const fit = useRouterState({ select: st => /\/c\/[^/]+\/?$|\/(?:roster|world|effects|trash|export)\/?$/.test(st.location.pathname) })
+  const bleed = useRouterState({ select: st => /\/gridroom\/?$/.test(st.location.pathname) })
+  const fit = useRouterState({ select: st => /\/c\/[^/]+\/?$|\/(?:roster|world|effects|atlas|trash|export|tools|gridroom)\/?$/.test(st.location.pathname) })
 
   return (
     // The window never scrolls: pages either fit one screen (`fit`) or scroll inside an overlay ScrollArea.
@@ -45,11 +46,11 @@ export function AppShell({ pid, children }: { pid: string; children?: ReactNode 
           </div>
         </header>
         {fit
-          ? <div className="min-h-0 flex-1 p-6">{children}</div>
+          ? <div className={cn('min-h-0 flex-1', bleed ? 'p-0' : 'p-6')}>{children}</div>
           : <ScrollArea className="min-h-0 flex-1"><div className="p-6">{children}</div></ScrollArea>}
       </SidebarInset>
 
-      <CommandMenu pid={pid} open={cmdOpen} onOpenChange={setCmdOpen} onNewProject={() => setNewProject(true)} />
+      <CommandMenu key={pid} pid={pid} open={cmdOpen} onOpenChange={setCmdOpen} onNewProject={() => setNewProject(true)} />
       <NewProjectDialog open={newProject} onOpenChange={setNewProject}
         onCreated={id => { setNewProject(false); navigate({ to: '/p/$pid', params: { pid: id } }) }} />
     </SidebarProvider>
@@ -59,7 +60,7 @@ export function AppShell({ pid, children }: { pid: string; children?: ReactNode 
 function Crumbs({ pid }: { pid: string }) {
   const params = useParams({ strict: false }) as { sid?: string; cid?: string }
   const { data: projects = [] } = useProjects()
-  const { data: specs = [] } = useSpecs(pid)
+  const { data: specs = [] } = useSpecs(pid, !!params.sid)
   const { data: chars = [] } = useCharacters(pid)
   const project = projects.find(p => p.id === pid)
   const spec = specs.find(s => String(s.id) === params.sid)

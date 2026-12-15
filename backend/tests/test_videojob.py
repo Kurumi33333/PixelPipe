@@ -13,18 +13,6 @@ from pixelpipe.imaging.videoframes import STAGES as FRAME_STAGES
 from pixelpipe.imaging.videoframes import VideoError
 
 
-def test_flow_log_lines_map_to_stages():
-    f = videojob.flow_stage
-    assert f("[flow   4s] project open") == ("prepare", None)
-    assert f("[flow  28s] image uploaded: uptest-ec0731d9.png") == ("prepare", None)
-    assert f("[flow  30s] settings: 视频 · 720p x1") == ("prepare", None)
-    assert f("[flow  35s] submitted") == ("video", None)
-    assert f("[flow  60s] progress 45%") == ("video", 45)
-    assert f("[flow  90s] done") == ("download", None)
-    assert f("[flow  95s] saved x.mp4 (3.4 MB)") is None
-    assert f("some other line") is None
-
-
 def test_stage_order_covers_the_frame_stages():
     keys = videojob.STAGE_KEYS
     assert [k for k in keys if k in FRAME_STAGES] == list(FRAME_STAGES)
@@ -339,3 +327,155 @@ def test_three_view_flow_job_uses_the_design_and_creates_independent_candidates(
     assert wb.loop_info(left["id"])["manual"] is True
     assert all(not wb.loop_info(c["id"])["manual"] for c in candidates if c["id"] != left["id"])
     assert len(calls) == 1
+
+
+def test_flow_image_catalog_fallback_save_and_default_selection(tmp_path):
+    from pydantic import ValidationError
+    from pixelpipe import flow_image_options
+
+    catalog_file = tmp_path / "flow-image-catalog.json"
+    fallback = flow_image_options.load_catalog(catalog_file)
+    assert fallback.source == "fallback"
+    assert fallback.default_model == "Nano Banana 3"
+    assert [m.name for m in fallback.models] == ["Nano Banana 3", "Nano Banana 2.1", "Nano Banana 2 Lite"]
+
+    assert flow_image_options.pick_default_model(["Nano Banana 2 Lite", "Nano Banana 2.1", "Nano Banana 3"]) == "Nano Banana 3"
+    assert flow_image_options.FlowImageOptions(model="  Nano Banana 4  ").model == "Nano Banana 4"
+    with pytest.raises(ValidationError):
+        flow_image_options.FlowImageOptions(model="   ")
+
+    first = flow_image_options.save_catalog(
+        [
+            {"name": "Nano Banana 2 Lite", "thinking": False},
+            {"name": "Nano Banana 3", "thinking": True},
+        ],
+        current_model="Nano Banana 3",
+        path=catalog_file,
+    )
+    assert first.source == "live"
+    assert first.default_model == "Nano Banana 3"
+
+    merged = flow_image_options.save_catalog(
+        ["Nano Banana 2 Lite", "Nano Banana 3", "Nano Banana 2.1"],
+        path=catalog_file,
+    )
+    by_name = {m.name: m.thinking for m in merged.models}
+    assert by_name == {"Nano Banana 2 Lite": False, "Nano Banana 3": True, "Nano Banana 2.1": None}
+    assert flow_image_options.load_catalog(catalog_file).models == merged.models
+
+
+def test_flow_image_catalog_status_and_sync_endpoint(client, monkeypatch, tmp_path):
+    from pixelpipe import flow_image_options
+
+    catalog_file = tmp_path / "flow-image-catalog.json"
+    monkeypatch.setattr(flow_image_options, "CATALOG_PATH", catalog_file)
+    monkeypatch.setattr(videojob, "REAL", True)
+
+    status_res = client.get("/api/status")
+    assert status_res.status_code == 200
+    assert status_res.json()["flow_image_catalog"]["default_model"] == "Nano Banana 3"
+
+    synced = flow_image_options.save_catalog(
+        [
+            {"name": "Nano Banana 2 Lite", "thinking": False},
+            {"name": "Nano Banana 3", "thinking": True},
+        ],
+        current_model="Nano Banana 3",
+        path=catalog_file,
+    ).model_dump()
+    monkeypatch.setattr(videojob, "sync_flow_image_models", lambda: synced)
+
+    sync_res = client.post("/api/flow/image-models/sync")
+    assert sync_res.status_code == 200
+    assert sync_res.json()["source"] == "live"
+    assert [m["name"] for m in sync_res.json()["models"]] == ["Nano Banana 2 Lite", "Nano Banana 3"]
+
+
+def test_idle_flow_template_and_prompt_lock_closed_legs():
+    from PIL import Image
+    from pixelpipe.wb_flow_image import _build_flow_prompt, flow_image_guide_info
+
+    for tpl_name, src_name, src_cell, head_y, split_y in (
+        ("idle_s.png", "walk_s.png", (0, 1), 39, 70),
+        ("idle_n.png", "walk_n.png", (0, 1), 39, 70),
+        ("idle_w.png", "walk_w.png", (0, 0), 37, 68),
+    ):
+        idle_im = Image.open(REPO_ROOT / "backend" / "assets" / "flow" / tpl_name).convert("RGB")
+        src_im = Image.open(REPO_ROOT / "backend" / "assets" / "flow" / src_name).convert("RGB")
+        assert idle_im.size == (288, 96)
+
+        idle_arr = np.array(idle_im)
+        r, c = src_cell
+        src_ref = np.array(src_im)[r * 96:(r + 1) * 96, c * 96:(c + 1) * 96]
+        cells = [idle_arr[:, i * 96:(i + 1) * 96] for i in range(3)]
+        for cell in cells:
+            np.testing.assert_array_equal(cell[split_y:], src_ref[split_y:])
+            np.testing.assert_array_equal(cell[:head_y - 4], src_ref[:head_y - 4])
+        assert np.any(cells[0][head_y - 4:split_y] != cells[1][head_y - 4:split_y])
+        assert np.any(cells[1][head_y - 4:split_y] != cells[2][head_y - 4:split_y])
+
+    cols, rows = flow_image_guide_info("idle", "s")["layout"]
+    prompt = _build_flow_prompt("idle", "s", cols, rows)
+    assert "第 1 帧严格对齐第二张参考图" in prompt
+    assert "腰带以下" in prompt
+    assert "呼吸起伏集中在胸口" in prompt
+    assert "严禁三帧画成完全一样的静止图" in prompt
+
+
+def test_g5_motion_rejects_static_idle_loop():
+    from pixelpipe.imaging.gates import LOOP, g5_motion
+
+    cfg = {"smooth_mean": 12.0, "smooth_max": 18.0, "hold_step": 0.5, "loop_min_step": 0.25}
+    v_static, d_static = g5_motion({"mean_step": 0.03, "max_step": 0.05, "steps": [0.05, 0.05, 0.0]}, cfg, profile=LOOP)
+    assert v_static == "fail" and d_static["static"] is True
+
+    v_ok, d_ok = g5_motion({"mean_step": 1.8, "max_step": 2.5, "steps": [2.5, 2.5, 0.4]}, cfg, profile=LOOP)
+    assert v_ok == "pass" and "static" not in d_ok
+
+
+def test_wait_for_images_counts_only_new_tiles(monkeypatch):
+    import asyncio
+    import sys
+
+    scripts_flow = str(REPO_ROOT / "scripts" / "flow")
+    if scripts_flow not in sys.path:
+        sys.path.insert(0, scripts_flow)
+    from flowpy import image as flow_image
+
+    polls = iter([
+        [{"id": "/new1", "text": ""}, {"id": "/old1", "text": ""}, {"id": "/old2", "text": ""}],
+        [{"id": "/new2", "text": ""}, {"id": "/new1", "text": ""}, {"id": "/old1", "text": ""}],
+    ])
+
+    async def fake_read_tiles(page):
+        return next(polls)
+
+    class DummyPage:
+        async def wait_for_timeout(self, ms):
+            return None
+
+    async def fake_submit():
+        return None
+
+    monkeypatch.setattr(flow_image, "read_tiles", fake_read_tiles)
+    baseline = [{"id": "/old1", "text": ""}, {"id": "/old2", "text": ""}]
+    res = asyncio.run(flow_image.wait_for_images(DummyPage(), 2, fake_submit, baseline, agent=False))
+    assert res == {"ok": True, "ids": ["/new2", "/new1"], "failed": 0}
+
+
+def test_flow_full_res_image_candidates():
+    import sys
+
+    scripts_flow = str(REPO_ROOT / "scripts" / "flow")
+    if scripts_flow not in sys.path:
+        sys.path.insert(0, scripts_flow)
+    from flowpy import image as flow_image
+
+    src = "https://lh3.googleusercontent.com/abc/def=s512-rw"
+    assert flow_image._full_res_image_candidates(src) == [
+        "https://lh3.googleusercontent.com/abc/def=s0-rp",
+        "https://lh3.googleusercontent.com/abc/def=s0",
+        src,
+    ]
+    plain = "https://example.com/image.png"
+    assert flow_image._full_res_image_candidates(plain) == [plain]

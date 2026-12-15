@@ -99,6 +99,7 @@ def test_export_pack_skips_archived_characters(client, heights, hero):
     assert before.status_code == 200 and any(n.startswith(f"{hero}/") for n in zipfile.ZipFile(io.BytesIO(before.content)).namelist())
 
     assert client.post(f"{P}/characters/{hero}/archive").json() == {"id": hero, "archived": True}
+    assert client.get(f"{P}/characters/{hero}").json()["pack_clips"] == 0
     whole = client.get(f"{P}/export/pack")
     if whole.status_code == 200:   # other tests may have left their own approved clips in this shared project
         assert not any(n.startswith(f"{hero}/") for n in zipfile.ZipFile(io.BytesIO(whole.content)).namelist())

@@ -15,7 +15,7 @@ export function Workspace({ rail, floating, contentClassName, children, ...rest 
       {rail}
       <div className="relative flex min-h-0 min-w-0 flex-1">
         <div className={cn(stack('lg'), 'min-h-0 min-w-0 flex-1 overflow-y-auto pb-20 pr-6 [scrollbar-gutter:stable]', contentClassName)}>{children}</div>
-        {floating && <div className="absolute bottom-4 right-6 z-10">{floating}</div>}
+        {floating && <div className="absolute bottom-4 left-0 right-6 z-10 grid justify-items-end pointer-events-none [&>*]:pointer-events-auto">{floating}</div>}
       </div>
     </div>
   )

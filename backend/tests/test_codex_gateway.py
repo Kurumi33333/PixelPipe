@@ -5,9 +5,9 @@ from pathlib import Path
 import pytest
 
 PKG = Path(__file__).resolve().parent.parent / "pixelpipe"
-TRANSPORT = {"codex.py", "agentrun.py", "generation.py", "nanobanana.py", "fakegen.py"}
-FORBIDDEN_MODULES = {"agentrun", "nanobanana"}
-FORBIDDEN_CALLS = {("generation", "generate"), ("nanobanana", "generate"), ("agentrun", "run_json")}
+TRANSPORT = {"codex.py", "agentrun.py", "generation.py", "fakegen.py"}
+FORBIDDEN_MODULES = {"agentrun"}
+FORBIDDEN_CALLS = {("generation", "generate"), ("agentrun", "run_json")}
 PROMPT_HOMES = {"prompts.py", "prompts_agent.py", "prompt_common.py", "prompt_looks.py", "prompt_sheet.py", "prompt_motion.py"}
 # long module-level string constants that predate the rule; may only shrink
 # (not prompts: a JS starter file and the SQL schema)

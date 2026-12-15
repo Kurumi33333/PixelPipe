@@ -31,7 +31,7 @@ CREATURE_LIFE_STAGES = {
 
 # Humanoid age versions (every humanoid character has these three by default; the adult is the identity anchor).
 HUMAN_AGE_HINT = {
-    "幼年": "This version is a young child of about 8-10 years in Octopath Traveler 2 sprite proportions: slightly shorter overall height with well-crafted layered fantasy adventure clothes fitting the setting, while keeping a compact head and slender limbs (never bobblehead, never chibi or babyfaced).",
+    "幼年": "This version is a young child of about 8-10 years in compact ~2.2-2.3 heads tall Octopath Traveler 2 child sprite proportions with short limbs and restrained 1x2 dark eyes (never babyfaced or candy-colored chibi).",
     "老年": "This version is an elderly person: grey or white hair, a slight stoop, a lined face, a fitting older outfit.",
 }
 
@@ -42,7 +42,7 @@ HUMAN_AGE_HINT = {
 LOOK_PARAMS: list[tuple[str, str, list[tuple[str, str]]]] = [
     ("sex", "性别", [("男", "male"), ("女", "female")]),
     ("age", "年龄", [("少年", "a teenager"), ("青年", "a young adult"), ("中年", "a middle-aged person"), ("老年", "an elderly person")]),
-    ("ratio", "头身比", [("2.5 头身", "about 2.5 heads tall, a very big head and tiny limbs"), ("3 头身", "about 3 heads tall, a big head and short limbs"),
+    ("ratio", "头身比", [("2.5 头身", "about 2.5-2.7 heads tall (authentic Octopath Traveler 2 / CotC compact JRPG sprite proportions: head taking ~38-42% of total height with sculpted hair volume, compact sturdy torso and layered shoulders, short arms ending at the waist/hips, short crisp legs taking ~24-28% of total height, grounded silhouette width-to-height roughly 0.54-0.60 — mature 16-bit JRPG aesthetic via restrained 1x2 pixel dark eyes and grounded layered medieval-fantasy attire, NEVER tall/lanky/skinny and NEVER cute candy-colored baby chibi)"), ("3 头身", "about 3 heads tall, a big head and short limbs"),
                        ("3.5 头身", "exactly 3.5 heads tall (compact head about 25-28% of total height, slender torso, full-length legs, crisp Octopath Traveler 2 JRPG sprite proportions — NOT chibi, NOT oversized head, NOT childish)"), ("4 头身", "about 4 heads tall")]),  # no taller: tall figures carry too much detail for the coarse sprite grid (§275)
     ("build", "体型", [("匀称", "average build"), ("壮实", "stocky and sturdy"), ("圆胖", "round and plump")]),
     ("hair_style", "发型", [("短发", "short hair"), ("长发", "long loose hair"), ("马尾", "a ponytail"), ("辫子", "braided hair"), ("卷发", "curly hair"), ("光头", "a shaved head"), ("短卷发", "a short curly cut"), ("双丸子", "two hair buns"), ("盘发", "hair pinned up in a bun"), ("斜刘海", "a long side-swept fringe"), ("爆炸头", "a big fluffy afro")]),
@@ -55,12 +55,12 @@ LOOK_PARAMS: list[tuple[str, str, list[tuple[str, str]]]] = [
     ("face", "面部特征", [("胡子", "a beard"), ("疤痕", "a facial scar"), ("眼镜", "round glasses"), ("无特别", "a plain face"), ("雀斑", "freckles"), ("圆脸", "a round cheerful face"), ("大眼睛", "big bright eyes"), ("浓眉", "bold eyebrows")]),
 ]
 LOOK_KEYS = [k for k, _, _ in LOOK_PARAMS]
-# §340: what a user may choose on the design-sheet screen. The head ratio is fixed (the craft text in _pixel_grid pins 3.5 heads; a
-# user pick of 2.5 or 4 heads would contradict it) and the build has no "slim" (slim figures come out long-legged).
+# §340: what a user may choose on the design-sheet screen. The head ratio is fixed (the craft text in _pixel_grid pins 2.5-2.7 heads; a
+# user pick of 3 or 4 heads would contradict it) and the build has no "slim" (slim figures come out long-legged).
 LOOK_UI_HIDDEN = {"ratio"}
 # Mixing chibi and normal figures makes the cast look like different games and no per-character height can repair that, so a draw
 # never rolls the head ratio; age and size differences come from the other rolls and from the world height (§279).
-DEFAULT_RATIO = "3.5 头身"
+DEFAULT_RATIO = "2.5 头身"
 _EN = {k: dict(opts) for k, _, opts in LOOK_PARAMS}
 
 # Body form selects the relevant details. Empty choices leave the world description in charge.
@@ -162,6 +162,7 @@ LOOK_PINS: dict[str, str] = {
     "build": r"瘦|胖|壮|魁|矮|高大|slim|stocky|plump",
     "hair_style": r"长发|短发|马尾|辫|卷发|光头|秃",
     "hair_color": r"[金黑棕红银白灰紫青蓝绿]发|发色",
+    "tone": r"[红橙黄绿青蓝紫灰棕米苔]色|米白|苔绿|藏青|赭石|青绿|玫红|浅蓝|深蓝|深绿|暗红",
     "outfit": r"铠|甲|袍|斗篷|披风|围裙|装束|服|衣|armou?r|robe|cloak|apron",
     "carry": r"剑|杖|弓|锤|匕首|书|灯|背包|持|携|握|sword|staff|bow|hammer|lantern",
     "face": r"胡|疤|眼镜|beard|scar|glasses",

@@ -2,21 +2,18 @@
 // Nothing is written to a folder any more: each download is a plain link to the pack endpoint.
 import { DownloadIcon, PackageOpenIcon } from 'lucide-react'
 import { EmptyState, ErrorState, LoadingState } from '@/components/states'
-import type { ReactNode } from 'react'
-import { Button } from '@/components/ui/button'
+import { DownloadButton } from '@/components/download-button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { api } from './api'
-import { useCharacters, usePackClips } from './queries'
+import { useCharacters } from './queries'
 import { Muted, Page, PageTitle, row, stack } from '@/components/layout'
 
 export function ExportPage({ pid }: { pid: string }) {
   const { data: chars, isError, error, refetch, isFetching } = useCharacters(pid)
-  const ids = chars?.map(c => c.id) ?? []
-  const { ready, counts } = usePackClips(pid, ids)
   if (!chars && isError) return <ErrorState className="h-full" error={error} onRetry={() => refetch()} retrying={isFetching} />
   if (!chars) return <LoadingState className="h-full" label="正在读取角色…" />
-  const total = ids.reduce((n, id) => n + (counts[id] ?? 0), 0)
-  if (ready && total === 0) {
+  const total = chars.reduce((n, c) => n + c.pack_clips, 0)
+  if (!total) {
     return <Page width="full" className="h-full min-h-0">
       <PageTitle>导出资产包</PageTitle>
       <EmptyState title="暂无可导出动作" hint="采用动作后即可下载资产包。"
@@ -30,38 +27,36 @@ export function ExportPage({ pid }: { pid: string }) {
       <Card>
         <CardHeader>
           <CardTitle>整个项目的资产包</CardTitle>
-          <CardDescription>
-            一个 zip：每个角色一个目录，里面是已采用片段的 &lt;片段&gt;.png 和 &lt;片段&gt;.pixelpipe.json；根目录的 pack.json 列出每个角色有哪些片段、身高从哪来，README.txt 讲怎么放进 Unity。
-          </CardDescription>
+          <CardDescription>共 {total} 个动作片段，含镜像方向。四面参考图不参与打包。</CardDescription>
         </CardHeader>
         <CardContent className={stack('sm')}>
           <div>
-            <DownloadButton href={api.packUrl(pid)} disabled={!ready}>
+            <DownloadButton href={api.packUrl(pid)} disabled={!total}>
               <DownloadIcon data-icon="inline-start" />下载整个资产包
             </DownloadButton>
           </div>
-          <Muted>
-            {!ready
-              ? '正在统计已采用的片段…'
-              : `共 ${total} 个片段。解压到 Unity 工程的 Assets 下，com.pixelpipe.importer 会按每个 .pixelpipe.json 切片并生成动画。`}
-          </Muted>
+          <details className="text-sm text-muted-foreground">
+            <summary className="cursor-pointer">文件清单与 Unity 导入说明</summary>
+            <p>每个角色独立目录，含动作 PNG 和 .pixelpipe.json。pack.json 列出片段和身高来源，README.txt 提供导入步骤。</p>
+            <p>解压到 Unity 工程 Assets 下，com.pixelpipe.importer 会按清单切片并生成动画。</p>
+          </details>
         </CardContent>
       </Card>
 
       <Card>
         <CardHeader>
           <CardTitle>按角色下载</CardTitle>
-          <CardDescription>每个角色单独一个 zip，目录结构和整包里的一样。四面只是动作的参考图，不在包里。</CardDescription>
+          <CardDescription>每个角色单独打包，目录结构与整包一致。</CardDescription>
         </CardHeader>
         <CardContent>
           <ul className={stack('sm')}>
             {chars.map(c => {
-              const n = counts[c.id] ?? 0
+              const n = c.pack_clips
               return (
                 <li key={c.id} className={row('sm', { align: 'center' })}>
-                  <span className="min-w-0 flex-1 truncate text-sm">{c.name}</span>
+                  <span className="min-w-0 flex-1 truncate text-sm">{c.name}{(c.variant_count ?? 1) > 1 && ` · ${c.variant_name}`}</span>
                   <Muted className="shrink-0 tabular-nums">{n > 0 ? `${n} 个片段` : '暂无已采用'}</Muted>
-                  <DownloadButton href={api.packUrl(pid, c.id)} disabled={!ready || n === 0} size="sm">
+                  <DownloadButton href={api.packUrl(pid, c.id)} disabled={n === 0} size="sm">
                     下载此角色
                   </DownloadButton>
                 </li>
@@ -72,10 +67,4 @@ export function ExportPage({ pid }: { pid: string }) {
       </Card>
     </Page>
   )
-}
-
-/** A download link wearing the Button look; a disabled button when nothing would be in the zip. */
-function DownloadButton({ href, disabled, size, children }: { href: string; disabled: boolean; size?: 'sm'; children: ReactNode }) {
-  if (disabled) return <Button disabled size={size}>{children}</Button>
-  return <Button render={<a href={href} download />} nativeButton={false} size={size}>{children}</Button>
 }

@@ -63,7 +63,7 @@ function lit(color: ImageData, normals: ImageData | null, light: { x: number; y:
   return out
 }
 
-export function NormalView({ pid, cid, cells }: { pid: string; cid: string; cells: PlayCell[] }) {
+export function NormalView({ pid, cid, cells, locked }: { locked: boolean; pid: string; cid: string; cells: PlayCell[] }) {
   const qc = useQueryClient()
   const strengthQ = useQuery({ queryKey: ['normal-strength', pid, cid], queryFn: () => api.normalStrength(pid, cid) })
   const [dir, setDir] = useState('s')
@@ -198,10 +198,10 @@ export function NormalView({ pid, cid, cells }: { pid: string; cid: string; cell
         <div className={stack('xs')}>
           <div className={cn(row('xs', { align: 'center' }), 'justify-between')}>
             <span className="text-xs font-medium" title="凹凸感的强弱；这个角色导出法线图时也按它烘焙">法线强度</span>
-            <Button size="sm" variant="ghost" disabled={saved === 1.5 && dragging === null} onClick={() => save(null)}>还原</Button>
+            <Button size="sm" variant="ghost" disabled={locked || (saved === 1.5 && dragging === null)} onClick={() => save(null)}>还原</Button>
           </div>
           <div className={row('xs', { align: 'center' })}>
-            <Slider className="min-w-24 flex-1" min={0.2} max={4} step={0.1} value={[shown]} aria-label="法线强度"
+            <Slider disabled={locked} className="min-w-24 flex-1" min={0.2} max={4} step={0.1} value={[shown]} aria-label="法线强度"
               onValueChange={v => setDragging(Array.isArray(v) ? v[0] : v)}
               onValueCommitted={v => { const n = Array.isArray(v) ? v[0] : v; if (n === saved) setDragging(null); else void save(n) }} />
             <span className="w-8 text-right text-xs tabular-nums">{shown.toFixed(1)}</span>

@@ -8,7 +8,7 @@ import {
   ChevronLeftIcon, ChevronRightIcon, PauseIcon, PlayIcon, Redo2Icon, RotateCcwIcon, SkipBackIcon, SkipForwardIcon, Undo2Icon, XIcon,
 } from 'lucide-react'
 import type * as React from 'react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useConfirm } from '@/components/confirm'
 import { Button } from '@/components/ui/button'
@@ -43,7 +43,6 @@ const collision: CollisionDetection = args => {
 }
 let slotSeq = 0
 const slot = (frame: number, ms: number): Slot => ({ id: `s${++slotSeq}`, frame, ms })
-const isTyping = (t: EventTarget | null) => !!(t as HTMLElement | null)?.closest?.('input, textarea, [contenteditable=true]')
 
 /**
  * Animation editor. Order: drag frames from the pool into the play order (or click to append), drag within it
@@ -73,6 +72,7 @@ export function OrderEditor({ pid, cand, viewCid, ms, open, onOpenChange, onSave
   const [snap, setSnap] = useState<Snap>(initial)
   const [past, setPast] = useState<Snap[]>([])
   const [future, setFuture] = useState<Snap[]>([])
+  const editor = useRef<HTMLDivElement>(null)
   const [speed, setSpeed] = useState(1)
   const [onion, setOnion] = useState(false)
   const [guides, setGuides] = useState(true)
@@ -125,11 +125,17 @@ export function OrderEditor({ pid, cand, viewCid, ms, open, onOpenChange, onSave
   useEffect(() => {
     if (!open) return
     function onKey(e: KeyboardEvent) {
-      if (isTyping(e.target)) return
+      if (e.defaultPrevented || e.isComposing || !(e.target instanceof Element) ||
+        e.target.closest('[role="dialog"]') !== editor.current ||
+        e.target.closest('input, textarea, select, [contenteditable=true], [role="menu"], [role="listbox"], [role="slider"], [role="combobox"]')) return
       const k = e.key.toLowerCase()
       // the retouch workbench has its own keys (undo through the same history, Space to pan)
       if (tab === 'retouch' && ((e.ctrlKey || e.metaKey) || e.key === ' ')) return
-      if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo() }
+      if ((e.ctrlKey || e.metaKey) && k === 'z') {
+        e.preventDefault()
+        if (e.shiftKey) redo()
+        else undo()
+      }
       else if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); redo() }
       else if (e.ctrlKey || e.metaKey) return
       else if (e.altKey && e.key === 'ArrowLeft') { e.preventDefault(); go(nav?.onPrev) }
@@ -186,7 +192,7 @@ export function OrderEditor({ pid, cand, viewCid, ms, open, onOpenChange, onSave
   return (
     <Dialog open={open} onOpenChange={requestClose}>
       {/* Keep the footer visible while the frames scroll inside their tab. */}
-      <DialogContent className={cn(stack('md'), 'h-[calc(100%-2rem)] overflow-hidden sm:max-w-[min(90rem,calc(100%-2rem))]')}>
+      <DialogContent ref={editor} className={cn(stack('md'), 'h-[calc(100%-2rem)] overflow-hidden sm:max-w-[min(90rem,calc(100%-2rem))]')}>
         <DialogHeader>
           <DialogTitle className={row('sm', { align: 'center', wrap: true })}>
             候选 #{cand.id} · 动画编辑

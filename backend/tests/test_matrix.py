@@ -32,7 +32,15 @@ def test_sidebar_steps_show_active_draws_and_errors_on_the_correct_step(client, 
     assert states() == {"sheet": "drawing", "views": "todo", "motions": "todo"}
     db.update("sheets", sheet, status="timeout")
     assert states() == {"sheet": "failed", "views": "todo", "motions": "todo"}
+    def search_data():
+        return next(c for c in client.get(f"{P}/characters").json() if c["id"] == cid)
+
+    assert search_data()["search_sheets"] == [{"id": sheet, "failed": True}]
+    db.update("sheets", sheet, status="done", pick="pending")
+    assert sheet in client.get(f"{P}/characters/{cid}").json()["review_sheets"]
+    assert {"id": sheet, "failed": False} in search_data()["search_sheets"]
     db.update("sheets", sheet, status="done", pick="approved")
+    assert sheet not in client.get(f"{P}/characters/{cid}").json()["review_sheets"]
     db.update("characters", cid, sheet_id=sheet)
 
     view = _cell(detail, "view", "s")["spec_id"]
@@ -43,6 +51,11 @@ def test_sidebar_steps_show_active_draws_and_errors_on_the_correct_step(client, 
         processing.setitem(_active_character_jobs, ("t_echo", cid), {"views": 1})
         assert states()["views"] == "drawing"
     assert states() == {"sheet": "done", "views": "failed", "motions": "todo"}
+
+    indexed = search_data()
+    assert not indexed["search_sheets"]
+    assert {c["spec_id"] for c in indexed["search_cells"]} == {c["spec_id"] for c in detail["cells"]}
+    assert [c["spec_id"] for c in indexed["search_cells"] if c["failed"]] == [view]
 
     motion = _cell(detail, "idle", "w")["spec_id"]
     attempt = db.insert("generations", spec_id=motion, status="done")
@@ -107,12 +120,14 @@ def test_review_approve_anchor_and_rework(client):
     d = client.get(f"{P}/characters/hero").json()
     cell = _cell(d, "walk", "s")
     assert cell["status"] == "review" and cell["to_review"] == 2
+    assert cell["review_ids"] == [c1, c2]
     assert cell["show_candidate"]["id"] == c1  # passing candidate shown first
     queue = client.get(f"{P}/specs/{walk}/candidates").json()
     assert [q["id"] for q in queue] == [c1, c2]
 
     d = client.post(f"{P}/characters/hero/anchor", json={"candidate_id": c1}).json()
     cell = _cell(d, "walk", "s")
+    assert cell["review_ids"] == []  # pending alternatives are spares
     assert cell["status"] == "approved" and cell["is_anchor"] and d["anchor_candidate_id"] == c1
     assert d["progress"]["approved"] == 1
 
@@ -278,7 +293,7 @@ def test_sheet_prompt_rolls_a_look_per_draw():
         v = roll_variation(random.Random(i), history)
         for key, _, opts in LOOK_PARAMS:
             if key == "ratio":   # fixed for the whole cast (§279)
-                assert v[key] == "3.5 头身"
+                assert v[key] == "2.5 头身"
                 continue
             assert v[key] not in {h[key] for h in history[-min(3, len(opts) - 1):]}
         history.append(v)
@@ -419,8 +434,8 @@ def test_look_params_and_locked_look_reach_the_sheet_prompt(client, monkeypatch,
             break
         time.sleep(0.3)
     o = d["sheets"][0]["origin"]
-    assert o["look"]["sex"] == "女" and o["look"]["ratio"] == "3.5 头身" and set(o["look_locked"]) == {"sex", "ratio", "carry"}
-    assert "female" in o["prompt"] and "exactly 3.5 heads tall" in o["prompt"] and "a backpack worn on the back" in o["prompt"] and sid
+    assert o["look"]["sex"] == "女" and o["look"]["ratio"] == "2.5 头身" and set(o["look_locked"]) == {"sex", "ratio", "carry"}
+    assert "female" in o["prompt"] and "about 2.5-2.7 heads tall" in o["prompt"] and "a backpack worn on the back" in o["prompt"] and sid
 
 
 def test_one_batch_of_sheet_draws_does_not_repeat_itself(client, monkeypatch, reserve):

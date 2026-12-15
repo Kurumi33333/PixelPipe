@@ -67,14 +67,5 @@ def snapshot(account: str = "primary") -> dict:
 
 
 def refresh(timeout_s: int = 90) -> int | None:
-    """Reads the balance from Flow now (a tab of the Flow server, ~4 s)."""
-    from . import videojob
-    if videojob.REAL:   # the balance is read from the old resident browser, which real mode never opens (it would only get flagged)
-        raise RuntimeError("真实浏览器模式不读余额（FLOW_MODE=real）；点数以 Flow 页面里显示的为准")
-    with videojob.call("/balance", timeout_s=timeout_s) as r:
-        res = json.loads(r.read())
-    if not res.get("ok"):
-        raise RuntimeError(res.get("error", "failed"))
-    if res.get("balance") is not None:
-        record_balance(res["balance"])
-    return res.get("balance")
+    """Real browser mode does not scrape balance; points are read from Flow directly."""
+    raise RuntimeError("真实浏览器模式不读余额；点数以 Flow 页面里显示的为准")

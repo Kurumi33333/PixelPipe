@@ -1,8 +1,19 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import fs from 'node:fs'
-import os from 'node:os'
+import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+
+async function downloadCharacter(page: Page, cid: string, clip: string) {
+  await page.getByLabel('流程').getByRole('button', { name: /资产包/ }).click()
+  const link = page.getByRole('link', { name: '下载当前角色' })
+  await expect(link).toHaveAttribute('href', `/api/projects/e2e/export/pack?character=${cid}`)
+  const [download] = await Promise.all([page.waitForEvent('download'), link.click()])
+  const file = await download.path()
+  const manifest = execFileSync('python', ['-c',
+    'import sys,zipfile; sys.stdout.buffer.write(zipfile.ZipFile(sys.argv[1]).read(sys.argv[2]))',
+    file, `${cid}/${clip}.pixelpipe.json`], { encoding: 'utf8' })
+  return JSON.parse(manifest)
+}
 
 // Full review flow against the isolated e2e backend (no image generation, no quota).
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -66,7 +77,11 @@ async function fromRoster(page: Page, line: string, name: string, template: stri
   await built.getByRole('link', { name, exact: true }).click()
 }
 
-const card = (page: Page, id: number) => page.locator('[data-slot=card]').filter({ has: page.getByText(`#${id}`, { exact: true }) })
+const card = (page: Page, id: number) => page.getByTestId('candidate-tile').filter({ has: page.getByText(`#${id}`, { exact: true }) })
+async function editOrder(page: Page, id: number) {
+  await card(page, id).getByRole('button', { name: '调整' }).click()
+  await page.getByRole('menuitem', { name: '帧序' }).click()
+}
 
 test('character flow: template → bible → matrix cell → import → order editor (dnd) → review inbox → export', async ({ page, request }) => {
   await page.goto('/')
@@ -93,7 +108,7 @@ test('character flow: template → bible → matrix cell → import → order ed
   // ① text setting: the world text is the preset prompt; sheets can be drawn straight away
   await steps.getByRole('button', { name: /设计稿/ }).click()
   await expect(page.getByText('young academy mage in a blue robe').first()).toBeVisible()
-  await expect(page.getByRole('button', { name: /^抽 \d+ 张/ })).toBeEnabled()
+  await expect(page.getByRole('button', { name: /^生成 \d+ 张/ })).toBeEnabled()
   await steps.getByRole('button', { name: /动作/ }).click()
 
   // ② open a cell (walk · 正面) and import two existing sheets (no quota)
@@ -122,7 +137,7 @@ test('character flow: template → bible → matrix cell → import → order ed
   await expect(card(page, 1).getByRole('button', { name: '设为身份锚' })).toBeVisible()
 
   // order editor: deep link, clear, drag pool frames in, reorder, remove, save
-  await card(page, 1).getByRole('button', { name: '帧序' }).click()
+  await editOrder(page, 1)
   await expect(page).toHaveURL(/edit=1/)
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByText('候选 #1 · 动画编辑')).toBeVisible()
@@ -167,7 +182,7 @@ test('character flow: template → bible → matrix cell → import → order ed
   expect(saved.find((c: { id: number }) => c.id === 1).play_order.join(',')).toBe(HUMAN)
 
   // animation editor, round two: per-frame duration + undo, pixel retouch, reload shows it on the originals
-  await card(page, 1).getByRole('button', { name: '帧序' }).click()
+  await editOrder(page, 1)
   const slotMs = dialog.getByLabel('第 1 位（帧 1）时长 ms')
   await slotMs.fill('240')
   await dialog.getByRole('button', { name: '撤销', exact: true }).click()
@@ -182,7 +197,7 @@ test('character flow: template → bible → matrix cell → import → order ed
   const edited = (await (await request.get(`http://127.0.0.1:8010/api/projects/e2e/specs/${sid}/candidates`)).json()).find((c: { id: number }) => c.id === 1)
   expect(edited.play_ms[0]).toBe(240)
   expect(edited.edits['1']).toMatchObject({ dx: 1, dy: 0, erase: [[10, 10]] })
-  await card(page, 1).getByRole('button', { name: '帧序' }).click()
+  await editOrder(page, 1)
   await expect(dialog.getByRole('tab', { name: /像素修正 ●/ })).toBeVisible()
   await expect(dialog.getByLabel('第 1 位（帧 1）时长 ms')).toHaveValue('240')
   await dialog.getByRole('tab', { name: /像素修正/ }).click()
@@ -218,20 +233,11 @@ test('character flow: template → bible → matrix cell → import → order ed
   const spec = await (await request.get(`http://127.0.0.1:8010/api/projects/e2e/specs/${sid}`)).json()
   expect(spec.prompt).toContain('Fix from the last review')
 
-  // export from its own page (the overview has none)
-  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'pixelpipe-e2e-unity-'))
-  await page.getByRole('link', { name: '概览' }).click()
-  await expect(page).toHaveURL(/\/p\/e2e$/)
-  await expect(page.getByLabel('Unity 项目里的 Assets 目录')).toHaveCount(0)
-  await page.getByRole('link', { name: '导出到 Unity' }).click()
-  await expect(page).toHaveURL(/\/p\/e2e\/export$/)
-  await page.getByLabel('Unity 项目里的 Assets 目录').fill(out)
-  await page.getByRole('button', { name: '导出', exact: true }).click()
-  await expect(page.getByText(path.join(out, 'mage', 'walk_s.png'))).toBeVisible()
-  const manifest = JSON.parse(fs.readFileSync(path.join(out, 'mage', 'walk_s.pixelpipe.json'), 'utf-8'))
+  const manifest = await downloadCharacter(page, 'mage', 'walk_s')
+  await page.getByRole('link', { name: '全项目下载与导出详情' }).click()
+  await expect(page.getByRole('link', { name: '下载整个资产包' })).toHaveAttribute('href', '/api/projects/e2e/export/pack')
   expect(manifest.cell).toEqual([64, 96])
   expect(manifest.frames).toHaveLength(8)
-  fs.rmSync(out, { recursive: true, force: true })
 })
 
 test('closed loop with simulated generation: draw → queue → review inbox → approve all → export', async ({ page, request }) => {
@@ -243,7 +249,7 @@ test('closed loop with simulated generation: draw → queue → review inbox →
   await expect(page.getByTestId('matrix-cell')).toHaveCount(0) // step ①: design sheets only
 
   // ② design sheet (§23): draw two offline, pick one; animation prompts then carry the sheet as reference
-  await page.getByRole('button', { name: /^抽 2 张/ }).click()
+  await page.getByRole('button', { name: /^生成 2 张/ }).click()
   // the sheets are reviewed in the roster overview; approve the first one through the API here
   const sheetApi = 'http://127.0.0.1:8010/api/projects/e2e/characters/sprout'
   await expect.poll(async () => ((await (await request.get(sheetApi)).json()).sheets as { status: string }[]).filter(s => s.status === 'done').length, { timeout: 60_000 }).toBe(2)
@@ -335,33 +341,33 @@ test('closed loop with simulated generation: draw → queue → review inbox →
   await page.keyboard.press('Escape')
   await page.goBack()
 
-  // ⑤ export
-  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'pixelpipe-e2e-loop-'))
-  await page.getByRole('link', { name: '导出到 Unity' }).click()
-  await page.getByLabel('Unity 项目里的 Assets 目录').fill(out)
-  await page.getByRole('button', { name: '导出', exact: true }).click()
-  await expect(page.getByText(path.join(out, 'sprout', 'move_e.png'))).toBeVisible()
-  const manifest = JSON.parse(fs.readFileSync(path.join(out, 'sprout', 'move_e.pixelpipe.json'), 'utf-8'))
+  const manifest = await downloadCharacter(page, 'sprout', 'move_e')
   expect(manifest.cell).toEqual([64, 64])
   expect(manifest.frames).toHaveLength(6)
-  fs.rmSync(out, { recursive: true, force: true })
 })
 
 test('command palette navigates and switches theme', async ({ page }) => {
   await page.goto('/p/e2e')
   await page.keyboard.press('Control+k')
   const palette = page.getByRole('dialog')
-  await palette.getByPlaceholder('搜索角色、资产格、项目或操作…').fill('法师')
+  await palette.getByRole('combobox').fill('法师')
   await palette.getByRole('option', { name: /^法师/ }).first().click()
   await expect(page).toHaveURL(/\/p\/e2e\/c\/mage$/)
 
   await page.keyboard.press('Control+k')
-  await page.getByRole('dialog').getByPlaceholder('搜索角色、资产格、项目或操作…').fill('审核')
-  await page.getByRole('option', { name: '审核收件箱' }).click()
-  await expect(page).toHaveURL(/\/p\/e2e\/review$/)
+  await palette.getByRole('combobox').fill('法师 四面 正面')
+  await palette.getByRole('option', { name: /法师.*正面/ }).first().click()
+  await expect(page).toHaveURL(/\/p\/e2e\/c\/mage$/)
 
   await page.keyboard.press('Control+k')
-  await page.getByRole('dialog').getByPlaceholder('搜索角色、资产格、项目或操作…').fill('暗色')
+  await palette.getByRole('combobox').fill('生成贴图')
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('dialog', { name: '生成地表贴图' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+
+  await page.keyboard.press('Control+k')
+  await page.getByRole('dialog').getByRole('combobox').fill('暗色')
   await page.getByRole('option', { name: '暗色' }).click()
   await expect(page.locator('html')).toHaveClass(/dark/)
   await page.reload()

@@ -28,6 +28,49 @@ def run_images(folder: Path) -> list[Path]:
     return sorted(p for p in folder.glob("raw_*") if p.suffix in (".png", ".jpg", ".webp"))
 
 
+def _build_flow_prompt(clip: str, direction: str, cols: int, rows: int) -> str:
+    placement = "严格保持网格、姿势、顺序、间距、人物比例与脚底基线。"
+    action = "按参考图逐格保留脚步、摆臂和动作相位。"
+    size = "每帧角色的大小一致，保留动作本身的起伏。"
+    if clip == "idle":
+        action = (
+            "第 1 帧严格对齐第二张参考图的站姿、朝向、体型与双脚位置。"
+            "全部 3 帧腰带以下（裤腿与双靴）完全静止不动，双腿自然并拢贴合、两腿之间无空隙，严禁横向张腿、外八字或切换站姿。"
+            "全部 3 帧头部、刘海、脸型、五官与双眼保持原地稳住不动（不上下大幅跳动、不重绘变形）。"
+            "呼吸起伏集中在胸口、双肩、披风、衣摆与双臂：第 1 帧放松呼气，第 2 帧胸肩与双臂吸气上抬 1 个像素块，"
+            "第 3 帧吸气到顶点上抬 2 个像素块、衣摆与披风随呼吸自然舒展，严禁三帧画成完全一样的静止图。"
+        )
+        if direction == "s":
+            action += (
+                "所有 3 帧的头部、刘海、五官与双眼大小位置必须与第二张参考图完全一致，"
+                "保持对称清晰、不歪斜不扭曲。"
+            )
+        size = "全程保持同一角色的体型、头身比和像素块大小，与第二张参考图完全一致。"
+    elif clip == "walk":
+        placement = "保持参考图的网格与动作顺序，每格留足间距。"
+        action = (
+            "按参考图每格的步态相位和站距，给新角色自然重画姿势。"
+            "六帧连起来是一个完整走路循环，能看清左右脚交替迈出、落地和抬起，双臂与腿自然反向摆动。"
+            "双腿从身体下方交会的过渡帧保持参考图的窄站距，双脚靠近身体中线，一脚承重，另一脚从旁掠过。"
+            "支撑脚踏在地面，摆动脚可以抬起，头肩和身体重心随步态轻微起伏。"
+        )
+        if direction in ("s", "n"):
+            action += (
+                "严格还原第一张图每格的双脚位置：第 2 帧和第 5 帧为双脚并拢靠近中线平稳落地的窄站距过渡帧，"
+                "第 1/4 帧与第 3/6 帧双腿只沿前后方向交替迈出，严禁横向外张成八字或开合腿。"
+            )
+        if direction == "s":
+            action += (
+                "所有 6 帧的头部、刘海、五官与双眼大小位置必须与第二张参考图完全一致，"
+                "保持对称清晰、不歪斜不扭曲，仅随步态做 0–1 像素整体上下起伏。"
+            )
+        size = "全程保持同一角色的体型、头身比和像素块大小，与第二张参考图完全一致，轮廓可随动作变化。"
+    return (_ASSETS / "motion.md").read_text(encoding="utf-8").strip().format(
+        motion=_MOTIONS[clip], direction=DIRECTIONS_ZH[direction], cols=cols, rows=rows, frames=cols * rows,
+        background=BACKGROUND, placement=placement, action=action, size=size,
+    )
+
+
 class FlowImageMixin:
     def draw_flow_image(self, spec: dict, n: int, options: FlowImageOptions | None = None,
                         confirmed_cooldown_until: float | None = None) -> list[int]:
@@ -43,22 +86,7 @@ class FlowImageMixin:
             raise ValueError("先采用该朝向的角色视图，再生成动作帧")
         guide = _ASSETS / f"{clip}_{direction}.png"
         cols, rows = preset["layout"]
-        placement = "严格保持网格、姿势、顺序、间距、人物比例与脚底基线。"
-        action = "双脚原地站定，只保留轻微呼吸与起伏。" if clip == "idle" else "按参考图逐格保留脚步、摆臂和动作相位。"
-        size = "每帧角色的大小一致，保留动作本身的起伏。"
-        if clip == "walk":
-            placement = "保持参考图的网格与动作顺序，每格留足间距。"
-            action = (
-                "按参考图每格的步态相位和站距，给新角色自然重画姿势。"
-                "六帧连起来是一个完整走路循环，能看清左右脚交替迈出、落地和抬起，双臂与腿自然反向摆动。"
-                "双腿从身体下方交会的过渡帧保持参考图的窄站距，双脚靠近身体中线，一脚承重，另一脚从旁掠过。"
-                "支撑脚踏在地面，摆动脚可以抬起，头肩和身体重心随步态轻微起伏。"
-            )
-            size = "全程保持同一角色的体型和绘制比例，轮廓可随动作变化。"
-        prompt = (_ASSETS / "motion.md").read_text(encoding="utf-8").strip().format(
-            motion=_MOTIONS[clip], direction=DIRECTIONS_ZH[direction], cols=cols, rows=rows, frames=cols * rows,
-            background=BACKGROUND, placement=placement, action=action, size=size,
-        )
+        prompt = _build_flow_prompt(clip, direction, cols, rows)
         gid = self.db.insert("generations", spec_id=spec["id"], status="queued", engine=ENGINE,
                              meta={"chroma_key": BACKGROUND, "sheet_layout": preset["layout"], "image_count": n,
                                    "flow_image_options": (options or FlowImageOptions()).model_dump(),

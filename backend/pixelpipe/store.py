@@ -136,7 +136,7 @@ def _m1_columns_since_first_release(c: sqlite3.Connection) -> None:
         ("candidates", "edits", "TEXT"),     # JSON: {frame: {flip, dx, dy, erase}} manual touch-ups
         ("roster", "category", "TEXT"),   # library shelf (character / creature / building ...)
         ("roster", "race", "TEXT"),       # race / species / faction
-        ("generations", "engine", "TEXT NOT NULL DEFAULT 'codex'"),   # codex / nanobanana (which image backend drew it)
+        ("generations", "engine", "TEXT NOT NULL DEFAULT 'codex'"),   # codex / flow / flow_image (which image backend drew it)
     ])
 
 

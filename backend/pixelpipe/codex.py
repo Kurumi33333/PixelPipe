@@ -1,7 +1,7 @@
 """The single entry for everything sent to Codex: text agent calls and image generation.
 
 Rules (enforced by tests/test_codex_gateway.py):
-  * Nothing outside this module calls `agentrun.run_json`, `generation.generate`, `nanobanana.generate` or `fakegen.*`.
+  * Nothing outside this module calls `agentrun.run_json`, `generation.generate` or `fakegen.*`.
   * Every call names a registered `purpose` (PURPOSES). A new kind of call = one new line here, so the list of what we
     send to Codex is always readable in one place.
   * Text prompts live in prompts_agent.py as named constants; image prompts are compiled in prompts.py.
@@ -18,7 +18,7 @@ from .config import REPO_ROOT
 from .generation import QuotaExceeded
 from .prompts import zh_of
 
-__all__ = ["PURPOSES", "AgentError", "QuotaExceeded", "CODEX_MAX_EFFORT", "AGENT_EFFORT", "ask_json", "draw", "preflight", "engine_usage"]
+__all__ = ["PURPOSES", "AgentError", "QuotaExceeded", "CODEX_MAX_EFFORT", "AGENT_EFFORT", "ask_json", "draw", "preflight"]
 
 log = logging.getLogger("pixelpipe.codex")
 
@@ -31,7 +31,9 @@ PURPOSES: dict[str, str] = {
     "effects.write": "write a pixelfx effect module",
     "effects.fix": "repair an effect module that does not load",
     "effects.review": "review an effect's contact sheet",
+    "tools.texture_classify": "classify a game texture and suggest standard English names with Chinese labels",
     # image generation
+    "image.texture": "seamless EchoGround albedo tile",
     "image.sheet": "character design sheet",
     "image.sheet_edit": "one change to an approved design sheet",
     "image.frame": "animation frame / view picture",
@@ -53,12 +55,6 @@ def preflight(engine: str) -> str:
     if engine == "codex" and not fakegen.enabled():
         generation.quota_guard()
     return engine
-
-
-def engine_usage() -> dict:
-    """How much the alternative image engine has been used (shown on the status bar)."""
-    from . import nanobanana
-    return nanobanana.usage()
 
 
 def ask_json(purpose: str, prompt: str, schema: dict, timeout: int = 600, image: Path | None = None,

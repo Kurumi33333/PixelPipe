@@ -79,6 +79,7 @@ namespace EchoDemo.Editor
             if (looseScripts.Length > 0)
                 violations.Add($"Found {looseScripts.Length} loose .cs file(s) directly inside Assets/Scripts/: {string.Join(", ", looseScripts.Select(Path.GetFileName))}");
 
+            ValidateGroundTiles(violations, checks);
             ValidateAcyclicAsmdefs(violations);
             checks.Add($"AsmdefLayers={RequiredAsmdefs.Length}/6, LooseScripts={looseScripts.Length}");
 

@@ -135,8 +135,8 @@ function Stage({ pid, cid, mode, live }: { pid: string; cid: string; mode: Mode;
   )
 }
 
-export function JoinCheck({ pid, cid, cells, byName, body, edit }: {
-  pid: string; cid: string; cells: PlayCell[]; byName: Map<string, PlayCell>; body: Record<string, Body>; edit: Edit
+export function JoinCheck({ locked, pid, cid, cells, byName, body, edit }: {
+  pid: string; cid: string; cells: PlayCell[]; byName: Map<string, PlayCell>; body: Record<string, Body>; edit: Edit; locked: boolean
 }) {
   const effOf = (c: PlayCell): Body => body[c.name] ?? { sw: c.sw, sh: c.sh, dx: c.dx }
   // the pictures on screen are drawn at the server's width/height; a change not saved yet is shown by stretching them (and counted in the heights)
@@ -245,7 +245,7 @@ export function JoinCheck({ pid, cid, cells, byName, body, edit }: {
         </ul>
       </div>
 
-      <div className={cn(stack('sm'), 'min-h-0 overflow-y-auto')}>
+      <fieldset disabled={locked} className={cn(stack('sm'), 'min-h-0 overflow-y-auto')}>
         <label className={cn(row('xs', { align: 'center' }), 'text-sm font-medium')}>
           <Checkbox checked={all} onCheckedChange={v => setAll(v === true)} /> 四个方向一起调
         </label>
@@ -258,7 +258,7 @@ export function JoinCheck({ pid, cid, cells, byName, body, edit }: {
           <Button size="sm" variant="ghost" disabled={fix.dx === 0} onClick={() => edit(names, f => ({ ...f, dx: 0 }))}>还原</Button>
         </div>
         <Button size="sm" variant="outline" className="self-start" onClick={resetAll}>全部还原</Button>
-      </div>
+      </fieldset>
     </div>
   )
 }

@@ -145,7 +145,7 @@ namespace EchoDemo
             int n = topLoop.Count;
             var recess = BuildRecessMask(ringPos, normals2D);
             var turf = BuildTurfMask(ringPos, rimWeights);
-            Color Surface(int r, int i, float grass) => new Color(grass, recess[r, i], r < 3 ? turf[r, i] : 0f, 1f);
+            Color Surface(int r, int i, float grass) => new Color(grass, recess[r, i], turf[r, i], 1f);
             float invTexSize = 1f / Mathf.Max(0.2f, textureWorldSize);
             float seedOff = (seed % 997) * 1.73f;
 
@@ -188,40 +188,65 @@ namespace EchoDemo
                     vCol[r, i] = vCol[r - 1, i] - Vector3.Distance(ringPos[r - 1][i], ringPos[r][i]) * invTexSize;
             }
 
-            // 2. Partition closed contour into curvature-bounded UV islands
-            List<(int start, int count)> islands = BuildCornerUvIslands(topLoop, cornerSplitAngleDeg);
+            // The forest wall wraps once around the contour. Keep column normals
+            // shared across the texture wrap, including where the grass cap joins.
+            bool forest = profileMode == EchoCliffProfileMode.Composite;
+            var wallNormals = forest ? BuildWallNormals(ringPos, normals2D) : null;
+            var islands = forest ? new List<(int start, int count)> { (0, n) }
+                : BuildCornerUvIslands(topLoop, cornerSplitAngleDeg);
 
             // 3. Top rim transition ring (outer lip = rock 0.0 -> inner rim = grass 1.0) + cliff side rings
             foreach (var island in islands)
             {
                 var uRing = new float[ringCount, island.count + 1];
                 var uInner = new float[island.count + 1];
-                float innerLen = 0f;
-                uInner[0] = 0f;
-                for (int k = 0; k < island.count; k++)
+                if (forest)
                 {
-                    int i0 = (island.start + k) % n;
-                    int i1 = (island.start + k + 1) % n;
-                    innerLen += Vector2.Distance(innerLoop[i0], innerLoop[i1]);
-                    uInner[k + 1] = innerLen * invTexSize;
+                    // Use mean column width to distribute stretch between crest and foot.
+                    // One integer repeat count closes the seam on every ring.
+                    for (int k = 0; k < n; k++)
+                    {
+                        float width = 0f;
+                        for (int r = 0; r < ringCount; r++)
+                            width += Vector3.Distance(ringPos[r][k], ringPos[r][(k + 1) % n]);
+                        uInner[k + 1] = uInner[k] + width / ringCount;
+                    }
+                    float scale = Mathf.Max(1, Mathf.RoundToInt(uInner[n] * invTexSize)) / Mathf.Max(.001f, uInner[n]);
+                    for (int k = 0; k <= n; k++)
+                    {
+                        uInner[k] *= scale;
+                        for (int r = 0; r < ringCount; r++) uRing[r, k] = uInner[k];
+                    }
                 }
-                float halfInner = (innerLen * invTexSize) * 0.5f;
-                for (int k = 0; k <= island.count; k++) uInner[k] -= halfInner;
-
-                for (int r = 0; r < ringCount; r++)
+                else
                 {
-                    float totalLen = 0f;
-                    uRing[r, 0] = 0f;
+                    float innerLen = 0f;
+                    uInner[0] = 0f;
                     for (int k = 0; k < island.count; k++)
                     {
                         int i0 = (island.start + k) % n;
                         int i1 = (island.start + k + 1) % n;
-                        totalLen += Vector3.Distance(ringPos[r][i0], ringPos[r][i1]);
-                        uRing[r, k + 1] = totalLen * invTexSize;
+                        innerLen += Vector2.Distance(innerLoop[i0], innerLoop[i1]);
+                        uInner[k + 1] = innerLen * invTexSize;
                     }
-                    float halfU = (totalLen * invTexSize) * 0.5f;
-                    for (int k = 0; k <= island.count; k++)
-                        uRing[r, k] -= halfU;
+                    float halfInner = (innerLen * invTexSize) * 0.5f;
+                    for (int k = 0; k <= island.count; k++) uInner[k] -= halfInner;
+
+                    for (int r = 0; r < ringCount; r++)
+                    {
+                        float totalLen = 0f;
+                        uRing[r, 0] = 0f;
+                        for (int k = 0; k < island.count; k++)
+                        {
+                            int i0 = (island.start + k) % n;
+                            int i1 = (island.start + k + 1) % n;
+                            totalLen += Vector3.Distance(ringPos[r][i0], ringPos[r][i1]);
+                            uRing[r, k + 1] = totalLen * invTexSize;
+                        }
+                        float halfU = (totalLen * invTexSize) * 0.5f;
+                        for (int k = 0; k <= island.count; k++)
+                            uRing[r, k] -= halfU;
+                    }
                 }
 
                 // Join the cap to the same turf mask used by the wall.
@@ -239,7 +264,9 @@ namespace EchoDemo
 
                     int idx = verts.Count;
                     verts.Add(ia); verts.Add(ib); verts.Add(ob); verts.Add(oa);
-                    for (int q = 0; q < 4; q++) norms.Add(Vector3.up);
+                    norms.Add(Vector3.up); norms.Add(Vector3.up);
+                    norms.Add(forest ? wallNormals[0, i1] : Vector3.up);
+                    norms.Add(forest ? wallNormals[0, i0] : Vector3.up);
 
                     uv0s.Add(new Vector2(uInner[k], vIn0));
                     uv0s.Add(new Vector2(uInner[k + 1], vIn1));
@@ -283,8 +310,8 @@ namespace EchoDemo
                 {
                     for (int k = 0; k <= island.count; k++)
                     {
-                        int kL = Mathf.Max(0, k - 1);
-                        int kR = Mathf.Min(island.count - 1, k);
+                        int kL = forest ? (k + n - 1) % n : Mathf.Max(0, k - 1);
+                        int kR = forest ? k % n : Mathf.Min(island.count - 1, k);
                         float gAbove = r > 0 ? 0.5f * (quadGw[r - 1, kL] + quadGw[r - 1, kR]) : 0f;
                         float gBelow = r < ringCount - 1 ? 0.5f * (quadGw[r, kL] + quadGw[r, kR]) : gAbove;
                         int iVert = (island.start + k) % n;
@@ -296,8 +323,8 @@ namespace EchoDemo
                 // Multi-ring upward bleed from every steep cliff drop (quadGw < 0.45) onto gentler shelves above
                 for (int k = 0; k <= island.count; k++)
                 {
-                    int kL = Mathf.Max(0, k - 1);
-                    int kR = Mathf.Min(island.count - 1, k);
+                    int kL = forest ? (k + n - 1) % n : Mathf.Max(0, k - 1);
+                    int kR = forest ? k % n : Mathf.Min(island.count - 1, k);
                     for (int r = 1; r < ringCount - 1; r++)
                     {
                         float gBelow = 0.5f * (quadGw[r, kL] + quadGw[r, kR]);
@@ -328,7 +355,10 @@ namespace EchoDemo
 
                         int idx = verts.Count;
                         verts.Add(a); verts.Add(b); verts.Add(c); verts.Add(d);
-                        norms.Add(faceNormal); norms.Add(faceNormal); norms.Add(faceNormal); norms.Add(faceNormal);
+                        norms.Add(forest ? wallNormals[r, i0] : faceNormal);
+                        norms.Add(forest ? wallNormals[r, i1] : faceNormal);
+                        norms.Add(forest ? wallNormals[r + 1, i1] : faceNormal);
+                        norms.Add(forest ? wallNormals[r + 1, i0] : faceNormal);
 
                         uv0s.Add(new Vector2(uRing[r, k], vCol[r, i0]));
                         uv0s.Add(new Vector2(uRing[r, k + 1], vCol[r, i1]));
@@ -351,6 +381,7 @@ namespace EchoDemo
                 }
             }
 
+            if (verts.Count > 65535) generatedMesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
             generatedMesh.SetVertices(verts);
             generatedMesh.SetNormals(norms);
             generatedMesh.SetUVs(0, uv0s);
@@ -426,20 +457,15 @@ namespace EchoDemo
 
                 refined.Add(curr);
                 refinedRim.Add(rCurr);
-                if (angle >= cornerSplitAngleDeg * 0.85f)
+                int segments = angle >= cornerSplitAngleDeg * .85f ? Mathf.Min(3, cornerSubdivisions + 1) : 1;
+                // Give exposed walls enough samples for narrow cracks without refining hidden joins.
+                if (profileMode == EchoCliffProfileMode.Composite && Mathf.Max(rCurr, rNext) > .6f)
+                    segments = Mathf.Max(segments, Mathf.Min(4, Mathf.RoundToInt(Vector2.Distance(curr, next) / .19f)));
+                for (int k = 1; k < segments; k++)
                 {
-                    if (cornerSubdivisions >= 2)
-                    {
-                        refined.Add(Vector2.Lerp(curr, next, 0.33f));
-                        refinedRim.Add(Mathf.Lerp(rCurr, rNext, 0.33f));
-                        refined.Add(Vector2.Lerp(curr, next, 0.66f));
-                        refinedRim.Add(Mathf.Lerp(rCurr, rNext, 0.66f));
-                    }
-                    else
-                    {
-                        refined.Add(Vector2.Lerp(curr, next, 0.5f));
-                        refinedRim.Add(Mathf.Lerp(rCurr, rNext, 0.5f));
-                    }
+                    float fraction = segments == 3 ? k * .33f : k / (float)segments;
+                    refined.Add(Vector2.Lerp(curr, next, fraction));
+                    refinedRim.Add(Mathf.Lerp(rCurr, rNext, fraction));
                 }
             }
             loop.Clear();

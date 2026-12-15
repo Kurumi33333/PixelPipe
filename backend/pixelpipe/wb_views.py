@@ -17,6 +17,8 @@ def _look_id(look: dict) -> str:
     identity = [look["palette"], round(look["height"], 1)]
     if look.get("native_grid"):
         identity.append("native_grid")
+    if look.get("square_x"):
+        identity.append("square_x")
     return hashlib.md5(json.dumps(identity).encode()).hexdigest()[:10]
 
 
@@ -72,21 +74,34 @@ class ViewMixin:
                 break
         return self.character_detail(cid)
 
+    def _view_grid_flags(self, ch: dict) -> tuple[bool, bool, float | None]:
+        cls_ = self.p.cls(ch["asset_class"])
+        bible = ch.get("bible") or {}
+        if "native_view_grid" in bible:
+            native = bool(bible["native_view_grid"])
+        elif bible.get("height_px"):
+            native = False
+        else:
+            native = bool(cls_.get("native_view_grid"))
+        square_x = bool(bible["square_x_grid"]) if "square_x_grid" in bible else bool(cls_.get("square_x_grid"))
+        min_nh = float(cls_["min_native_height"]) if cls_.get("min_native_height") else None
+        return native, square_x, min_nh
+
     def _view_look(self, cand: dict) -> dict:
         """The palette and height all the still views of one character share (`look.json` beside a drawn row). A row is judged
         together; a one-picture edit inherits the look of the picture it was drawn from, so an edit never changes the colours."""
         folder = Path(cand["raw_path"]).parent
         f = folder / "look.json"
         ch = self.character(self.spec(cand["spec_id"])["character_id"])
-        native = bool(ch["bible"].get("native_view_grid"))
+        native, square_x, min_nh = self._view_grid_flags(ch)
         cached = json.loads(f.read_text(encoding="utf-8")) if f.is_file() else None
-        if cached is not None and bool(cached.get("native_grid")) == native:
+        if cached is not None and bool(cached.get("native_grid")) == native and bool(cached.get("square_x")) == square_x:
             return cached
         src = (self._gen_origin(cand["generation_id"], {}) or {}).get("edit_of")
         if src:
             look = self._view_look(self.candidate(src))
         else:
-            cuts = sorted(folder.glob("view_?.png"))
+            cuts = sorted(folder.glob("view_?.png")) or [Path(cand["raw_path"])]
             target = None if native else self._view_target(cand)
             gen = self.db.one("SELECT meta FROM generations WHERE id = ?", cand["generation_id"]) or {}
             project = self.p.with_chroma((gen.get("meta") or {}).get("chroma_key"))
@@ -94,11 +109,14 @@ class ViewMixin:
             colors = cls_.get("palette_colors") or self.p.art["palette_colors"]
             look = shared_look([Image.open(p) for p in cuts], project.chroma_rgb(), colors, scale_to=target,
                                min_block=cls_.get("min_block_px"), max_block=cls_.get("max_block_px"),
-                               min_cell=tuple(cls_.get("cell") or (0, 0)) if native else None)
+                               min_cell=tuple(cls_.get("cell") or (0, 0)) if native else None,
+                               square_x=square_x, min_native_height=min_nh)
             if native:
                 look["native_grid"] = True
                 if cached is not None:
                     look["palette"] = cached["palette"]
+            if square_x:
+                look["square_x"] = True
             if target:
                 look["regrid"] = True   # the conversion re-grids the drawing to this height (§341)
         f.write_text(json.dumps(look), encoding="utf-8")

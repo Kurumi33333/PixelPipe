@@ -31,6 +31,11 @@ namespace EchoDemo
                 float exposure = profileMode == EchoCliffProfileMode.GentleSlope ? 0f : rim;
                 float skirt = Mathf.InverseLerp(.4f, .85f, baseFlareWidth / totalHeight) * exposure;
                 float large = BlockValue(u, Mathf.Max(2, blocks / 2), 0, warp);
+                if (profileMode == EchoCliffProfileMode.Composite)
+                {
+                    BuildRockColumn(rings, i, p, outward[i], rim, u, blocks, large, warp, height, seedOff, arc[n]);
+                    continue;
+                }
                 // Low rim weights mark junctions with walkable ground. Fade the
                 // whole cross-section there, including the underside and tread.
                 float reveal = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.84f, .99f, exposure))
@@ -98,6 +103,63 @@ namespace EchoDemo
             return rings;
         }
 
+        // Forest cliffs are load-bearing columns. Hold each joint down the wall,
+        // then step out at different heights so there is no continuous waist.
+        void BuildRockColumn(Vector3[][] rings, int i, Vector2 p, Vector2 normal, float rim,
+            float u, int blocks, float large, float warp, float bedHeight, float seedOff, float perimeter)
+        {
+            // Shift each boundary independently on a closed loop. A shared boundary
+            // defines both the change in face relief and the groove between faces.
+            int count = blocks * 2;
+            float x = u * count;
+            int cell = Mathf.FloorToInt(x + .5f);
+            float boundary = cell + .36f * BlockValue((cell + .5f) / count, count, 4, 0);
+            float across = (x - boundary) * perimeter / count;
+            float joint = BlockValue((cell + (across < 0 ? -.5f : .5f)) / count, count, 1, 0);
+            float drift = BlockValue((cell + .5f) / count, count, 5, 0);
+            float width = .17f + .045f * drift;
+            float cut = Mathf.Min(.22f, erosionNotchAmp) * rim;
+            float split = BlockValue(u, blocks, 2, warp);
+            float foot = EvaluateContinuousProfile(p, 1f, seedOff) * Mathf.Lerp(.18f, 1f, rim);
+            float support = Mathf.Clamp01(.42f + .42f * large + .57f * joint + .22f * warp);
+            float face = Mathf.Min(foot * .65f, bedHeight * .58f) * support;
+            float step = Mathf.Lerp(.24f, .65f, .5f + .5f * large);
+            float ledge = Mathf.Min(foot * .74f, bedHeight * .85f) * Mathf.Clamp01(.64f + split * .83f);
+            ledge = Mathf.Min(ledge, foot - face);
+            float lip = Mathf.Min(.18f, strataRidgeAmp, bedHeight * .28f)
+                * Mathf.SmoothStep(0, 1, Mathf.InverseLerp(-.28f, .7f, split + warp)) * rim;
+            for (int r = 0; r <= verticalRings; r++)
+            {
+                float t = r / (float)verticalRings;
+                float bench = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(step - .026f, step + .026f, t));
+                float talus = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.60f + .10f * split, 1f, t));
+                float bevel = r == 0 ? 0 : r == 1 ? .88f : 1f;
+                float radius = Mathf.Lerp(face * bevel + ledge * bench, foot, talus);
+                // A short sod edge sits directly on stone. Recess the actual
+                // fracture only, without cutting a groove around the entire rock.
+                if (r > 0)
+                {
+                    float belowCrest = (r - 1) * totalHeight / verticalRings;
+                    radius += lip * Mathf.Clamp01(1f - belowCrest / Mathf.Min(.55f, totalHeight * .49f));
+                }
+                float fracture = Mathf.Clamp01(1f - Mathf.Abs(t - step) * verticalRings);
+                radius -= Mathf.Min(radius * .42f, erosionNotchAmp * .38f) * fracture * rim;
+                float seam = 1f - Mathf.SmoothStep(0f, 1f, Mathf.Abs(across + drift * (t - .38f) * .13f) / width);
+                float end = Mathf.InverseLerp(.54f + drift * .22f, 1f, t);
+                float depth = Mathf.Clamp01(r * .7f) * (1f - Mathf.SmoothStep(0f, 1f, end));
+                radius -= cut * seam * depth;
+                float y = totalHeight * (1f - t);
+                if (r == 0) y -= (1f - rim) * .04f;
+                else if (r < verticalRings)
+                {
+                    float lift = r == 1 ? .52f : .28f * warp + .14f * large;
+                    y += totalHeight / verticalRings * rim * lift;
+                }
+                var q = p + normal * radius;
+                rings[r][i] = new Vector3(q.x, y, q.y);
+            }
+        }
+
         static void PreserveEdgeOrder(List<Vector2> loop, Vector3[] ring)
         {
             for (int pass = 0; pass < 4; pass++)
@@ -123,6 +185,34 @@ namespace EchoDemo
                 }
                 if (!changed) break;
             }
+        }
+
+        // Accumulate by ring and column before UV duplication. The two
+        // diagonals account for both triangles of each non-planar quad.
+        static Vector3[,] BuildWallNormals(Vector3[][] rings, Vector2[] outward)
+        {
+            int n = outward.Length;
+            var normals = new Vector3[rings.Length, n];
+            for (int i = 0; i < n; i++) normals[0, i] = Vector3.up * 2f;
+            for (int r = 0; r + 1 < rings.Length; r++)
+            for (int i = 0; i < n; i++)
+            {
+                int j = (i + 1) % n;
+                Vector3 normal = Vector3.Cross(rings[r+1][j] - rings[r][i],
+                    rings[r+1][i] - rings[r][j]).normalized;
+                normals[r, i] += normal;
+                normals[r, j] += normal;
+                normals[r+1, i] += normal;
+                normals[r+1, j] += normal;
+            }
+            for (int r = 0; r < rings.Length; r++)
+            for (int i = 0; i < n; i++)
+            {
+                var sum = normals[r, i];
+                normals[r, i] = sum.sqrMagnitude > 1e-6f ? sum.normalized
+                    : new Vector3(outward[i].x, 0, outward[i].y);
+            }
+            return normals;
         }
 
         // Measure the horizon above each wall vertex, plus the two neighbours
@@ -156,11 +246,10 @@ namespace EchoDemo
             return mask;
         }
 
-        // Vertex B carries the turf edge across UV islands. The first two
-        // side rings form the top shelf and its front; the return stays rock.
+        // Vertex B carries the turf edge across UV islands. Measure the drop in metres.
         float[,] BuildTurfMask(Vector3[][] rings, List<float> weights)
         {
-            var turf = new float[3, weights.Count];
+            var turf = new float[rings.Length, weights.Count];
             float offset = (seed % 997) * .41f;
             for (int i = 0; i < weights.Count; i++)
             {
@@ -169,6 +258,18 @@ namespace EchoDemo
                 float tuft = Mathf.PerlinNoise(p.x * 1.76f, p.z * 1.76f + offset);
                 float cover = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.24f, .56f, broad * .72f + tuft * .28f));
                 float edge = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.83f, .99f, weights[i]));
+                if (profileMode == EchoCliffProfileMode.Composite)
+                {
+                    float hang = Mathf.Min(totalHeight * .38f, .07f + cover * (.10f + .44f * tuft));
+                    turf[0, i] = edge * Mathf.Min(1f, cover + .26f);
+                    for (int r = 1; r < rings.Length; r++)
+                    {
+                        float below = rings[1][i].y - rings[r][i].y;
+                        if (below > hang + .12f) break;
+                        turf[r, i] = edge * cover * Mathf.Clamp01(.5f + (hang - below) / .23f);
+                    }
+                    continue;
+                }
                 float depth = rings[1][i].y - rings[2][i].y;
                 float drop = Mathf.Lerp(.045f, .28f, tuft) * cover;
                 turf[0, i] = edge * Mathf.Min(1f, cover + .23f);
@@ -181,7 +282,7 @@ namespace EchoDemo
         Vector2 GrassUV(Vector3[][] rings, Vector2[] outward, int r, int i)
         {
             var v = rings[r][i];
-            if (r != 2) return new Vector2(v.x, v.z) * uvScaleTop;
+            if (r < 2 || (r > 2 && profileMode != EchoCliffProfileMode.Composite)) return new Vector2(v.x, v.z) * uvScaleTop;
             // Unroll the near-vertical lip from the crest. A flat XZ projection
             // would smear a single texture row down the full height of the sod.
             var crest = rings[1][i];

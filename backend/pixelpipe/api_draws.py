@@ -46,7 +46,7 @@ def spec(pid: str, sid: int):
 
 class Draw(BaseModel):
     n: int = 4
-    engine: str = "codex"   # codex / nanobanana
+    engine: str = "codex"   # codex / flow / flow_image
     no_guide: bool = False   # a simple motion: no pose-guide image and no pose line in the prompt
     flow_image_options: FlowImageOptions | None = None
     confirmed_cooldown_until: float | None = None
@@ -168,6 +168,17 @@ def recover_flow_image(pid: str, gid: int):
 @router.post("/api/projects/{pid}/generations/{gid}/dismiss")
 def dismiss_generation(pid: str, gid: int):
     return _call(wb(pid).dismiss_generation, gid)
+
+
+@router.get("/api/projects/{pid}/generations/{gid}")
+def generation(pid: str, gid: int):
+    workbench = wb(pid)
+    jobs = workbench.generations_list(gid)
+    if not jobs:
+        raise HTTPException(404, "未找到生成任务")
+    rows = workbench.db.all("SELECT id, spec_id, status, report FROM candidates WHERE generation_id = ? ORDER BY id", gid)
+    return {**jobs[0], "candidates": [{"id": row["id"], "spec_id": row["spec_id"], "status": row["status"],
+                                      "gate": (row["report"] or {}).get("overall")} for row in rows]}
 
 
 @router.get("/api/projects/{pid}/generations")

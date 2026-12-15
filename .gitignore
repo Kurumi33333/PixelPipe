@@ -91,6 +91,8 @@ frontend/.vite/
 /projects/*/world/
 /projects/*/PROJECT.md
 /projects/*/ui_art/
+/projects/*/exports/
+/projects/*/textures/
 /docs/research/
 /docs/previews/
 /docs/pose_guides/

@@ -12,7 +12,7 @@ from . import videojob
 DRAW_FAILURES = {"failed", "timeout", "no_image"}
 
 # --- global generation queue ----------------------------------------------------------
-_jobs: "queue.Queue[tuple[str, str, int]]" = queue.Queue()  # (project, "gen" | "sheet", row id)
+_jobs: "queue.Queue[tuple[str, str, int]]" = queue.Queue()  # (project, "gen" | "sheet" | "texture", job id)
 # Flow videos have their own line and worker (§154): Flow and Codex never wait for each other, and the Flow browser takes one video at a time
 _conversion_guard = threading.Lock()
 
@@ -39,6 +39,10 @@ def _worker_loop(jobs: "queue.Queue[tuple[str, str, int]]", get_workbench) -> No
         active_key = None
         try:
             wb = get_workbench(project_id)
+            if kind == "texture":
+                from .texture_generation import run_texture
+                run_texture(wb.p, row_id)
+                continue
             with _job_guard:
                 owner = (wb.db.one("SELECT character_id FROM sheets WHERE id = ?", row_id) if kind == "sheet"
                          else wb.db.one("SELECT s.character_id, s.clip FROM generations g JOIN specs s ON s.id = g.spec_id WHERE g.id = ?", row_id))

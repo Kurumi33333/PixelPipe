@@ -140,6 +140,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/flow/image-models/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sync Flow Image Models
+         * @description Sync available Flow image models and thinking support from the live Flow page.
+         */
+        post: operations["sync_flow_image_models_api_flow_image_models_sync_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/flow/refresh": {
         parameters: {
             query?: never;
@@ -1435,6 +1455,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{pid}/generations/{gid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Generation */
+        get: operations["generation_api_projects__pid__generations__gid__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{pid}/generations/{gid}/dismiss": {
         parameters: {
             query?: never;
@@ -1520,6 +1557,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{pid}/gridrooms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Gridrooms */
+        get: operations["list_gridrooms_api_projects__pid__gridrooms_get"];
+        put?: never;
+        /** Create Gridroom */
+        post: operations["create_gridroom_api_projects__pid__gridrooms_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/gridrooms/{room_file}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Gridroom */
+        get: operations["get_gridroom_api_projects__pid__gridrooms__room_file__get"];
+        /** Save Gridroom */
+        put: operations["save_gridroom_api_projects__pid__gridrooms__room_file__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{pid}/library": {
         parameters: {
             query?: never;
@@ -1585,6 +1658,165 @@ export interface paths {
          * @description Back up and clear the library while holding the draw queue guard.
          */
         post: operations["clear_library_api_projects__pid__library_clear_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Models */
+        get: operations["list_models_api_projects__pid__models_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/models/browse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Browse
+         * @description Subfolders of `path` (drives when empty), for the folder picker. Names only; no file contents leave the machine.
+         */
+        get: operations["browse_api_projects__pid__models_browse_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/models/category": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Set Category */
+        post: operations["set_category_api_projects__pid__models_category_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/models/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Model File */
+        get: operations["model_file_api_projects__pid__models_file_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/models/revert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Revert Model */
+        post: operations["revert_model_api_projects__pid__models_revert_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/models/save": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Save Model */
+        post: operations["save_model_api_projects__pid__models_save_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/models/scan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Scan Models */
+        post: operations["scan_models_api_projects__pid__models_scan_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/models/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add Source */
+        post: operations["add_source_api_projects__pid__models_sources_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/models/sources/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Remove Source
+         * @description Unregisters a folder. Files on disk and saved simplified copies are left alone.
+         */
+        post: operations["remove_source_api_projects__pid__models_sources_remove_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2137,6 +2369,279 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{pid}/tools/texture-drafts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Texture Drafts */
+        get: operations["texture_drafts_api_projects__pid__tools_texture_drafts_get"];
+        put?: never;
+        /** Generate Texture */
+        post: operations["generate_texture_api_projects__pid__tools_texture_drafts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/tools/texture-drafts/reference/{family}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Reference */
+        get: operations["reference_api_projects__pid__tools_texture_drafts_reference__family__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/tools/texture-drafts/{jid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Texture Job */
+        get: operations["texture_job_api_projects__pid__tools_texture_drafts__jid__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/tools/texture-drafts/{jid}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve */
+        post: operations["approve_api_projects__pid__tools_texture_drafts__jid__approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/tools/texture-drafts/{jid}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Preview */
+        get: operations["preview_api_projects__pid__tools_texture_drafts__jid__preview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/tools/texture-drafts/{jid}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reject */
+        post: operations["reject_api_projects__pid__tools_texture_drafts__jid__reject_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/tools/textures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Project Textures */
+        get: operations["list_project_textures_api_projects__pid__tools_textures_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/tools/textures/classify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Classify Texture */
+        post: operations["classify_texture_api_projects__pid__tools_textures_classify_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/tools/textures/generate-normal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Generate Standalone Normal */
+        post: operations["generate_standalone_normal_api_projects__pid__tools_textures_generate_normal_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/tools/textures/pixelize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Pixelize Texture */
+        post: operations["pixelize_texture_api_projects__pid__tools_textures_pixelize_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/tools/textures/source": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import Texture Source */
+        post: operations["import_texture_source_api_projects__pid__tools_textures_source_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/tools/textures/{tid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Project Texture */
+        delete: operations["delete_project_texture_api_projects__pid__tools_textures__tid__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/tools/textures/{tid}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Export Texture */
+        post: operations["export_texture_api_projects__pid__tools_textures__tid__export_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/tools/textures/{tid}/file/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Texture File */
+        get: operations["get_texture_file_api_projects__pid__tools_textures__tid__file__kind__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/tools/textures/{tid}/normal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Regenerate Texture Normal */
+        post: operations["regenerate_texture_normal_api_projects__pid__tools_textures__tid__normal_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/tools/textures/{tid}/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Save Texture Settings */
+        patch: operations["save_texture_settings_api_projects__pid__tools_textures__tid__settings_patch"];
+        trace?: never;
+    };
     "/api/projects/{pid}/trash": {
         parameters: {
             query?: never;
@@ -2458,6 +2963,13 @@ export interface components {
             /** Text */
             text: string;
         };
+        /** CategoryBody */
+        CategoryBody: {
+            /** Category */
+            category: string;
+            /** Id */
+            id: string;
+        };
         /** CellBody */
         CellBody: {
             /**
@@ -2509,6 +3021,13 @@ export interface components {
              */
             active: "primary" | "browser";
         };
+        /** ClassifyTextureRequest */
+        ClassifyTextureRequest: {
+            /** Data */
+            data?: string | null;
+            /** Tid */
+            tid?: string | null;
+        };
         /** ClearLibrary */
         ClearLibrary: {
             /**
@@ -2521,6 +3040,28 @@ export interface components {
         CollectIn: {
             /** Items */
             items: components["schemas"]["Pick"][];
+        };
+        /** CreateRoomReq */
+        CreateRoomReq: {
+            /**
+             * Depth
+             * @default 18
+             */
+            depth: number;
+            /**
+             * Displayname
+             * @default
+             */
+            displayName: string;
+            /** Filestem */
+            fileStem: string;
+            /** Roomid */
+            roomId: string;
+            /**
+             * Width
+             * @default 26
+             */
+            width: number;
         };
         /** CustomIn */
         CustomIn: {
@@ -2597,12 +3138,44 @@ export interface components {
             /** Older Than Days */
             older_than_days?: number | null;
         };
+        /** ExportTextureRequest */
+        ExportTextureRequest: {
+            /**
+             * Directory
+             * @default textures
+             */
+            directory: string;
+            /** Name */
+            name: string;
+        };
         /** FavIn */
         FavIn: {
             /** Id */
             id: string;
             /** On */
             on: boolean;
+        };
+        /** FlowImageCatalog */
+        FlowImageCatalog: {
+            /** Default Model */
+            default_model: string;
+            /** Models */
+            models: components["schemas"]["FlowImageModelInfo"][];
+            /**
+             * Source
+             * @default fallback
+             * @enum {string}
+             */
+            source: "live" | "fallback";
+            /** Updated At */
+            updated_at?: string | null;
+        };
+        /** FlowImageModelInfo */
+        FlowImageModelInfo: {
+            /** Name */
+            name: string;
+            /** Thinking */
+            thinking?: boolean | null;
         };
         /** FlowImageOptions */
         FlowImageOptions: {
@@ -2613,10 +3186,15 @@ export interface components {
             agent: boolean;
             /**
              * Model
-             * @default Nano Banana 2.1
+             * @default Nano Banana 3
+             */
+            model: string;
+            /**
+             * Resolution
+             * @default 1K
              * @enum {string}
              */
-            model: "Nano Banana 2.1" | "Nano Banana Pro" | "Nano Banana 2 Lite";
+            resolution: "1K" | "2K";
             /**
              * Thinking
              * @default 高
@@ -2656,6 +3234,67 @@ export interface components {
             /** Prompt */
             prompt: string;
         };
+        /** GenerateNormalRequest */
+        GenerateNormalRequest: {
+            /**
+             * Method
+             * @default auto
+             * @enum {string}
+             */
+            method: "auto" | "spritefusion" | "luminance";
+            /**
+             * Strength
+             * @default 1.8
+             */
+            strength: number;
+        };
+        /** GridRoomPlanPayload */
+        GridRoomPlanPayload: {
+            /** Depth */
+            depth: number;
+            /**
+             * Displayname
+             * @default
+             */
+            displayName: string;
+            /** Levelrows */
+            levelRows: string[];
+            /**
+             * Lightingpreset
+             * @default Village
+             * @enum {string}
+             */
+            lightingPreset: "Village" | "Forest" | "Snow" | "Cave";
+            /** Overheadlines */
+            overheadLines?: {
+                [key: string]: unknown;
+            }[];
+            /** Portals */
+            portals?: {
+                [key: string]: unknown;
+            }[];
+            /** Props */
+            props?: {
+                [key: string]: unknown;
+            }[];
+            /** Roomid */
+            roomId: string;
+            /**
+             * Seed
+             * @default 20261128
+             */
+            seed: number;
+            /** Structures */
+            structures?: {
+                [key: string]: unknown;
+            }[];
+            /** Surfacerows */
+            surfaceRows: string[];
+            /** Width */
+            width: number;
+        } & {
+            [key: string]: unknown;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -2665,6 +3304,11 @@ export interface components {
         HeightIn: {
             /** Height M */
             height_m: number;
+        };
+        /** IdBody */
+        IdBody: {
+            /** Id */
+            id: string;
         };
         /** ImportRaw */
         ImportRaw: {
@@ -2810,6 +3454,82 @@ export interface components {
              * @default
              */
             tag: string;
+        };
+        /** PixelizeRequest */
+        PixelizeRequest: {
+            /**
+             * Black Level
+             * @default 0
+             */
+            black_level: number;
+            /**
+             * Canvas View
+             * @default grade
+             * @enum {string}
+             */
+            canvas_view: "grade" | "albedo" | "normal";
+            /**
+             * Content Scale
+             * @default 1
+             */
+            content_scale: number;
+            /**
+             * Contrast
+             * @default 1
+             */
+            contrast: number;
+            /** Data */
+            data: string;
+            /**
+             * Generate Normal
+             * @default true
+             */
+            generate_normal: boolean;
+            /**
+             * Hue
+             * @default 0
+             */
+            hue: number;
+            /** Name */
+            name: string;
+            /**
+             * Normal Method
+             * @default luminance
+             * @enum {string}
+             */
+            normal_method: "auto" | "spritefusion" | "luminance";
+            /**
+             * Normal Strength
+             * @default 2.4
+             */
+            normal_strength: number;
+            /**
+             * Palette Colors
+             * @default 64
+             */
+            palette_colors: number;
+            /**
+             * Saturation
+             * @default 1
+             */
+            saturation: number;
+            /**
+             * Seamless Edge
+             * @default 0.06
+             */
+            seamless_edge: number;
+            /**
+             * Target Size
+             * @default 128
+             */
+            target_size: number;
+            /** Texture Id */
+            texture_id?: string | null;
+            /**
+             * White Level
+             * @default 1
+             */
+            white_level: number;
         };
         /** PlaytestPassed */
         PlaytestPassed: {
@@ -3171,6 +3891,30 @@ export interface components {
             /** Ids */
             ids: string[];
         };
+        /** SaveBody */
+        SaveBody: {
+            /** Error */
+            error: number;
+            /** Id */
+            id: string;
+            /**
+             * Lock Border
+             * @default false
+             */
+            lock_border: boolean;
+            /**
+             * Permissive
+             * @default true
+             */
+            permissive: boolean;
+            /** Target */
+            target: number;
+        };
+        /** ScanBody */
+        ScanBody: {
+            /** Id */
+            id?: string | null;
+        };
         /** SheetEdits */
         SheetEdits: {
             /** Change */
@@ -3253,10 +3997,129 @@ export interface components {
              */
             reference_indices: number[];
         };
+        /** SourceBody */
+        SourceBody: {
+            /**
+             * Default Category
+             * @default part
+             */
+            default_category: string;
+            /** Label */
+            label: string;
+            /** Path */
+            path: string;
+        };
+        /** SourceIdBody */
+        SourceIdBody: {
+            /** Id */
+            id: string;
+        };
+        /** StandaloneNormalRequest */
+        StandaloneNormalRequest: {
+            /** Data */
+            data: string;
+            /**
+             * Method
+             * @default auto
+             * @enum {string}
+             */
+            method: "auto" | "spritefusion" | "luminance";
+            /** Name */
+            name: string;
+            /**
+             * Strength
+             * @default 1.8
+             */
+            strength: number;
+        };
         /** StandardHeight */
         StandardHeight: {
             /** Height */
             height?: number | null;
+        };
+        /** TextureBrief */
+        TextureBrief: {
+            /** Confirmed Until */
+            confirmed_until?: number | null;
+            /** Detail */
+            detail: string;
+            /**
+             * Engine
+             * @default codex
+             * @enum {string}
+             */
+            engine: "codex" | "flow";
+            /** Family */
+            family: string;
+            /** Name */
+            name: string;
+        };
+        /** TextureSettings */
+        TextureSettings: {
+            /**
+             * Black Level
+             * @default 0
+             */
+            black_level: number;
+            /**
+             * Canvas View
+             * @default grade
+             * @enum {string}
+             */
+            canvas_view: "grade" | "albedo" | "normal";
+            /**
+             * Content Scale
+             * @default 1
+             */
+            content_scale: number;
+            /**
+             * Contrast
+             * @default 1
+             */
+            contrast: number;
+            /**
+             * Hue
+             * @default 0
+             */
+            hue: number;
+            /** Name */
+            name: string;
+            /**
+             * Normal Method
+             * @default luminance
+             * @enum {string}
+             */
+            normal_method: "auto" | "spritefusion" | "luminance";
+            /**
+             * Normal Strength
+             * @default 2.4
+             */
+            normal_strength: number;
+            /**
+             * Palette Colors
+             * @default 64
+             */
+            palette_colors: number;
+            /**
+             * Saturation
+             * @default 1
+             */
+            saturation: number;
+            /**
+             * Seamless Edge
+             * @default 0.06
+             */
+            seamless_edge: number;
+            /**
+             * Target Size
+             * @default 128
+             */
+            target_size: number;
+            /**
+             * White Level
+             * @default 1
+             */
+            white_level: number;
         };
         /** TrashItem */
         TrashItem: {
@@ -3624,6 +4487,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sync_flow_image_models_api_flow_image_models_sync_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FlowImageCatalog"];
                 };
             };
         };
@@ -6570,6 +7453,38 @@ export interface operations {
             };
         };
     };
+    generation_api_projects__pid__generations__gid__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+                gid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     dismiss_generation_api_projects__pid__generations__gid__dismiss_post: {
         parameters: {
             query?: never;
@@ -6731,6 +7646,148 @@ export interface operations {
             };
         };
     };
+    list_gridrooms_api_projects__pid__gridrooms_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_gridroom_api_projects__pid__gridrooms_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateRoomReq"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_gridroom_api_projects__pid__gridrooms__room_file__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+                room_file: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_gridroom_api_projects__pid__gridrooms__room_file__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+                room_file: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GridRoomPlanPayload"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     library_counts_api_projects__pid__library_get: {
         parameters: {
             query?: never;
@@ -6837,6 +7894,314 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ClearLibrary"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_models_api_projects__pid__models_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    browse_api_projects__pid__models_browse_get: {
+        parameters: {
+            query?: {
+                path?: string;
+            };
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_category_api_projects__pid__models_category_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    model_file_api_projects__pid__models_file_get: {
+        parameters: {
+            query: {
+                id: string;
+                kind?: string;
+            };
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revert_model_api_projects__pid__models_revert_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IdBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_model_api_projects__pid__models_save_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    scan_models_api_projects__pid__models_scan_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScanBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_source_api_projects__pid__models_sources_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SourceBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_source_api_projects__pid__models_sources_remove_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SourceIdBody"];
             };
         };
         responses: {
@@ -7891,6 +9256,576 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    texture_drafts_api_projects__pid__tools_texture_drafts_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    generate_texture_api_projects__pid__tools_texture_drafts_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TextureBrief"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reference_api_projects__pid__tools_texture_drafts_reference__family__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+                family: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    texture_job_api_projects__pid__tools_texture_drafts__jid__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+                jid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    approve_api_projects__pid__tools_texture_drafts__jid__approve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+                jid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_api_projects__pid__tools_texture_drafts__jid__preview_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+                jid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reject_api_projects__pid__tools_texture_drafts__jid__reject_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+                jid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_project_textures_api_projects__pid__tools_textures_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    classify_texture_api_projects__pid__tools_textures_classify_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClassifyTextureRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    generate_standalone_normal_api_projects__pid__tools_textures_generate_normal_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StandaloneNormalRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pixelize_texture_api_projects__pid__tools_textures_pixelize_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PixelizeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_texture_source_api_projects__pid__tools_textures_source_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PixelizeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_project_texture_api_projects__pid__tools_textures__tid__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+                tid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_texture_api_projects__pid__tools_textures__tid__export_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+                tid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExportTextureRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_texture_file_api_projects__pid__tools_textures__tid__file__kind__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+                tid: string;
+                kind: "albedo" | "normal" | "source" | "pixel_base" | "normal_base";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    regenerate_texture_normal_api_projects__pid__tools_textures__tid__normal_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+                tid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GenerateNormalRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_texture_settings_api_projects__pid__tools_textures__tid__settings_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+                tid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TextureSettings"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

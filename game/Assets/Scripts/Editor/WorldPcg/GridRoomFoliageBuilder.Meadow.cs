@@ -24,12 +24,18 @@ namespace EchoDemo.Editor.WorldPcg
         }
 
         internal static bool CanGrow(GridRoomPlan plan, float x, float z, float roadMargin)
+            => CanGrow(plan, x, z, roadMargin, out _);
+
+        internal static bool CanGrow(GridRoomPlan plan, float x, float z, float roadMargin, out float verge)
         {
+            verge = 0f;
             const float cs = GridRoomPlan.CellSize;
             float halfX = plan.width * cs * 0.5f;
             if (Mathf.Abs(x) > halfX - 0.5f || z < 0.5f || z > plan.depth * cs - 0.5f) return false;
-            if (GridRoomMeshBuilder.TrySampleRoom01RoadSpline(new Vector2(x, z), out float dist,
+            if (plan.Roads.TrySample(new Vector2(x, z), out float dist,
                 out _, out float width) && Mathf.Abs(dist) < width * roadMargin) return false;
+            if (!plan.Roads.Enabled && TouchesSurface(plan, x, z, halfX, cs, 'D', .20f)) return false;
+            verge = Mathf.Abs(dist) - width;
             if (TouchesWater(plan, x, z, halfX, cs, 0.45f)
                 || TouchesSurface(plan, x, z, halfX, cs, 'S', 0.32f)
                 || TouchesSurface(plan, x, z, halfX, cs, 'C', 0.26f)) return false;

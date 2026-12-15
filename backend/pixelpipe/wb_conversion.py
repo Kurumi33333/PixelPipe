@@ -78,10 +78,11 @@ class ConversionMixin:
         anchor = self._anchor(ch["id"])
         identity = self._identity(ch["id"]) if anchor and anchor["id"] != cid and not static else None
         lock = identity["palette"] if identity is not None and self.p.art.get("lock_palette", True) else None
+        native, square_x, cls_min_nh = self._view_grid_flags(ch)
         look = None
         if cdef.get("view"):
             override = self._look_override.get(cid)
-            if ch["bible"].get("native_view_grid"):
+            if native:
                 look = self._view_look(cand)
                 if override is not None:
                     look = {**look, "palette": override["palette"]}
@@ -111,7 +112,7 @@ class ConversionMixin:
                 cell_size = None
             # Flow draws its own sheet at a different pixel scale from the class guide.
             view_height = self._view_height(ch["id"], spec["direction"]) if not static else None
-            min_native_height = None
+            min_native_height = cls_min_nh
             if flow_image and view_height:
                 # A native-grid view may be taller than the class cell. Leave the
                 # same two pixels of clearance that convert_sheet reserves.
@@ -128,7 +129,8 @@ class ConversionMixin:
                                  target_height=self._own_height(ch["id"], cid) if gate_profile(cdef) == LOCOMOTION else None,
                                  motion_layout=layout if sheet_layout and not static else None,
                                  scale_to=(look["height"] if look and look.get("regrid") else pose_height) if static else view_height,
-                                 min_native_height=min_native_height)
+                                 min_native_height=min_native_height,
+                                 square_x=square_x)
         small_loop = not static and gate_profile(cdef) == LOOP
         _finish_candidate_frames(
             conv,

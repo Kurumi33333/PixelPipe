@@ -6,7 +6,7 @@
 - 5h / weekly quota snapshots before and after (§5.2)
 - quota guard: refuse to start once weekly usage reaches PIXELPIPE_WEEKLY_LIMIT_PCT (§9.3)
 
-Other backends plug in through `engine` (nanobanana.py: Nano Banana via the Antigravity CLI); the rest of the pipeline only
+Other backends plug in through `engine` (`flow`: Google Flow Nano Banana 3 via `videojob.run_flow_images`); the rest of the pipeline only
 needs `generate(prompt, images, run_dir, timeout, workdir, engine) -> dict(meta with 'images')`.
 """
 from __future__ import annotations
@@ -72,7 +72,7 @@ def _kill_tree(pid: int) -> None:
         os.kill(pid, 9)
 
 
-ENGINES = ("codex", "nanobanana")
+ENGINES = ("codex", "flow")
 
 
 
@@ -162,9 +162,45 @@ def record_inputs(images: list[Path], run_dir: Path) -> None:
 
 
 def generate(prompt: str, images: list[Path], run_dir: Path, timeout: int, workdir: Path, engine: str = "codex") -> dict:
-    if engine == "nanobanana":
-        from . import nanobanana
-        return nanobanana.generate(prompt, images, run_dir, timeout, workdir)
+    if engine == "flow":
+        if os.environ.get("PIXELPIPE_DISABLE_GENERATION"):
+            raise RuntimeError("real image generation is disabled (PIXELPIPE_DISABLE_GENERATION)")
+        from . import videojob
+        from .flow_image_options import FlowImageOptions
+
+        run_dir.mkdir(parents=True, exist_ok=True)
+        body = _body(prompt)
+        prompt_file = run_dir / "prompt.md"
+        prompt_file.write_text(body, encoding="utf-8")
+        record_inputs(images, run_dir)
+        t0 = time.time()
+        err: str | None = None
+        result: dict = {}
+        try:
+            result = videojob.run_flow_images(
+                images,
+                prompt_file,
+                run_dir / "raw_1.png",
+                lambda *_: None,
+                count=1,
+                options=FlowImageOptions(),
+            )
+        except videojob.FlowFailed as e:
+            err = str(e)
+        out = [str(p) for p in sorted(run_dir.glob("raw_*")) if p.suffix.lower() in (".png", ".jpg", ".webp")]
+        meta = {
+            "engine": "flow",
+            "status": "done" if out else "failed",
+            "error": err,
+            "elapsed_s": round(time.time() - t0, 1),
+            "images": out,
+            "sent_prompts": [result.get("sent_prompt") or body],
+            "prompt_verbatim": True,
+            "settings": result.get("settings"),
+            "flow_points": {"cost": result.get("cost")},
+        }
+        (run_dir / "meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
+        return meta
     if engine != "codex":
         raise ValueError(f"unknown engine {engine}")
     quota_guard()  # re-checked per call: a long fill can cross the limit midway

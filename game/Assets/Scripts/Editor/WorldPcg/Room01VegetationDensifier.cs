@@ -17,8 +17,6 @@ namespace EchoDemo.Editor.WorldPcg
     /// </summary>
     public static class Room01VegetationDensifier
     {
-        private const string GrassMatPath = "Assets/Valley/Pcg/Rooms/Room01_GrassCardsMat.mat";
-        private const string FlowerMatPath = "Assets/Valley/Pcg/Rooms/Room01_FlowerCardsMat.mat";
         private const string DenseGrassMeshPath = "Assets/Valley/Pcg/Rooms/LightingLab/Room01_GrassCardsDenseMesh.asset";
         private const string DenseFlowerMeshPath = "Assets/Valley/Pcg/Rooms/LightingLab/Room01_FlowerCardsDenseMesh.asset";
 
@@ -30,11 +28,8 @@ namespace EchoDemo.Editor.WorldPcg
 
             var midRoot = gridRoot.transform.Find("04_MidPropsAndClusters");
             var bgRoot = gridRoot.transform.Find("05_BackgroundAndHorizon");
-            var grassMat = AssetDatabase.LoadAssetAtPath<Material>(GrassMatPath);
-            var flowerMat = AssetDatabase.LoadAssetAtPath<Material>(FlowerMatPath);
-            if (!midRoot || !bgRoot || !grassMat || !flowerMat) return;
-
-            BuildDenseCards(GridRoomPlan.LoadOrCreateRoom01(), midRoot, grassMat, flowerMat);
+            var cookie = gridRoot.GetComponentInChildren<EchoRoomCloudCookie>();
+            if (!midRoot || !bgRoot || !cookie) return;
 
             // 2. Curated HD-2D shrubs & far-horizon pine silhouettes (using existing EchoHd2dTrees system)
             CleanupOldDenseAnchors(midRoot);
@@ -67,6 +62,7 @@ namespace EchoDemo.Editor.WorldPcg
             };
             foreach (var ft in farTrees) SpawnTreeAnchor(bgRoot, ft.name, ft.x, ft.z, ft.s);
 
+            BuildDenseCards(GridRoomPlan.LoadOrCreateRoom01(), midRoot, cookie);
             RebuildHd2dTrees();
             EditorSceneManager.SaveScene(SceneManager.GetActiveScene());
             AssetDatabase.SaveAssets();
@@ -74,67 +70,106 @@ namespace EchoDemo.Editor.WorldPcg
             Debug.Log($"[VegDensifier] Done | Shrubs={shrubs.Length} | FarPines={farTrees.Length}");
         }
 
-        internal static void BuildDenseCards(GridRoomPlan plan, Transform midRoot, Material grassMat, Material flowerMat)
+        internal static void BuildDenseCards(GridRoomPlan plan, Transform midRoot, EchoRoomCloudCookie cookie)
         {
+            var grassMat = AssetDatabase.LoadAssetAtPath<Material>(plan.Output(GridRoomFoliageBuilder.GrassMatPath));
+            var flowerMat = AssetDatabase.LoadAssetAtPath<Material>(plan.Output(GridRoomFoliageBuilder.FlowerMatPath));
+            if (!grassMat || !flowerMat || !cookie.lightingField || !cookie.groundMist)
+                throw new InvalidOperationException("Bake Room01 lighting and assign both foliage atlases first.");
             Physics.SyncTransforms();
-            var grassTex = grassMat.mainTexture as Texture2D;
-            var flowerTex = flowerMat.mainTexture as Texture2D;
-            int grassVars = grassTex ? Mathf.Max(1, grassTex.width / Mathf.Max(1, grassTex.height)) : 4;
-            int flowerVars = flowerTex ? Mathf.Max(1, flowerTex.width / Mathf.Max(1, flowerTex.height)) : 4;
-
             var grassB = new Bucket();
             var flowerB = new Bucket();
             var rng = new System.Random(plan.seed + 211);
+            var roots = new List<Vector3>();
+            foreach (var t in midRoot.root.GetComponentsInChildren<Transform>())
+                if (t.name.StartsWith("RoomTree_", StringComparison.Ordinal)) roots.Add(t.position);
 
-            // 1. Dense multi-height grass & wildflower scatter across foreground, terrace shoulders, and far upper meadow
-            Vector2 campfirePos = new Vector2(-4.2f, 10.6f);
-            Vector2 heroPos = new Vector2(-1.0f, 11.4f);
-
-            // A) Foreground & mid meadow lush clusters
-            ScatterZone(plan, grassB, flowerB, grassVars, flowerVars, rng, -14.5f, 14.5f, 2.2f, 15.2f, 2940, 0.09f, campfirePos, heroPos, 0.28f, 0.52f, 0.22f, 0.40f);
-            // B) Terrace stone wall foot & upper lip
-            ScatterZone(plan, grassB, flowerB, grassVars, flowerVars, rng, -13.5f, 14.5f, 15.2f, 21.5f, 1164, 0.10f, campfirePos, heroPos, 0.30f, 0.54f, 0.24f, 0.42f);
-            // C) Upper glade & far valley slope
-            ScatterZone(plan, grassB, flowerB, grassVars, flowerVars, rng, -15.5f, 15.5f, 21.5f, 35.2f, 2021, 0.10f, campfirePos, heroPos, 0.32f, 0.56f, 0.24f, 0.44f);
-
-            CreateOrUpdateMergedObject("Swaying2D_GrassCards_Dense", grassB, grassMat, DenseGrassMeshPath, midRoot);
-            CreateOrUpdateMergedObject("Swaying2D_FlowerCards_Dense", flowerB, flowerMat, DenseFlowerMeshPath, midRoot);
-
-        }
-
-        private static void ScatterZone(GridRoomPlan plan,
-            Bucket grassB, Bucket flowerB, int grassVars, int flowerVars, System.Random rng,
-            float minX, float maxX, float minZ, float maxZ, int attempts, float flowerChance,
-            Vector2 campfirePos, Vector2 heroPos, float wMin, float wMax, float hMin, float hMax)
-        {
+            int grassVars = grassMat.mainTexture.width / grassMat.mainTexture.height;
+            int flowerVars = flowerMat.mainTexture.width / flowerMat.mainTexture.height;
+            var colonies = new List<Vector3>();
+            var size = cookie.fieldWorldSize;
+            var mist = cookie.groundMist;
+            float Rand() => (float)rng.NextDouble();
+            // Choose a colony first. Its members share a species and lighting,
+            // but each foot still has to pass the road, slope and support tests.
+            var bounds = plan.Layout.plantingBounds;
+            if (bounds.width <= 0 || bounds.height <= 0)
+                bounds = Rect.MinMaxRect(-size.x*.5f + .5f, .5f, size.x*.5f - .5f, size.y - .5f);
+            int attempts = plan.Layout.candidates > 0 ? plan.Layout.candidates :
+                Mathf.CeilToInt(bounds.width * bounds.height * 1.22f);
             for (int i = 0; i < attempts; i++)
             {
-                float wx = Mathf.Lerp(minX, maxX, (float)rng.NextDouble());
-                float wz = Mathf.Lerp(minZ, maxZ, (float)rng.NextDouble());
-                float cover = GridRoomFoliageBuilder.MeadowCover(plan.seed, wx, wz);
-                if (rng.NextDouble() > Mathf.Lerp(0.045f, 0.98f, cover * cover)) continue;
-                if (IsBlockedPoint(plan, wx, wz, campfirePos, heroPos)) continue;
-                if (!TryRaycastGround(wx, wz, out float gy, out Vector3 nrm)) continue;
-                if (nrm.y < 0.78f) continue; // skip steep cliff faces
+                float x = Mathf.Lerp(bounds.xMin, bounds.xMax, Rand());
+                float z = Mathf.Lerp(bounds.yMin, bounds.yMax, Rand());
+                if (!CanPlant(plan, x, z, out float border, out float y, out float slope)) continue;
+                float u = x / size.x + .5f, v = z / size.y;
+                float sun = cookie.lightingField.GetPixelBilinear(u, v).g;
+                float damp = mist.GetPixelBilinear(u, v).g;
+                float dx = .96f / size.x, dz = .96f / size.y;
+                float high = Mathf.Max(Mathf.Max(mist.GetPixelBilinear(u+dx,v).r, mist.GetPixelBilinear(u-dx,v).r),
+                    Mathf.Max(mist.GetPixelBilinear(u,v+dz).r, mist.GetPixelBilinear(u,v-dz).r));
+                float foot = Mathf.InverseLerp(.22f, .96f, high - y);
+                float root = 0;
+                foreach (var tree in roots)
+                {
+                    if (Mathf.Abs(tree.y - y) > .65f) continue;
+                    float dist = (tree.x-x)*(tree.x-x) + (tree.z-z)*(tree.z-z);
+                    root = Mathf.Max(root, 1f - Mathf.InverseLerp(.16f, 3.6f, dist));
+                }
+                float shelter = Mathf.Max(foot, root);
+                float meadow = GridRoomFoliageBuilder.MeadowCover(plan.seed, x, z);
+                float density = Mathf.Clamp01(.025f + meadow*meadow*.76f + shelter*.8f + damp*.23f);
+                if (Rand() > density * Mathf.Lerp(.55f, 1f, slope)) continue;
 
-                float bloom = GridRoomFoliageBuilder.MeadowCover(plan.seed + 523, wx * 1.6f, wz * 1.6f);
-                bool isFlower = rng.NextDouble() < flowerChance * (0.08f + 4.2f * bloom * bloom * bloom);
-                float w = Mathf.Lerp(isFlower ? 0.22f : wMin, isFlower ? 0.34f : wMax, (float)rng.NextDouble());
-                float h = Mathf.Lerp(isFlower ? 0.18f : hMin, isFlower ? 0.30f : hMax, (float)rng.NextDouble());
-                w *= Mathf.Lerp(0.78f, 1.16f, cover);
-                h *= Mathf.Lerp(0.68f, 1.25f, cover);
-                EmitCardAndShadow(isFlower ? flowerB : grassB, wx, gy - 0.03f, wz, w, h, isFlower ? flowerVars : grassVars, rng);
+                // Leave exposed stone and breaks between adjacent clumps.
+                var center = new Vector3(x, y, z);
+                bool crowded = false;
+                foreach (var other in colonies)
+                    if ((other - center).sqrMagnitude < .78f) { crowded = true; break; }
+                if (crowded) continue;
+                colonies.Add(center);
+
+                float shade = Mathf.Clamp01(.54f*shelter + .31f*damp + .33f*(1f-sun));
+                bool fern = grassVars >= 20 && Rand() < .68f * shade * shade;
+                float roadside = 1f - Mathf.InverseLerp(.45f, 2.2f, border);
+                bool bloom = !fern && Rand() < (.11f + .47f*sun + .25f*roadside) * (1f - .38f*shelter);
+                // The grass atlas ends with two fern fronds and a broadleaf tuft.
+                int variant = bloom ? rng.Next(flowerVars) : fern ? rng.Next(18, 20) : rng.Next(Mathf.Min(16, grassVars));
+                int count = rng.Next(4, 9) + Mathf.RoundToInt(3f*shelter);
+                float reach = Mathf.Lerp(.56f, 1.22f, Rand());
+                float orientation = Rand() * Mathf.PI;
+                for (int k = 0; k < count; k++)
+                {
+                    float radius = Mathf.Sqrt(k / (float)count);
+                    float a = k * 2.39996f + Rand()*.7f;
+                    float along = Mathf.Cos(a)*radius*reach;
+                    float across = Mathf.Sin(a)*radius*reach*.58f;
+                    float wx = x + along*Mathf.Cos(orientation) - across*Mathf.Sin(orientation);
+                    float wz = z + along*Mathf.Sin(orientation) + across*Mathf.Cos(orientation);
+                    if (!CanPlant(plan, wx, wz, out float verge, out float gy, out _) || Mathf.Abs(gy-y) > .4f) continue;
+                    bool flower = bloom && k % 3 != 2;
+                    bool frond = fern && k % 3 != 2;
+                    float scale = Mathf.Lerp(.51f, 1f, Mathf.InverseLerp(.04f, .93f, verge))
+                        * (1.23f - .48f*radius) * Mathf.Lerp(.81f, 1.18f, Rand());
+                    float h = (flower ? .45f : frond ? .51f : .35f + shelter*.12f) * scale;
+                    float w = Mathf.Min((flower ? .40f : frond ? .59f : .48f) * scale, .18f + 2f*verge);
+                    int index = k % 3 == 2 ? rng.Next(Mathf.Min(16, grassVars)) : variant;
+                    EmitCardAndShadow(flower ? flowerB : grassB, wx, gy-.03f, wz, w, h,
+                        flower ? flowerVars : grassVars, index, rng);
+                }
             }
+            CreateOrUpdateMergedObject("Swaying2D_GrassCards_Dense", grassB, grassMat, plan.Output(DenseGrassMeshPath), midRoot);
+            CreateOrUpdateMergedObject("Swaying2D_FlowerCards_Dense", flowerB, flowerMat, plan.Output(DenseFlowerMeshPath), midRoot);
         }
 
-        private static bool IsBlockedPoint(GridRoomPlan plan, float wx, float wz, Vector2 campfirePos, Vector2 heroPos)
+        static bool CanPlant(GridRoomPlan plan, float x, float z, out float verge, out float y, out float slope)
         {
-            var p = new Vector2(wx, wz);
-            if (Vector2.Distance(p, campfirePos) < 1.85f) return true;
-            if (Vector2.Distance(p, heroPos) < 1.25f) return true;
-            // Keep left cottage footprint & cobblestone apron clean
-            if (wx < -8.2f && wz > 9.0f && wz < 17.5f) return true;
-            return !GridRoomFoliageBuilder.CanGrow(plan, wx, wz, 0.96f);
+            verge = y = slope = 0;
+            if (plan.Layout.IsClearing(x,z)) return false;
+            if (!GridRoomFoliageBuilder.CanGrow(plan,x,z,1f,out verge) ||
+                !TryRaycastGround(x,z,out y,out var normal) || normal.y < .8f) return false;
+            slope = Mathf.InverseLerp(.8f,1f,normal.y);
+            return true;
         }
 
         private static bool TryRaycastGround(float wx, float wz, out float y, out Vector3 normal)
@@ -153,9 +188,8 @@ namespace EchoDemo.Editor.WorldPcg
             return false;
         }
 
-        private static void EmitCardAndShadow(Bucket b, float x, float y, float z, float w, float h, int variants, System.Random rng)
+        private static void EmitCardAndShadow(Bucket b, float x, float y, float z, float w, float h, int variants, int varIdx, System.Random rng)
         {
-            int varIdx = rng.Next(variants);
             float du = 1f / variants;
             float ua = varIdx * du + 0.002f;
             float ub = (varIdx + 1) * du - 0.002f;
@@ -206,7 +240,7 @@ namespace EchoDemo.Editor.WorldPcg
         {
             var mesh = GridRoomFoliageBuilder.SaveCardMesh(name, b, meshPath, false);
             var old = parent.Find(name);
-            if (old && old.GetComponent<MeshFilter>().sharedMesh == mesh) return;
+            if (old && old.GetComponent<MeshFilter>().sharedMesh == mesh && old.GetComponent<MeshRenderer>().sharedMaterial == mat) return;
             var go = old ? old.gameObject : new GameObject(name);
             go.transform.SetParent(parent, false);
             go.transform.localPosition = Vector3.zero;

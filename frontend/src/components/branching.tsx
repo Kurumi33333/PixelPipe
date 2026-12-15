@@ -22,7 +22,7 @@ export const GLIDE = { type: 'tween', duration: 0.22, ease: [0.22, 1, 0.36, 1] }
 
 export function useBranching() {
   const [openId, setOpenId] = useState<number | string | null>(null)
-  return { openId, isOpen: (id: number | string) => openId === id, toggle: (id: number | string) => setOpenId(cur => (cur === id ? null : id)), close: () => setOpenId(null) }
+  return { openId, isOpen: (id: number | string) => openId === id, toggle: (id: number | string) => setOpenId(cur => (cur === id ? null : id)), close: (id?: number | string) => setOpenId(cur => id == null || cur === id ? null : cur) }
 }
 
 export function Branchable({ open, panel, children, className, ...rest }: { open: boolean; panel: ReactNode; children: ReactNode } & Omit<ComponentProps<typeof motion.div>, 'layout' | 'transition' | 'children'>) {

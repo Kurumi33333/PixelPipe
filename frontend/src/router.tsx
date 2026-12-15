@@ -14,7 +14,9 @@ import { AppShell } from './AppShell'
 import { CharacterPage } from './CharacterPage'
 import { EffectsPage } from './EffectsPage'
 import { ExportPage } from './ExportPage'
+import { GridRoomPage } from './GridRoomPage'
 import { RosterPage } from './RosterPage'
+import { ToolsPage } from './ToolsPage'
 import { TrashPage } from './TrashPage'
 import { WorldPage } from './WorldPage'
 import { useProjects } from './queries'
@@ -56,6 +58,10 @@ const overviewRoute = createRoute({
 const characterRoute = createRoute({
   getParentRoute: () => projectRoute,
   path: 'c/$cid',
+  validateSearch: (s: Record<string, unknown>): { spec?: number; sheet?: number } => ({
+    spec: typeof s.spec === 'number' ? s.spec : undefined,
+    sheet: typeof s.sheet === 'number' ? s.sheet : undefined,
+  }),
   component: function CharacterRoute() {
     const { pid, cid } = characterRoute.useParams()
     return <CharacterPage key={`${pid}-${cid}`} pid={pid} cid={cid} />
@@ -118,7 +124,30 @@ const trashRoute = createRoute({
   },
 })
 
-const routeTree = rootRoute.addChildren([indexRoute, projectRoute.addChildren([overviewRoute, worldRoute, rosterRoute, characterRoute, effectsRoute, atlasRoute, exportRoute, trashRoute])])
+const toolsRoute = createRoute({
+  getParentRoute: () => projectRoute,
+  path: 'tools',
+  validateSearch: (s: Record<string, unknown>): { texture?: string; panel?: 'normal' | 'generate'; draft?: number } => ({
+    texture: typeof s.texture === 'string' ? s.texture : undefined,
+    panel: s.panel === 'normal' || s.panel === 'generate' ? s.panel : undefined,
+    draft: typeof s.draft === 'number' ? s.draft : undefined,
+  }),
+  component: function ToolsRoute() {
+    const { pid } = toolsRoute.useParams()
+    return <ToolsPage key={pid} pid={pid} />
+  },
+})
+
+const gridroomRoute = createRoute({
+  getParentRoute: () => projectRoute,
+  path: 'gridroom',
+  component: function GridroomRoute() {
+    const { pid } = gridroomRoute.useParams()
+    return <GridRoomPage key={pid} pid={pid} />
+  },
+})
+
+const routeTree = rootRoute.addChildren([indexRoute, projectRoute.addChildren([overviewRoute, worldRoute, rosterRoute, characterRoute, effectsRoute, atlasRoute, toolsRoute, gridroomRoute, exportRoute, trashRoute])])
 
 export const router = createRouter({ routeTree, defaultPreload: 'intent' })
 

@@ -50,7 +50,7 @@ class MatrixMixin:
             "spec_id": sid, "clip": spec["clip"], "direction": spec["direction"], "status": status,
             "start": cd.get("start", "view"), "still": bool(cd.get("pose_still")),   # what it is drawn from; a still is drawn, never a video (§156)
             "flow_image_guide": flow_image_guide_info(spec["clip"], spec["direction"]),
-            "pending_draws": gens, "to_review": len(reviewable),
+            "pending_draws": gens, "to_review": len(reviewable), "review_ids": [c["id"] for c in reviewable],
             "draw_state": "drawing" if drawing else "failed" if failed else None,
             "rejected": sum(c["status"] == "rejected" for c in cands), "candidates": len(cands),
             # its timing too (the clip's frame time, or the durations set by hand), so the tile plays at the candidate's speed
@@ -137,6 +137,9 @@ class MatrixMixin:
             "grips": grips, "per_grip": per_grip,
             "grip_classes": [{"id": k, "label": v.get("label", k), "clips": self.p.grip_clips(aset, k)} for k, v in self.p.grip_classes.items()],
             "draws_per_cell": t.get("draws_per_cell", 4), "anchor_slot": anchor,
+            "review_sheets": [s["id"] for s in sheets if not ch["sheet_id"] and s["pick"] == "pending" and s["status"] == "done"],
+            "playtest_locked": self.locked(cid),
+            "pack_clips": 0 if ch.get("archived") else sum(1 for _ in self._motion_assets(self.p, cid)),
             "step_states": {
                 "sheet": sheet_state,
                 "views": self._cell_step_state(views, "views" in active_steps),
@@ -170,7 +173,15 @@ class MatrixMixin:
             stage_order = (list(CREATURE_LIFE_STAGES).index(d["variant_name"]) if d["life_stage"]
                            else HUMAN_AGE_STAGES.index(d["variant_name"]) if str(d["asset_class"]).startswith("humanoid") and d["variant_name"] in HUMAN_AGE_STAGES
                            else None)
-            out.append({**{k: d[k] for k in ("id", "name", "template", "template_label", "asset_class", "bible_status", "progress", "step_states", "anchor_candidate_id", "sheet_id", "family_id", "variant_name", "archived")},
+            out.append({**{k: d[k] for k in ("id", "name", "template", "template_label", "asset_class", "bible_status", "progress", "pack_clips", "step_states", "anchor_candidate_id", "sheet_id", "family_id", "variant_name", "archived")},
+                        # Use the actual editable matrix, including current grip and multi-direction jobs.
+                        "search_cells": [{"spec_id": c["spec_id"], "clip": c["clip"], "direction": c["direction"],
+                                          "label": d["clip_labels"].get(c["clip"], c["clip"]),
+                                          "review": c["to_review"], "failed": c["draw_state"] == "failed"}
+                                         for c in d["cells"]],
+                        "search_sheets": [{"id": s["id"], "failed": s["status"] in DRAW_FAILURES}
+                                          for s in d["sheets"] if s["pick"] == "pending" and
+                                          (s["status"] in DRAW_FAILURES or s["id"] in d["review_sheets"])],
                         "life_stage_order": stage_order,
                         "variant_count": len(d["variants"]),
                         "thumb_candidate_id": thumb, "thumb_rev": thumb_rev, "category": asset_category(d["asset_class"], d["bible"])})

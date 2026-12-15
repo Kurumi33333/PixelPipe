@@ -60,7 +60,7 @@ namespace EchoDemo.Editor.WorldPcg
 
     /// <summary>2m-grid Box-Garden Diorama Room blueprint strictly following the 5 HD-2D composition rules.</summary>
     [Serializable]
-    public class GridRoomPlan
+    public partial class GridRoomPlan
     {
         public const float CellSize = 2.0f;
         public const float TierHeight = 1.25f;
@@ -109,28 +109,34 @@ namespace EchoDemo.Editor.WorldPcg
             return new Vector3(wx, lvl * TierHeight, wz);
         }
 
+        public static GridRoomPlan Load(string assetPath)
+        {
+            var plan = JsonUtility.FromJson<GridRoomPlan>(File.ReadAllText(assetPath));
+            if (plan == null) throw new InvalidDataException("Invalid GridRoom plan: " + assetPath);
+            plan.RefreshRoutes();
+            return plan;
+        }
+
         public static GridRoomPlan LoadOrCreateRoom01(string assetPath = Room01PlanPath)
         {
-            string full = Path.GetFullPath(assetPath);
-            if (File.Exists(full))
+            if (File.Exists(assetPath))
             {
-                string raw = File.ReadAllText(full);
-                if (!string.IsNullOrWhiteSpace(raw))
-                {
-                    var loaded = JsonUtility.FromJson<GridRoomPlan>(raw);
-                    if (loaded != null && loaded.levelRows != null && loaded.levelRows.Count > 0)
-                        return loaded;
-                }
+                var loaded = Load(assetPath);
+                if (!loaded.IsHome) throw new InvalidDataException("Wrong room for the Home builder.");
+                return loaded;
             }
-
+            if (assetPath != Room01PlanPath) throw new FileNotFoundException(assetPath);
             var plan = CreateRoom01HomeHomesteadPlan();
             plan.Save(assetPath);
             AssetDatabase.Refresh();
             return plan;
         }
 
-        public void Save(string assetPath = Room01PlanPath)
+        public void Save(string assetPath = null)
         {
+            assetPath ??= IsHome ? Room01PlanPath : BakedPath("plan.json");
+            if (!IsHome && string.Equals(Path.GetFullPath(assetPath), Path.GetFullPath(Room01PlanPath),
+                StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("Reserved Home plan path.");
             string full = Path.GetFullPath(assetPath);
             string dir = Path.GetDirectoryName(full);
             if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))

@@ -212,7 +212,16 @@ def g5_motion(order_info: dict, cfg: dict, profile: str = LOCOMOTION) -> tuple[s
         ok = bool(s) and max(s) <= cfg["smooth_max"]
         return _v(ok, warn=bool(s) and max(s) <= cfg["smooth_max"] * 1.3), {
             "mean_step": order_info["mean_step"], "max_step": order_info["max_step"], "holds_after_position": []}
-    hold = cfg["hold_step"] if profile == LOCOMOTION else 0.0
+    if profile == LOOP:
+        min_loop_step = float(cfg.get("loop_min_step", 0.25))
+        static = (not s) or (max(s) < min_loop_step)
+        smooth = (not static) and np.mean(s) <= cfg["smooth_mean"] and max(s) <= cfg["smooth_max"]
+        holds = list(range(1, len(s) + 1)) if static else []
+        out = {"mean_step": order_info["mean_step"], "max_step": order_info["max_step"], "holds_after_position": holds}
+        if static:
+            out["static"] = True
+        return _v(smooth, warn=not static), out
+    hold = cfg["hold_step"]
     smooth = np.mean(s) <= cfg["smooth_mean"] and max(s) <= cfg["smooth_max"] and min(s) >= hold
     holds = [i + 1 for i, x in enumerate(s) if x < hold]
     return _v(smooth, warn=not holds), {"mean_step": order_info["mean_step"], "max_step": order_info["max_step"], "holds_after_position": holds}

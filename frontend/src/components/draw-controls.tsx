@@ -1,14 +1,17 @@
-import { DicesIcon, MinusIcon, PlusIcon, Settings2Icon } from 'lucide-react'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { DicesIcon, MinusIcon, PlusIcon, RefreshCwIcon, Settings2Icon } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuGroup, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Spinner } from '@/components/ui/spinner'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { notify } from '@/lib/notify'
 import { cn } from '@/lib/utils'
-import { row } from '@/components/layout'
-import { ENGINE_LABEL, type Engine, type FlowImageOptions } from '@/api'
+import { row, stack } from '@/components/layout'
+import { ENGINE_LABEL, api, type FlowImageCatalog, type FlowImageModelInfo, type FlowImageOptions } from '@/api'
+import { qk } from '@/queries'
 
-export type DrawSource = Exclude<Engine, 'nanobanana'>
+export type DrawSource = 'video' | 'flow_image' | 'codex'
 
 const SOURCE_TIPS: Record<DrawSource, string> = {
   video: 'Flow 生成视频，一段同时生成南、西、北三个方向',
@@ -26,46 +29,85 @@ export function DrawSourceSwitch({ value, onChange, flowImage = false }: { value
   )
 }
 
-const DEFAULT_FLOW_IMAGE_OPTIONS: FlowImageOptions = { model: 'Nano Banana 2.1', thinking: '高', agent: false }
+const DEFAULT_FLOW_IMAGE_OPTIONS: FlowImageOptions = { model: 'Nano Banana 3', resolution: '1K', thinking: '高', agent: false }
 const FLOW_IMAGE_OPTIONS_KEY = 'pp.flowImageOptions'
-const FLOW_IMAGE_MODELS = ['Nano Banana 2.1', 'Nano Banana Pro', 'Nano Banana 2 Lite'] satisfies FlowImageOptions['model'][]
+const FALLBACK_FLOW_IMAGE_MODELS: FlowImageModelInfo[] = [
+  { name: 'Nano Banana 3', thinking: true },
+  { name: 'Nano Banana 2.1', thinking: true },
+  { name: 'Nano Banana 2 Lite', thinking: false },
+]
+const RESOLUTIONS = ['1K', '2K'] satisfies FlowImageOptions['resolution'][]
 const THINKING_LEVELS = ['低', '中', '高'] satisfies FlowImageOptions['thinking'][]
 
-export function useFlowImageOptions() {
+function effectiveCatalogModels(catalog?: FlowImageCatalog): FlowImageModelInfo[] {
+  return catalog?.models?.length ? catalog.models : FALLBACK_FLOW_IMAGE_MODELS
+}
+
+export function useFlowImageOptions(catalog?: FlowImageCatalog) {
+  const models = effectiveCatalogModels(catalog)
+  const defaultModel = (catalog?.default_model && models.some(m => m.name === catalog.default_model)
+    ? catalog.default_model
+    : models[0]?.name) ?? DEFAULT_FLOW_IMAGE_OPTIONS.model
   const [options, setOptions] = useState<FlowImageOptions>(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(FLOW_IMAGE_OPTIONS_KEY) ?? 'null') as Partial<FlowImageOptions> | null
       return {
-        model: FLOW_IMAGE_MODELS.find(model => model === saved?.model) ?? DEFAULT_FLOW_IMAGE_OPTIONS.model,
+        model: typeof saved?.model === 'string' && saved.model.trim() ? saved.model.trim() : defaultModel,
+        resolution: RESOLUTIONS.find(resolution => resolution === saved?.resolution) ?? DEFAULT_FLOW_IMAGE_OPTIONS.resolution,
         thinking: THINKING_LEVELS.find(thinking => thinking === saved?.thinking) ?? DEFAULT_FLOW_IMAGE_OPTIONS.thinking,
         agent: typeof saved?.agent === 'boolean' ? saved.agent : DEFAULT_FLOW_IMAGE_OPTIONS.agent,
       }
-    } catch { return DEFAULT_FLOW_IMAGE_OPTIONS }
+    } catch { return { ...DEFAULT_FLOW_IMAGE_OPTIONS, model: defaultModel } }
   })
+  const available = models.some(m => m.name === options.model)
   const changeOptions = (next: FlowImageOptions) => {
     setOptions(next)
     try { localStorage.setItem(FLOW_IMAGE_OPTIONS_KEY, JSON.stringify(next)) } catch { /* not remembered */ }
   }
-  return [options, changeOptions] as const
+  return [options, changeOptions, available] as const
 }
 
-export function FlowImageSettings({ value, onChange }: { value: FlowImageOptions; onChange: (next: FlowImageOptions) => void }) {
+export function FlowImageSettings({ value, onChange, catalog }: { value: FlowImageOptions; onChange: (next: FlowImageOptions) => void; catalog?: FlowImageCatalog }) {
+  const qc = useQueryClient()
+  const models = effectiveCatalogModels(catalog)
+  const activeModel = models.find(m => m.name === value.model)
+  const supportsThinking = !!activeModel && activeModel.thinking !== false
+  const syncModels = useMutation({
+    mutationFn: api.syncFlowImageModels,
+    onSuccess: synced => {
+      qc.invalidateQueries({ queryKey: qk.status })
+      notify.ok('Flow 图片模型已同步', `可用模型：${synced.models.map(m => m.name).join('、')}`)
+    },
+    onError: e => notify.fail('同步 Flow 模型失败', e),
+  })
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger render={<Button size="icon-sm" variant="ghost" aria-label="Flow 生图设置" title="Flow 生图设置" />}><Settings2Icon /></DropdownMenuTrigger>
+      <DropdownMenuTrigger render={<Button size="sm" variant="ghost" aria-label="Flow 生图设置" />}>
+        <Settings2Icon />{value.agent && 'Agent · '}{value.model} · {value.resolution}{supportsThinking && ` · ${value.thinking}`}
+      </DropdownMenuTrigger>
       <DropdownMenuContent side="top" align="end" className="w-auto min-w-48">
         <DropdownMenuCheckboxItem checked={value.agent} closeOnClick={false} onCheckedChange={agent => onChange({ ...value, agent })}>Agent 模式</DropdownMenuCheckboxItem>
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
           <DropdownMenuLabel>{value.agent ? '默认模型' : '模型'}</DropdownMenuLabel>
           <DropdownMenuRadioGroup value={value.model} onValueChange={next => {
-            const model = FLOW_IMAGE_MODELS.find(option => option === next)
-            if (model) onChange({ ...value, model })
+            const model = models.find(option => option.name === next)
+            if (model) onChange({ ...value, model: model.name })
           }}>
-            {FLOW_IMAGE_MODELS.map(model => <DropdownMenuRadioItem key={model} value={model} closeOnClick={false}>{model}</DropdownMenuRadioItem>)}
+            {models.map(model => <DropdownMenuRadioItem key={model.name} value={model.name} closeOnClick={false}>{model.name}</DropdownMenuRadioItem>)}
           </DropdownMenuRadioGroup>
         </DropdownMenuGroup>
-        {value.model === DEFAULT_FLOW_IMAGE_OPTIONS.model && <>
+        <DropdownMenuSeparator />
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>分辨率</DropdownMenuLabel>
+          <DropdownMenuRadioGroup value={value.resolution} onValueChange={next => {
+            const resolution = RESOLUTIONS.find(option => option === next)
+            if (resolution) onChange({ ...value, resolution })
+          }}>
+            {RESOLUTIONS.map(resolution => <DropdownMenuRadioItem key={resolution} value={resolution} closeOnClick={false}>{resolution}</DropdownMenuRadioItem>)}
+          </DropdownMenuRadioGroup>
+        </DropdownMenuGroup>
+        {supportsThinking && <>
           <DropdownMenuSeparator />
           <DropdownMenuGroup>
             <DropdownMenuLabel>思考强度</DropdownMenuLabel>
@@ -77,6 +119,11 @@ export function FlowImageSettings({ value, onChange }: { value: FlowImageOptions
             </DropdownMenuRadioGroup>
           </DropdownMenuGroup>
         </>}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem closeOnClick={false} disabled={syncModels.isPending} onClick={() => syncModels.mutate()}>
+          {syncModels.isPending ? <Spinner /> : <RefreshCwIcon />}
+          {syncModels.isPending ? '正在同步 Flow 模型…' : '同步 Flow 模型'}
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   )
@@ -95,24 +142,34 @@ export function useDrawCount(key: string, fallback = 2, max = 8) {
   return [n, step] as const
 }
 
-/** The count stepper + the draw button, one pill the step pages float over their bottom-right corner (`className` places it). */
-export function DrawControls({ n, step, unit, busy, disabled, onDraw, hint, above, className, max = 8 }: {
-  n: number; step: (d: number) => void; unit: string; max?: number; busy?: boolean; disabled?: boolean; onDraw: () => void; hint?: ReactNode; above?: ReactNode; className?: string
+/** A fixed one-image task has no stepper. All tasks share the same submit position. */
+type DrawQuantity = { n: number; step: (d: number) => void; max?: number } | { n: 1; step?: never; max?: never }
+
+export function DrawControls({ n, step, unit, busy, disabled, onDraw, hint, reference, engine = 'Codex', settings, className, max = 8 }: DrawQuantity & {
+  unit: string; busy?: boolean; disabled?: boolean; onDraw: () => void
+  hint?: ReactNode; reference?: ReactNode; engine?: ReactNode; settings?: ReactNode; className?: string
 }) {
-  const controlColumn = hint ? 'col-start-2' : 'col-start-1'
+  const selectable = typeof engine !== 'string'
   return (
-    <div className={cn('grid items-center justify-end gap-x-2 gap-y-1', hint && 'grid-cols-[auto_auto]', className)} data-testid="draw-controls">
-      {above && <div className={cn(controlColumn, 'row-start-1 justify-self-start')}>{above}</div>}
-      {hint && <span className={cn('col-start-1 text-xs tabular-nums text-muted-foreground', above ? 'row-start-2' : 'row-start-1')}>{hint}</span>}
-      <div className={cn(row('sm', { align: 'center' }), controlColumn, above ? 'row-start-2' : 'row-start-1')}>
-        <div className={cn(row('xs', { align: 'center' }), 'shrink-0 rounded-lg bg-muted p-0.5')} role="group" aria-label={`抽几${unit}`}>
-          <Button size="icon-sm" variant="ghost" aria-label={`少一${unit}`} disabled={n <= 1} onClick={() => step(-1)}><MinusIcon /></Button>
-          <span className="w-6 text-center text-sm tabular-nums" aria-live="polite">{n}</span>
-          <Button size="icon-sm" variant="ghost" aria-label={`多一${unit}`} disabled={n >= max} onClick={() => step(1)}><PlusIcon /></Button>
+    <div className={cn(stack('xs'), 'max-w-full items-end rounded-lg bg-background/95 p-1', className)} data-testid="draw-controls">
+      {selectable && <div className={cn(row('xs', { align: 'center', wrap: true }), 'justify-end')}>
+        {engine}{settings}
+      </div>}
+      <div className={cn(row('sm', { align: 'center', wrap: true }), 'justify-end')}>
+        {reference}
+        {!selectable && <span className="text-xs font-medium">{engine}</span>}
+        {hint && <span className="text-xs tabular-nums text-muted-foreground" role="status">{hint}</span>}
+        <div className={row('sm', { align: 'center' })}>
+          {step && <div className={cn(row('xs', { align: 'center' }), 'shrink-0 rounded-lg bg-muted p-0.5')} role="group" aria-label={`生成数量（${unit}）`}>
+            <Button size="icon-sm" variant="ghost" aria-label={`少一${unit}`} disabled={busy || n <= 1} onClick={() => step(-1)}><MinusIcon /></Button>
+            <span className="min-w-9 text-center text-sm tabular-nums" aria-live="polite">{n} {unit}</span>
+            <Button size="icon-sm" variant="ghost" aria-label={`多一${unit}`} disabled={busy || n >= max} onClick={() => step(1)}><PlusIcon /></Button>
+          </div>}
+          <Button size="lg" aria-label={`生成 ${n} ${unit}`} aria-busy={!!busy} onClick={onDraw} disabled={disabled || busy}>
+            {busy ? <Spinner data-icon="inline-start" /> : <DicesIcon data-icon="inline-start" />}
+            {busy ? '处理中' : step ? '生成' : `生成一${unit}`}
+          </Button>
         </div>
-        <Button size="lg" className="grow tabular-nums" onClick={onDraw} disabled={disabled || busy}>
-          {busy ? <Spinner data-icon="inline-start" /> : <DicesIcon data-icon="inline-start" />}抽 {n} {unit}
-        </Button>
       </div>
     </div>
   )

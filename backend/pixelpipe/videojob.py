@@ -36,28 +36,14 @@ VideoResolution = Literal["360p", "720p"]
 DEFAULT_RESOLUTION: VideoResolution = "360p"
 DEFAULT_ASPECT = "9:16"       # a standing figure fills a portrait frame; 16:9 wasted the sides
 
-# Several videos at once (§169): one resident Flow browser (scripts/flow/server.mjs), each job in a tab of its own. A slot is one Flow
-# project (a job takes "the newest video tile" of its project as its result, so two jobs must never share a project).
-# projects/echo/local/flow-slots.json: {"projects": ["<id of slot 0>", "<id of slot 1>", ...]}; without it, one slot on the default project.
-SLOTS_FILE = REPO_ROOT / "projects" / "echo" / "local" / "flow-slots.json"
-
-
-# Which door Flow is driven through (§440): "real" = the user's own Chrome through the Playwright extension (scripts/flow/realjob.mjs, the only
-# route Flow still accepts); "own" = the resident browser with its own profile (scripts/flow/server.mjs, rolled-back route, mostly rejected).
-FLOW_MODE = os.environ.get("FLOW_MODE", "real").strip().lower()
-REAL = FLOW_MODE != "own"
-REAL_JOB = REPO_ROOT / "scripts" / "flow" / "realjob.py"   # Python/patchright driver (was realjob.mjs)
+REAL = True
+REAL_JOB = REPO_ROOT / "scripts" / "flow" / "realjob.py"
 REAL_STATE = REPO_ROOT / "projects" / "echo" / "local" / "flow-real-state.json"   # {"rejected_until": epoch seconds}
 BACKOFF_S = float(os.environ.get("FLOW_BACKOFF_MIN", "60")) * 60   # pause unconfirmed submissions after a rejection (0 = off)
 
 
 def slot_projects() -> list[str | None]:
-    if REAL:
-        return [None]   # one real browser, one job at a time; the project comes from realjob's own config
-    try:
-        return json.loads(SLOTS_FILE.read_text(encoding="utf-8"))["projects"] or [None]
-    except (OSError, ValueError, KeyError):
-        return [None]
+    return [None]   # one real browser, one job at a time; the project comes from realjob's own config
 
 
 _free_slots: "queue.Queue[int]" = queue.Queue()
@@ -73,42 +59,6 @@ class flow_slot:
 
     def __exit__(self, *exc) -> None:
         _free_slots.put(self.slot)
-
-_server_lock = threading.Lock()
-SERVER = f"http://127.0.0.1:{os.environ.get('FLOW_PORT', '8765')}"
-SERVER_LOG = REPO_ROOT / "projects" / "echo" / "local" / "flow-server.log"
-
-
-def _alive() -> bool:
-    try:
-        with urllib.request.urlopen(SERVER + "/health", timeout=3) as r:
-            return json.loads(r.read()).get("ok", False)
-    except (OSError, ValueError):
-        return False
-
-
-def ensure_server(wait_s: int = 60) -> None:
-    """Starts the Flow server when it is not running. It is a process of its own (detached), so a backend restart leaves its browser alone."""
-    with _server_lock:
-        if _alive():
-            return
-        flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0
-        with SERVER_LOG.open("a", encoding="utf-8") as logf:
-            subprocess.Popen(["node", str(REPO_ROOT / "scripts" / "flow" / "server.mjs")], cwd=str(REPO_ROOT), stdout=logf, stderr=logf,
-                             stdin=subprocess.DEVNULL, creationflags=flags)
-        end = time.time() + wait_s
-        while time.time() < end:
-            time.sleep(1)
-            if _alive():
-                return
-        raise FlowFailed("ERROR", f"the Flow server did not start (see {SERVER_LOG})")
-
-
-def call(route: str, body: dict | None = None, timeout_s: int = 120):
-    """POSTs to the Flow server (starting it first if needed); returns the open response."""
-    ensure_server()
-    req = urllib.request.Request(SERVER + route, data=json.dumps(body or {}).encode(), method="POST", headers={"content-type": "application/json"})
-    return urllib.request.urlopen(req, timeout=timeout_s)
 
 
 class FlowFailed(Exception):
@@ -170,12 +120,30 @@ def real_check(timeout_s: int = 90) -> dict:
         return {"ok": False, "code": "EXTENSION", "error": f"could not check the extension: {e}"}
 
 
+def sync_flow_image_models(timeout_s: int = 120) -> dict:
+    """Read live Flow image models and thinking support into the local catalog."""
+    with _real_lock:
+        try:
+            r = subprocess.run([sys.executable, str(REAL_JOB), "--sync-image-models"], cwd=str(REPO_ROOT),
+                               capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout_s)
+        except subprocess.TimeoutExpired as e:
+            raise FlowFailed("TIMEOUT", f"同步 Flow 图片模型超时（>{timeout_s}s）") from e
+    last = (r.stdout or "").strip().splitlines()[-1] if (r.stdout or "").strip() else ""
+    try:
+        res = json.loads(last)
+    except ValueError as e:
+        raise FlowFailed("ERROR", "Flow 模型同步未返回有效结果") from e
+    if not res.get("ok"):
+        raise FlowFailed(res.get("code", "ERROR"), res.get("error", "Flow 模型同步失败"))
+    return res["catalog"]
+
+
 def _run_real(image: Path, prompt: str, out: Path, ref_video: str | None, on_stage: Callable[[str, int | None], None], timeout_s: int = 1500,
               model: str = DEFAULT_MODEL, seconds: int = DEFAULT_SECONDS, resolution: str = DEFAULT_RESOLUTION, aspect: str = DEFAULT_ASPECT,
               dry: bool = False, video_account: dict | None = None, confirmed_cooldown_until: float | None = None, **_ignored) -> dict:
     """One video through the user's real Chrome (realjob.mjs); its stdout's last line is the verdict, stderr the progress. Raises FlowFailed(code)."""
     if ref_video:
-        raise FlowFailed("SETTINGS", "the real-browser route has no motion reference video (set none, or FLOW_MODE=own)")
+        raise FlowFailed("SETTINGS", "the real-browser route has no motion reference video")
     pf = out.with_suffix(".prompt.txt")
     pf.write_text(prompt, encoding="utf-8")
     args = ["--image", str(image), "--seconds", str(seconds), "--resolution", resolution, "--aspect", aspect, "--model", model]
@@ -234,7 +202,7 @@ def selected_flow_account() -> dict:
 
 
 def run_flow_images(images: list[Path], prompt_file: Path, out: Path, on_stage: Callable[[str, int | None], None], *, count: int | None = None,
-                    recover: str | None = None, options: FlowImageOptions | None = None,
+                    recover: str | None = None, options: FlowImageOptions | None = None, square: bool = False,
                     confirmed_cooldown_until: float | None = None) -> dict:
     if recover:
         args = ["--image-recover"]
@@ -242,6 +210,8 @@ def run_flow_images(images: list[Path], prompt_file: Path, out: Path, on_stage: 
             args.extend(("--latest", "--count", str(count or 1)))
     else:
         args = ["--image-job", *(arg for image in images for arg in ("--image", str(image)))]
+    if square and not recover:
+        args.append("--square-image")
     if count is not None and not recover:
         args.extend(("--count", str(count)))
     if options is not None and not recover:
@@ -305,64 +275,10 @@ def _run_real_job(args: list[str], prompt_file: Path, out: Path, on_stage: Calla
     return res
 
 
-def flow_stage(line: str) -> tuple[str, int | None] | None:
-    """Maps one `[flow  12s] message` log line of scripts/flow/cli.mjs to (stage key, flow's own percentage)."""
-    m = re.match(r"\[flow\s+\d+s\] (.*)", line.strip())
-    if not m:
-        return None
-    msg = m.group(1)
-    if msg.startswith(("opening project", "load failed", "project open", "image ", "settings")):
-        return "prepare", None
-    if msg.startswith(("submitted", "generating")):
-        return "video", None
-    if p := re.match(r"progress (\d+)%", msg):
-        return "video", int(p.group(1))
-    if msg.startswith("done"):
-        return "download", None
-    return None
-
-
-def _run_flow_once(image: Path, prompt: str, out: Path, ref_video: str | None, on_stage: Callable[[str, int | None], None], timeout_s: int = 900,
-             model: str = DEFAULT_MODEL, seconds: int = DEFAULT_SECONDS, slot: int = 0,
-             resolution: str = DEFAULT_RESOLUTION, aspect: str = DEFAULT_ASPECT) -> dict:
-    """Runs one video on the Flow server, in the slot's project, following its log lines as stages; raises FlowFailed(code) from its verdict."""
-    pf = out.with_suffix(".prompt.txt")
-    pf.write_text(prompt, encoding="utf-8")
-    body = {"image": str(image), "prompt": prompt, "out": str(out), "model": model, "resolution": resolution, "aspect": aspect, "project": slot_projects()[slot], "tag": f"slot{slot}"}
-    if ref_video:
-        body["ref"] = ref_video   # the clip length then follows the reference video (8 s)
-    else:
-        body["seconds"] = seconds
-    last = ""
-    try:
-        # timeout_s is per read: while a job runs the server sends a log line every few seconds
-        with call("/video", body, timeout_s) as r, out.with_suffix(".flow.log").open("w", encoding="utf-8") as logf:   # kept next to the video
-            for raw in r:
-                line = raw.decode("utf-8")
-                logf.write(line)
-                logf.flush()
-                last = line
-                if st := flow_stage(line):
-                    on_stage(*st)
-    except OSError as e:
-        raise FlowFailed("ERROR", f"lost the Flow server: {e}")
-    try:
-        res = json.loads(last)
-    except ValueError:
-        raise FlowFailed("ERROR", "no verdict from the Flow server")
-    if not res.get("ok"):
-        raise FlowFailed(res.get("code", "ERROR"), res.get("error", "failed"))
-    return res
-
-
 def run_flow(*a, on_stage: Callable[[str, int | None], None], **kw) -> dict:
     """One try, never asked again on its own: a rejection as "unusual activity" is not repeated (a quiet period follows, §409/§432)."""
-    if REAL:
-        kw.pop("slot", None)
-        return _run_real(*a, on_stage=on_stage, **kw)
-    if (kw.pop("video_account", None) or {}).get("active", "primary") != "primary":
-        raise FlowFailed("SETTINGS", "浏览器账号切换需要 Patchright 模式。")
-    return _run_flow_once(*a, on_stage=on_stage, **kw)
+    kw.pop("slot", None)
+    return _run_real(*a, on_stage=on_stage, **kw)
 
 
 def frames_to_sheet(frames: list[np.ndarray], layout: tuple[int, int], chroma: tuple[int, int, int], zoom: int = 4, pad: int = 12) -> Image.Image:

@@ -32,7 +32,7 @@ namespace EchoDemo.Editor.WorldPcg
             for (int i = 0; i < NearSeeds.Length; i++)
             {
                 var (species, x, z, scale) = NearSeeds[i];
-                GridRoomMeshBuilder.TrySampleRoom01RoadSpline(new Vector2(x, z), out float offset, out _, out float width);
+                plan.Roads.TrySample(new Vector2(x, z), out float offset, out _, out float width);
                 if (Mathf.Abs(offset) < width + .5f)
                     throw new InvalidOperationException($"Foreground {species} at ({x}, {z}) enters the path.");
                 string name = $"RoomTree_{species}_Near_{i}";
@@ -143,7 +143,7 @@ namespace EchoDemo.Editor.WorldPcg
                     if (!placed) throw new InvalidOperationException("No clear foreground slot for " + trees[i].name);
                 }
             }
-            if (plan.roomId == "Room01_HomeHomestead")
+            if (plan.Roads.Enabled)
                 PlaceNearFrame(plan, root.Find("03_ForegroundFrame"), geo);
             for (int i = 0; i < trees.Length; ++i) trees[i].position = solved[i];
             return $"views={views.Count}, overlaps={blocked}->0, moved={moved}/{trees.Length}";

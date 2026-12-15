@@ -7,13 +7,16 @@ import { CheckIcon, DownloadIcon, SearchIcon, Trash2Icon } from 'lucide-react'
 import { ContentState, EmptyState, ErrorState, LoadingState } from '@/components/states'
 import { useConfirm } from '@/components/confirm'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { LibraryFilter, LibrarySearch } from '@/components/library-controls'
+import { DownloadButton } from '@/components/download-button'
+import { ScrollHint } from '@/components/scroll-hint'
 import { Spinner } from '@/components/ui/spinner'
 import { Press } from '@/components/press'
 import { Muted, Page, PageTitle, row, stack } from '@/components/layout'
 import { Ring } from '@/components/tile'
 import { VirtualGrid } from '@/components/virtual-grid'
 import { notify } from '@/lib/notify'
+import { matchCommand } from '@/lib/command-search'
 import { cn } from '@/lib/utils'
 import { api, type AtlasHit, type AtlasItem } from './api'
 
@@ -49,7 +52,11 @@ export function AtlasPage({ pid }: { pid: string }) {
   const [view, setView] = useState<'search' | 'mine'>('search')
   const [picked, setPicked] = useState<Map<number, AtlasHit>>(new Map())
   const [busy, setBusy] = useState(false)
-  const [tag, setTag] = useState('')
+  const [tagId, setTag] = useState('')
+  const [localText, setLocalText] = useState('')
+  const [size, setSize] = useState<'1' | '8'>('8')
+  const searchPosition = useRef({ top: 0 })
+  const minePosition = useRef({ top: 0 })
 
   const status = useQuery({ queryKey: ['atlas-status'], queryFn: api.atlasStatus, refetchInterval: s => {
     const d = s.state.data   // fast only while something is being fetched; an idle page asks rarely
@@ -73,10 +80,20 @@ export function AtlasPage({ pid }: { pid: string }) {
   })
   const shown = useMemo(() => hits.data?.pages.flatMap(p => p.items) ?? [], [hits.data])
   useEffect(() => { void qc.invalidateQueries({ queryKey: ['atlas-status'] }) }, [hits.dataUpdatedAt, qc])   // a new page of hits starts fetches: show the queue at once
-  const mineShown = useMemo(() => items.filter(i => !tag || i.tag === tag), [items, tag])
+  const tag = tags.some(([id]) => id === tagId) ? tagId : ''
+  const mineShown = useMemo(() => {
+    return items.filter(i => (!tag || i.tag === tag) &&
+      matchCommand([i.caption, i.subject, i.tag, i.group, i.idx].join(' '), localText) > 0)
+  }, [items, tag, localText])
   const total = hits.data?.pages[0]?.total ?? 0
 
-  const go = (word: string) => { const w = word.trim(); if (!w) return; setText(w); setQ(w); setView('search'); setPicked(new Map()) }
+  const go = (word: string) => {
+    const next = word.trim()
+    if (!next || busy) return
+    setText(next)
+    setQ(next)
+    if (q !== next) setPicked(new Map())
+  }
   const toggle = (h: AtlasHit) => setPicked(m => { const n = new Map(m); if (n.has(h.idx)) n.delete(h.idx); else n.set(h.idx, h); return n })
   const collect = async () => {
     setBusy(true)
@@ -85,111 +102,122 @@ export function AtlasPage({ pid }: { pid: string }) {
       await qc.invalidateQueries({ queryKey: ['atlas-mine', pid] })
       notify.ok(`已收进项目 ${r.items.length} 张`)
       setPicked(new Map())
-    } catch (e) { notify.fail('没收成', e) } finally { setBusy(false) }
+    } catch (e) { notify.fail('收录失败，已保留选择', e) } finally { setBusy(false) }
   }
   const remove = async (it: AtlasItem) => {
     if (!(await ask({ title: `把「${it.caption}」从项目里删掉？`, description: '只删项目里这一份，素材库里还能再搜到。', danger: true }))) return
-    try { await api.atlasRemove(pid, it.slug); await qc.invalidateQueries({ queryKey: ['atlas-mine', pid] }) } catch (e) { notify.fail('没删掉', e) }
+    try { await api.atlasRemove(pid, it.slug); await qc.invalidateQueries({ queryKey: ['atlas-mine', pid] }) } catch (e) { notify.fail('移除素材失败', e) }
   }
 
   const queue = status.data?.queue
   const fetching = (queue?.active ?? 0) + (queue?.waiting ?? 0)
 
   return (
-    <Page width="full" data-testid="atlas-page">
+    <Page width="full" className="h-full min-h-0" gap="md" data-testid="atlas-page">
       <div className={row('md', { align: 'center', wrap: true })}>
         <PageTitle>素材库</PageTitle>
         <Muted>CC0 公共领域 · 16×16 原生像素 · 140 万张，按需取图，不下载整库</Muted>
         {fetching > 0 && <Muted className={cn(row('xs', { align: 'center' }), 'ml-auto tabular-nums')}><Spinner className="size-3" />取图队列：{queue?.active} 进行 · {queue?.waiting} 排队</Muted>}
       </div>
 
-      {!ready
+      <div className={row('md', { align: 'center', wrap: true })}>
+        {view === 'search'
+          ? <LibrarySearch label="搜索素材" placeholder="英文关键词，如 red potion" value={text} onChange={setText} onSearch={go} />
+          : <LibrarySearch label="搜索已收录素材" placeholder="名称、标签或 ID" value={localText} onChange={setLocalText} />}
+        <LibraryFilter label="素材来源" options={[{ id: 'search', label: '搜索结果' }, { id: 'mine', label: `已收进项目 ${items.length}` }]}
+          value={view} onChange={setView} />
+      </div>
+      {view === 'search' && status.isError && !ready
+        ? <ErrorState title="读取索引失败" error={status.error} onRetry={() => status.refetch()} />
+        : view === 'search' && !ready
         ? index?.state === 'failed'
           ? <ErrorState title="索引没建好" error={index.error} onRetry={() => void api.atlasIndex().then(() => qc.invalidateQueries({ queryKey: ['atlas-status'] }))} />
           : <ContentState role="status" icon={<Spinner className="size-8 text-muted-foreground" />}
               title={`正在建立搜索索引 ${index?.done ?? 0}/${index?.total ?? 15}`} />
+        : mine.isError ? <ErrorState title="读取项目素材失败" error={mine.error} onRetry={() => mine.refetch()} />
+        : mine.isPending ? <LoadingState label="读取项目素材…" />
         : (
           <>
-            <div className={row('xs', { align: 'center', wrap: true })}>
-              <Input className="w-72" placeholder="用英文搜：sword、red potion、wooden barrel…" value={text} aria-label="搜索素材"
-                onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') go(text) }} />
-              <Button onClick={() => go(text)} disabled={!text.trim()}><SearchIcon data-icon="inline-start" />搜索</Button>
-              <span className="ml-auto" />
-              <Button size="sm" variant={view === 'search' ? 'default' : 'outline'} onClick={() => setView('search')}>搜索结果</Button>
-              <Button size="sm" variant={view === 'mine' ? 'default' : 'outline'} onClick={() => setView('mine')}>已收进项目 {items.length}</Button>
-            </div>
-
-            {view === 'search'
-              ? !q
-                ? <EmptyState title="输入英文关键词搜索" icon={<SearchIcon className="size-8 text-muted-foreground" />}
-                    action={<div className={cn(row('xs', { wrap: true }), 'justify-center')}>{SUGGEST.map(w => <Button key={w} size="sm" variant="outline" onClick={() => go(w)}>{w}</Button>)}</div>} />
-                : hits.isError ? <ErrorState title="搜索失败" error={hits.error} onRetry={() => void hits.refetch()} retrying={hits.isFetching} />
-                : hits.isPending ? <LoadingState label="正在搜索…" className="h-48" />
-                : shown.length === 0 ? <EmptyState title={`没有「${q}」`} hint="换个英文词，或更短的词" />
-                : (
-                  <div className={stack('lg')}>
-                    <Muted className={cn(row('xs', { align: 'center' }), 'tabular-nums')}>共 {total.toLocaleString()} 张，已显示 {shown.length}。点图选中，可以多选；鼠标停在图上看描述。{fetching > 0 && <><Spinner className="size-3" />正在取图，还剩 {fetching} 张</>}</Muted>
-                    <VirtualGrid className={GRID} data-testid="atlas-grid" items={shown} itemKey={h => h.idx}>
-                      {h => {
-                        const mineAlready = have.has(h.idx), on = picked.has(h.idx)
-                        return (
-                          <Press onClick={() => !mineAlready && toggle(h)} title={`${h.caption}${mineAlready ? '（已在项目里）' : ''}`} data-testid="atlas-tile" data-idx={h.idx}
-                            className="group block w-full min-w-0">
-                            <div className={cn('relative aspect-square overflow-hidden rounded-md bg-stage transition-opacity', mineAlready && 'opacity-60')}>
-                              <Sprite src={api.atlasImg(h.idx)} alt={h.caption} />
-                              {(on || mineAlready) && <Ring className={mineAlready ? 'ring-pass' : 'ring-white'} />}
-                              {(on || mineAlready) && <span className="absolute right-1 top-1 z-30 rounded-full bg-black/60 p-0.5 text-white"><CheckIcon className="size-3" /></span>}
-                            </div>
-                          </Press>
-                        )
-                      }}
-                    </VirtualGrid>
-                    {hits.hasNextPage && (
-                      <div className="flex justify-center">
-                        <Button variant="outline" disabled={hits.isFetchingNextPage} onClick={() => void hits.fetchNextPage()}>
-                          {hits.isFetchingNextPage && <Spinner data-icon="inline-start" />}再来 {PAGE} 张
-                        </Button>
-                      </div>
-                    )}
-                  </div>
-                )
-              : items.length === 0
-                ? <EmptyState title="还没有收进项目的小图" hint="在搜索结果里点图选中，再点「收进项目」" />
-                : (
-                  <div className={stack('lg')}>
-                    <div className={row('xs', { align: 'center', wrap: true })}>
-                      <Muted className="flex-1">收进项目的都是 CC0，来源和描述记在 manifest 里。下载时可按整数倍放大，仍是干净的像素。</Muted>
-                      <Button size="sm" variant="outline" render={<a href={api.atlasPackUrl(pid, 1)} download />} nativeButton={false}><DownloadIcon data-icon="inline-start" />全部 原尺寸</Button>
-                      <Button size="sm" variant="outline" render={<a href={api.atlasPackUrl(pid, 8)} download />} nativeButton={false}><DownloadIcon data-icon="inline-start" />全部 ×8</Button>
-                    </div>
-                    {tags.length > 1 && (
-                      <div className={row('xs', { wrap: true })} data-testid="atlas-tags">
-                        <Button size="sm" variant={tag ? 'outline' : 'default'} onClick={() => setTag('')}>全部 {items.length}</Button>
-                        {tags.map(([t, n]) => <Button key={t} size="sm" variant={tag === t ? 'default' : 'outline'} onClick={() => setTag(t)}>{t} {n}</Button>)}
-                      </div>
-                    )}
-                    <VirtualGrid className={GRID_MINE} data-testid="atlas-mine" items={mineShown} itemKey={it => it.slug}>
-                      {it => (
-                        <div className={cn(stack('xs'), 'min-w-0')} data-testid="atlas-item">
-                          <div className="relative aspect-square overflow-hidden rounded-md bg-stage">
-                            <Sprite src={api.atlasSpriteUrl(pid, it.slug, 1)} alt={it.caption} pad="p-3" />
-                            <div className={cn(row('xs'), 'absolute bottom-1 right-1 z-10 rounded-md bg-black/70 text-white [&_button]:text-white [&_button:hover]:bg-white/15')}>
-                              <Button size="icon-sm" variant="ghost" aria-label={`下载 ${it.caption}（×8）`} title="下载 ×8" render={<a href={api.atlasSpriteUrl(pid, it.slug, 8)} download={`${it.slug}.png`} />} nativeButton={false}><DownloadIcon /></Button>
-                              <Button size="icon-sm" variant="ghost" aria-label={`删除 ${it.caption}`} title="从项目里删掉" onClick={() => void remove(it)}><Trash2Icon /></Button>
-                            </div>
-                          </div>
-                          <span className="truncate px-0.5 text-xs" title={it.caption}>{it.caption}</span>
+            <ScrollHint className="min-h-0 flex-1" key={view} position={view === 'search' ? searchPosition : minePosition}
+              positionKey={view === 'search' ? q : JSON.stringify([tag, localText])}>
+              {view === 'search'
+                ? !q
+                  ? <EmptyState title="输入英文关键词搜索" icon={<SearchIcon className="size-8 text-muted-foreground" />}
+                      action={<div className={cn(row('xs', { wrap: true }), 'justify-center')}>{SUGGEST.map(w => <Button key={w} size="sm" variant="outline" onClick={() => go(w)}>{w}</Button>)}</div>} />
+                  : hits.isError ? <ErrorState title="搜索失败" error={hits.error} onRetry={() => void hits.refetch()} retrying={hits.isFetching} />
+                  : hits.isPending ? <LoadingState label="正在搜索…" className="h-48" />
+                  : shown.length === 0 ? <EmptyState title={`没有「${q}」`} hint="换个英文词，或更短的词" />
+                  : (
+                    <div className={stack('lg')}>
+                      <Muted>「{q}」共 {total.toLocaleString()} 张，已显示 {shown.length} 张。点击多选，悬停查看描述。</Muted>
+                      <VirtualGrid className={GRID} data-testid="atlas-grid" items={shown} itemKey={h => h.idx}>
+                        {h => {
+                          const mineAlready = have.has(h.idx), on = picked.has(h.idx)
+                          return (
+                            <Press disabled={busy || mineAlready} aria-pressed={on} onClick={() => toggle(h)} title={`${h.caption}${mineAlready ? '（已在项目里）' : ''}`} data-testid="atlas-tile" data-idx={h.idx}
+                              className="group block w-full min-w-0">
+                              <div className={cn('relative aspect-square overflow-hidden rounded-md bg-stage transition-opacity', mineAlready && 'opacity-80')}>
+                                <Sprite src={api.atlasImg(h.idx)} alt={h.caption} />
+                                {(on || mineAlready) && <Ring className={mineAlready ? 'ring-pass' : 'ring-white'} />}
+                                {(on || mineAlready) && <span className="absolute right-1 top-1 z-30 rounded-full bg-black/60 p-0.5 text-white"><CheckIcon className="size-3" /></span>}
+                              </div>
+                            </Press>
+                          )
+                        }}
+                      </VirtualGrid>
+                      {hits.hasNextPage && (
+                        <div className="flex justify-center">
+                          <Button variant="outline" disabled={hits.isFetchingNextPage} onClick={() => void hits.fetchNextPage()}>
+                            {hits.isFetchingNextPage && <Spinner data-icon="inline-start" />}再来 {PAGE} 张
+                          </Button>
                         </div>
                       )}
-                    </VirtualGrid>
-                  </div>
-                )}
+                    </div>
+                  )
+                : items.length === 0
+                  ? <EmptyState title="还没有收进项目的小图" hint="在搜索结果里点图选中，再点「收进项目」" />
+                  : (
+                    <div className={stack('lg')}>
+                      <div className={row('xs', { align: 'center', wrap: true })}>
+                        <Muted className="flex-1">显示 {mineShown.length} 张 · 来源和描述见压缩包内的 manifest.json</Muted>
+                        <LibraryFilter label="下载尺寸" options={[{ id: '1', label: '原尺寸' }, { id: '8', label: '×8' }]}
+                          value={size} onChange={setSize} />
+                        <DownloadButton size="sm" variant="outline" href={api.atlasPackUrl(pid, Number(size))}>
+                          <DownloadIcon data-icon="inline-start" />下载全部 {items.length} 张
+                        </DownloadButton>
+                      </div>
+                      {tags.length > 1 && (
+                        <div className={row('xs', { wrap: true })} data-testid="atlas-tags">
+                          <Button size="sm" variant={tag ? 'outline' : 'default'} onClick={() => setTag('')}>全部 {items.length}</Button>
+                          {tags.map(([t, n]) => <Button key={t} size="sm" variant={tag === t ? 'default' : 'outline'} onClick={() => setTag(t)}>{t} {n}</Button>)}
+                        </div>
+                      )}
+                      {mineShown.length === 0 && <EmptyState title="没有符合的素材" action={
+                        <Button size="sm" variant="outline" onClick={() => { setLocalText(''); setTag('') }}>清除筛选</Button>
+                      } />}
+                      <VirtualGrid className={GRID_MINE} data-testid="atlas-mine" items={mineShown} itemKey={it => it.slug}>
+                        {it => (
+                          <div className={cn(stack('xs'), 'min-w-0')} data-testid="atlas-item">
+                            <div className="relative aspect-square overflow-hidden rounded-md bg-stage">
+                              <Sprite src={api.atlasSpriteUrl(pid, it.slug, 1)} alt={it.caption} pad="p-3" />
+                              <div className={cn(row('xs'), 'absolute bottom-1 right-1 z-10 rounded-md bg-black/70 text-white [&_button]:text-white [&_button:hover]:bg-white/15')}>
+                                <Button size="icon-sm" variant="ghost" aria-label={`下载 ${it.caption}（×${size}）`} title={`下载 ×${size}`} render={<a href={api.atlasSpriteUrl(pid, it.slug, Number(size))} download={`${it.slug}.png`} />} nativeButton={false}><DownloadIcon /></Button>
+                                <Button size="icon-sm" variant="ghost" aria-label={`删除 ${it.caption}`} title="从项目里删掉" onClick={() => void remove(it)}><Trash2Icon /></Button>
+                              </div>
+                            </div>
+                            <span className="truncate px-0.5 text-xs" title={it.caption}>{it.caption}</span>
+                          </div>
+                        )}
+                      </VirtualGrid>
+                    </div>
+                  )}
 
+            </ScrollHint>
             {view === 'search' && picked.size > 0 && (
-              <div className="sticky bottom-0 z-10 flex justify-center">
+              <div className="flex justify-center">
                 <div className={cn(row('sm', { align: 'center' }), 'rounded-xl border bg-background/95 p-2 shadow-sm')} data-testid="atlas-bar">
                   <span className="px-2 text-sm tabular-nums">已选 {picked.size} 张</span>
-                  <Button size="sm" variant="ghost" onClick={() => setPicked(new Map())}>清除选择</Button>
+                  <Button size="sm" variant="ghost" disabled={busy} onClick={() => setPicked(new Map())}>清除选择</Button>
                   <Button disabled={busy} onClick={() => void collect()}>{busy && <Spinner data-icon="inline-start" />}收进项目</Button>
                 </div>
               </div>

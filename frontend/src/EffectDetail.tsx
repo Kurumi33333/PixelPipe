@@ -18,6 +18,13 @@ import { cn } from '@/lib/utils'
 import { api, type FxEffect, type FxItem, type FxOptions } from './api'
 import { cleanOpts, framesOf, SheetPlayer, useDebounced, type Sprite } from './EffectsParts'
 
+export function EffectFavorite({ fav, onFav, name }: { fav: boolean; onFav: (on: boolean) => void; name?: string }) {
+  const label = fav ? '取消收藏' : '收藏'
+  return <Toggle size="sm" pressed={fav} onPressedChange={onFav} aria-label={name ? `${label} ${name}` : '收藏'} title={label}>
+    <HeartIcon className={fav ? 'fill-current' : ''} />
+  </Toggle>
+}
+
 export function Detail({ pid, fx, rev, item, palettes, fav, onFav, onAdopted, onRemoved, editing, editor, onEdit, onDerive, onRenamed, onDeleted }: {
   pid: string; fx: FxEffect; rev: number; item?: FxItem; palettes: Record<string, string[]>; fav: boolean
   onFav: (on: boolean) => void; onAdopted: (it: FxItem) => void; onRemoved: () => void
@@ -111,7 +118,7 @@ export function Detail({ pid, fx, rev, item, palettes, fav, onFav, onAdopted, on
       </div>
 
       <div className={row('xs', { align: 'center', wrap: true })}>
-        <Toggle size="sm" pressed={fav} onPressedChange={onFav} aria-label="收藏" title={fav ? '取消收藏' : '收藏'}><HeartIcon className={fav ? 'fill-current' : ''} /></Toggle>
+        <EffectFavorite fav={fav} onFav={onFav} />
         {item
           ? <>
               <Button size="sm" disabled={busy || !dirty} onClick={() => adopt(false)}>更新入库</Button>

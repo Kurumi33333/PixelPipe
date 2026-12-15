@@ -30,12 +30,12 @@ class PlaytestMixin:
         return self.p.approved_dir / cid / "playtest_passed.json"
 
     def locked(self, cid: str) -> bool:
-        """Accepted = published to the game and locked (§512): the playtest verdict file is the lock."""
+        """Acceptance locks edits even when first import is pending (§512): the playtest verdict file is the lock."""
         return self._passed_file(cid).is_file()
 
     def _assert_unlocked(self, cid: str) -> None:
         if self.locked(cid):
-            raise CharacterLocked(f"{cid} 已验收并落库，处于锁定状态：先在试玩页点「解锁」才能再调整")
+            raise CharacterLocked(f"{cid} 已验收，处于锁定状态：先在试玩页点「解锁」才能再调整")
 
     def publish_to_game(self, cid: str) -> dict:
         """Write the approved cells into the game's character folder (the same exporter as scripts/export_game_assets.py). Nothing is written
@@ -64,24 +64,27 @@ class PlaytestMixin:
             written += 1
         return {"clips": len(clips), "written": written, "note": ""}
 
-    def set_playtest_passed(self, cid: str, passed: bool) -> bool:
-        """The person's verdict that the playtest is done (the red lines of the join check are advice: a crouching hurt pose is lower on purpose).
-        Passing publishes the approved cells to the game and locks the character (§512); unlocking is this call with passed=False, by hand."""
+    def set_playtest_passed(self, cid: str, passed: bool) -> dict:
+        """Keep the write receipt with the manual verdict, including first-import notices."""
         self.character(cid)
         f = self._passed_file(cid)
-        if passed:
-            f.parent.mkdir(parents=True, exist_ok=True)
-            was = f.is_file()
-            f.write_text(json.dumps({"passed": True}), encoding="utf-8")
-            try:
-                self.last_publish = self.publish_to_game(cid)
-            except Exception:
-                if not was:
-                    f.unlink(missing_ok=True)   # not published = not accepted: stay unlocked
-                raise
-        else:
+        if not passed:
             f.unlink(missing_ok=True)
-        return passed
+            return {"passed": False, "publish": None}
+        f.parent.mkdir(parents=True, exist_ok=True)
+        was_locked = f.is_file()
+        if not was_locked:
+            f.write_text('{"passed": true}', encoding="utf-8")  # prevent edits during export
+        try:
+            receipt = {"passed": True, "publish": self.publish_to_game(cid)}
+            tmp = f.with_suffix(".json.tmp")
+            tmp.write_text(json.dumps(receipt, ensure_ascii=False), encoding="utf-8")
+            tmp.replace(f)
+            return receipt
+        except Exception:
+            if not was_locked:
+                f.unlink(missing_ok=True)
+            raise
 
     def normal_strength(self, cid: str) -> float:
         """How strongly this character's baked normal map bends (§479): the workbench previews it and the export uses it."""
@@ -172,7 +175,10 @@ class PlaytestMixin:
                           "frames": len(pb["order"]), "order": pb["order"], "ms": pb.get("durations_ms") or [pb["duration_ms"]] * len(pb["order"]),
                           "loop": pb["loop"], "cell": meta["cell"], "body_h": med(hs), "body_w": med(ws), "feet": med(feet), "cx": med(cx),
                           "fh": hs, "ff": feet, "fx": cx})   # per frame (by file number - 1): the join check compares the frames either side of a cut
-        return {"cells": cells, "tuning": tuning, "ppu": self.p.art["ppu"], "passed": self._passed_file(cid).is_file()}
+        verdict = self._passed_file(cid)
+        record = json.loads(verdict.read_text(encoding="utf-8")) if verdict.is_file() else {}
+        return {"cells": cells, "tuning": tuning, "ppu": self.p.art["ppu"],
+                "passed": self.locked(cid), "publish": record.get("publish")}
 
     def approved_frame(self, cid: str, cell: str, n: str) -> tuple[Path, bool]:
         base = (self.p.approved_dir / cid).resolve()

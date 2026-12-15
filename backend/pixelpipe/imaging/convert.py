@@ -321,6 +321,7 @@ def convert_sheet(
     max_block: float | None = None,
     motion_layout: tuple[int, int] | None = None,
     min_native_height: float | None = None,
+    square_x: bool = False,
 ) -> Conversion:
     """`palette` locks the colours: every pixel snaps to the character's identity palette (taken from its anchor clip)
     instead of a palette built from this sheet, so hue drift between draws cannot reach the frames."""
@@ -343,17 +344,27 @@ def convert_sheet(
     # half of the real period (every edge of a 20 px grid also lies on a 10 px grid) and read the figure at twice its true size.
     lo = min_block or (2.0 if single else 3.0)
     profiles = [p[0] for p in profs] + [p[1] for p in profs]
-    joint = fit_period(profiles, lo=lo, hi=(max_block or lo * 2) if min_block else 12.0)
-    notes: list[str] = []
+    med_h = float(np.median([y1 - y0 for _, y0, _, y1 in boxes]))
+    hi = (max_block or lo * 2) if min_block else (max(12.0, med_h / 24.0) if (square_x or min_native_height) else 12.0)
     if min_native_height:
-        max_period = max(2.1, float(np.median([y1 - y0 for _, y0, _, y1 in boxes])) / min_native_height)
-        if joint > max_period:
-            coarse = joint
-            joint = fit_period(profiles, lo=2.0, hi=max_period)
-            notes.append(f"rejected coarse motion grid: {coarse:.2f} -> {joint:.2f} px before resizing")
-    px = fit_period([p[0] for p in profs], lo=joint * 0.97, hi=joint * 1.03, step=0.005)
-    py = fit_period([p[1] for p in profs], lo=joint * 0.97, hi=joint * 1.03, step=0.005)
-    snap = bool(min_block)
+        hi = min(hi, max(lo + 0.5, med_h / min_native_height))
+    notes: list[str] = []
+    if square_x:
+        px = fit_period([p[0] for p in profs], lo=lo, hi=hi, step=0.005)
+        py = px
+        snap = False
+        notes.append("square x-locked pixel grid")
+    else:
+        joint = fit_period(profiles, lo=lo, hi=hi)
+        if min_native_height:
+            max_period = max(2.1, med_h / min_native_height)
+            if joint > max_period:
+                coarse = joint
+                joint = fit_period(profiles, lo=2.0, hi=max_period)
+                notes.append(f"rejected coarse motion grid: {coarse:.2f} -> {joint:.2f} px before resizing")
+        px = fit_period([p[0] for p in profs], lo=joint * 0.97, hi=joint * 1.03, step=0.005)
+        py = fit_period([p[1] for p in profs], lo=joint * 0.97, hi=joint * 1.03, step=0.005)
+        snap = bool(min_block)
     natives = [native_sprite(rgb[s], fg[s], px, py, snap=snap) for s in slices]
     raw_height = None
     raw_heights = [int(a.shape[0]) for _, a in natives]
@@ -368,7 +379,8 @@ def convert_sheet(
             if f > fit:
                 f = fit
                 notes.append(f"scaled back to fit the {class_cell[0]}x{class_cell[1]} cell")
-        if abs(f - 1) > 0.01:
+        regrid_dead_zone = 0.04 if (square_x and not single) else 0.01
+        if abs(f - 1) > regrid_dead_zone:
             # sample the drawing again on a grid 1/f as wide instead of stretching the collapsed sprite: nearest-neighbour by a
             # non-integer factor doubles every few rows and columns (§79)
             grid_px, grid_py = px / f, py / f
@@ -401,9 +413,9 @@ def convert_sheet(
     palette = locked if locked is not None else build_palette(native_pixels, colors)
     snapped = []
     for col, a in natives:
-        # a coarse low-res class has no speckle to remove, and a lone pixel in it is a nose, a mouth or an eye highlight
+        # Preserve 1px pixel-art details (eye highlights, buttons, earrings) rather than despeckling them away.
         idx = snap_to_palette(col, palette)
-        snapped.append((palette[idx if snap else despeckle(idx, a)].astype(np.uint8), a))
+        snapped.append((palette[idx].astype(np.uint8), a))
 
     anchor = motion_center_x if motion_layout else _head_cx
     hc = [anchor(a) for _, a in snapped]
@@ -505,7 +517,8 @@ def convert_video_sheet(sheet: Image.Image, key: tuple[int, int, int], layout: t
 
 
 def shared_look(sheets: list[Image.Image], key: tuple[int, int, int], colors: int, scale_to: float | None = None,
-                min_block: float | None = None, max_block: float | None = None, min_cell: tuple[int, int] | None = None) -> dict:
+                min_block: float | None = None, max_block: float | None = None, min_cell: tuple[int, int] | None = None,
+                square_x: bool = False, min_native_height: float | None = None) -> dict:
     """What the cuts of one character's still views must share: ONE palette built from all of them together, and one height
     (the median native height, or `scale_to`: the game height the drawing is re-gridded to, whatever block size it was drawn at,
     §341). Each cut is first converted on its own, only to read its native pixels and size.
@@ -513,7 +526,8 @@ def shared_look(sheets: list[Image.Image], key: tuple[int, int, int], colors: in
     pix, hs = [], []
     cell = min_cell
     for s in sheets:
-        c = convert_sheet(s, key, 1, colors, single=True, scale_to=scale_to, min_block=min_block, max_block=max_block)
+        c = convert_sheet(s, key, 1, colors, single=True, scale_to=scale_to, min_block=min_block, max_block=max_block,
+                          min_native_height=min_native_height, square_x=square_x)
         pix.append(c.native_pixels)
         hs.append(c.native_sizes[0][1])
         if cell is not None:

@@ -26,7 +26,7 @@ export function SheetPrompts({ pid, ch, referenceIndices, onReferenceIndicesChan
   const m = useCharacterMutations(pid, ch.id)
   const { data, isError, isPlaceholderData } = useSheetPrompt(pid, ch, referenceIndices)
   // the custom prompt opens on its own when it is filled; the two share the column's height when both are open
-  const [preview, setPreview] = useState(true)
+  const [preview, setPreview] = useState(false)
   const [custom, setCustom] = useState(!!(ch.bible.sheet_prompt || ch.bible.sheet_negative))
   const previous = ch.life_stage?.previous
   return (
@@ -69,6 +69,10 @@ function Fold({ title, note, action, open, onOpenChange, grow, children }: {
 }
 
 /** Everything that will be sent as the prompt, as it reads now. */
+export function selectedSheetReferences(references: SheetPromptPreview['references'], indices: number[]) {
+  return new Set(references.filter(ref => ref.required || indices.includes(ref.index)).map(ref => ref.index))
+}
+
 export function SheetReferencePicker({ pid, ch, references, loading, error, referenceIndices, onReferenceIndicesChange,
   defaultOpen = true, open: controlledOpen, onOpenChange, title = '参考已有设计稿（可选）' }: {
   pid: string; ch: CharacterDetail; references: SheetPromptPreview['references']; loading?: boolean; error?: boolean; referenceIndices: number[]
@@ -77,7 +81,7 @@ export function SheetReferencePicker({ pid, ch, references, loading, error, refe
   const [open, setOpen] = useState(defaultOpen)
   const required = references.filter(ref => ref.required)
   const optional = references.filter(ref => !ref.required)
-  const selected = new Set(references.filter(ref => ref.required || referenceIndices.includes(ref.index)).map(ref => ref.index))
+  const selected = selectedSheetReferences(references, referenceIndices)
   const update = (index: number, checked: boolean) => onReferenceIndicesChange(
     checked ? [...new Set([...referenceIndices, index])].sort((a, b) => a - b) : referenceIndices.filter(i => i !== index),
   )
@@ -118,8 +122,8 @@ export function SheetReferencePicker({ pid, ch, references, loading, error, refe
 function PromptPreview({ pid, ch, data, referenceIndices, open, onOpenChange }: {
   pid: string; ch: CharacterDetail; data?: SheetPromptPreview; referenceIndices: number[]; open: boolean; onOpenChange: (o: boolean) => void
 }) {
-  const selected = new Set(referenceIndices)
-  const references = data?.references.filter(reference => reference.required || selected.has(reference.index)) ?? []
+  const selected = selectedSheetReferences(data?.references ?? [], referenceIndices)
+  const references = data?.references.filter(reference => selected.has(reference.index)) ?? []
   return (
     <Fold title="将发送的提示词" open={open} onOpenChange={onOpenChange} grow
       action={<Button size="icon-sm" variant="ghost" aria-label="复制提示词" title="复制提示词" disabled={!data} onClick={() => data && copyText(data.prompt, '提示词')}><CopyIcon /></Button>}>

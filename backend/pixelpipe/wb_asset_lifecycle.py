@@ -149,6 +149,7 @@ class AssetLifecycleMixin:
 
         with _job_guard:
             ch = self.character(cid)
+            self._assert_unlocked(cid)
             self._assert_character_idle(cid)
             removed = self._clear_character_downstream(cid, keep_design_sheet=bool(ch["sheet_id"]))
         return {"removed": removed}

@@ -11,7 +11,7 @@ import { api } from './api'
 
 const KIND: Record<string, string> = {
   character: '角色', character_work: '角色的生成结果', candidate: '候选', sheet: '设计稿',
-  effect: '特效', effect_render: '特效库', atlas: '素材库',
+  effect: '特效', effect_render: '特效库', atlas: '素材库', texture: '贴图',
 }
 
 const size = (b: number) => (b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`)

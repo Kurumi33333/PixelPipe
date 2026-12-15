@@ -65,9 +65,10 @@ class JobHistoryMixin:
             out["stage"], out["stage_pct"], out["stage_log"] = m.get("stage"), m.get("stage_pct"), m.get("stage_log") or []
         return out
 
-    def generations_list(self) -> list[dict]:
+    def generations_list(self, gid: int | None = None) -> list[dict]:
         typical = self._typical_s("generations")
-        rows = self.db.all("SELECT id, spec_id, status, error, created_at, engine, run_dir, meta FROM generations ORDER BY id DESC LIMIT 100")
+        sql = "SELECT id, spec_id, status, error, created_at, engine, run_dir, meta FROM generations"
+        rows = self.db.all(sql + " ORDER BY id DESC LIMIT 100") if gid is None else self.db.all(sql + " WHERE id = ?", gid)
         out = []
         for r in rows:
             run_dir = Path(r["run_dir"]) if r.get("run_dir") else None

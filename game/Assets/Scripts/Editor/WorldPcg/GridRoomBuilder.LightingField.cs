@@ -9,7 +9,9 @@ namespace EchoDemo.Editor.WorldPcg
         const int SamplesPerCell = 12;
 
         [MenuItem("Echo/Lighting/GridRoom/Rebake Room 01 Lighting Field")]
-        public static void BakeRoom01LightingField()
+        public static void BakeRoom01LightingField() => BakeRoom01LightingField(GridRoomPlan.LoadOrCreateRoom01());
+
+        internal static void BakeRoom01LightingField(GridRoomPlan plan)
         {
             var scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
             if (Application.isPlaying || scene.path != Room01ScenePath)
@@ -17,25 +19,74 @@ namespace EchoDemo.Editor.WorldPcg
             var cycle = EchoDayNightController.Instance;
             if (!cycle || !cycle.cloudCookie || cycle.gameObject.scene != scene)
                 throw new System.InvalidOperationException("Missing room light controller.");
-            BindLightingField(GridRoomPlan.LoadOrCreateRoom01(), cycle.cloudCookie);
+            BindLightingField(plan, cycle.cloudCookie);
             cycle.cloudCookie.ForceRender();
+            UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(scene);
+        }
+
+        [MenuItem("Echo/Lighting/GridRoom/Rebake Landscape From Selected Plan")]
+        public static void BakeSelectedLandscape()
+        {
+            var path = AssetDatabase.GetAssetPath(Selection.activeObject);
+            if (!path.EndsWith(".json", System.StringComparison.OrdinalIgnoreCase))
+                throw new System.ArgumentException("Select the current room's GridRoom JSON plan.");
+            var plan = GridRoomPlan.Load(path);
+            if (plan.IsHome && path != GridRoomPlan.Room01PlanPath)
+                throw new System.ArgumentException("Use the canonical Home plan for Room01.");
+            BakeLandscape(plan);
+        }
+
+        // Rebuild the landscape only. Do not replace authored trees, characters or lighting rigs.
+        public static void BakeLandscape(GridRoomPlan plan)
+        {
+            plan.RefreshRoutes();
+            var scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
+            var root = GameObject.Find("[GridRoom_" + plan.roomId + "]");
+            if (Application.isPlaying || !root || root.scene != scene ||
+                !root.TryGetComponent<EchoGridRoomManifest>(out var manifest) || manifest.roomId != plan.roomId)
+                throw new System.InvalidOperationException("Open the matching GridRoom in Edit Mode.");
+            if (plan.IsHome)
+            {
+                GridRoomMeshBuilder.BakeRoom01Paths(plan);
+                return;
+            }
+            var geometry = root.transform.Find("00_GridGeometry");
+            var mid = root.transform.Find("04_MidPropsAndClusters");
+            var cookie = root.GetComponentInChildren<EchoRoomCloudCookie>();
+            var cycle = EchoDayNightController.Instance;
+            if (!geometry || !mid || !cookie || !cycle || cycle.cloudCookie != cookie)
+                throw new System.InvalidOperationException("Missing room geometry, vegetation parent or light controller.");
+            var preset = EchoDayNightEditor.LoadPreset(plan.lightingPreset, false);
+            GridRoomMeshBuilder.BuildStage(plan, geometry);
+            Physics.SyncTransforms();
+            GridRoomFoliageBuilder.BuildSwayingFoliage(plan, mid, geometry);
+            BindLightingField(plan, cookie);
+            cycle.profile = preset;
+            cycle.SetTimeOfDay(cycle.timeOfDay, true);
             UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(scene);
         }
 
         static void BindLightingField(GridRoomPlan plan, EchoRoomCloudCookie cookie)
         {
-            var field = BakeLightingField(plan, FrameTrees(cookie.transform.root));
-            string path = System.IO.Path.ChangeExtension(GridRoomPlan.Room01PlanPath, "LightingField.asset");
+            var root = cookie.transform.root;
+            var trees = plan.IsHome ? FrameTrees(root) :
+                System.Array.FindAll(root.GetComponentsInChildren<Transform>(), t =>
+                    t.name.StartsWith("RoomTree_", System.StringComparison.Ordinal) &&
+                    !t.name.StartsWith("RoomTree_shrub_", System.StringComparison.Ordinal));
+            var field = BakeLightingField(plan, trees);
+            string path = plan.FieldPath("LightingField.asset");
             cookie.lightingField = EchoBuilder.SaveOrReplaceAsset(field, path);
             cookie.fieldWorldSize = new Vector2(plan.width, plan.depth) * GridRoomPlan.CellSize;
             var geometry = cookie.transform.root.Find("00_GridGeometry");
             BakeGroundContacts(plan, geometry);
             var mist = BakeGroundMist(plan, geometry, cookie.lightingField);
             cookie.groundMist = EchoBuilder.SaveOrReplaceAsset(mist,
-                System.IO.Path.ChangeExtension(GridRoomPlan.Room01PlanPath, "GroundMist.asset"));
+                plan.FieldPath("GroundMist.asset"));
             AssetDatabase.SaveAssetIfDirty(cookie.groundMist);
             EditorUtility.SetDirty(cookie);
             AssetDatabase.SaveAssetIfDirty(cookie.lightingField);
+            // Dense undergrowth depends on the final canopy and ground heights.
+            Room01VegetationDensifier.BuildDenseCards(plan, cookie.transform.root.Find("04_MidPropsAndClusters"), cookie);
         }
 
         // R = ground elevation in metres, G = local mist weight. Cache the same
@@ -83,17 +134,8 @@ namespace EchoDemo.Editor.WorldPcg
                 wrapMode = TextureWrapMode.Clamp
             };
             var pixels = new Color32[w * h];
-            // Canopy breaks on the approach, fork, bend, stairs and upper path.
-            // Distances follow the road spline. The cottage branch keeps its door lighting.
-            var gaps = new (Vector2 center, float rx, float rz, float strength)[]
-            {
-                (GridRoomMeshBuilder.Room01TrailPoint(-5.2f), 2.25f, 1.20f, .88f),
-                (GridRoomMeshBuilder.Room01TrailPoint(.55f), 2.65f, 1.55f, 1.12f),
-                (GridRoomMeshBuilder.Room01TrailPoint(10.2f), 1.96f, 1.21f, .92f),
-                (GridRoomMeshBuilder.Room01TrailPoint(17.3f), 2.05f, 2.55f, 1.2f),
-                (GridRoomMeshBuilder.Room01TrailPoint(24.6f), 2.62f, 1.45f, .95f),
-                (GridRoomMeshBuilder.Room01TrailPoint(32f), 2.1f, 1.42f, 1.02f)
-            };
+            var gaps = System.Array.ConvertAll(plan.Layout.openings ?? System.Array.Empty<Vector4>(),
+                g => (center: plan.Roads.Point(g.x), rx: g.y, rz: g.z, strength: g.w));
             var anchors = System.Array.ConvertAll(foreground, t => new Vector2(
                 t.position.x / GridRoomPlan.CellSize + plan.width * .5f - .5f,
                 t.position.z / GridRoomPlan.CellSize - .5f));
@@ -130,6 +172,13 @@ namespace EchoDemo.Editor.WorldPcg
                 }
                 foreach (var anchor in anchors)
                     tree += Pool(x - anchor.x, z - anchor.y, 1.8f, 1.7f);
+                var world = plan.GridToWorld(x, z, 0);
+                if (!plan.IsHome && plan.Roads.TrySample(new Vector2(world.x, world.z), out float distance, out _, out float width))
+                {
+                    float edge = Mathf.Max(0, Mathf.Abs(distance) - width);
+                    road = Mathf.Max(road, Mathf.Exp(-.5f * edge * edge));
+                    fringe = Mathf.Max(fringe, Mathf.Exp(-.15f * edge * edge));
+                }
                 road = Mathf.Clamp01(road);
                 focus = Mathf.Clamp01(focus);
                 float noise = Mathf.PerlinNoise(seed + x*.29f, z*.31f);
@@ -137,7 +186,6 @@ namespace EchoDemo.Editor.WorldPcg
                 float breakUp = Mathf.SmoothStep(.015f, 1f, .45f + .64f*sweep + (noise-.5f)*.9f);
                 float pool = Mathf.Clamp01(road*.46f + fringe*.81f);
                 float opening = Mathf.Clamp01((pool + focus*.6f) * breakUp + focus*.14f);
-                var world = plan.GridToWorld(x, z, 0);
                 float dx = (noise - .5f) * 1.6f;
                 float dz = (Mathf.PerlinNoise(z*.42f, seed + x*.48f) - .5f) * 1.4f;
                 float sun = 0f, influence = 0f;

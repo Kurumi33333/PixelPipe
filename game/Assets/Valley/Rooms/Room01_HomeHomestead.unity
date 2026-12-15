@@ -623,7 +623,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 5508064703919695906, guid: 3cadfb312e18c2047806dae720586ec8, type: 3}
       propertyPath: m_LocalPosition.y
-      value: 1.4837977
+      value: 1.16
       objectReference: {fileID: 0}
     - target: {fileID: 5508064703919695906, guid: 3cadfb312e18c2047806dae720586ec8, type: 3}
       propertyPath: m_LocalPosition.z
@@ -28268,7 +28268,7 @@ MonoBehaviour:
   roomFloorY: 0
   roomNorthLookMargin: 8
   roomHorizontalSafety: 1.02
-  dofFocusBias: 3.8
+  dofFocusBias: 0
 --- !u!114 &1576949799
 MonoBehaviour:
   m_ObjectHideFlags: 0

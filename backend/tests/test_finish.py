@@ -64,7 +64,7 @@ def test_finish_keeps_a_locked_palette_and_does_not_grow_it():
 def test_finish_removes_isolated_specks():
     frames = _speck_frames()
     palette = np.array([[10, 10, 10], [95, 140, 200], [200, 60, 40], SPECK], np.uint8)  # the speck colour is in the palette
-    out = finish_frames(frames, max_colors=6, palette=palette)
+    out = finish_frames(frames, max_colors=6, palette=palette, despeckle=True)
 
     for f in out:
         assert (f[12, 12, :3] == f[11, 12, :3]).all()
@@ -72,6 +72,16 @@ def test_finish_removes_isolated_specks():
         assert (f[12, 12, :3] == f[12, 11, :3]).all()
         assert (f[12, 12, :3] == f[12, 13, :3]).all()
         assert tuple(f[12, 12, :3]) != SPECK
+        assert f[12, 12, 3] == 255
+
+
+def test_finish_preserves_single_pixel_details_by_default():
+    frames = _speck_frames()
+    palette = np.array([[10, 10, 10], [95, 140, 200], [200, 60, 40], SPECK], np.uint8)
+    out = finish_frames(frames, max_colors=6, palette=palette)
+
+    for f in out:
+        assert tuple(f[12, 12, :3]) == SPECK
         assert f[12, 12, 3] == 255
 
 

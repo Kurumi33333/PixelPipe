@@ -15,7 +15,7 @@ import sys
 from contextlib import suppress
 from pathlib import Path
 
-from pixelpipe.flow_image_options import DEFAULT_IMAGE_MODEL, FlowImageOptions
+from pixelpipe.flow_image_options import FlowImageOptions
 
 REPO = Path(__file__).resolve().parents[2]
 CONFIG = REPO / "projects" / "echo" / "local" / "flow-real.json"
@@ -24,7 +24,7 @@ from flowpy.session import FlowError, PROFILE, launch  # noqa: E402
 from flowpy.video import download_newest, generate, log, open_project, project_url, read_balance  # noqa: E402
 from flowpy.image import (AGENT_PROMPT, DEFAULT_IMAGE_COUNT, IMAGE_ASPECT, IMAGE_PROMPT,  # noqa: E402
                           pick_reference, prepare_agent_image, prepare_image, read_tiles, save_images,
-                          set_agent_mode, upload_reference, wait_for_images)
+                          set_agent_mode, sync_image_models, upload_reference, wait_for_images)
 from flowpy.human import Human  # noqa: E402
 
 
@@ -52,9 +52,11 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--check", action="store_true")
     p.add_argument("--new-project", action="store_true")
     p.add_argument("--download-only", action="store_true")
+    p.add_argument("--square-image", action="store_true")
     p.add_argument("--image-job", action="store_true")
     p.add_argument("--image-options")
     p.add_argument("--image-recover", action="store_true")
+    p.add_argument("--sync-image-models", action="store_true")
     p.add_argument("--latest", action="store_true")
     p.add_argument("--nth", type=int, default=0)
     p.add_argument("--login", action="store_true")
@@ -160,8 +162,8 @@ async def run_images(args) -> dict:
     if not 1 <= count <= 4:
         raise FlowError("SETTINGS", "image count must be 1-4")
     refs = args.image
-    if len(refs) != 2:
-        raise FlowError("SUBMIT", "image job needs exactly two --image references")
+    if not refs:
+        raise FlowError("SUBMIT", "image job needs at least one --image reference")
     if not args.out:
         raise FlowError("DOWNLOAD", "image job needs --out")
 
@@ -174,8 +176,7 @@ async def run_images(args) -> dict:
         for i, ref in enumerate(refs):
             needles.append(await upload_reference(page, ref, account, project, i == 0, True, human, agent=options.agent))
         await page.keyboard.press("Escape")
-        disabled_options = {"thinking"} if options.model != DEFAULT_IMAGE_MODEL else None
-        settings = {**options.model_dump(exclude=disabled_options), "aspect": IMAGE_ASPECT, "count": count}
+        settings = {**options.model_dump(), "aspect": "1:1" if args.square_image else IMAGE_ASPECT, "count": count}
         prepare = prepare_agent_image if options.agent else prepare_image
         prep = await prepare(page, settings, human)
         if not prep.get("ok"):
@@ -233,6 +234,22 @@ async def run_image_recover(args) -> dict:
         await sess.close()
 
 
+async def run_sync_image_models(args) -> dict:
+    cfg = read_config()
+    account = str(args.account or os.environ.get("FLOW_U") or cfg.get("image_account") or cfg.get("account") or "1")
+    project = args.project or cfg.get("image_project") or cfg.get("project")
+    if not project:
+        raise FlowError("PROJECT", "no image project configured")
+    sess = await launch(offscreen=True)
+    try:
+        page = await sess.page()
+        human = Human(page)
+        await open_project(page, project, account)
+        return await sync_image_models(page, human)
+    finally:
+        await sess.close()
+
+
 async def amain(args) -> dict:
     if args.login:
         raise FlowError("USAGE", "run scripts/flow/login.py for the one-time sign-in")
@@ -243,6 +260,8 @@ async def amain(args) -> dict:
         return await run_new_project(str(args.account or cfg.get("account") or "1"))
     if args.download_only:
         return await run_download_only(args)
+    if args.sync_image_models:
+        return await run_sync_image_models(args)
     if args.image_recover:
         return await run_image_recover(args)
     if args.image_job:

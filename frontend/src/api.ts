@@ -3,6 +3,10 @@ import type { components } from './api.gen'
 
 export type Verdict = 'pass' | 'warn' | 'fail' | 'skip'
 
+export type TextureBrief = components['schemas']['TextureBrief']
+export type TextureDraft = TextureBrief & { id: number; status: 'queued' | 'running' | 'review' | 'failed'; error?: string }
+const drafts = (pid: string) => `${P(pid)}/tools/texture-drafts`
+
 export interface ProjectSummary { id: string; name: string; description: string }
 
 export interface ClipDef { clip: string; frames: number; ms: number; loop: boolean; directions: string[]; mirror?: string[]; pose_guide?: string }
@@ -56,6 +60,9 @@ export interface Progress { approved: number; total: number; review: number; dra
 export type StepState = 'todo' | 'doing' | 'drawing' | 'failed' | 'done'
 
 export interface CharacterSummary {
+  pack_clips: number
+  search_cells?: (Pick<Cell, 'spec_id' | 'clip' | 'direction'> & { label: string; review: number; failed: boolean })[]
+  search_sheets?: { id: number; failed: boolean }[]
   id: string
   name: string
   family_id?: string
@@ -94,6 +101,7 @@ export interface Cell {
   status: CellStatus
   pending_draws: number
   to_review: number
+  review_ids: number[]
   /** may be drawn now: views and props need the approved sheet, motions the approved view of their direction */
   ready: boolean
   /** the clip whose adopted still of the same direction it is drawn from: 'view', or 'stance' for the battle clips (§156) */
@@ -138,6 +146,8 @@ export interface CharacterBible {
 type Schemas = components['schemas']
 export type VideoResolution = NonNullable<Schemas['DrawVideo']['resolution']>
 export type FlowImageOptions = Required<Schemas['FlowImageOptions']>
+export type FlowImageModelInfo = Schemas['FlowImageModelInfo']
+export type FlowImageCatalog = Schemas['FlowImageCatalog']
 
 /** The project's world: written text plus uploaded documents (md / txt / html, which roster changes rewrite). */
 export type World = Schemas['World']
@@ -174,6 +184,8 @@ export type PurgeScope = 'sheets' | 'views' | 'motions'
 export interface SheetRow { origin?: Origin; progress?: { started_at: number | null; typical_s: number }; id: number; status: string; pick: 'pending' | 'approved' | 'rejected'; error: string | null; created_at: string; chroma_key?: string }
 
 export interface CharacterDetail extends CharacterSummary {
+  playtest_locked: boolean
+  review_sheets: number[]
   family_id: string
   family_name: string
   variant_name: string
@@ -260,16 +272,8 @@ export interface ViewSet {
   views: Record<string, Candidate>
 }
 
-export type Engine = 'codex' | 'nanobanana' | 'video' | 'flow_image'
-export const ENGINE_LABEL: Record<Engine, string> = { codex: 'Codex', nanobanana: 'Nano Banana', video: '视频', flow_image: 'Flow 生图' }
-
-/** What this tool spent through Antigravity (its own quota is server-side and not readable headless). */
-export interface NanoUsage {
-  five_hour: { calls: number; images: number; tokens: number }
-  weekly: { calls: number; images: number; tokens: number }
-  avg_s: number | null
-  available: boolean
-}
+export type Engine = 'codex' | 'flow' | 'video' | 'flow_image'
+export const ENGINE_LABEL: Record<Engine, string> = { codex: 'Codex', flow: 'Flow 生图', video: '视频', flow_image: 'Flow 生图' }
 
 /** Google Flow points (§123): the balance last read from Flow and what this tool spent; balance is null until read once. */
 export interface FlowPoints { balance: number | null; at: string | null; last_cost: number | null; spent: { day: number; week: number; total: number }; jobs: number }
@@ -288,9 +292,9 @@ export interface Status {
   reject_tags: string[]
   /** image source behind the draw button: real Codex, offline simulator, or switched off */
   generation: 'codex' | 'fake' | 'disabled'
-  nanobanana?: NanoUsage
   flow?: FlowPoints
   flow_video_account?: FlowVideoAccount | null
+  flow_image_catalog?: FlowImageCatalog
 }
 
 /** A video job (§116) reports the real step it is on: the ordered steps, the current one, Flow's own percentage, and when each step began. */
@@ -308,7 +312,8 @@ export interface PlayCell {
   fh: number[]; ff: number[]; fx: number[]
 }
 export interface CellFix { scale: number; dx: number; dy: number }
-export interface Playtest { cells: PlayCell[]; tuning: Record<string, CellFix>; ppu: number; passed: boolean }
+export interface PlaytestVerdict { passed: boolean; publish?: { clips: number; written: number; note: string } | null }
+export interface Playtest extends PlaytestVerdict { cells: PlayCell[]; tuning: Record<string, CellFix>; ppu: number }
 
 // --- effect library (§481) ---
 export interface FxEffect { id: string; category: string; name: string; desc: string; tags: string[]; size: [number, number]; origin: [number, number]; duration: number; loop: boolean; fps: number; actor: boolean; palette: string[] | null; custom?: boolean; slug?: string; base?: string | null; prompt?: string | null; change?: string | null; status?: FxStatus; parent?: string | null; at?: number }
@@ -361,6 +366,7 @@ export const P = (pid: string) => `/api/projects/${encodeURIComponent(pid)}`
 export const api = {
   status: () => req<Status>('GET', '/api/status'),
   flowRefresh: () => req<FlowPoints>('POST', '/api/flow/refresh'),
+  syncFlowImageModels: () => req<FlowImageCatalog>('POST', '/api/flow/image-models/sync'),
   saveFlowVideoAccount: (active: FlowVideoAccount['active']) => req<FlowVideoAccount>('PUT', '/api/flow/video-account', { active }),
   openFlowVideoLogin: () => req<{ opened: boolean }>('POST', '/api/flow/video-account/login', { account: 'browser' }),
   lookParams: () => req<Schemas['LookParam'][]>('GET', '/api/look-params'),
@@ -452,7 +458,7 @@ export const api = {
   setStandardHeight: (pid: string, cid: string, height: number | null) => req<{ height: number | null }>('PUT', `${P(pid)}/characters/${cid}/standard-height`, { height }),
   normalizeHeights: (pid: string, cid: string) => req<{ cell: string }[]>('POST', `${P(pid)}/characters/${cid}/normalize`),
   undoNormalize: (pid: string, cid: string) => req<string[]>('DELETE', `${P(pid)}/characters/${cid}/normalize`),
-  setPlaytestPassed: (pid: string, cid: string, passed: boolean) => req<{ passed: boolean; publish?: { clips: number; written: number; note: string } | null }>('PUT', `${P(pid)}/characters/${cid}/playtest-passed`, { passed }),
+  setPlaytestPassed: (pid: string, cid: string, passed: boolean) => req<PlaytestVerdict>('PUT', `${P(pid)}/characters/${cid}/playtest-passed`, { passed }),
   setCellBody: (pid: string, cid: string, cell: string, sw: number, sh: number, dx = 0) => req<{ sw: number; sh: number; dx: number }>('PUT', `${P(pid)}/characters/${cid}/cells/${encodeURIComponent(cell)}/body`, { sw, sh, dx }),
   updateBible: (pid: string, cid: string, fields: Partial<CharacterBible>, confirm: boolean) =>
     req<CharacterDetail>('PUT', `${P(pid)}/characters/${cid}/bible`, { fields, confirm }),
@@ -522,6 +528,74 @@ export const api = {
   clearLibrary: (pid: string, roster: boolean) =>
     req<{ backup: string; files: number; removed: Record<string, number>; updated_docs: number; cleanup_pending: boolean; staging?: string }>('POST', `${P(pid)}/library/clear`, { roster }),
   file: (pid: string, cid: number, name: string, bust = '') => `${P(pid)}/candidates/${cid}/file/${name}${bust ? `?v=${bust}` : ''}`,
+  textureDrafts: (pid: string) => req<{ families: Record<string, string>; items: TextureDraft[] }>('GET', drafts(pid)),
+  textureReference: (pid: string, family: string) => `${drafts(pid)}/reference/${encodeURIComponent(family)}`,
+  textureDraftPreview: (pid: string, id: number) => `${drafts(pid)}/${id}/preview`,
+  generateTexture: (pid: string, body: TextureBrief) => req<TextureDraft>('POST', drafts(pid), body),
+  approveTexture: (pid: string, id: number) => req<ProjectTexture>('POST', `${drafts(pid)}/${id}/approve`),
+  rejectTexture: (pid: string, id: number) => req('POST', `${drafts(pid)}/${id}/reject`),
+  toolsTextures: (pid: string) => req<{ items: ProjectTexture[]; export_directories: TextureExportDirectory[]; spritefusion_available: boolean }>('GET', `${P(pid)}/tools/textures`),
+  importTextureSource: (pid: string, body: { name: string; data: string }) =>
+    req<ProjectTexture>('POST', `${P(pid)}/tools/textures/source`, body),
+  saveTextureSettings: (pid: string, tid: string, body: Partial<ProjectTexture> & { name: string }) =>
+    req<ProjectTexture>('PATCH', `${P(pid)}/tools/textures/${encodeURIComponent(tid)}/settings`, body),
+  classifyTexture: (pid: string, body: { data?: string; tid?: string }) =>
+    req<TextureClassifyResult>('POST', `${P(pid)}/tools/textures/classify`, body),
+  pixelizeTexture: (pid: string, body: {
+    name: string; data: string; texture_id?: string; target_size: number; palette_colors: number;
+    contrast: number; black_level: number; white_level: number; saturation: number; hue: number;
+    seamless_edge: number; normal_strength: number; normal_method?: 'auto' | 'spritefusion' | 'luminance'; generate_normal: boolean
+  }) => req<ProjectTexture>('POST', `${P(pid)}/tools/textures/pixelize`, body),
+  regenerateTextureNormal: (pid: string, tid: string, body: { strength: number; method: 'auto' | 'spritefusion' | 'luminance' }) =>
+    req<ProjectTexture>('POST', `${P(pid)}/tools/textures/${encodeURIComponent(tid)}/normal`, body),
+  generateStandaloneNormal: (pid: string, body: { name: string; data: string; strength: number; method: 'auto' | 'spritefusion' | 'luminance' }) =>
+    req<ProjectTexture>('POST', `${P(pid)}/tools/textures/generate-normal`, body),
+  exportTexture: (pid: string, tid: string, body: { name: string; directory: string }) =>
+    req<{ ok: boolean; written: string[]; directory: string; item: ProjectTexture }>('POST', `${P(pid)}/tools/textures/${encodeURIComponent(tid)}/export`, body),
+  deleteProjectTexture: (pid: string, tid: string) => req<{ ok: boolean }>('DELETE', `${P(pid)}/tools/textures/${encodeURIComponent(tid)}`),
+  textureFile: (pid: string, tid: string, kind: 'albedo' | 'normal' | 'source' | 'pixel_base' | 'normal_base') => `${P(pid)}/tools/textures/${encodeURIComponent(tid)}/file/${kind}`,
+}
+
+export interface ProjectTexture {
+  ground_family?: string
+  content_scale?: number
+  id: string
+  name: string
+  target_size: number
+  palette_colors: number
+  contrast: number
+  black_level?: number
+  white_level?: number
+  saturation?: number
+  hue?: number
+  seamless_edge: number
+  normal_strength: number
+  normal_method?: string | null
+  has_normal: boolean
+  revision?: string
+  pixel_revision?: string
+  albedo_revision?: string
+  normal_base_revision?: string
+  normal_revision?: string
+  render_settings?: Record<string, string | number>
+  has_albedo?: boolean
+  canvas_view?: 'grade' | 'albedo' | 'normal'
+  source_size: [number, number]
+  created_at: string
+  exported_to?: string | null
+  exported_at?: string | null
+}
+
+export interface TextureExportDirectory {
+  id: string
+  label: string
+  path: string
+}
+
+export interface TextureClassifyResult {
+  category_en: string
+  category_zh: string
+  candidates: { name_en: string; label_zh: string }[]
 }
 
 

@@ -241,6 +241,24 @@
         "title": "Catalog",
         "type": "object"
       },
+      "CategoryBody": {
+        "properties": {
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "category"
+        ],
+        "title": "CategoryBody",
+        "type": "object"
+      },
       "CellBody": {
         "properties": {
           "dx": {
@@ -316,6 +334,34 @@
         "title": "ChooseFlowVideoAccount",
         "type": "object"
       },
+      "ClassifyTextureRequest": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data"
+          },
+          "tid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tid"
+          }
+        },
+        "title": "ClassifyTextureRequest",
+        "type": "object"
+      },
       "ClearLibrary": {
         "properties": {
           "roster": {
@@ -341,6 +387,48 @@
           "items"
         ],
         "title": "CollectIn",
+        "type": "object"
+      },
+      "CreateRoomReq": {
+        "properties": {
+          "depth": {
+            "default": 18,
+            "maximum": 96.0,
+            "minimum": 6.0,
+            "title": "Depth",
+            "type": "integer"
+          },
+          "displayName": {
+            "default": "",
+            "maxLength": 128,
+            "title": "Displayname",
+            "type": "string"
+          },
+          "fileStem": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Filestem",
+            "type": "string"
+          },
+          "roomId": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Roomid",
+            "type": "string"
+          },
+          "width": {
+            "default": 26,
+            "maximum": 96.0,
+            "minimum": 6.0,
+            "title": "Width",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "fileStem",
+          "roomId"
+        ],
+        "title": "CreateRoomReq",
         "type": "object"
       },
       "CustomIn": {
@@ -529,6 +617,28 @@
         "title": "EmptyIn",
         "type": "object"
       },
+      "ExportTextureRequest": {
+        "properties": {
+          "directory": {
+            "default": "textures",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Directory",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "ExportTextureRequest",
+        "type": "object"
+      },
       "FavIn": {
         "properties": {
           "id": {
@@ -547,6 +657,71 @@
         "title": "FavIn",
         "type": "object"
       },
+      "FlowImageCatalog": {
+        "properties": {
+          "default_model": {
+            "title": "Default Model",
+            "type": "string"
+          },
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/FlowImageModelInfo"
+            },
+            "title": "Models",
+            "type": "array"
+          },
+          "source": {
+            "default": "fallback",
+            "enum": [
+              "live",
+              "fallback"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          }
+        },
+        "required": [
+          "models",
+          "default_model"
+        ],
+        "title": "FlowImageCatalog",
+        "type": "object"
+      },
+      "FlowImageModelInfo": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "thinking": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thinking"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "FlowImageModelInfo",
+        "type": "object"
+      },
       "FlowImageOptions": {
         "properties": {
           "agent": {
@@ -555,13 +730,17 @@
             "type": "boolean"
           },
           "model": {
-            "default": "Nano Banana 2.1",
-            "enum": [
-              "Nano Banana 2.1",
-              "Nano Banana Pro",
-              "Nano Banana 2 Lite"
-            ],
+            "default": "Nano Banana 3",
             "title": "Model",
+            "type": "string"
+          },
+          "resolution": {
+            "default": "1K",
+            "enum": [
+              "1K",
+              "2K"
+            ],
+            "title": "Resolution",
             "type": "string"
           },
           "thinking": {
@@ -662,6 +841,129 @@
         "title": "GenerateIn",
         "type": "object"
       },
+      "GenerateNormalRequest": {
+        "properties": {
+          "method": {
+            "default": "auto",
+            "enum": [
+              "auto",
+              "spritefusion",
+              "luminance"
+            ],
+            "title": "Method",
+            "type": "string"
+          },
+          "strength": {
+            "default": 1.8,
+            "maximum": 10.0,
+            "minimum": 0.1,
+            "title": "Strength",
+            "type": "number"
+          }
+        },
+        "title": "GenerateNormalRequest",
+        "type": "object"
+      },
+      "GridRoomPlanPayload": {
+        "additionalProperties": true,
+        "properties": {
+          "depth": {
+            "maximum": 128.0,
+            "minimum": 4.0,
+            "title": "Depth",
+            "type": "integer"
+          },
+          "displayName": {
+            "default": "",
+            "maxLength": 128,
+            "title": "Displayname",
+            "type": "string"
+          },
+          "levelRows": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Levelrows",
+            "type": "array"
+          },
+          "lightingPreset": {
+            "default": "Village",
+            "enum": [
+              "Village",
+              "Forest",
+              "Snow",
+              "Cave"
+            ],
+            "title": "Lightingpreset",
+            "type": "string"
+          },
+          "overheadLines": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Overheadlines",
+            "type": "array"
+          },
+          "portals": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Portals",
+            "type": "array"
+          },
+          "props": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Props",
+            "type": "array"
+          },
+          "roomId": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Roomid",
+            "type": "string"
+          },
+          "seed": {
+            "default": 20261128,
+            "title": "Seed",
+            "type": "integer"
+          },
+          "structures": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Structures",
+            "type": "array"
+          },
+          "surfaceRows": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Surfacerows",
+            "type": "array"
+          },
+          "width": {
+            "maximum": 128.0,
+            "minimum": 4.0,
+            "title": "Width",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "roomId",
+          "width",
+          "depth",
+          "levelRows",
+          "surfaceRows"
+        ],
+        "title": "GridRoomPlanPayload",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -686,6 +988,19 @@
           "height_m"
         ],
         "title": "HeightIn",
+        "type": "object"
+      },
+      "IdBody": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "IdBody",
         "type": "object"
       },
       "ImportRaw": {
@@ -1040,6 +1355,132 @@
           "idx"
         ],
         "title": "Pick",
+        "type": "object"
+      },
+      "PixelizeRequest": {
+        "properties": {
+          "black_level": {
+            "default": 0.0,
+            "maximum": 0.45,
+            "minimum": 0.0,
+            "title": "Black Level",
+            "type": "number"
+          },
+          "canvas_view": {
+            "default": "grade",
+            "enum": [
+              "grade",
+              "albedo",
+              "normal"
+            ],
+            "title": "Canvas View",
+            "type": "string"
+          },
+          "content_scale": {
+            "default": 1.0,
+            "maximum": 4.0,
+            "minimum": 0.25,
+            "title": "Content Scale",
+            "type": "number"
+          },
+          "contrast": {
+            "default": 1.0,
+            "maximum": 2.5,
+            "minimum": 0.5,
+            "title": "Contrast",
+            "type": "number"
+          },
+          "data": {
+            "title": "Data",
+            "type": "string"
+          },
+          "generate_normal": {
+            "default": true,
+            "title": "Generate Normal",
+            "type": "boolean"
+          },
+          "hue": {
+            "default": 0.0,
+            "maximum": 180.0,
+            "minimum": -180.0,
+            "title": "Hue",
+            "type": "number"
+          },
+          "name": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "normal_method": {
+            "default": "luminance",
+            "enum": [
+              "auto",
+              "spritefusion",
+              "luminance"
+            ],
+            "title": "Normal Method",
+            "type": "string"
+          },
+          "normal_strength": {
+            "default": 2.4,
+            "maximum": 10.0,
+            "minimum": 0.0,
+            "title": "Normal Strength",
+            "type": "number"
+          },
+          "palette_colors": {
+            "default": 64,
+            "maximum": 256.0,
+            "minimum": 0.0,
+            "title": "Palette Colors",
+            "type": "integer"
+          },
+          "saturation": {
+            "default": 1.0,
+            "maximum": 2.0,
+            "minimum": 0.0,
+            "title": "Saturation",
+            "type": "number"
+          },
+          "seamless_edge": {
+            "default": 0.06,
+            "maximum": 0.25,
+            "minimum": 0.0,
+            "title": "Seamless Edge",
+            "type": "number"
+          },
+          "target_size": {
+            "default": 128,
+            "maximum": 512.0,
+            "minimum": 16.0,
+            "title": "Target Size",
+            "type": "integer"
+          },
+          "texture_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Texture Id"
+          },
+          "white_level": {
+            "default": 1.0,
+            "maximum": 1.0,
+            "minimum": 0.55,
+            "title": "White Level",
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "data"
+        ],
+        "title": "PixelizeRequest",
         "type": "object"
       },
       "PlaytestPassed": {
@@ -1953,6 +2394,60 @@
         "title": "RosterSelect",
         "type": "object"
       },
+      "SaveBody": {
+        "properties": {
+          "error": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Error",
+            "type": "number"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "lock_border": {
+            "default": false,
+            "title": "Lock Border",
+            "type": "boolean"
+          },
+          "permissive": {
+            "default": true,
+            "title": "Permissive",
+            "type": "boolean"
+          },
+          "target": {
+            "maximum": 1000000.0,
+            "minimum": 1.0,
+            "title": "Target",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "target",
+          "error"
+        ],
+        "title": "SaveBody",
+        "type": "object"
+      },
+      "ScanBody": {
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          }
+        },
+        "title": "ScanBody",
+        "type": "object"
+      },
       "SheetEdits": {
         "properties": {
           "change": {
@@ -2105,6 +2600,83 @@
         "title": "Sheets",
         "type": "object"
       },
+      "SourceBody": {
+        "properties": {
+          "default_category": {
+            "default": "part",
+            "title": "Default Category",
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "path": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "path"
+        ],
+        "title": "SourceBody",
+        "type": "object"
+      },
+      "SourceIdBody": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "SourceIdBody",
+        "type": "object"
+      },
+      "StandaloneNormalRequest": {
+        "properties": {
+          "data": {
+            "title": "Data",
+            "type": "string"
+          },
+          "method": {
+            "default": "auto",
+            "enum": [
+              "auto",
+              "spritefusion",
+              "luminance"
+            ],
+            "title": "Method",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "strength": {
+            "default": 1.8,
+            "maximum": 10.0,
+            "minimum": 0.1,
+            "title": "Strength",
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "data"
+        ],
+        "title": "StandaloneNormalRequest",
+        "type": "object"
+      },
       "StandardHeight": {
         "properties": {
           "height": {
@@ -2120,6 +2692,158 @@
           }
         },
         "title": "StandardHeight",
+        "type": "object"
+      },
+      "TextureBrief": {
+        "properties": {
+          "confirmed_until": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed Until"
+          },
+          "detail": {
+            "maxLength": 400,
+            "minLength": 1,
+            "title": "Detail",
+            "type": "string"
+          },
+          "engine": {
+            "default": "codex",
+            "enum": [
+              "codex",
+              "flow"
+            ],
+            "title": "Engine",
+            "type": "string"
+          },
+          "family": {
+            "title": "Family",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "family",
+          "name",
+          "detail"
+        ],
+        "title": "TextureBrief",
+        "type": "object"
+      },
+      "TextureSettings": {
+        "properties": {
+          "black_level": {
+            "default": 0.0,
+            "maximum": 0.45,
+            "minimum": 0.0,
+            "title": "Black Level",
+            "type": "number"
+          },
+          "canvas_view": {
+            "default": "grade",
+            "enum": [
+              "grade",
+              "albedo",
+              "normal"
+            ],
+            "title": "Canvas View",
+            "type": "string"
+          },
+          "content_scale": {
+            "default": 1.0,
+            "maximum": 4.0,
+            "minimum": 0.25,
+            "title": "Content Scale",
+            "type": "number"
+          },
+          "contrast": {
+            "default": 1.0,
+            "maximum": 2.5,
+            "minimum": 0.5,
+            "title": "Contrast",
+            "type": "number"
+          },
+          "hue": {
+            "default": 0.0,
+            "maximum": 180.0,
+            "minimum": -180.0,
+            "title": "Hue",
+            "type": "number"
+          },
+          "name": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "normal_method": {
+            "default": "luminance",
+            "enum": [
+              "auto",
+              "spritefusion",
+              "luminance"
+            ],
+            "title": "Normal Method",
+            "type": "string"
+          },
+          "normal_strength": {
+            "default": 2.4,
+            "maximum": 10.0,
+            "minimum": 0.0,
+            "title": "Normal Strength",
+            "type": "number"
+          },
+          "palette_colors": {
+            "default": 64,
+            "maximum": 256.0,
+            "minimum": 0.0,
+            "title": "Palette Colors",
+            "type": "integer"
+          },
+          "saturation": {
+            "default": 1.0,
+            "maximum": 2.0,
+            "minimum": 0.0,
+            "title": "Saturation",
+            "type": "number"
+          },
+          "seamless_edge": {
+            "default": 0.06,
+            "maximum": 0.25,
+            "minimum": 0.0,
+            "title": "Seamless Edge",
+            "type": "number"
+          },
+          "target_size": {
+            "default": 128,
+            "maximum": 512.0,
+            "minimum": 16.0,
+            "title": "Target Size",
+            "type": "integer"
+          },
+          "white_level": {
+            "default": 1.0,
+            "maximum": 1.0,
+            "minimum": 0.55,
+            "title": "White Level",
+            "type": "number"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "TextureSettings",
         "type": "object"
       },
       "TrashItem": {
@@ -2791,6 +3515,25 @@
           }
         },
         "summary": "Thumb Png"
+      }
+    },
+    "/api/flow/image-models/sync": {
+      "post": {
+        "description": "Sync available Flow image models and thinking support from the live Flow page.",
+        "operationId": "sync_flow_image_models_api_flow_image_models_sync_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlowImageCatalog"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Sync Flow Image Models"
       }
     },
     "/api/flow/refresh": {
@@ -7063,6 +7806,52 @@
         "summary": "Generations"
       }
     },
+    "/api/projects/{pid}/generations/{gid}": {
+      "get": {
+        "operationId": "generation_api_projects__pid__generations__gid__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "gid",
+            "required": true,
+            "schema": {
+              "title": "Gid",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Generation"
+      }
+    },
     "/api/projects/{pid}/generations/{gid}/dismiss": {
       "post": {
         "operationId": "dismiss_generation_api_projects__pid__generations__gid__dismiss_post",
@@ -7302,6 +8091,204 @@
         "summary": "Generation Video"
       }
     },
+    "/api/projects/{pid}/gridrooms": {
+      "get": {
+        "operationId": "list_gridrooms_api_projects__pid__gridrooms_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response List Gridrooms Api Projects  Pid  Gridrooms Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Gridrooms"
+      },
+      "post": {
+        "operationId": "create_gridroom_api_projects__pid__gridrooms_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRoomReq"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Create Gridroom Api Projects  Pid  Gridrooms Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Gridroom"
+      }
+    },
+    "/api/projects/{pid}/gridrooms/{room_file}": {
+      "get": {
+        "operationId": "get_gridroom_api_projects__pid__gridrooms__room_file__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "room_file",
+            "required": true,
+            "schema": {
+              "title": "Room File",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Get Gridroom Api Projects  Pid  Gridrooms  Room File  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Gridroom"
+      },
+      "put": {
+        "operationId": "save_gridroom_api_projects__pid__gridrooms__room_file__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "room_file",
+            "required": true,
+            "schema": {
+              "title": "Room File",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GridRoomPlanPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Save Gridroom Api Projects  Pid  Gridrooms  Room File  Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Gridroom"
+      }
+    },
     "/api/projects/{pid}/library": {
       "get": {
         "operationId": "library_counts_api_projects__pid__library_get",
@@ -7476,6 +8463,430 @@
           }
         },
         "summary": "Clear Library"
+      }
+    },
+    "/api/projects/{pid}/models": {
+      "get": {
+        "operationId": "list_models_api_projects__pid__models_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Models"
+      }
+    },
+    "/api/projects/{pid}/models/browse": {
+      "get": {
+        "description": "Subfolders of `path` (drives when empty), for the folder picker. Names only; no file contents leave the machine.",
+        "operationId": "browse_api_projects__pid__models_browse_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "path",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Path",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Browse"
+      }
+    },
+    "/api/projects/{pid}/models/category": {
+      "post": {
+        "operationId": "set_category_api_projects__pid__models_category_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CategoryBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Category"
+      }
+    },
+    "/api/projects/{pid}/models/file": {
+      "get": {
+        "operationId": "model_file_api_projects__pid__models_file_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "title": "Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "default": "original",
+              "title": "Kind",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Model File"
+      }
+    },
+    "/api/projects/{pid}/models/revert": {
+      "post": {
+        "operationId": "revert_model_api_projects__pid__models_revert_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Revert Model"
+      }
+    },
+    "/api/projects/{pid}/models/save": {
+      "post": {
+        "operationId": "save_model_api_projects__pid__models_save_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Model"
+      }
+    },
+    "/api/projects/{pid}/models/scan": {
+      "post": {
+        "operationId": "scan_models_api_projects__pid__models_scan_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScanBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Scan Models"
+      }
+    },
+    "/api/projects/{pid}/models/sources": {
+      "post": {
+        "operationId": "add_source_api_projects__pid__models_sources_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SourceBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Source"
+      }
+    },
+    "/api/projects/{pid}/models/sources/remove": {
+      "post": {
+        "description": "Unregisters a folder. Files on disk and saved simplified copies are left alone.",
+        "operationId": "remove_source_api_projects__pid__models_sources_remove_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SourceIdBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Source"
       }
     },
     "/api/projects/{pid}/roster": {
@@ -9091,6 +10502,819 @@
           }
         },
         "summary": "Templates"
+      }
+    },
+    "/api/projects/{pid}/tools/texture-drafts": {
+      "get": {
+        "operationId": "texture_drafts_api_projects__pid__tools_texture_drafts_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Texture Drafts"
+      },
+      "post": {
+        "operationId": "generate_texture_api_projects__pid__tools_texture_drafts_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TextureBrief"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Generate Texture"
+      }
+    },
+    "/api/projects/{pid}/tools/texture-drafts/reference/{family}": {
+      "get": {
+        "operationId": "reference_api_projects__pid__tools_texture_drafts_reference__family__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "family",
+            "required": true,
+            "schema": {
+              "title": "Family",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reference"
+      }
+    },
+    "/api/projects/{pid}/tools/texture-drafts/{jid}": {
+      "get": {
+        "operationId": "texture_job_api_projects__pid__tools_texture_drafts__jid__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "jid",
+            "required": true,
+            "schema": {
+              "title": "Jid",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Texture Job"
+      }
+    },
+    "/api/projects/{pid}/tools/texture-drafts/{jid}/approve": {
+      "post": {
+        "operationId": "approve_api_projects__pid__tools_texture_drafts__jid__approve_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "jid",
+            "required": true,
+            "schema": {
+              "title": "Jid",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Approve"
+      }
+    },
+    "/api/projects/{pid}/tools/texture-drafts/{jid}/preview": {
+      "get": {
+        "operationId": "preview_api_projects__pid__tools_texture_drafts__jid__preview_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "jid",
+            "required": true,
+            "schema": {
+              "title": "Jid",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview"
+      }
+    },
+    "/api/projects/{pid}/tools/texture-drafts/{jid}/reject": {
+      "post": {
+        "operationId": "reject_api_projects__pid__tools_texture_drafts__jid__reject_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "jid",
+            "required": true,
+            "schema": {
+              "title": "Jid",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reject"
+      }
+    },
+    "/api/projects/{pid}/tools/textures": {
+      "get": {
+        "operationId": "list_project_textures_api_projects__pid__tools_textures_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Project Textures"
+      }
+    },
+    "/api/projects/{pid}/tools/textures/classify": {
+      "post": {
+        "operationId": "classify_texture_api_projects__pid__tools_textures_classify_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClassifyTextureRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Classify Texture"
+      }
+    },
+    "/api/projects/{pid}/tools/textures/generate-normal": {
+      "post": {
+        "operationId": "generate_standalone_normal_api_projects__pid__tools_textures_generate_normal_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StandaloneNormalRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Generate Standalone Normal"
+      }
+    },
+    "/api/projects/{pid}/tools/textures/pixelize": {
+      "post": {
+        "operationId": "pixelize_texture_api_projects__pid__tools_textures_pixelize_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PixelizeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Pixelize Texture"
+      }
+    },
+    "/api/projects/{pid}/tools/textures/source": {
+      "post": {
+        "operationId": "import_texture_source_api_projects__pid__tools_textures_source_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PixelizeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Import Texture Source"
+      }
+    },
+    "/api/projects/{pid}/tools/textures/{tid}": {
+      "delete": {
+        "operationId": "delete_project_texture_api_projects__pid__tools_textures__tid__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "tid",
+            "required": true,
+            "schema": {
+              "title": "Tid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Project Texture"
+      }
+    },
+    "/api/projects/{pid}/tools/textures/{tid}/export": {
+      "post": {
+        "operationId": "export_texture_api_projects__pid__tools_textures__tid__export_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "tid",
+            "required": true,
+            "schema": {
+              "title": "Tid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExportTextureRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Export Texture"
+      }
+    },
+    "/api/projects/{pid}/tools/textures/{tid}/file/{kind}": {
+      "get": {
+        "operationId": "get_texture_file_api_projects__pid__tools_textures__tid__file__kind__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "tid",
+            "required": true,
+            "schema": {
+              "title": "Tid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "albedo",
+                "normal",
+                "source",
+                "pixel_base",
+                "normal_base"
+              ],
+              "title": "Kind",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Texture File"
+      }
+    },
+    "/api/projects/{pid}/tools/textures/{tid}/normal": {
+      "post": {
+        "operationId": "regenerate_texture_normal_api_projects__pid__tools_textures__tid__normal_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "tid",
+            "required": true,
+            "schema": {
+              "title": "Tid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GenerateNormalRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Regenerate Texture Normal"
+      }
+    },
+    "/api/projects/{pid}/tools/textures/{tid}/settings": {
+      "patch": {
+        "operationId": "save_texture_settings_api_projects__pid__tools_textures__tid__settings_patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "tid",
+            "required": true,
+            "schema": {
+              "title": "Tid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TextureSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Texture Settings"
       }
     },
     "/api/projects/{pid}/trash": {

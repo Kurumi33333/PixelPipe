@@ -22,7 +22,7 @@
   },
   "classes": {
     "humanoid_adult": {"native_height_px": [56, 72], "cell": [96, 144], "pivot": "bottom_center"},
-    "humanoid_lowres": {"cell": [48, 72], "height_px": 58, "min_block_px": 8, "max_block_px": 10, "palette_colors": 48, "pivot": "bottom_center"},
+    "humanoid_lowres": {"cell": [48, 80], "native_view_grid": true, "square_x_grid": true, "min_native_height": 48, "palette_colors": 48, "pivot": "bottom_center"},
     "humanoid_child": {"native_height_px": [56, 72], "cell": [96, 144], "pivot": "bottom_center"},
     "humanoid_elder": {"native_height_px": [56, 72], "cell": [96, 144], "pivot": "bottom_center"},
     "creature_small": {"native_height_px": [28, 64], "cell": [64, 64], "pivot": "bottom_center"},
@@ -149,5 +149,12 @@
               "clips": {"attack": {"prompt": "basic staff strike: wind-up, swing the staff forward, follow-through, back to the starting stance"},
                         "cast": {"prompt": "quick spell cast with the staff, no chant: raise the staff, thrust its tip forward to release, settle back into the starting stance; no glow, projectile or effect (spell effects are separate assets)"}}}
   },
-  "unity": {"version": "6000.3.26f1", "driver": "animator_controller"}
+  "texture_exports": [
+    {"id": "textures", "label": "贴图资产", "path": "exports/textures"}
+  ],
+  "unity": {
+    "version": "6000.3.26f1",
+    "driver": "animator_controller",
+    "project_root": "game"
+  }
 }

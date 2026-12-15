@@ -2,7 +2,7 @@
 // and fades away once you reach the end. Clicking it scrolls a page that way. For work surfaces where a bar beside the pictures is noise.
 import { AnimatePresence, motion } from 'motion/react'
 import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, ChevronUpIcon } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 
 const ARROWS = {
@@ -13,10 +13,25 @@ const ARROWS = {
 } as const
 type Direction = keyof typeof ARROWS
 
-export function ScrollHint({ className, innerClassName, bottomInset = 0, axis = 'y', children, ...rest }: {
+export function ScrollHint({ className, innerClassName, position, positionKey, bottomInset = 0, axis = 'y', children, ...rest }: {
+  position?: React.RefObject<{ key?: string; top: number }>
+  positionKey?: string
   className?: string; innerClassName?: string; bottomInset?: number; axis?: 'y' | 'both'; children: ReactNode
 } & Omit<React.ComponentProps<'div'>, 'className'>) {
   const ref = useRef<HTMLDivElement>(null)
+  // The owning page keeps the offset while its list is replaced by a detail view.
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el || !position) return
+    const top = position.current.key === positionKey ? position.current.top : 0
+    el.scrollTop = top
+    // VirtualGrid measures and inserts its spacers during the first layout.
+    const id = el.scrollTop < top ? requestAnimationFrame(() => { el.scrollTop = top }) : undefined
+    return () => {
+      if (id !== undefined) cancelAnimationFrame(id)
+      position.current = { key: positionKey, top: el.scrollTop }
+    }
+  }, [position, positionKey])
   const [more, setMore] = useState({ up: false, down: false, left: false, right: false })
   const frame = useRef(0)
   const measure = useCallback(() => {

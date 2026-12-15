@@ -9,7 +9,6 @@ namespace EchoDemo.Editor.WorldPcg
         // R is occlusion, G is weight times elevation of the supporting floor in metres.
         static void BakeGroundContacts(GridRoomPlan plan, Transform geometry)
         {
-            if (plan.roomId != "Room01_HomeHomestead") return;
             Physics.SyncTransforms();
             var floor = geometry.GetComponentsInChildren<Collider>();
             var field = new ContactField(plan);
@@ -33,15 +32,26 @@ namespace EchoDemo.Editor.WorldPcg
                 field.Overhangs(cliff.GetComponent<MeshFilter>(), floor);
             field.Stairs(geometry.Find("GridStageMesh").GetComponent<MeshFilter>());
             var texture = EchoBuilder.SaveOrReplaceAsset(field.Texture(plan.roomId),
-                System.IO.Path.ChangeExtension(GridRoomPlan.Room01PlanPath, "GroundContact.asset"));
+                plan.FieldPath("GroundContact.asset"));
             AssetDatabase.SaveAssetIfDirty(texture);
             foreach (var renderer in geometry.GetComponentsInChildren<MeshRenderer>())
-            foreach (var mat in renderer.sharedMaterials)
             {
-                if (!mat || !mat.HasProperty("_GroundContact") || mat.GetTexture("_GroundContact") == texture) continue;
-                mat.SetTexture("_GroundContact", texture);
-                EditorUtility.SetDirty(mat);
-                AssetDatabase.SaveAssetIfDirty(mat);
+                var materials = renderer.sharedMaterials;
+                for (int i = 0; i < materials.Length; i++)
+                {
+                    var mat = materials[i];
+                    if (!mat || !mat.HasProperty("_GroundContact") || mat.GetTexture("_GroundContact") == texture) continue;
+                    if (!plan.IsHome && !AssetDatabase.GetAssetPath(mat).StartsWith(plan.BakedPath(""), System.StringComparison.Ordinal))
+                    {
+                        var path = plan.BakedPath(AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(mat)) + ".contact.mat");
+                        mat = EchoBuilder.SaveOrReplaceAsset(new Material(mat), path);
+                        materials[i] = mat;
+                        renderer.sharedMaterials = materials;
+                    }
+                    mat.SetTexture("_GroundContact", texture);
+                    EditorUtility.SetDirty(mat);
+                    AssetDatabase.SaveAssetIfDirty(mat);
+                }
             }
         }
 

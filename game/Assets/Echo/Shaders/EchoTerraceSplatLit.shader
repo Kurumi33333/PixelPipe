@@ -206,6 +206,15 @@ Shader "Echo/TerraceSplatLit"
                 half3 aD_road = aD;
                 float3 nD_ts = UnpackNormalScale(SAMPLE_TEXTURE2D(_DirtBump, sampler_GrassBump, uvD), 1.00 * _BumpStrength);
                 float dampMask = 0.0;
+                float grassHeight = saturate((sqrt(max(0.0, dot(aG, half3(.30h,.55h,.15h)))) - .14) / .14);
+                float verge = 0.0;
+                float erosion = 0.0;
+                // Across a fork the nearest branch changes abruptly. Detect that
+                // stretch in metres so the fallback does not depend on zoom.
+                float2 roadDX = ddx(i.roadUVDir.xy), roadDY = ddy(i.roadUVDir.xy);
+                float2 groundDX = ddx(wp.xz), groundDY = ddy(wp.xz);
+                float stretch = (dot(roadDX,roadDX) + dot(roadDY,roadDY))
+                    / max(1e-8, dot(groundDX,groundDX) + dot(groundDY,groundDY));
 
                 if (useRoadSpline > 0.5)
                 {
@@ -229,7 +238,16 @@ Shader "Echo/TerraceSplatLit"
                     aD_road = lerp(aD1, aD2, (half)sharpW);
                     float3 nD_local = normalize(lerp(nD1_local, nD2_local, sharpW));
                     float2 nD_xz = R * nD_local.x + F * nD_local.y;
-                    nD_ts = float3(nD_xz.x, nD_xz.y, nD_local.z);
+                    // Use the continuous world-space soil at forks and eroded margins.
+                    float margin = saturate(i.splat.y);
+                    verge = smoothstep(.035, .34, margin) * (1.0 - smoothstep(.69, .96, margin))
+                        * (1.0 - saturate(i.splat.x + abs(i.splat.z) + i.splat.w)) * i.meadow.y;
+                    // Raised blades survive in ragged islands. Adjacent pits expose soil.
+                    erosion = (nMid - .5) * .79 + (nFine - .5) * .62 + (.5 - i.meadow.x) * .35
+                        + (.5 - grassHeight) * .32;
+                    float planar = max(verge * .80, i.meadow.y * smoothstep(1.75, 4.0, stretch));
+                    aD_road = lerp(aD_road, aD, planar);
+                    nD_ts = normalize(lerp(float3(nD_xz.x, nD_xz.y, nD_local.z), nD_ts, planar));
 
                     // Cross-sectional road crown (compacted lighter center vs damp darker shoulder) & macro dry/damp variation
                     float roadEdgeT = saturate(abs(roadM.x) / 1.55);
@@ -241,7 +259,8 @@ Shader "Echo/TerraceSplatLit"
 
                     // Damp moss/soil seepage in road crevices & outer shoulders
                     float dirtCrevice = 1.0 - smoothstep(0.18, 0.48, dot(aD_road, half3(0.30h, 0.55h, 0.15h)));
-                    float shoulderMoss = smoothstep(0.45, 0.98, roadEdgeT) * 0.36;
+                    float shoulderMoss = lerp(smoothstep(.45, .98, roadEdgeT) * .36,
+                        verge * smoothstep(.23, .74, dampMask + .4 * nFine - erosion) * .68, i.meadow.y);
                     float mossInDirt = saturate((dampMask * dirtCrevice * 0.42 + shoulderMoss) * (0.45 + 0.55 * nMid));
                     aD_road = lerp(aD_road, aS * half3(0.88h, 0.90h, 0.82h), (half)mossInDirt);
                     nD_ts = normalize(lerp(nD_ts, nS_ts, mossInDirt * 0.65));
@@ -353,7 +372,11 @@ Shader "Echo/TerraceSplatLit"
                     wD_raw = max(0.0, wD_raw + max(0.0, takeC) * 0.30);
                 }
 
-                // (Sharp Height-Blend below handles organic grass-vs-dirt island interlock cleanly on spline roads)
+                // Trade only dirt and grass coverage. Keep the road crown,
+                // stairs, cobbles and steep terrain outside the erosion band.
+                float worn = clamp(erosion * verge, -wD_raw, wG_raw);
+                wD_raw += worn;
+                wG_raw -= worn;
 
                 half hG_base = dot(aG, half3(0.30h, 0.55h, 0.15h));
                 half hG = lerp(hG_base, hG_base + (half)(nMid * 0.18 + nFine * 0.09), (half)_CobbleMacro);
@@ -368,10 +391,8 @@ Shader "Echo/TerraceSplatLit"
                 if (useRoadSpline > 0.5)
                 {
                     // Gamma-corrected perceptual micro-heights [0..1] so dark grass/soil/brick texels interlock cleanly
-                    float gLumaP = sqrt(max(0.0, dot(aG, half3(0.30h, 0.55h, 0.15h))));
                     float dLumaP = sqrt(max(0.0, dot(aD_road, half3(0.30h, 0.55h, 0.15h))));
                     float cLumaP = sqrt(max(0.0, dot(aC, half3(0.30h, 0.55h, 0.15h))));
-                    float microG = saturate((gLumaP - 0.14) / 0.14);
                     float microD = saturate((dLumaP - 0.16) / 0.20);
                     float microC = saturate((cLumaP - 0.08) / 0.18);
 
@@ -385,14 +406,14 @@ Shader "Echo/TerraceSplatLit"
                     float actS = step(0.005, wS_raw);
                     float actT = step(0.005, wT_raw);
 
-                    float H_G = wG_raw + (microG * 0.28 + clumpN * 0.52 + fineClump * 0.16) * actG;
+                    float H_G = wG_raw + (grassHeight * 0.28 + clumpN * 0.52 + fineClump * 0.16) * actG;
                     float H_D = wD_raw + (microD * 0.28 + (1.0 - clumpN) * 0.50 + (1.0 - fineClump) * 0.14) * actD;
                     float H_C = wC_raw + (microC * 0.44 + (1.0 - clumpN) * 0.18 + 0.06) * actC;
                     float H_S = wS_raw + (0.22 + clumpN * 0.20) * actS;
                     float H_T = wT_raw + (microC * 0.40 + 0.06) * actT;
 
                     float maxH = max(H_G, max(H_C, max(H_D, max(H_S, H_T))));
-                    const float hbDepth = 0.30;
+                    float hbDepth = lerp(.30, .16, verge);
                     float bG = max(0.0, H_G - (maxH - hbDepth)) * actG;
                     float bC = max(0.0, H_C - (maxH - hbDepth)) * actC;
                     float bD = max(0.0, H_D - (maxH - hbDepth)) * actD;
@@ -446,9 +467,13 @@ Shader "Echo/TerraceSplatLit"
                 half3 aC_blend = aC_eff;
                 if (useRoadSpline > 0.5)
                 {
-                    float gdBorder = saturate(4.0 * fG * fD);
-                    aG_blend = lerp(aG_eff, aD_eff * half3(0.92h, 0.98h, 0.94h), (half)(gdBorder * 0.34));
-                    aD_blend = lerp(aD_eff, aG_eff * half3(1.00h, 0.98h, 0.95h), (half)(gdBorder * 0.28));
+                    float softBorder = saturate(4.0 * fG * fD) * (1.0 - i.meadow.y);
+                    aG_blend = lerp(aG_eff, aD_eff * half3(.92h, .98h, .94h), (half)(softBorder * .34));
+                    aD_blend = lerp(aD_eff, aG_eff * half3(1.0h, .98h, .95h), (half)(softBorder * .28));
+                    // Let the two materials keep their own highlights and normals.
+                    // Darken exposed damp earth around individual grass clumps.
+                    float exposed = verge * smoothstep(.16, .73, nTone + erosion);
+                    aD_blend *= lerp(1.0h, half3(.69h, .72h, .68h), (half)exposed);
                     float patioRimDust = saturate(1.0 - smoothstep(0.15, 0.82, wC_raw)) * 0.42;
                     aC_blend = lerp(aC_eff, aD_eff * half3(0.95h, 0.95h, 0.92h), (half)patioRimDust);
                 }

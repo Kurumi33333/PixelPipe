@@ -1,10 +1,9 @@
-import { ChevronRightIcon, ImagesIcon } from 'lucide-react'
+import { ImagesIcon } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { row, stack } from '@/components/layout'
 import { Press } from '@/components/press'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Spinner } from '@/components/ui/spinner'
 import { cn } from '@/lib/utils'
@@ -34,55 +33,58 @@ export function MotionRefs({ pid, cell, directionLabel, reference, guide, onGuid
   const ms = spec?.clip_def?.ms ?? 120
   const poseGuide = spec?.clip_def?.pose_guide
   const guideSrc = sample ? api.poseGuideImage(pid, cell.spec_id, 'flow_image')
-    : !video && poseGuide ? `${api.poseGuideImage(pid, cell.spec_id)}?g=${poseGuide}&v=${spec?.pose_guide_rev ?? 0}` : null
+    : !video && !cell.still && poseGuide ? `${api.poseGuideImage(pid, cell.spec_id)}?g=${poseGuide}&v=${spec?.pose_guide_rev ?? 0}` : null
   const guideFrames = useSheetFrames(expanded || preview === 'guide' ? guideSrc : null, count)
   const order = sample?.order ?? guideFrames.map((_, i) => i + 1)
   const title = videoSheet ? cell.start !== 'view' && !cell.still ? '采用的三面战斗姿势' : '采用的设计稿' : `采用的${directionLabel}`
   const usesGuide = !!sample || guide
 
   return (
-    <Collapsible open={expanded} onOpenChange={setExpanded} data-testid="motion-refs">
-      <CollapsibleTrigger render={<Button variant="ghost" className="group/refs" />}>
-        <ChevronRightIcon data-icon="inline-start" className="transition-transform group-data-[panel-open]/refs:rotate-90" />
+    <>
+      <Button size="sm" variant="ghost" data-testid="motion-refs" onClick={() => setExpanded(true)} aria-label="查看动作参考图">
         参考
         {videoSheet ? <img src={videoSheet} alt="" className={cn(THUMB, 'pixel object-contain')} /> : frames.length > 0 ? (
           <span className={THUMB} aria-hidden="true">
             <PixelPlayer frames={frames} order={[1]} ms={1000} zoom={1} className="absolute inset-0 size-full object-contain" />
           </span>
         ) : <ImagesIcon className="text-muted-foreground" />}
+        {guideSrc && !usesGuide && <span className="text-xs text-muted-foreground">引导已关</span>}
         {guideSrc && <img src={guideSrc} alt="" className={cn(THUMB, 'pixel object-contain', !usesGuide && 'opacity-50')} />}
-      </CollapsibleTrigger>
-      <CollapsibleContent className={cn(stack('sm'), 'pb-2 pt-1')}>
-        <div className={row('sm', { align: 'start', wrap: true })}>
-          <div className={stack('xs')}>
-            <Press disabled={!videoSheet && !reference} onClick={() => setPreview('view')} aria-label={`放大${title}`} className={cn(TILE, 'cursor-zoom-in')}>
-              {videoSheet ? <img src={videoSheet} alt={title} className="pixel size-full object-contain" /> : frames.length > 0
-                ? <PixelPlayer frames={frames} order={[1]} ms={1000} zoom={2} stage={stage} className="absolute inset-0 size-full object-contain p-1.5" />
-                : <span className="text-xs text-white/60">{reference ? '加载中…' : '尚未采用'}</span>}
-            </Press>
-            <span className="text-xs text-muted-foreground">{title}</span>
+      </Button>
+      <Dialog open={expanded} onOpenChange={setExpanded}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>动作参考图</DialogTitle></DialogHeader>
+          <div className={row('sm', { align: 'start', wrap: true })}>
+            <div className={stack('xs')}>
+              <Press disabled={!videoSheet && !reference} onClick={() => setPreview('view')} aria-label={`放大${title}`} className={cn(TILE, 'cursor-zoom-in')}>
+                {videoSheet ? <img src={videoSheet} alt={title} className="pixel size-full object-contain" /> : frames.length > 0
+                  ? <PixelPlayer frames={frames} order={[1]} ms={1000} zoom={2} stage={stage} className="absolute inset-0 size-full object-contain p-1.5" />
+                  : <span className="text-xs text-white/60">{reference ? '加载中…' : '尚未采用'}</span>}
+              </Press>
+              <span className="text-xs text-muted-foreground">{title}</span>
+            </div>
+            {guideSrc && <>
+              <div className={cn(stack('xs'), !usesGuide && 'opacity-50')}>
+                <Press onClick={() => setPreview('guide')} aria-label="放大引导动画" className={cn(TILE, 'cursor-zoom-in')}>
+                  {guideFrames.length > 0
+                    ? <PixelPlayer frames={guideFrames} order={order} ms={ms} durations={sample?.durations} zoom={2} className="absolute inset-0 size-full object-contain p-1.5" />
+                    : <Spinner />}
+                </Press>
+                <span className="text-xs text-muted-foreground">引导图 · {count} 帧</span>
+              </div>
+              <div className={cn(stack('xs'), !usesGuide && 'opacity-50')}>
+                <Press onClick={() => setPreview('guide')} aria-label="放大引导图序列" className={cn(TILE, 'cursor-zoom-in')}>
+                  <img src={guideSrc} alt="" className="pixel size-full object-contain" />
+                </Press>
+                <span className="text-xs text-muted-foreground">序列</span>
+              </div>
+            </>}
           </div>
-          {guideSrc && <>
-            <div className={cn(stack('xs'), !usesGuide && 'opacity-50')}>
-              <Press onClick={() => setPreview('guide')} aria-label="放大引导动画" className={cn(TILE, 'cursor-zoom-in')}>
-                {guideFrames.length > 0
-                  ? <PixelPlayer frames={guideFrames} order={order} ms={ms} durations={sample?.durations} zoom={2} className="absolute inset-0 size-full object-contain p-1.5" />
-                  : <Spinner />}
-              </Press>
-              <span className="text-xs text-muted-foreground">引导图 · {count} 帧</span>
-            </div>
-            <div className={cn(stack('xs'), !usesGuide && 'opacity-50')}>
-              <Press onClick={() => setPreview('guide')} aria-label="放大引导图序列" className={cn(TILE, 'cursor-zoom-in')}>
-                <img src={guideSrc} alt="" className="pixel size-full object-contain" />
-              </Press>
-              <span className="text-xs text-muted-foreground">序列</span>
-            </div>
-          </>}
-        </div>
-        {guideSrc && !sample && <label className={cn(row('xs', { align: 'center' }), 'cursor-pointer text-xs')}>
-          <Checkbox checked={guide} onCheckedChange={v => onGuide(v === true)} />用引导图抽卡
-        </label>}
-      </CollapsibleContent>
+          {guideSrc && !sample && <label className={cn(row('xs', { align: 'center' }), 'cursor-pointer text-xs')}>
+            <Checkbox checked={guide} onCheckedChange={v => onGuide(v === true)} />生成时使用引导图
+          </label>}
+        </DialogContent>
+      </Dialog>
       <Dialog open={preview != null} onOpenChange={open => { if (!open) setPreview(null) }}>
         <DialogContent className="max-w-4xl sm:max-w-4xl">
           <DialogHeader><DialogTitle>{preview === 'view' ? title : '动作引导图'}</DialogTitle></DialogHeader>
@@ -102,6 +104,6 @@ export function MotionRefs({ pid, cell, directionLabel, reference, guide, onGuid
           )}
         </DialogContent>
       </Dialog>
-    </Collapsible>
+    </>
   )
 }
